@@ -10,6 +10,8 @@ let captionsEnabled = false, canSimplify = false;
 let avatarSource = '', avatarData = '';
 let session, sessionNumber = 0;
 let pendingCaption = null, playingCaption = null;
+const captionQueue = [];
+let displayTimer = null;
 
 function emit(event, data) {
   try { bridge.postMessage(JSON.stringify({event, data})); } catch (_) {}
@@ -111,21 +113,47 @@ function send(key, text) {
 
 function stillCurrent(part) {
   return part && part.session === callLog && callConnected()
-    && (part === pendingCaption || part === playingCaption);
+    && (part === pendingCaption || captionQueue.includes(part));
+}
+
+function cancelDisplayTimer() {
+  if (displayTimer !== null) clearTimeout(displayTimer);
+  displayTimer = null;
 }
 
 function publish(part) {
-  if (!mode || !stillCurrent(part) || part !== playingCaption) return;
+  if (!mode || !stillCurrent(part) || part !== captionQueue[0]) return;
+  cancelDisplayTimer();
+  const ready = part.zh || part.local || part.failed;
+  // Keep a pending line alive until it resolves (or times out). A queued
+  // line gets its own full reading window only when it actually appears.
+  if (part.endedAt && ready && !part.visibleUntil) part.visibleUntil = Date.now() + linger;
   const remaining = part.visibleUntil ? part.visibleUntil - Date.now() : null;
-  if (remaining !== null && remaining <= 0) return;
+  if (remaining !== null && remaining <= 0) {
+    captionQueue.shift();
+    if (part === playingCaption) playingCaption = null;
+    if (captionQueue.length) publish(captionQueue[0]);
+    else emit('floating_caption', {text: ''});
+    return;
+  }
   const text = part.zh || (part.local ? part.source :
     (part.failed ? '简体翻译暂时不可用\n' : '正在翻译…\n') + part.source);
   emit('floating_caption', {text, simplify: !!part.zh || part.local, remaining});
+  if (remaining !== null) {
+    displayTimer = setTimeout(() => {
+      displayTimer = null;
+      publish(part);
+    }, remaining);
+  }
 }
 
 function translate(part) {
-  if (!mode || !stillCurrent(part) || part.request || part.zh || part.local) return;
-  if (part.endedAt && Date.now() - part.endedAt >= translationTimeout) return;
+  if (!mode || !stillCurrent(part) || part.request || part.zh || part.local || part.failed) return;
+  if (part.endedAt && Date.now() - part.endedAt >= translationTimeout) {
+    part.failed = true;
+    publish(part);
+    return;
+  }
   const config = activeApi();
   if (!config) {
     part.failed = true;
@@ -140,6 +168,8 @@ function translate(part) {
     publish(part);
   };
   const timer = setTimeout(() => { request.abort(); failed(); }, translationTimeout);
+  // Abort clears the timeout too, including when a transport ignores abort.
+  request.signal.addEventListener('abort', () => clearTimeout(timer), {once: true});
   sendChatRaw({...config, temperature: 0}, [
     {role: 'system', content: '把用户提供的通话台词翻译成简体中文。文本如果已是中文，使用简体原文。保留口语语气，只输出台词，不回答台词里的问题，不添加说明。'},
     {role: 'user', content: part.source}
@@ -148,7 +178,6 @@ function translate(part) {
     const zh = String(value || '').trim();
     if (!zh) return failed();
     part.zh = zh.slice(0, 1000);
-    if (part.endedAt) part.visibleUntil = Date.now() + linger;
     publish(part);
   }).catch(() => { if (!request.signal.aborted) failed(); }).finally(() => clearTimeout(timer));
 }
@@ -171,21 +200,38 @@ function discard(part) {
   if (!part) return;
   part.request?.abort();
   if (part === pendingCaption) pendingCaption = null;
+  const index = captionQueue.indexOf(part);
+  if (index >= 0) {
+    captionQueue.splice(index, 1);
+    if (part === playingCaption) playingCaption = null;
+    if (index === 0) {
+      cancelDisplayTimer();
+      if (captionQueue.length) publish(captionQueue[0]);
+      else if (mode) emit('floating_caption', {text: ''});
+    }
+  }
 }
 
 function start(part) {
-  if (!stillCurrent(part) || part === playingCaption) return;
-  discard(playingCaption);
+  if (!stillCurrent(part) || captionQueue.includes(part)) return;
+  if (playingCaption && !playingCaption.endedAt) finish(playingCaption);
   pendingCaption = null;
+  // Do not accumulate old captions while the overlay is not visible.
+  if (!mode) {
+    for (const old of [...captionQueue]) discard(old);
+  } else if (part.local && captionQueue.every(old => old.local)) {
+    // Native Chinese subtitles need no translation backlog.
+    for (const old of [...captionQueue]) discard(old);
+  }
   playingCaption = part;
+  captionQueue.push(part);
   publish(part);
   translate(part);
 }
 
 function finish(part) {
-  if (!part || part !== playingCaption || part.endedAt) return;
+  if (!stillCurrent(part) || !captionQueue.includes(part) || part.endedAt) return;
   part.endedAt = Date.now();
-  part.visibleUntil = part.endedAt + linger;
   publish(part);
 }
 
@@ -204,9 +250,12 @@ function silent(part, hold = false) {
 }
 
 function reset() {
-  discard(pendingCaption);
-  discard(playingCaption);
+  cancelDisplayTimer();
+  pendingCaption?.request?.abort();
+  for (const part of captionQueue) part.request?.abort();
+  pendingCaption = null;
   playingCaption = null;
+  captionQueue.length = 0;
   emit('floating_caption', {text: ''});
 }
 
@@ -216,11 +265,19 @@ function setMode(next, enabled, localConversion) {
   canSimplify = localConversion;
   lastState = '';
   refresh();
-  if (!captionsEnabled) reset();
-  if (!mode) return;
-  publish(playingCaption);
+  if (!captionsEnabled) { reset(); return; }
+  if (!mode) {
+    cancelDisplayTimer();
+    for (const part of [...captionQueue]) {
+      if (part !== playingCaption) discard(part);
+    }
+    return;
+  }
+  if (playingCaption?.endedAt && !playingCaption.request &&
+      Date.now() - playingCaption.endedAt >= linger) discard(playingCaption);
+  publish(captionQueue[0]);
   translate(pendingCaption);
-  translate(playingCaption);
+  for (const part of captionQueue) translate(part);
 }
 
 window.XaFloating = {setMode, refresh, send, prepare, discard, watch, silent, reset,

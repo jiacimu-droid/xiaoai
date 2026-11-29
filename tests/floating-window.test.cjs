@@ -8,7 +8,19 @@ const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
 
 function run() {
   const events = [], translations = [], sent = [];
-  let now = 1000;
+  let now = 1000, timerId = 0;
+  const timers = new Map();
+  function advance(ms) {
+    const target = now + ms;
+    while (true) {
+      const next = [...timers.entries()].filter(([, t]) => t.at <= target).sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next) break;
+      timers.delete(next[0]);
+      now = next[1].at;
+      next[1].fn();
+    }
+    now = target;
+  }
   const character = {id: 'r1', name: '江渡', msgs: [
     {role: 'a', type: 'text', content: '第一条回复'},
     {role: 'a', type: 'text', content: '最新回复\n'.repeat(100)},
@@ -23,12 +35,14 @@ function run() {
     sendChatRaw: (cfg, messages, options) => new Promise(resolve => translations.push({cfg, messages, options, resolve})),
     sendUser: value => sent.push(['chat', value]),
     callSay: async value => { sent.push(['call', value]); },
-    Date: {now: () => now}, AbortController, setTimeout: () => 1, clearTimeout() {}
+    Date: {now: () => now}, AbortController,
+    setTimeout: (fn, ms) => { const id = ++timerId; timers.set(id, {fn, at: now + ms}); return id; },
+    clearTimeout: id => timers.delete(id)
   };
   vm.createContext(context);
   vm.runInContext(source, context);
   const api = context.window.XaFloating;
-  return {api, events, translations, sent, context, advance: ms => { now += ms; },
+  return {api, events, translations, sent, context, advance,
     captions: () => events.filter(item => item.event === 'floating_caption').map(item => item.data)};
 }
 
@@ -114,26 +128,65 @@ test('live video and an audio failure can still display the latest simplified ca
   assert.deepEqual(captions().at(-1), {text: '回来啦。', simplify: true, remaining: 3500});
 });
 
-test('replaced and hung-up translations cannot return to the floating screen', async () => {
-  const {api, captions, context, translations} = run();
+test('rapid Japanese lines keep translations and display in speech order even if results arrive out of order', async () => {
+  const {api, captions, context, translations, advance} = run();
   api.setMode('ball', true, true);
   context.callPhase = 'connected';
-  const old = new EventTarget();
-  api.watch(old, api.prepare('前の声'));
-  old.dispatchEvent(new Event('playing'));
-  old.dispatchEvent(new Event('ended'));
-  const next = new EventTarget();
-  api.watch(next, api.prepare('次の声'));
-  next.dispatchEvent(new Event('playing'));
-  assert.equal(translations[0].options.signal.aborted, true);
-  translations[0].resolve('上一句');
+  context.callChar.speakLang = '日本語';
+  for (const line of ['前の声', '次の声', '最後の声']) {
+    const audio = new EventTarget();
+    api.watch(audio, api.prepare(line));
+    audio.dispatchEvent(new Event('playing'));
+    audio.dispatchEvent(new Event('ended'));
+  }
+  assert.equal(translations.length, 3);
+  assert.equal(translations[0].options.signal.aborted, false);
+  translations[2].resolve('第三句');
+  translations[1].resolve('第二句');
   await flush();
-  assert.match(captions().at(-1).text, /次の声/);
+  assert.match(captions().at(-1).text, /前の声/);
+  translations[0].resolve('第一句');
+  await flush();
+  assert.deepEqual(captions().at(-1), {text: '第一句', simplify: true, remaining: 3500});
+  advance(3499);
+  assert.equal(captions().at(-1).text, '第一句');
+  advance(1);
+  assert.deepEqual(captions().at(-1), {text: '第二句', simplify: true, remaining: 3500});
+  advance(3500);
+  assert.deepEqual(captions().at(-1), {text: '第三句', simplify: true, remaining: 3500});
+  advance(3500);
+  assert.deepEqual(captions().at(-1), {text: ''});
+});
+
+test('a timed out line does not block later translated lines', async () => {
+  const {api, captions, context, translations, advance} = run();
+  api.setMode('ball', true, true);
+  context.callPhase = 'connected';
+  api.silent(api.prepare('前の声'));
+  api.silent(api.prepare('次の声'));
+  translations[1].resolve('第二句');
+  await flush();
+  advance(25000);
+  assert.equal(translations[0].options.signal.aborted, true);
+  assert.match(captions().at(-1).text, /简体翻译暂时不可用/);
+  advance(3500);
+  assert.equal(captions().at(-1).text, '第二句');
+});
+
+test('hangup aborts all queued translations and prevents late captions', async () => {
+  const {api, captions, context, translations, advance} = run();
+  api.setMode('ball', true, true);
+  context.callPhase = 'connected';
+  api.silent(api.prepare('前の声'));
+  api.silent(api.prepare('次の声'));
   context.callPhase = 'idle';
   api.callChanged();
+  assert.equal(translations[0].options.signal.aborted, true);
   assert.equal(translations[1].options.signal.aborted, true);
+  translations[0].resolve('上一句');
   translations[1].resolve('通话已结束');
   await flush();
+  advance(30000);
   assert.deepEqual(captions().at(-1), {text: ''});
 });
 
