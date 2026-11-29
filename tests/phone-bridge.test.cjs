@@ -92,7 +92,7 @@ test('virtual component chat stays in the normal chat lane',async()=>{
 function executionEnv(submission={ok:true,verified:true,submitted:true,why:'已核实',screen:'fresh screen'}){
  const c={id:'role1',msgs:[]}, calls=[];
  const g={PhoneNative:{postMessage(raw){const m=JSON.parse(raw);const a=m.command.action;calls.push(a);queueMicrotask(()=>this.onmessage({data:JSON.stringify({id:m.id,result:a==='status'?{ok:true,enabled:true,connected:true}:a==='send_message'||a==='publish_moments'?submission:{ok:true,screen:'fresh screen',image:'data:image/jpeg;base64,AAAA'}})}));}},xaTaskEntry(){},xaLoop(){},xaExec(t,c,st){calls.push(st.action);if(st.action==='open_app')t.steps.push({a:'open_app',ok:true,screen:'front app'});if(st.action==='done')t.state='done';return 'break';},xaTaskSys(){return 'task';},xaTaskAsk(){return 'goal';}};
- vm.runInNewContext(js,{window:g,document:{readyState:'loading',addEventListener(){},getElementById(){return null}},setTimeout,clearTimeout,Map,JSON,xaCharOf:()=>c,xaStopped:t=>['done','fail','stop'].includes(t.state),xaEnd(t,state,note){t.state=state;t.done=note;},xaTaskOn:()=>true,XA_ACTS:['open_app','screenshot','tap_text']});
+ vm.runInNewContext(js,{window:g,document:{readyState:'loading',addEventListener(){},getElementById(){return null}},setTimeout,clearTimeout,Map,JSON,xaCharOf:()=>c,xaStopped:t=>['done','fail','stop'].includes(t.state),xaEnd(t,state,note){t.state=state;t.done=note;},xaTaskOn:()=>true,xaParseStep:raw=>{const st=JSON.parse(raw);return ['ask','screenshot'].includes(st.action)?st:null;},XA_ACTS:['open_app','screenshot','tap_text']});
  return {g,c,calls};
 }
 test('completion without action evidence is rejected before calling legacy executor',async()=>{
@@ -230,4 +230,25 @@ test('the floating subtitle setting changes independently of the overlay permiss
  assert.equal(elements.get('xaFloatingToggle').textContent,'系统聊天浮窗 · 已开启');
  assert.deepEqual(calls.filter(call=>call.action!=='floating_status'),
   [{action:'floating_caption_toggle',args:{enabled:false}}]);
+});
+
+test('compound QQ sending requests enable the outbound lane without guessing the recipient',async()=>{
+ const q='哥哥你控制我的手机打开QQ给我朋友发个消息呗';
+ const {g,c,events}=routingEnv({request:q,guess:false,decision:'chat'});
+ assert.equal(g.xaPhoneOutbound(q),'send_message');
+ assert.equal(g.xaPhoneOutbound('打开QQ看看消息'),'');
+ assert.equal(g.xaPhoneOutbound('不要打开QQ给小王发消息'),'');
+ assert.equal(g.xaPhoneOutbound('打开虚拟QQ给小王发消息'),'');
+ g.xaTaskEntry(c,q);await settle();
+ assert.deepEqual(events,['real-task-start']);
+});
+test('phone decision normalization accepts a single JSON object, never reasoning or multiple commands',()=>{
+ const {g}=executionEnv();
+ const raw='{"action":"ask","args":{"q":"发给谁？"}}';
+ for(const value of [raw,'```json\n'+raw+'\n```','<think>思考</think>'+raw]){
+  assert.equal(g.xaParsePhoneStep(value)?.action,'ask');
+ }
+ for(const value of ['解释 '+raw,raw+raw,'{"action":"invalid","args":{}}','{"action":"ask","args":[]}','<think>'+raw+'</think>']){
+  assert.equal(g.xaParsePhoneStep(value),null);
+ }
 });
