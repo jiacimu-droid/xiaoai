@@ -206,7 +206,16 @@ g.xaPhoneLockChange=t=>lockIntent(t)&&!/(?:状态|狀態|是否|有没有|有沒
 if(typeof XA_ACTS!=='undefined'){
  for(const name of ['lock_app','unlock_app','app_locks'])if(!XA_ACTS.includes(name))XA_ACTS.push(name);
 }
-function outbound(t){const s=compact(t);return directMoments.test(s)?'publish_moments':directMessage.test(s)?'send_message':'';}
+function outbound(t){
+ const s=compact(t);
+ if(directMoments.test(s))return 'publish_moments';
+ if(directMessage.test(s))return 'send_message';
+ // Explicit compound command: open real QQ/WeChat, then send a message.
+ // Do not treat an arbitrary mention of an app or a quoted message as authorization.
+ const compound=/^(?:(?:哥哥|宝宝|宝贝|老公)[，,]?)?(?:(?:请|請|你|帮我|幫我|替我|麻烦|麻煩|能不能|可以|控制我的手机|控制我的手機|操作我的手机|操作我的手機))*(?:打开|打開|点开|點開|启动|啟動)(?:一下)?(?:我的)?(?:QQ|微信|WeChat)(?:[，,、]|然后|然後|再|并|並|并且|並且)*(.*)$/i.exec(s);
+ if(compound&&directMessage.test(compound[1]))return 'send_message';
+ return '';
+}
 function virtual(t){return /(?:(?:虚拟|虛擬|内置|內置)(?:的)?(?:QQ|微信|小爱机|小愛機)|QQ(?:装扮|裝扮)|^角色扮演)/i.test(t);}
 g.xaPhoneOutbound=outbound;
 g.xaPhoneOpenOnly=t=>openOnly.exec(compact(t))?.[1]||'';
@@ -293,6 +302,23 @@ if(typeof oldSensitive==='function')g.xaSensitive=function(action,args){
  if(action==='tap_text'&&/^(发送消息|發送消息|傳送訊息|发消息|發訊息)$/.test(String(args?.text||'')))return false;
  return oldSensitive.apply(this,arguments);
 };
+function modelText(message){
+ const content=message?.content;
+ if(typeof content==='string')return content;
+ if(Array.isArray(content))return content.filter(p=>p?.type==='text'||p?.type==='output_text').map(p=>typeof p.text==='string'?p.text:'').join('\n');
+ return '';
+}
+function parsePhoneStep(raw){
+ // Never turn reasoning_content, arbitrary prose, or multiple actions into a device command.
+ const cleaned=String(raw||'').trim().replace(/^\uFEFF/,'').replace(/^(?:<think>[\s\S]*?<\/think>\s*)+/i,'').replace(/^```(?:json)?\s*|\s*```$/gi,'').trim();
+ if(!cleaned)return null;
+ try{
+   const obj=JSON.parse(cleaned);
+   if(!obj||Array.isArray(obj)||typeof obj.action!=='string'||!obj.args||typeof obj.args!=='object'||Array.isArray(obj.args))return null;
+   return xaParseStep(JSON.stringify(obj));
+ }catch(_){return null;}
+}
+g.xaParsePhoneStep=parsePhoneStep;
 const requestModel=async function(cfg,system,user){
  let last;
  for(const base of cands(cfg.url)){
@@ -301,7 +327,7 @@ const requestModel=async function(cfg,system,user){
    let res;
    try{
      res=await fetch(base+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},body:JSON.stringify({model:cfg.model||'gpt-3.5-turbo',messages:[{role:'system',content:system},{role:'user',content:user}]}),signal:controller.signal});
-     if(res.ok){const data=await res.json();return data.choices?.[0]?.message?.content||'';}
+     if(res.ok){const data=await res.json();return modelText(data.choices?.[0]?.message);}
    }finally{clearTimeout(timeout);}
    last=new Error('模型接口 HTTP '+res.status);
    last.status=res.status;
@@ -427,18 +453,20 @@ g.xaLoop=async function(t){
    const image=vision?frames.get(t):null;
    frames.delete(t);
    const prompt=image?[{type:'text',text:question},{type:'image_url',image_url:{url:image}}]:question;
-   try{raw=await modelOnly(cfg,g.xaTaskSys(t,c),prompt);}
+   const system=g.xaTaskSys(t,c)+(invalid?'\n上一次输出无法解析。不要输出解释、推理、代码块或多个指令；只返回一个完整 JSON 对象，必须包含 action 和 args。缺少收件人或消息内容时使用 ask 工具，不要猜测。':'');
+   try{raw=await modelOnly(cfg,system,prompt);}
    catch(e){
     if(image&&[400,415,422].includes(e.status)){
-     vision=false;try{raw=await modelOnly(cfg,g.xaTaskSys(t,c),question+'\n模型不支持图片，请继续用控件文字。');}catch(err){xaEnd(t,'fail',String(err.message||err));break;}
+     vision=false;try{raw=await modelOnly(cfg,system,question+'\n模型不支持图片，请继续用控件文字。');}catch(err){xaEnd(t,'fail',String(err.message||err));break;}
     }else if((e.name==='AbortError'||e.name==='TypeError'||[429,502,503,504].includes(e.status))&&transient<2){transient++;t.note='模型暂时不可用，重新请求决策';xaPaint(t);await new Promise(r=>setTimeout(r,1000*transient));if(xaStopped(t))break;continue;}else{xaEnd(t,'fail',String(e.message||e));break;}
    }
    if(xaStopped(t))break;
    transient=0;
-   const st=xaParseStep(raw);
+   const st=parsePhoneStep(raw);
    if(!st){
-    invalid++;t.steps.push({a:'format_error',args:null,ok:false,why:'模型没有返回有效工具 JSON，请重新选择工具。',screen:''});xaPaint(t);
-    if(invalid>=3){xaEnd(t,'fail','模型连续三次没有返回有效工具指令');break;}
+    invalid++;t.note='模型指令格式不正确，正在纠正（'+invalid+'/3）';xaPaint(t);
+    if(invalid>=3){t.steps.push({a:'format_error',args:null,ok:false,why:'模型连续三次未返回有效工具 JSON，本次未执行该指令。',screen:''});xaEnd(t,'fail','模型无法生成有效的手机操作指令，请检查所选模型是否支持按要求输出 JSON。');break;}
+    // A malformed model response is not a device action. Keep the latest real observation and step budget.
     continue;
    }
    invalid=0;
