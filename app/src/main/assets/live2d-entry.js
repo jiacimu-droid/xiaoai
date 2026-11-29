@@ -478,7 +478,8 @@ function callMotionOptions(){
         const parts=raw.slice(0,16).map((item,i)=>{
           const text=typeof item?.text==='string'?item.text.replace(/\s+/g,' ').trim():'';
           if(!text)return null;
-          return {id:'s'+(i+1),text,choice:makeChoice(
+          const zh=typeof item.zh==='string'?item.zh.trim():'';
+          return {id:'s'+(i+1),text,zh,choice:makeChoice(
             lookup(item.motion,motions,m=>m.name),
             lookup(item.expression,expressions,e=>e),item)};
         }).filter(Boolean);
@@ -663,24 +664,22 @@ async function performSpeechPlan(text,plan){
   try{
     for(const part of plan.parts){
       if(!activeJob(job))return;
+      const caption=window.XaFloating?.prepare(part.text,part.zh);
       if(enabled){
         callTip('正在用 '+name+' 合成語音…');
         let url;
-        const caption=window.XaFloating?.prepare(part.text);
         try{
           url=await (eleven?window.XaSpeechInput.elevenSpeak(part.text,eleven):minimaxSpeak(part.text,config));
           if(typeof url!=='string'||!url.trim())throw Error('EmptyAudioSource');
         }catch(e){
-          window.XaFloating?.discard(caption);
-          if(!activeJob(job))return;
+          if(!activeJob(job)){window.XaFloating?.discard(caption);return;}
           url=null;lastFailure='語音合成失敗：'+friendly(e);
         }
         if(url){
           if(!activeJob(job)){window.XaFloating?.discard(caption);URL.revokeObjectURL(url);return;}
           callTipClear();
           const result=await playPart(job,part,url,caption);
-          if(!result.started)window.XaFloating?.discard(caption);
-          if(!activeJob(job)||result.status==='cancelled')return;
+          if(!activeJob(job)||result.status==='cancelled'){window.XaFloating?.discard(caption);return;}
           if(result.status==='ended')continue;
           lastFailure='語音播放失敗：'+(result.reason||'UnknownPlaybackError');
           console.warn('Live2D segment playback failed',result.reason||'UnknownPlaybackError');
@@ -690,6 +689,7 @@ async function performSpeechPlan(text,plan){
         callTip(lastFailure+'，繼續下一段');
       }
       if(!activeJob(job))return;
+      window.XaFloating?.silent(caption,true);
       if(!await silentPart(job,part))return;
     }
     if(activeJob(job)){
@@ -728,7 +728,7 @@ try{
     callTip('接通中…');
     const session=callLog;
     try{
-      const sys=buildSys(callChar)+'\n\n【視訊通話】自然口語，默認繁體中文；對方指定語言時使用該語言。短句，不寫旁白。'+visual.prompt;
+      const sys=buildSys(callChar)+'\n\n【視訊通話】自然口語，默認繁體中文；對方指定語言時使用該語言。短句，不寫旁白。'+visual.prompt+(window.XaFloating?.captionPrompt(true)||'');
       const msgs=[{role:'system',content:sys},...callHist.slice(-16)];
       const opts={noRetry:true,noDigest:true};
       const result=await sendChat(cfg,msgs,opts);
@@ -756,7 +756,7 @@ try{
     finally{if(session===callLog){callBusy=false;window.XaFloating?.refresh();document.getElementById('callSend')?.classList.remove('off');}}
   };
   callStopAudio=function(){cancelPerformance();return stop.apply(this,arguments);};
-  callSpeak=function(text,choice){
+  callSpeak=function(text,choice,zh){
     if(choice?.kind==='speechPlan'){
       const normalize=value=>String(value||'').replace(/\s+/g,' ').trim();
       if(normalize(choice.parts.map(part=>part.text).join(' '))===normalize(text)){
@@ -766,12 +766,12 @@ try{
       choice=null;
     }
     if(window.XaSpeechInput?.elevenConfig()&&text){
-      return performSpeechPlan(text,{parts:[{text,choice}]}).catch(e=>{console.warn('ElevenLabs call speech',e);});
+      return performSpeechPlan(text,{parts:[{text,choice,zh}]}).catch(e=>{console.warn('ElevenLabs call speech',e);});
     }
     cancelPerformance();
     const p=panel,session=callLog;
     if(p?.kind==='call'&&choice){p.pendingVisual={choice,session,expires:Date.now()+90000};}
-    return speak.call(this,text,choice);
+    return speak.call(this,text,choice,zh);
   };
 }catch(e){console.warn('Live2D speech integration',e);}
 install();

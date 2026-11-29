@@ -34,7 +34,7 @@ function run() {
 
 test('mini chat publishes a long latest reply and only sends to the current conversation', async () => {
   const {api, events, context, sent} = run();
-  api.setMode('panel');
+  api.setMode('panel', true, true);
   await flush();
   const state = events.at(-1).data;
   assert.equal(state.text, context.cur.msgs[1].content);
@@ -51,67 +51,125 @@ test('mini chat publishes a long latest reply and only sends to the current conv
   assert.deepEqual(sent, [['chat', '你好'], ['call', '继续通话']]);
 });
 
-test('translated Japanese appears at playback start and lingers after the whole audio round', async () => {
+test('Chinese speech displays immediately using native simplification and no model call', () => {
   const {api, captions, context, translations} = run();
-  api.setMode('ball');
+  api.setMode('ball', true, true);
   context.callPhase = 'connected';
-  const first = new EventTarget();
-  api.watch(first, api.prepare('おやすみ。'), true);
-  assert.equal(translations[0].messages[1].content, 'おやすみ。');
-  translations[0].resolve('晚安。');
-  await flush();
+  const audio = new EventTarget();
+  api.watch(audio, api.prepare('今晚會夢見妳。'));
   assert.deepEqual(captions(), []);
-  first.dispatchEvent(new Event('playing'));
-  assert.equal(captions().at(-1).phase, 'start');
-  assert.equal(captions().at(-1).text, '晚安。');
-  first.dispatchEvent(new Event('ended'));
-  assert.equal(captions().at(-1).phase, 'start');
-  const second = new EventTarget();
-  api.watch(second, api.prepare('いい夢を。'), true);
-  second.dispatchEvent(new Event('playing'));
-  translations[1].resolve('做个好梦。');
-  await flush();
-  assert.equal(captions().at(-1).text, '做个好梦。');
-  second.dispatchEvent(new Event('ended'));
-  api.finishTurn();
+  audio.dispatchEvent(new Event('playing'));
+  assert.deepEqual(captions().at(-1), {text: '今晚會夢見妳。', simplify: true, remaining: null});
+  assert.equal(translations.length, 0);
+  audio.dispatchEvent(new Event('ended'));
   assert.equal(captions().at(-1).remaining, 3500);
 });
 
-test('late translation cannot reopen an expired, replaced or hung-up caption', async () => {
+test('Japanese playback uses inline simplified captions without sending them to speech synthesis', async () => {
+  const {api, captions, context, translations} = run();
+  api.setMode('ball', true, true);
+  context.callPhase = 'connected';
+  assert.match(api.captionPrompt(), /\[ZH\]/);
+  const line = api.splitReply('おやすみ。\n[ZH]晚安。[/ZH]');
+  assert.equal(line.reply, 'おやすみ。');
+  const audio = new EventTarget();
+  api.watch(audio, api.prepare(line.reply, line.zh), true);
+  audio.dispatchEvent(new Event('playing'));
+  assert.deepEqual(captions().at(-1), {text: '晚安。', simplify: true, remaining: null});
+  audio.dispatchEvent(new Event('ended'));
+  assert.equal(captions().at(-1).remaining, null);
+  api.finishTurn();
+  assert.equal(captions().at(-1).remaining, 3500);
+  assert.equal(translations.length, 0);
+});
+
+test('a slow translation gets a full reading window even when the original audio ended', async () => {
   const {api, captions, context, translations, advance} = run();
-  api.setMode('ball');
+  api.setMode('panel', true, true);
+  context.callPhase = 'connected';
+  const audio = new EventTarget();
+  api.watch(audio, api.prepare('また明日。'));
+  audio.dispatchEvent(new Event('playing'));
+  assert.match(captions().at(-1).text, /正在翻译/);
+  audio.dispatchEvent(new Event('ended'));
+  advance(6000);
+  translations[0].resolve('明天见。');
+  await flush();
+  assert.deepEqual(captions().at(-1), {text: '明天见。', simplify: true, remaining: 3500});
+});
+
+test('live video and an audio failure can still display the latest simplified caption', () => {
+  const {api, captions, context} = run();
+  api.setMode('ball', true, true);
+  context.callPhase = 'connected';
+  context.callVideoOn = true;
+  const audio = new EventTarget();
+  const part = api.prepare('おかえり。', '回来啦。');
+  api.watch(audio, part);
+  audio.dispatchEvent(new Event('error'));
+  api.silent(part);
+  assert.deepEqual(captions().at(-1), {text: '回来啦。', simplify: true, remaining: 3500});
+});
+
+test('replaced and hung-up translations cannot return to the floating screen', async () => {
+  const {api, captions, context, translations} = run();
+  api.setMode('ball', true, true);
   context.callPhase = 'connected';
   const old = new EventTarget();
   api.watch(old, api.prepare('前の声'));
   old.dispatchEvent(new Event('playing'));
   old.dispatchEvent(new Event('ended'));
-  advance(3501);
-  translations[0].resolve('已经过期');
-  await flush();
   const next = new EventTarget();
   api.watch(next, api.prepare('次の声'));
   next.dispatchEvent(new Event('playing'));
+  assert.equal(translations[0].options.signal.aborted, true);
+  translations[0].resolve('上一句');
+  await flush();
+  assert.match(captions().at(-1).text, /次の声/);
   context.callPhase = 'idle';
   api.callChanged();
   assert.equal(translations[1].options.signal.aborted, true);
   translations[1].resolve('通话已结束');
   await flush();
-  assert.equal(captions().some(item => item.phase === 'text'), false);
-  assert.equal(captions().at(-1).phase, 'clear');
+  assert.deepEqual(captions().at(-1), {text: ''});
 });
 
-test('going to the floating ball during playback starts translation without replaying audio', async () => {
+test('switching to the floating ball during playback publishes the current translated line', async () => {
   const {api, captions, context, translations} = run();
+  api.setMode('', true, true);
   context.callPhase = 'connected';
   const audio = new EventTarget();
-  api.watch(audio, api.prepare('まだ話してる。'));
+  api.watch(audio, api.prepare('まだ話してる。', '我还在说话。'));
   audio.dispatchEvent(new Event('playing'));
+  assert.equal(captions().length, 0);
+  api.setMode('ball', true, true);
+  assert.equal(captions().at(-1).text, '我还在说话。');
+  api.setMode('panel', true, true);
+  assert.equal(captions().at(-1).text, '我还在说话。');
   assert.equal(translations.length, 0);
-  api.setMode('ball');
-  assert.equal(translations.length, 1);
-  translations[0].resolve('我还在说话。');
-  await flush();
-  api.setMode('panel');
-  assert.deepEqual(captions().map(item => item.phase), ['start', 'text']);
-  assert.equal(captions()[1].text, '我还在说话。');
+});
+
+test('the actual voice-call reply keeps the translation out of the spoken text and history', async () => {
+  const {api, context} = run();
+  api.setMode('ball', true, true);
+  const html = fs.readFileSync(require.resolve('../app/src/main/assets/index.html'), 'utf8');
+  const start = html.indexOf('async function callSay(overlayText)');
+  const callSaySource = html.slice(start, html.indexOf('function openRedPacketModal()', start));
+  const spoken = [];
+  Object.assign(context, {
+    callPhase: 'connected', callHist: [], callPush() {}, callTip() {},
+    document: {getElementById: () => null},
+    buildSys: () => 'role',
+    sendChat: async (cfg, messages) => {
+      assert.ok(messages[0].content.includes('[ZH]'));
+      return 'おやすみ。\n[ZH]晚安。[/ZH]';
+    },
+    friendly: error => { throw error; },
+    parseReply: text => [{content: text}],
+    callSpeak: (...args) => spoken.push(args)
+  });
+  await vm.runInContext(callSaySource + '\ncallSay("用日语说晚安")', context);
+  assert.equal(spoken[0][0], 'おやすみ。');
+  assert.equal(spoken[0][2], '晚安。');
+  assert.equal(context.callHist.at(-1).content, 'おやすみ。');
 });

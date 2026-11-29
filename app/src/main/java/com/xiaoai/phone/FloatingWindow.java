@@ -63,7 +63,6 @@ final class FloatingWindow {
     private WindowManager.LayoutParams captionParams;
     private boolean background, ballOnLeft;
     private int ballY = -1, panelX = -1, panelY = -1;
-    private long captionId;
     private String captionText = "";
     private String sendingKey = "";
 
@@ -99,6 +98,7 @@ final class FloatingWindow {
             }
             return PhoneService.json("ok", true, "why", "请允许显示在其他应用上层，返回小爱机后生效");
         }
+        syncWeb();
         refreshService();
         return PhoneService.json("ok", true, "why", "已开启，切换到其他应用即可看到浮球");
     }
@@ -114,6 +114,7 @@ final class FloatingWindow {
 
     void onResume() {
         background = false;
+        resetCaption();
         remove();
         syncWeb();
         if (enabled() && granted()) refreshService();
@@ -141,7 +142,24 @@ final class FloatingWindow {
 
     void syncWeb() {
         String mode = attached == null ? "" : panel == null ? "ball" : "panel";
-        web.evaluateJavascript("window.XaFloating?.setMode(" + JSONObject.quote(mode) + ")", null);
+        boolean allowed = enabled() && granted();
+        boolean localConversion = allowed && Build.VERSION.SDK_INT >= 29 && CaptionChinese.converter != null;
+        web.evaluateJavascript("window.XaFloating?.setMode(" + JSONObject.quote(mode)
+                + "," + allowed + "," + localConversion + ")", null);
+    }
+
+    // Isolate the ICU API from Android releases that do not provide it.
+    private static final class CaptionChinese {
+        private static final android.icu.text.Transliterator converter = create();
+
+        private static android.icu.text.Transliterator create() {
+            try {
+                return android.icu.text.Transliterator.getInstance("Traditional-Simplified");
+            } catch (IllegalArgumentException error) {
+                Log.w(TAG, "System Chinese character conversion unavailable", error);
+                return null;
+            }
+        }
     }
 
     void close() {
@@ -156,33 +174,19 @@ final class FloatingWindow {
             if (panel != null) panel.bind(data);
             return;
         }
-        long id = data.optLong("id");
-        switch (data.optString("phase")) {
-            case "clear":
-                resetCaption();
-                break;
-            case "start":
-                ui.removeCallbacks(fadeCaption);
-                if (captionId == 0) removeCaptionView();
-                captionId = id;
-                captionText = data.optString("text");
-                if (captionText.isEmpty()) removeCaptionView();
-                else updateCaption();
-                break;
-            case "text":
-                if (id == captionId && id != 0) {
-                    captionText = data.optString("text");
-                    updateCaption();
-                }
-                break;
-            case "end":
-                if (id == captionId && id != 0) {
-                    ui.removeCallbacks(fadeCaption);
-                    ui.postDelayed(fadeCaption, clamp(data.optInt("remaining"), 0, 3500));
-                }
-                break;
-            default:
-                break;
+        String text = data.optString("text");
+        if (text.isEmpty()) {
+            resetCaption();
+            return;
+        }
+        // Use a complete snapshot so an expired placeholder never blocks a late translation.
+        ui.removeCallbacks(fadeCaption);
+        if (captionText.isEmpty()) removeCaptionView();
+        captionText = data.optBoolean("simplify") && Build.VERSION.SDK_INT >= 29
+                && CaptionChinese.converter != null ? CaptionChinese.converter.transliterate(text).replace('妳', '你') : text;
+        updateCaption();
+        if (!data.isNull("remaining")) {
+            ui.postDelayed(fadeCaption, clamp(data.optInt("remaining"), 0, 3500));
         }
     }
 
@@ -397,13 +401,11 @@ final class FloatingWindow {
 
     private void resetCaption() {
         ui.removeCallbacks(fadeCaption);
-        captionId = 0;
         captionText = "";
         removeCaptionView();
     }
 
     private void fadeCaption() {
-        captionId = 0;
         captionText = "";
         TextView fading = caption;
         if (fading != null) fading.animate().alpha(0f).setDuration(200).withEndAction(() -> {
