@@ -44,7 +44,7 @@ public final class MainActivity extends Activity {
         web=new WebView(this);
         webHost=new android.widget.FrameLayout(this);
         webHost.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(webHost);
-        floating=new FloatingWindow(this,webHost,web);
+        floating=new FloatingWindow(this,web);
         WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
         // Call TTS arrives asynchronously after synthesis; a prior tap is no longer a media gesture.
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -60,11 +60,12 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient(){
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap favicon){
                 statusReply=null;
+                floating.onPageStarted();
                 super.onPageStarted(v,url,favicon);
             }
             @Override public void onPageFinished(WebView v,String url){
                 super.onPageFinished(v,url);
-                if((ORIGIN+"/assets/index.html").equals(url)){backupFiles.installScript(v);live2d.installScript(v);speechInput.installScript(v); }
+                if((ORIGIN+"/assets/index.html").equals(url)){backupFiles.installScript(v);live2d.installScript(v);speechInput.installScript(v);floating.syncWeb();}
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r){if(STAGE_HOST.equals(r.getUrl().getHost())){WebResourceResponse response=stageLoader.shouldInterceptRequest(r.getUrl());return response!=null?response:notFound();}return loader.shouldInterceptRequest(r.getUrl());}
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
@@ -94,8 +95,14 @@ public final class MainActivity extends Activity {
                 if(!main||!isAppOrigin(origin))return;
                 String requestId=null;
                 try{
-                    String raw=msg.getData(); if(raw==null||raw.length()>12000)return;
-                    JSONObject req=new JSONObject(raw); String id=req.getString("id"); requestId=id; JSONObject command=req.getJSONObject("command");
+                    String raw=msg.getData(); if(raw==null||raw.length()>230000)return;
+                    JSONObject req=new JSONObject(raw);
+                    String event=req.optString("event");
+                    if("floating_state".equals(event)||"floating_caption".equals(event)){
+                        floating.onWebEvent(event,req.getJSONObject("data"));return;
+                    }
+                    if(raw.length()>12000)return;
+                    String id=req.getString("id"); requestId=id; JSONObject command=req.getJSONObject("command");
                     java.util.function.Consumer<JSONObject> respond=r->runOnUiThread(()->{try{reply.postMessage(PhoneService.json("id",id,"result",r).toString());}catch(Exception ignored){}});
                     String action=command.optString("action");
                     if("floating_status".equals(action)){respond.accept(floating.status());return;}

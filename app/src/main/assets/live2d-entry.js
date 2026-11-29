@@ -604,6 +604,7 @@ function cancelPerformance(){
   const job=performanceJob;if(!job)return;
   performanceJob=null;segmentCaption(job,'');
   if(job.cancelWait)job.cancelWait();
+  window.XaFloating?.finishTurn();
 }
 function silentPart(job,part){
   if(!activeJob(job))return Promise.resolve(false);
@@ -619,13 +620,14 @@ function silentPart(job,part){
     job.cancelWait=()=>{clearTimeout(timer);job.cancelWait=null;resolve(false);};
   });
 }
-function playPart(job,part,url){
+function playPart(job,part,url,caption){
   if(!activeJob(job)){URL.revokeObjectURL(url);return Promise.resolve({status:'cancelled'});}
   let audio;
   try{audio=new Audio(url);}catch(e){
     URL.revokeObjectURL(url);return Promise.resolve({status:'error',reason:e?.name||'AudioInitError'});
   }
   callAudio=audio;
+  window.XaFloating?.watch(audio,caption,true);
   if(part.choice)speechMotions.set(audio,part.choice);
   return new Promise(resolve=>{
     let done=false,started=false,timer=null;
@@ -651,7 +653,7 @@ function playPart(job,part,url){
   });
 }
 async function performSpeechPlan(text,plan){
-  callStopAudio();
+  callStopAudio(true);
   const job={session:callLog,request:++callSpeechRequest,cancelWait:null};performanceJob=job;
   let config=null;try{config=DB.get('ttsConfig',null);}catch(_){}
   const eleven=window.XaSpeechInput?.elevenConfig();
@@ -664,17 +666,20 @@ async function performSpeechPlan(text,plan){
       if(enabled){
         callTip('正在用 '+name+' 合成語音…');
         let url;
+        const caption=window.XaFloating?.prepare(part.text);
         try{
           url=await (eleven?window.XaSpeechInput.elevenSpeak(part.text,eleven):minimaxSpeak(part.text,config));
           if(typeof url!=='string'||!url.trim())throw Error('EmptyAudioSource');
         }catch(e){
+          window.XaFloating?.discard(caption);
           if(!activeJob(job))return;
           url=null;lastFailure='語音合成失敗：'+friendly(e);
         }
         if(url){
-          if(!activeJob(job)){URL.revokeObjectURL(url);return;}
+          if(!activeJob(job)){window.XaFloating?.discard(caption);URL.revokeObjectURL(url);return;}
           callTipClear();
-          const result=await playPart(job,part,url);
+          const result=await playPart(job,part,url,caption);
+          if(!result.started)window.XaFloating?.discard(caption);
           if(!activeJob(job)||result.status==='cancelled')return;
           if(result.status==='ended')continue;
           lastFailure='語音播放失敗：'+(result.reason||'UnknownPlaybackError');
@@ -693,7 +698,10 @@ async function performSpeechPlan(text,plan){
       else if(!enabled)callTip(callTtsOn?'尚未完成 '+name+' 語音設定，本輪僅字幕':'已關閉語音，本輪僅字幕');
     }
   }finally{
-    if(performanceJob===job){performanceJob=null;segmentCaption(job,'');}
+    if(performanceJob===job){
+      performanceJob=null;segmentCaption(job,'');
+      window.XaFloating?.finishTurn();
+    }
   }
 }
 window.XaLive2D={openPreview:()=>open('preview',null),closeIfOpen:close,syncCall,callMotionOptions,
@@ -702,14 +710,15 @@ window.XaLive2D={openPreview:()=>open('preview',null),closeIfOpen:close,syncCall
   setSpeechMotion:(audio,motion)=>speechMotions.set(audio,motion)};
 try{
   const speak=callSpeak,stop=callStopAudio,plainSay=callSay;
-  callSay=async function(){
+  callSay=async function(overlayText){
+    const fromOverlay=typeof overlayText==='string';
     const visual=callMotionOptions();
     if(!visual?.structured)return plainSay.apply(this,arguments);
-    if(!callChar||!document.getElementById('callOverlay')?.classList.contains('show'))return;
+    if(!callChar||(fromOverlay?callPhase!=='connected':!document.getElementById('callOverlay')?.classList.contains('show')))return;
     if(callBusy)return toast('他還在想，等一下下');
-    const inp=document.getElementById('callInp'),raw=String(inp?.value||'').trim();
+    const inp=document.getElementById('callInp'),raw=String(fromOverlay?overlayText:inp?.value||'').trim();
     if(!raw)return;
-    if(inp)inp.value='';
+    if(inp&&!fromOverlay)inp.value='';
     const t=typeof xaSanitize==='function'?xaSanitize(raw):raw;
     callPush('me',t);callHist.push({role:'user',content:t});
     const cfg=activeApi();
@@ -719,7 +728,7 @@ try{
     callTip('接通中…');
     const session=callLog;
     try{
-      const sys=buildSys(callChar)+'\n\n【視訊通話】自然口語，繁體中文，短句，不寫旁白。'+visual.prompt;
+      const sys=buildSys(callChar)+'\n\n【視訊通話】自然口語，默認繁體中文；對方指定語言時使用該語言。短句，不寫旁白。'+visual.prompt;
       const msgs=[{role:'system',content:sys},...callHist.slice(-16)];
       const opts={noRetry:true,noDigest:true};
       const result=await sendChat(cfg,msgs,opts);
@@ -744,7 +753,7 @@ try{
       if(!clean){callTip('視訊回覆格式不完整，請再說一次');return;}
       callPush('ta',clean);callHist.push({role:'assistant',content:clean});callSpeak(clean,motion);
     }catch(e){if(callPhase!=='idle'&&session===callLog)callTip('斷線：'+friendly(e));}
-    finally{if(session===callLog){callBusy=false;document.getElementById('callSend')?.classList.remove('off');}}
+    finally{if(session===callLog){callBusy=false;window.XaFloating?.refresh();document.getElementById('callSend')?.classList.remove('off');}}
   };
   callStopAudio=function(){cancelPerformance();return stop.apply(this,arguments);};
   callSpeak=function(text,choice){
