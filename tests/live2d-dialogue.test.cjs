@@ -25,8 +25,8 @@ test('speech plan keeps each segment text and its own verified motion and expres
   const malformed=visual.parse('[L2S]{"speech":[{"motion":0},');assert.equal(malformed.reply,'');assert.equal(malformed.repair,true);
 });
 test('only actual audio completion advances to the next segment; cancellation releases resources',async()=>{
-  const log=[],parts=[{id:'a',text:'first',choice:{id:1}},{id:'b',text:'second',choice:{id:2}}];
-  const audioList=[],spoken=[],revoked=[],panel={kind:'call',session:log,ready:true,partCaption:{}};
+  const log=[],parts=[{id:'a',text:'ただいま。',choice:{id:1}},{id:'b',text:'待ってた？',choice:{id:2}}];
+  const audioList=[],spoken=[],translatedFrom=[],revoked=[],panel={kind:'call',session:log,ready:true,partCaption:{}};
   class AudioMock{
     constructor(url){this.src=url;this.listeners={};this.ended=false;audioList.push(this);}
     addEventListener(k,fn){(this.listeners[k]??=[]).push(fn);}
@@ -36,15 +36,19 @@ test('only actual audio completion advances to the next segment; cancellation re
   }
   const setup=`let performanceJob=null,callAudio=null,callSpeechRequest=0,callPhase='connected',callTtsOn=true;const speechMotions=new WeakMap();function callTip(){}function callTipClear(){}function callStopAudio(){cancelPerformance();callSpeechRequest++;if(callAudio){callAudio.pause();callAudio=null;}}`;
   const voice={model:'eleven_v4',voice:'selected-voice'};
-  const window={XaSpeechInput:{elevenConfig:()=>voice,elevenSpeak:async(text,config)=>{
+  const window={XaFloating:{
+    prepare(text){translatedFrom.push(text);return {text};},
+    watch(){},discard(){},finishTurn(){}
+  },XaSpeechInput:{elevenConfig:()=>voice,elevenSpeak:async(text,config)=>{
     assert.equal(config,voice);spoken.push(text);return 'blob:'+text;
   }}};
   const api=new Function('callLog','panel','Audio','URL','DB','minimaxSpeak','watchMedia','verifiedCue','send','friendly','window',setup+between('function activeJob(job)','window.XaLive2D={openPreview')+';return {performSpeechPlan,active:()=>!!performanceJob,choice:a=>speechMotions.get(a),stop:callStopAudio};')(log,panel,AudioMock,{revokeObjectURL:u=>revoked.push(u)},{get:()=>({key:'k',group:'g'})},()=>assert.fail('used the wrong voice provider'),()=>{},()=>null,()=>{},String,window);
   const flush=async()=>{for(let i=0;i<10;i++)await Promise.resolve();};
-  const task=api.performSpeechPlan('first second',{parts});await flush();
-  assert.deepEqual(spoken,['first']);assert.equal(api.choice(audioList[0]).id,1);assert.equal(panel.partCaption.textContent,'first');
+  const task=api.performSpeechPlan('ただいま。 待ってた？',{parts});await flush();
+  assert.deepEqual(spoken,['ただいま。']);assert.equal(api.choice(audioList[0]).id,1);assert.equal(panel.partCaption.textContent,'ただいま。');
   audioList[0].ended=true;audioList[0].emit('ended');await flush();
-  assert.deepEqual(spoken,['first','second']);assert.equal(api.choice(audioList[1]).id,2);assert.equal(panel.partCaption.textContent,'second');
+  assert.deepEqual(spoken,['ただいま。','待ってた？']);assert.equal(api.choice(audioList[1]).id,2);assert.equal(panel.partCaption.textContent,'待ってた？');
+  assert.deepEqual(translatedFrom,['ただいま。','待ってた？']);
   api.stop();await task;assert.equal(api.active(),false);assert.equal(panel.partCaption.hidden,true);assert.equal(revoked.length,2);
 });
 

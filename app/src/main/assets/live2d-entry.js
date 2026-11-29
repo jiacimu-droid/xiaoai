@@ -478,8 +478,7 @@ function callMotionOptions(){
         const parts=raw.slice(0,16).map((item,i)=>{
           const text=typeof item?.text==='string'?item.text.replace(/\s+/g,' ').trim():'';
           if(!text)return null;
-          const zh=typeof item.zh==='string'?item.zh.trim():'';
-          return {id:'s'+(i+1),text,zh,choice:makeChoice(
+          return {id:'s'+(i+1),text,choice:makeChoice(
             lookup(item.motion,motions,m=>m.name),
             lookup(item.expression,expressions,e=>e),item)};
         }).filter(Boolean);
@@ -664,7 +663,7 @@ async function performSpeechPlan(text,plan){
   try{
     for(const part of plan.parts){
       if(!activeJob(job))return;
-      const caption=window.XaFloating?.prepare(part.text,part.zh);
+      const caption=window.XaFloating?.prepare(part.text);
       if(enabled){
         callTip('正在用 '+name+' 合成語音…');
         let url;
@@ -728,7 +727,7 @@ try{
     callTip('接通中…');
     const session=callLog;
     try{
-      const sys=buildSys(callChar)+'\n\n【視訊通話】自然口語，默認繁體中文；對方指定語言時使用該語言。短句，不寫旁白。'+visual.prompt+(window.XaFloating?.captionPrompt(true)||'');
+      const sys=buildSys(callChar,{voiceCall:true})+'\n\n【視訊通話】自然口語，短句，僅輸出角色會說的台詞與表演資料。'+visual.prompt;
       const msgs=[{role:'system',content:sys},...callHist.slice(-16)];
       const opts={noRetry:true,noDigest:true};
       const result=await sendChat(cfg,msgs,opts);
@@ -737,14 +736,14 @@ try{
       // One protocol-only repair, without inventing a second conversational turn.
       if(!parsed.motion||parsed.motion.kind!=='speechPlan'){
         try{
-          const fixed=await sendChat(cfg,[...msgs,{role:'assistant',content:String(result||'')},{role:'user',content:'保持上一則實際台詞的原意，按視訊協議重新輸出完整 [L2S] JSON，不加其他字。每段獨立選擇可用表演；不要把 JSON 當台詞。'}],opts);
+          const fixed=await sendChat(cfg,[...msgs,{role:'assistant',content:String(result||'')},{role:'user',content:'保持上一則實際台詞的原意與原語言，按視訊協議重新輸出完整 [L2S] JSON，不加其他字。每段獨立選擇可用表演；不要把 JSON 當台詞。'}],opts);
           if(callPhase==='idle'||session!==callLog)return;
           const candidate=visual.parse(fixed);
           if(candidate.motion?.kind==='speechPlan'||(!parsed.reply&&candidate.reply))parsed=candidate;
         }catch(e){console.warn('Live2D response format repair failed',e?.name||'Error');}
       }
       if(callPhase==='idle'||session!==callLog)return;
-      const cleanText=value=>String(typeof xaSanitize==='function'?xaSanitize(value):value||'').replace(/\s+/g,' ').trim();
+      const cleanText=value=>callSpokenText(typeof xaSanitize==='function'?xaSanitize(value):value).replace(/\s+/g,' ');
       let motion=parsed.motion,clean=cleanText(parsed.reply);
       if(motion?.kind==='speechPlan'){
         const parts=motion.parts.map(part=>({...part,text:cleanText(part.text)})).filter(part=>part.text);
@@ -756,7 +755,7 @@ try{
     finally{if(session===callLog){callBusy=false;window.XaFloating?.refresh();document.getElementById('callSend')?.classList.remove('off');}}
   };
   callStopAudio=function(){cancelPerformance();return stop.apply(this,arguments);};
-  callSpeak=function(text,choice,zh){
+  callSpeak=function(text,choice){
     if(choice?.kind==='speechPlan'){
       const normalize=value=>String(value||'').replace(/\s+/g,' ').trim();
       if(normalize(choice.parts.map(part=>part.text).join(' '))===normalize(text)){
@@ -766,12 +765,12 @@ try{
       choice=null;
     }
     if(window.XaSpeechInput?.elevenConfig()&&text){
-      return performSpeechPlan(text,{parts:[{text,choice,zh}]}).catch(e=>{console.warn('ElevenLabs call speech',e);});
+      return performSpeechPlan(text,{parts:[{text,choice}]}).catch(e=>{console.warn('ElevenLabs call speech',e);});
     }
     cancelPerformance();
     const p=panel,session=callLog;
     if(p?.kind==='call'&&choice){p.pendingVisual={choice,session,expires:Date.now()+90000};}
-    return speak.call(this,text,choice,zh);
+    return speak.call(this,text,choice);
   };
 }catch(e){console.warn('Live2D speech integration',e);}
 install();

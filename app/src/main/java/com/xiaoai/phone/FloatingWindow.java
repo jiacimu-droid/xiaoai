@@ -76,9 +76,18 @@ final class FloatingWindow {
 
     private boolean enabled() { return prefs.getBoolean("enabled", false); }
     private boolean granted() { return Settings.canDrawOverlays(host); }
+    private boolean captionsEnabled() { return prefs.getBoolean("captions_enabled", true); }
 
     JSONObject status() {
-        return PhoneService.json("ok", true, "enabled", enabled(), "granted", granted());
+        return PhoneService.json("ok", true, "enabled", enabled(), "granted", granted(),
+                "captions", captionsEnabled());
+    }
+
+    JSONObject setCaptionsEnabled(boolean on) {
+        prefs.edit().putBoolean("captions_enabled", on).apply();
+        if (!on) resetCaption();
+        syncWeb();
+        return status();
     }
 
     JSONObject toggle(boolean on) {
@@ -142,7 +151,7 @@ final class FloatingWindow {
 
     void syncWeb() {
         String mode = attached == null ? "" : panel == null ? "ball" : "panel";
-        boolean allowed = enabled() && granted();
+        boolean allowed = enabled() && granted() && captionsEnabled();
         boolean localConversion = allowed && Build.VERSION.SDK_INT >= 29 && CaptionChinese.converter != null;
         web.evaluateJavascript("window.XaFloating?.setMode(" + JSONObject.quote(mode)
                 + "," + allowed + "," + localConversion + ")", null);
@@ -175,7 +184,7 @@ final class FloatingWindow {
             return;
         }
         String text = data.optString("text");
-        if (text.isEmpty()) {
+        if (!captionsEnabled() || text.isEmpty()) {
             resetCaption();
             return;
         }

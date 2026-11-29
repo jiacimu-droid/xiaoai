@@ -65,7 +65,7 @@ test('native diagnostics stays reachable without a working WebView message bridg
 function routingEnv({enabled=true,role=true,decision='phone',request='打开我的QQ',guess=true,connectedAfterReads=1,classifierError=false,rawDecision=null}={}){
  const c={id:'role1',msgs:[{role:'u',type:'text',content:request}]}, events=[];
  let reads=0;
- const g={PhoneNative:{postMessage(raw){const m=JSON.parse(raw);const connected=enabled&&++reads>=connectedAfterReads;queueMicrotask(()=>this.onmessage({data:JSON.stringify({id:m.id,result:{ok:true,enabled,connected}})}));}},xaTaskEntry(){events.push('legacy');},scheduleAutoReply(){events.push('chat');},respond(){events.push('manual-chat');},buildSys(){return 'persona';},xaSkipTask(){}};
+ const g={PhoneNative:{postMessage(raw){const m=JSON.parse(raw);const connected=enabled&&++reads>=connectedAfterReads;queueMicrotask(()=>this.onmessage({data:JSON.stringify({id:m.id,result:{ok:true,enabled,connected}})}));}},xaTaskEntry(){events.push('legacy');},scheduleAutoReply(){events.push('chat');},respond(){events.push('manual-chat');},buildSys(_character,options){return options?.voiceCall?'call persona':'persona';},xaSkipTask(){}};
  const sandbox={window:g,document:{readyState:'loading',addEventListener(){},getElementById(){return null}},setTimeout(fn,ms){if(ms===350){queueMicrotask(fn);return 0;}return setTimeout(fn,ms);},clearTimeout,Map,JSON,cur:c,xaFeedAnswer:()=>false,xaTaskGuess:()=>guess,xaNow:()=>'',save(){},chatVisible:()=>false,renderMsgs(){},activeApi:()=>({}),sendChatRaw:async()=>{events.push('classify');if(classifierError)throw Error('503');return rawDecision??JSON.stringify({route:decision});},xaTaskOn:()=>role,XA_LIVE:{},xaAskStart(){events.push('real-task-confirm');},xaStart(){events.push('real-task-start');},replyModeOf:()=> 'auto',v1215Char:()=>c};
  vm.runInNewContext(js,sandbox);
  return {g,c,events};
@@ -73,7 +73,7 @@ function routingEnv({enabled=true,role=true,decision='phone',request='打开我�
 const settle=()=>new Promise(r=>setImmediate(r));
 test('real QQ command suppresses ordinary replies and starts without a second confirmation',async()=>{
  const {g,c,events}=routingEnv();g.xaTaskEntry(c,c.msgs[0].content);g.scheduleAutoReply(c);g.respond();await settle();
- assert.deepEqual(events,['real-task-start']);assert.match(g.buildSys(c),/真实 QQ/);
+ assert.deepEqual(events,['real-task-start']);assert.match(g.buildSys(c),/真实 QQ/);assert.match(g.buildSys(c,{voiceCall:true}),/^call persona/);
 });
 test('the first command waits briefly for a just-enabled service',async()=>{
  const {g,c,events}=routingEnv({connectedAfterReads:3});
@@ -203,4 +203,31 @@ test('classifier 503 or malformed output releases the ordinary chat route withou
   g.xaTaskEntry(c,request);g.scheduleAutoReply(c);await settle();
   assert.deepEqual(events,['classify','chat']);assert.equal(c.msgs.length,1);
  }
+});
+
+test('the floating subtitle setting changes independently of the overlay permission',async()=>{
+ const elements=new Map(), calls=[];
+ const element=()=>({
+  style:{},setAttribute(name,value){this[name]=value;},
+  insertAdjacentElement(_position,child){elements.set(child.id,child);}
+ });
+ elements.set('xaNativeRow',element());
+ const document={getElementById:id=>elements.get(id),createElement:element,addEventListener(){}};
+ const state={ok:true,enabled:true,granted:true,captions:true};
+ const rpc=async(action,args)=>{
+  calls.push({action,args});
+  if(action==='floating_caption_toggle')state.captions=args.enabled;
+  return {...state};
+ };
+ const install=js.slice(js.indexOf('function floatingSettings(){'),js.indexOf("if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',floatingSettings)"));
+ new Function('document','g','rpc','toast',install+'\nfloatingSettings();')(document,{},rpc,()=>{});
+ await Promise.resolve();
+ const captions=elements.get('xaFloatingCaptionToggle');
+ assert.equal(captions['aria-pressed'],'true');
+ await captions.onclick();
+ assert.equal(captions.textContent,'浮窗中文字幕 · 已关闭');
+ assert.equal(captions['aria-pressed'],'false');
+ assert.equal(elements.get('xaFloatingToggle').textContent,'系统聊天浮窗 · 已开启');
+ assert.deepEqual(calls.filter(call=>call.action!=='floating_status'),
+  [{action:'floating_caption_toggle',args:{enabled:false}}]);
 });

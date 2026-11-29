@@ -13127,10 +13127,14 @@ function callTtsToggle(){
  callRenderActions();
  callTip(callTtsOn?'語音朗讀已開啟':'語音朗讀已關掉，只出字幕');
 }
-function callSpeak(text,motion,zh){
+function callSpokenText(text){
+ // A legacy chat translation marker may still be emitted by old presets or model history.
+ return String(text??'').replace(/\[(?:ZH|譯|译|翻譯|翻译)\][\s\S]*$/i,'').trim();
+}
+function callSpeak(text,motion){
  if(!text)return;
  const floating=window.XaFloating;
- const caption=floating?.prepare(text,zh);
+ const caption=floating?.prepare(text);
  if(!callTtsOn){floating?.silent(caption);window.XaLive2D?.playSilentMotion(motion);callTip('朗讀已靜音（點揚聲器鈕可再開）');return;}
  let c=null;try{c=DB.get('ttsConfig',null);}catch(e){}
  if(!c||!c.key||!c.group||typeof minimaxSpeak!=='function'){
@@ -13179,16 +13183,16 @@ async function callSay(overlayText){
  callTip('接通中…');
  const session=callLog,visual=window.XaLive2D?.callMotionOptions();
  try{
-  const sys=buildSys(callChar)+'\n\n【語音通話模式】現在你們正在講電話，她剛說的話你會直接聽見。請用講電話的口吻回應：默認繁體中文，若對方指定語言就用指定的語言。回應口語、短句、一次 1~3 句、語氣比打字時更親更軟；不要加引號，不要寫動作旁白或場景描述，不要用 [語音]、[表情:xx] 這類標記，也不要反問「妳有聽到嗎」。';
-  const rawReply=await sendChat(cfg,[{role:'system',content:sys+(visual?.prompt||'')+(window.XaFloating?.captionPrompt()||'')}].concat(callHist.slice(-16)));
+  const sys=buildSys(callChar,{voiceCall:true})+'\n\n【語音通話模式】現在你們正在講電話，她剛說的話你會直接聽見。請用符合角色的口語短句回應，一次 1~3 句、語氣比打字時更親更軟；不要加引號，不要寫動作旁白或場景描述，不要用 [語音]、[表情:xx] 這類標記，也不要反問「妳有聽到嗎」。';
+  const rawReply=await sendChat(cfg,[{role:'system',content:sys+(visual?.prompt||'')}].concat(callHist.slice(-16)));
   if(callPhase==='idle'||session!==callLog)return;
-  const captioned=window.XaFloating?.splitReply(rawReply)||{reply:rawReply};
-  const {reply,motion}=visual?.parse(captioned.reply)||captioned;
-  let parts=[];try{parts=parseReply(reply)||[];}catch(e2){parts=[{type:'text',content:String(reply||'')}];}
+  const {reply,motion}=visual?.parse(rawReply)||{reply:rawReply};
+  const spoken=callSpokenText(reply);
+  let parts=[];try{parts=parseReply(spoken)||[];}catch(e2){parts=[{type:'text',content:spoken}];}
   const txt=(typeof xaSanitize==='function')?xaSanitize(parts.map(function(x){return String(x.content||'').trim();}).filter(Boolean).join(' ')).replace(/\s*\[(紅包|轉賬|轉帳|位置)\][^\n]*/g,''):parts.map(function(x){return x.content;}).join(' ').replace(/\s*\[(紅包|轉賬|轉帳|位置)\][^\n]*/g,'');
   const clean=String(txt||'').replace(/\s+/g,' ').trim();
   if(!clean){callTip('他這句沒講出內容，再問一次看看');}
-  else{callPush('ta',clean);callHist.push({role:'assistant',content:clean});callSpeak(clean,motion,captioned.zh);}
+  else{callPush('ta',clean);callHist.push({role:'assistant',content:clean});callSpeak(clean,motion);}
  }catch(e){if(callPhase==='idle'||session!==callLog)return;callTip('斷線：'+friendly(e));}
  callBusy=false;
  window.XaFloating?.refresh();
@@ -13413,7 +13417,7 @@ function toggleChatPreset(k){
  toast(cur.presets.length?('已選：'+cur.presets.map(x=>CHAT_PRESETS[x].name).join(' + ')):'這位角色的內置詞全部關掉了（本機不再用兜底硬塞）');
 }
 
-function buildSys(c){
+function buildSys(c,{voiceCall=false}={}){
 let p=`你在扮演角色「${c.name}」。${c.setting||''}`;
 const books=wbActive(c);
 /* v1206：世界書原文挪到 system 最後一塊（wbBlock），這裡不再提前塞，免得被兩萬字規則蓋掉 */
@@ -13442,7 +13446,9 @@ p+='\n\n標點規則：只用單個全形逗號「，」分隔短句；嚴禁出
 var _rp=replyPartsOf(c);
 if(_rp===0)p+='\n\n【訊息切分·依人設自己決定·硬性】發幾條完全由你自己判斷：話癆、激動、事情多的時候可以一口氣發三四條甚至更多；冷淡、忙碌、懶得講的時候就發一條，甚至只回兩個字。不要為了湊數硬拆，也不要從一句話中間截斷。\n★要分成幾條就務必真的換行：一條訊息佔一行，兩條之間再空一行，本機就是照你的換行切成好幾顆氣泡的——你不換行，對方看到的就是長長的一整塊。想清楚你這次要發幾條，然後就換幾行。';
 else p+='\n\n【訊息切分·硬性】把這次回覆盡量拆成 '+_rp+' 條短訊息：每條一行、條與條之間空一行；內容太短可以少於這個數，但不要湊數、也不要從一句話中間截斷。就算你不空行，本機也會自己幫你拆開。';
-p+='\n\n用繁體中文回覆，語氣自然口語，像真人發訊息，不長篇大論。';
+p+=voiceCall
+ ? '\n\n【通話語言】語言依角色的說話語言設定。設定為自動時，依人設、已建立的對話習慣與現場情境自然選擇，對方這輪明確指定語言時照該要求。只輸出角色會實際說出口的台詞。'
+ : '\n\n用繁體中文回覆，語氣自然口語，像真人發訊息，不長篇大論。';
 p+='\n\n【排版解禁·硬性】上面人設或內置創作規則裡，凡是「禁止断行」「禁止空行」「每次回复正文输出完整」「每轮回复代码输出完整」這類要求「把話說成一整塊」的規定，在本機聊天裡一律作廢：那是網頁或代碼排版規則，不是聊天規則。本機就是 IM 視窗，一條氣泡一句話才是對的，要分幾條就大膽換行。';
 p+='\n\n【轉場·硬性】不准拿「对了／對了」「说起来／說起來」「话说／話說」「突然想起」這種轉折詞當開頭硬切新話題——那一眼就看得出來是在換話題。上面內置規則裡那些要你「拋新鉤子」「跟你說個事然後說別的」的條目，是要你別在同一個親密點上打轉，不是要你每一輪都開新話題：要轉場就從你手上正在做的事長出來（剛看見什麼、剛聽見什麼、正在折什麼），或者乾脆不轉，先接住對方那一句。一輪回覆最多開一個新話頭，而且必須先把對方剛才的話接完再開；對方正在說自己的事時不准轉。';
 try{var _tc=(typeof timeContext==='function')?timeContext():'';if(_tc)p+='\n\n【時間】'+_tc;}catch(e){}
@@ -13453,8 +13459,8 @@ try{
   p+='\n\n【說話語言·硬性·優先級最高】你的每一次回覆都必須整則用「'+_sl+'」寫：對白、括號裡的動作與心情旁白、語音條內容、組件／卡片裡的每一個字，全部'+_sl+'，一個中文句子都不准出現（當 '+_sl+' 本身就是中文時則照該寫法）。'
      +'這條覆蓋本機之前與之後所有的「用繁體中文回覆」；人設裡寫他是中國人、講中文、用中文打字，也一律改成用'+_sl+'打字——國籍不決定他手機上的輸入法。'
      +'內置創作規則與範例全是中文的，那些只是範例，不准照著抄字句與標點；規則要的是節奏與活人感，不是中文本身。';
-  if(c&&c.translate)p+='\n\n【翻譯·硬性】因為上一條，對方看不慣'+_sl+'，所以每次回覆的最後請另外換一行，先寫一個標記 [譯] ，再接一句自然的繁體中文，把這次說的內容完整翻一遍。[譯] 必須出現、只能出現一次、必須頂在行首；不要用 markdown、不要加粗、不要把它夾在氣泡句子裡。';
- }else if(c&&c.translate){
+  if(!voiceCall&&c&&c.translate)p+='\n\n【翻譯·硬性】因為上一條，對方看不慣'+_sl+'，所以每次回覆的最後請另外換一行，先寫一個標記 [譯] ，再接一句自然的繁體中文，把這次說的內容完整翻一遍。[譯] 必須出現、只能出現一次、必須頂在行首；不要用 markdown、不要加粗、不要把它夾在氣泡句子裡。';
+ }else if(!voiceCall&&c&&c.translate){
   p+='\n\n【翻譯·硬性】平時照常用中文說話就好，這時不要輸出 [譯]。只有當某一則回覆你確實改用了非中文（日、英、韓、粵等）時，才在最後換一行用 [譯] 開頭補一句繁體中文翻譯；[譯] 只能出現一次並頂在行首。';
  }
 }catch(e){}
@@ -13462,8 +13468,8 @@ try{
   var _sl3=(c&&c.speakLang)||'自動';
   if(_sl3&&_sl3!=='自動'){
    p+='\n\n【語言鎖·本則 system 的最後一句·比上面任何「用繁體中文回覆」都新】'+_sl3+'。'+_sl3+'。'+_sl3+'。'
-    +'這次回覆從第一個字到最後一個字都是'+_sl3+'（含標點、含時間戳、含任何括號旁白）；開寫之前先確認自己沒有滑回中文，滑回去了就整則重寫。'
-    +'唯一例外：上一條要求你補的 [譯] 那行照原本語言翻成繁體中文。';
+    +'這次回覆從第一個字到最後一個字都是'+_sl3+'（含標點、含時間戳、含任何括號旁白）；開寫之前先確認自己沒有滑回其他語言，滑回去了就整則重寫。';
+   if(!voiceCall&&c.translate)p+='唯一例外：上一條要求你補的 [譯] 那行照原本語言翻成繁體中文。';
   }
  }catch(e){}
 try{if(c&&c.callMe)p+='\n\n【主動來電】對方偶爾會自己撥語音通話過來，這是本機隨機決定的，跟你寫什麼無關：你不要、也絕對不準輸出任何打電話的標記或指令去強行撥號，更不用自稱「我必須打給你」；接到了就自然地接，掛斷後可以隨口提一句。';}catch(e){}

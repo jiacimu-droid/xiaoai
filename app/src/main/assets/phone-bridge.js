@@ -92,16 +92,33 @@ function floatingSettings(){
  if(!row||document.getElementById('xaFloatingToggle'))return;
  const button=document.createElement('button');
  button.type='button';button.id='xaFloatingToggle';button.className='btn full ghost';
- button.style.margin='0 0 12px';button.textContent='系統聊天浮窗';
- let busy=false,state=null;
- const refresh=async()=>{state=await rpc('floating_status');button.textContent='系統聊天浮窗 · '+(state.enabled&&state.granted?'已開啟':state.enabled?'等待授權':'已關閉');};
- button.onclick=async()=>{if(busy)return;busy=true;try{
-  const current=await rpc('floating_status');
-  const result=await rpc('floating_toggle',{enabled:!(current.enabled&&current.granted)});
-  if(result.why)toast(result.why);
-  await refresh();
- }finally{busy=false;}};
+ button.style.margin='0 0 12px';button.textContent='系统聊天浮窗';
+ const captions=document.createElement('button');
+ captions.type='button';captions.id='xaFloatingCaptionToggle';captions.className='btn full ghost';
+ captions.style.margin='0 0 12px';captions.textContent='浮窗中文字幕';
+ let busy=false;
+ const refresh=async()=>{
+  const state=await rpc('floating_status');
+  if(!state.ok)return;
+  button.textContent='系统聊天浮窗 · '+(state.enabled&&state.granted?'已开启':state.enabled?'等待授权':'已关闭');
+  captions.textContent='浮窗中文字幕 · '+(state.captions?'已开启':'已关闭');
+  captions.setAttribute('aria-pressed',String(state.captions));
+ };
+ async function change(action, next){
+  if(busy)return;
+  busy=true;
+  try{
+   const state=await rpc('floating_status');
+   if(!state.ok){if(state.why)toast(state.why);return;}
+   const result=await rpc(action,{enabled:next(state)});
+   if(result.why)toast(result.why);
+   await refresh();
+  }finally{busy=false;}
+ }
+ button.onclick=()=>change('floating_toggle',state=>!(state.enabled&&state.granted));
+ captions.onclick=()=>change('floating_caption_toggle',state=>!state.captions);
  row.insertAdjacentElement('afterend',button);
+ button.insertAdjacentElement('afterend',captions);
  refresh();g.addEventListener?.('focus',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',floatingSettings);else floatingSettings();
@@ -260,7 +277,7 @@ g.xaTaskEntry=function(c,txt){
 g.scheduleAutoReply=function(c){if(held(c))return;return schedule.apply(this,arguments);};
 g.respond=function(){if(held(cur))return;return respond.apply(this,arguments);};
 if(typeof oldNeed==='function')g.respNeed=function(){if(held(cur))return;return oldNeed.apply(this,arguments);};
-g.buildSys=function(c){return sys(c)+'\n【真实手机与虚拟组件】真实手机操作只能通过独立手机任务和真实工具回执完成。不得在普通聊天中假称已经打开、点击、输入或发送。真实 QQ 与内置 QQ 装扮组件不同；不要用组件 JSON 冒充 Android 操作。';};
+g.buildSys=function(c,options){return sys(c,options)+'\n【真实手机与虚拟组件】真实手机操作只能通过独立手机任务和真实工具回执完成。不得在普通聊天中假称已经打开、点击、输入或发送。真实 QQ 与内置 QQ 装扮组件不同；不要用组件 JSON 冒充 Android 操作。';};
 })(window);
 
 /* Isolated model execution for the existing user-confirmed phone task.

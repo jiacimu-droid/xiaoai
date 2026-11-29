@@ -65,22 +65,23 @@ test('Chinese speech displays immediately using native simplification and no mod
   assert.equal(captions().at(-1).remaining, 3500);
 });
 
-test('Japanese playback uses inline simplified captions without sending them to speech synthesis', async () => {
+test('kanji-only Japanese uses the subtitle translator when the role speaks Japanese', async () => {
   const {api, captions, context, translations} = run();
   api.setMode('ball', true, true);
   context.callPhase = 'connected';
-  assert.match(api.captionPrompt(), /\[ZH\]/);
-  const line = api.splitReply('おやすみ。\n[ZH]晚安。[/ZH]');
-  assert.equal(line.reply, 'おやすみ。');
+  context.callChar.speakLang = '日本語';
   const audio = new EventTarget();
-  api.watch(audio, api.prepare(line.reply, line.zh), true);
+  api.watch(audio, api.prepare('深夜特急'), true);
+  assert.equal(translations[0].messages[1].content, '深夜特急');
+  translations[0].resolve('深夜特快列车');
+  await flush();
+  assert.deepEqual(captions(), []);
   audio.dispatchEvent(new Event('playing'));
-  assert.deepEqual(captions().at(-1), {text: '晚安。', simplify: true, remaining: null});
+  assert.deepEqual(captions().at(-1), {text: '深夜特快列车', simplify: true, remaining: null});
   audio.dispatchEvent(new Event('ended'));
   assert.equal(captions().at(-1).remaining, null);
   api.finishTurn();
   assert.equal(captions().at(-1).remaining, 3500);
-  assert.equal(translations.length, 0);
 });
 
 test('a slow translation gets a full reading window even when the original audio ended', async () => {
@@ -98,13 +99,15 @@ test('a slow translation gets a full reading window even when the original audio
   assert.deepEqual(captions().at(-1), {text: '明天见。', simplify: true, remaining: 3500});
 });
 
-test('live video and an audio failure can still display the latest simplified caption', () => {
-  const {api, captions, context} = run();
+test('live video and an audio failure can still display the latest simplified caption', async () => {
+  const {api, captions, context, translations} = run();
   api.setMode('ball', true, true);
   context.callPhase = 'connected';
   context.callVideoOn = true;
   const audio = new EventTarget();
-  const part = api.prepare('おかえり。', '回来啦。');
+  const part = api.prepare('おかえり。');
+  translations[0].resolve('回来啦。');
+  await flush();
   api.watch(audio, part);
   audio.dispatchEvent(new Event('error'));
   api.silent(part);
@@ -139,37 +142,63 @@ test('switching to the floating ball during playback publishes the current trans
   api.setMode('', true, true);
   context.callPhase = 'connected';
   const audio = new EventTarget();
-  api.watch(audio, api.prepare('まだ話してる。', '我还在说话。'));
+  api.watch(audio, api.prepare('まだ話してる。'));
   audio.dispatchEvent(new Event('playing'));
   assert.equal(captions().length, 0);
   api.setMode('ball', true, true);
+  translations[0].resolve('我还在说话。');
+  await flush();
   assert.equal(captions().at(-1).text, '我还在说话。');
   api.setMode('panel', true, true);
   assert.equal(captions().at(-1).text, '我还在说话。');
-  assert.equal(translations.length, 0);
+  assert.equal(translations.length, 1);
 });
 
-test('the actual voice-call reply keeps the translation out of the spoken text and history', async () => {
-  const {api, context} = run();
-  api.setMode('ball', true, true);
+test('the caption switch leaves the Japanese role prompt, call history and MiniMax input identical', async () => {
   const html = fs.readFileSync(require.resolve('../app/src/main/assets/index.html'), 'utf8');
-  const start = html.indexOf('async function callSay(overlayText)');
-  const callSaySource = html.slice(start, html.indexOf('function openRedPacketModal()', start));
-  const spoken = [];
-  Object.assign(context, {
-    callPhase: 'connected', callHist: [], callPush() {}, callTip() {},
-    document: {getElementById: () => null},
-    buildSys: () => 'role',
-    sendChat: async (cfg, messages) => {
-      assert.ok(messages[0].content.includes('[ZH]'));
-      return 'おやすみ。\n[ZH]晚安。[/ZH]';
-    },
-    friendly: error => { throw error; },
-    parseReply: text => [{content: text}],
-    callSpeak: (...args) => spoken.push(args)
-  });
-  await vm.runInContext(callSaySource + '\ncallSay("用日语说晚安")', context);
-  assert.equal(spoken[0][0], 'おやすみ。');
-  assert.equal(spoken[0][2], '晚安。');
-  assert.equal(context.callHist.at(-1).content, 'おやすみ。');
+  const functions = html.slice(html.indexOf('function callStopAudio('), html.indexOf('function openRedPacketModal()'))
+    + html.slice(html.indexOf('function buildSys(c,'), html.indexOf('function cleanPunct('));
+  const spoken = [], prompts = [];
+
+  for (const enabled of [false, true]) {
+    const {api, captions, context, translations} = run();
+    api.setMode('ball', enabled, true);
+    Object.assign(context, {
+      callPhase: 'connected', callHist: [], callPush() {}, callTip() {}, callTtsOn: true,
+      callSpeechRequest: 0, callAudio: null, callRenderCaps() {},
+      document: {getElementById: () => null},
+      DB: {get: (key, fallback) => key === 'ttsConfig' ? {key: 'tts', group: 'group'} : fallback},
+      wbActive: () => [], replyPartsOf: () => 1,
+      Audio: class extends EventTarget { play() { this.dispatchEvent(new Event('playing')); return Promise.resolve(); } },
+      URL: {revokeObjectURL() {}},
+      minimaxSpeak: async text => { spoken.push(text); return 'blob:audio'; },
+      sendChat: async (cfg, messages) => {
+        prompts.push(messages[0].content);
+        // A provider may still emit an old chat translation marker despite the call prompt.
+        return 'おやすみ。\n[譯]晚安。';
+      },
+      friendly: error => { throw error; },
+      parseReply: text => [{content: text}]
+    });
+    Object.assign(context.callChar, {speakLang: '日本語', translate: true});
+    await vm.runInContext(functions + '\ncallSay("晚安")', context);
+    await flush();
+    assert.equal(context.callHist.at(-1).content, 'おやすみ。');
+    if (enabled) {
+      assert.equal(translations[0].messages[1].content, 'おやすみ。');
+      translations[0].resolve('晚安。');
+      await flush();
+      assert.equal(captions().at(-1).text, '晚安。');
+      api.setMode('ball', false, true);
+      assert.deepEqual(captions().at(-1), {text: ''});
+      assert.equal(api.prepare('またね。'), null);
+    } else assert.equal(translations.length, 0);
+
+    const ordinaryChat = vm.runInContext('buildSys(callChar)', context);
+    assert.match(ordinaryChat, /【翻譯·硬性】/);
+  }
+  assert.deepEqual(spoken, ['おやすみ。', 'おやすみ。']);
+  assert.equal(prompts[0], prompts[1]);
+  assert.match(prompts[0], /【說話語言·硬性·優先級最高】[^\n]+日本語/);
+  assert.doesNotMatch(prompts[0], /【翻譯·硬性】|\[譯\]|\[ZH\]|默認繁體中文/);
 });

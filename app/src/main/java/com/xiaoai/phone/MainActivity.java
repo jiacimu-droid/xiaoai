@@ -106,6 +106,10 @@ public final class MainActivity extends Activity {
                     java.util.function.Consumer<JSONObject> respond=r->runOnUiThread(()->{try{reply.postMessage(PhoneService.json("id",id,"result",r).toString());}catch(Exception ignored){}});
                     String action=command.optString("action");
                     if("floating_status".equals(action)){respond.accept(floating.status());return;}
+                    if("floating_caption_toggle".equals(action)){
+                        if(!resumed){respond.accept(PhoneService.result(false,"请回到小爱机设置浮窗字幕",""));return;}
+                        respond.accept(floating.setCaptionsEnabled(command.optBoolean("enabled")));return;
+                    }
                     if("floating_toggle".equals(action)){
                         if(!resumed){respond.accept(PhoneService.result(false,"請先回到小愛機設定浮窗",""));return;}
                         respond.accept(floating.toggle(command.optBoolean("enabled")));return;

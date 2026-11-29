@@ -4,7 +4,7 @@
 const bridge = window.PhoneNative;
 if (!bridge || typeof bridge.postMessage !== 'function') return;
 
-const linger = 3500, translationTimeout = 16000;
+const linger = 3500, translationTimeout = 25000;
 let mode = '', lastState = '', scheduled = false;
 let captionsEnabled = false, canSimplify = false;
 let avatarSource = '', avatarData = '';
@@ -109,20 +109,6 @@ function send(key, text) {
   return true;
 }
 
-function captionPrompt(segmented = false) {
-  if (!captionsEnabled) return '';
-  return segmented
-    ? '\n每個 speech 片段可加 zh 字段（該片段的簡體中文字幕）。如果 text 是外語，必須填對應的 zh。zh 只用於字幕，text 保持原來的語言。'
-    : '\n若用外語說話，先輸出原語言台詞，再在末尾附上 [ZH]對應的簡體中文譯文[/ZH]。中文台詞可以直接輸出。方括號段只用於字幕。';
-}
-
-function splitReply(raw) {
-  const reply = String(raw || '');
-  const match = reply.match(/\[ZH\]([\s\S]*?)(?:\[\/ZH\]|$)/i);
-  if (!match) return {reply, zh: ''};
-  return {reply: reply.replace(match[0], '').trim(), zh: match[1].trim()};
-}
-
 function stillCurrent(part) {
   return part && part.session === callLog && callConnected()
     && (part === pendingCaption || part === playingCaption);
@@ -167,13 +153,15 @@ function translate(part) {
   }).catch(() => { if (!request.signal.aborted) failed(); }).finally(() => clearTimeout(timer));
 }
 
-function prepare(text, zh = '') {
+function prepare(text) {
   const source = String(text || '').trim().slice(0, 1800);
   if (!captionsEnabled || !callConnected() || !source) return null;
   discard(pendingCaption);
+  const language = callChar?.speakLang || '自動';
+  const canBeChinese = language === '自動' || language.startsWith('中文') || language === '粵語';
   const nonHanLetters = source.replace(/\p{Script=Han}/gu, '');
-  const local = canSimplify && !/\p{L}/u.test(nonHanLetters);
-  const part = {session: callLog, source, local, zh: String(zh || '').trim().slice(0, 1000)};
+  const local = canSimplify && canBeChinese && !/\p{L}/u.test(nonHanLetters);
+  const part = {session: callLog, source, local};
   pendingCaption = part;
   translate(part);
   return part;
@@ -235,7 +223,7 @@ function setMode(next, enabled, localConversion) {
   translate(playingCaption);
 }
 
-window.XaFloating = {setMode, refresh, send, captionPrompt, splitReply, prepare, discard, watch, silent, reset,
+window.XaFloating = {setMode, refresh, send, prepare, discard, watch, silent, reset,
   finishTurn() { finish(playingCaption); },
   callChanged() { if (!callConnected()) reset(); refresh(); }};
 })();
