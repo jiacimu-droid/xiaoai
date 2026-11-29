@@ -62,11 +62,11 @@ test('native diagnostics stays reachable without a working WebView message bridg
  assert.equal(window.location.href,'/accessibility-diagnostics');
 });
 
-function routingEnv({enabled=true,role=true,decision='phone',request='打开我的QQ',guess=true,connectedAfterReads=1}={}){
+function routingEnv({enabled=true,role=true,decision='phone',request='打开我的QQ',guess=true,connectedAfterReads=1,classifierError=false,rawDecision=null}={}){
  const c={id:'role1',msgs:[{role:'u',type:'text',content:request}]}, events=[];
  let reads=0;
  const g={PhoneNative:{postMessage(raw){const m=JSON.parse(raw);const connected=enabled&&++reads>=connectedAfterReads;queueMicrotask(()=>this.onmessage({data:JSON.stringify({id:m.id,result:{ok:true,enabled,connected}})}));}},xaTaskEntry(){events.push('legacy');},scheduleAutoReply(){events.push('chat');},respond(){events.push('manual-chat');},buildSys(){return 'persona';},xaSkipTask(){}};
- const sandbox={window:g,document:{readyState:'loading',addEventListener(){},getElementById(){return null}},setTimeout(fn,ms){if(ms===350){queueMicrotask(fn);return 0;}return setTimeout(fn,ms);},clearTimeout,Map,JSON,cur:c,xaFeedAnswer:()=>false,xaTaskGuess:()=>guess,xaNow:()=>'',save(){},chatVisible:()=>false,renderMsgs(){},activeApi:()=>({}),sendChatRaw:async()=>JSON.stringify({route:decision}),xaTaskOn:()=>role,XA_LIVE:{},xaAskStart(){events.push('real-task-confirm');},xaStart(){events.push('real-task-start');},replyModeOf:()=> 'auto',v1215Char:()=>c};
+ const sandbox={window:g,document:{readyState:'loading',addEventListener(){},getElementById(){return null}},setTimeout(fn,ms){if(ms===350){queueMicrotask(fn);return 0;}return setTimeout(fn,ms);},clearTimeout,Map,JSON,cur:c,xaFeedAnswer:()=>false,xaTaskGuess:()=>guess,xaNow:()=>'',save(){},chatVisible:()=>false,renderMsgs(){},activeApi:()=>({}),sendChatRaw:async()=>{events.push('classify');if(classifierError)throw Error('503');return rawDecision??JSON.stringify({route:decision});},xaTaskOn:()=>role,XA_LIVE:{},xaAskStart(){events.push('real-task-confirm');},xaStart(){events.push('real-task-start');},replyModeOf:()=> 'auto',v1215Char:()=>c};
  vm.runInNewContext(js,sandbox);
  return {g,c,events};
 }
@@ -188,4 +188,19 @@ test('missing WebView bridge has a usable status and diagnostic fallback',async(
  vm.runInNewContext(js,{window,document});
  const result=await window.xaNativeWaitForConnection();assert.equal(result.connected,false);assert.match(result.why,/原生橋接/);
  await window.xaNativeToggle();assert.equal(window.location.href,'/accessibility-diagnostics');
+});
+
+test('first-person token usage update goes straight to ordinary chat',async()=>{
+ for(const request of ['我去看看token用多少了','我先看看 Token 用量','我準備去看看手機']){
+  const {g,c,events}=routingEnv({request,guess:true,decision:'phone',classifierError:true});
+  g.xaTaskEntry(c,request);g.scheduleAutoReply(c);await settle();
+  assert.deepEqual(events,['chat']);assert.equal(c.msgs.length,1);
+ }
+});
+test('classifier 503 or malformed output releases the ordinary chat route without an error bubble',async()=>{
+ for(const options of [{classifierError:true},{rawDecision:'not json'}]){
+  const request='看看现在怎么样';const {g,c,events}=routingEnv({request,guess:true,...options});
+  g.xaTaskEntry(c,request);g.scheduleAutoReply(c);await settle();
+  assert.deepEqual(events,['classify','chat']);assert.equal(c.msgs.length,1);
+ }
 });

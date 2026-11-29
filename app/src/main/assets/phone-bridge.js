@@ -87,6 +87,24 @@ g.xaNotifyStatus=()=>rpc('notify_status');
 g.xaNotifyPost=(title,body,kind)=>rpc('notify_post',{title:String(title||'').slice(0,80),body:String(body||'').slice(0,400),kind:String(kind||'chat')});
 g.xaNotifyAsk=()=>rpc('notify_permission');
 g.xaNotifyClear=()=>rpc('notify_clear');
+function floatingSettings(){
+ const row=document.getElementById('xaNativeRow');
+ if(!row||document.getElementById('xaFloatingToggle'))return;
+ const button=document.createElement('button');
+ button.type='button';button.id='xaFloatingToggle';button.className='btn full ghost';
+ button.style.margin='0 0 12px';button.textContent='系統聊天浮窗';
+ let busy=false,state=null;
+ const refresh=async()=>{state=await rpc('floating_status');button.textContent='系統聊天浮窗 · '+(state.enabled&&state.granted?'已開啟':state.enabled?'等待授權':'已關閉');};
+ button.onclick=async()=>{if(busy)return;busy=true;try{
+  const current=await rpc('floating_status');
+  const result=await rpc('floating_toggle',{enabled:!(current.enabled&&current.granted)});
+  if(result.why)toast(result.why);
+  await refresh();
+ }finally{busy=false;}};
+ row.insertAdjacentElement('afterend',button);
+ refresh();g.addEventListener?.('focus',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',floatingSettings);else floatingSettings();
 function lockSettings(){
  const row=document.getElementById('xaNativeRow');
  if(!row||typeof document.createElement!=='function')return;
@@ -197,7 +215,9 @@ g.xaTaskEntry=function(c,txt){
  if(xaFeedAnswer(c,txt)){route.set(c,{message:latest(c)});return;}
  const request=compact(txt),directive=request.split(/[：:]/,1)[0];
  const explicit=!virtual(directive)&&!/(?:会怎样|會怎樣|教程|怎么打开|怎麼打開|是什么意思|是什麼意思)/.test(directive)&&(directApp.test(request)||outbound(request)||lockIntent(request));
- if(!explicit&&!xaTaskGuess(txt))return;
+ // First-person status updates are ordinary conversation, not instructions to operate Android.
+ const selfUpdate=/^我(?:先|去|要|准备|準備|打算|等会|等會|待会|待會|自己|现在|現在|刚|剛|来|來)/.test(request)&&!/(?:[，,。！？；;]|然后|然後)(?:你|请|請|帮我|幫我|替我)/.test(request);
+ if(!explicit&&(selfUpdate||!xaTaskGuess(txt)))return;
  const message=latest(c);if(!message)return;
  if(held(c))return;
  route.set(c,{message});
@@ -208,12 +228,17 @@ g.xaTaskEntry=function(c,txt){
      const cfg=activeApi();
      if(!cfg)decision='chat';
      else{
-       const raw=await (g.xaPhoneClassify||sendChatRaw)(cfg,[{role:'system',content:'判断最新一句是否明确要求操作真实 Android 手机。只返回 JSON {"route":"phone"} 或 {"route":"chat"}。按用户指令打开应用、点击屏幕、查看真实应用属于 phone。小爱机内置组件、闲聊问句、举例、角色扮演或仅讨论操作都属于 chat。'}, {role:'user',content:JSON.stringify({request:txt,recent:(c.msgs||[]).filter(m=>m.type==='text').slice(-5).map(m=>({role:m.role,text:String(m.content||'').slice(0,500)}))})}],{maxTokens:100,noDigest:true});
+       const raw=await (g.xaPhoneClassify||sendChatRaw)(cfg,[{role:'system',content:'判断最新一句是否明确要求操作真实 Android 手机。只返回 JSON {"route":"phone"} 或 {"route":"chat"}。按用户指令打开应用、点击屏幕、查看真实应用属于 phone。小爱机内置组件、闲聊问句、举例、角色扮演、用户描述自己要做什么（例如我去看看 token 用了多少）或仅讨论操作都属于 chat。不确定时返回 chat。'}, {role:'user',content:JSON.stringify({request:txt,recent:(c.msgs||[]).filter(m=>m.type==='text').slice(-5).map(m=>({role:m.role,text:String(m.content||'').slice(0,500)}))})}],{maxTokens:100,noDigest:true});
        const cleaned=String(raw||'').trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi,'');
        decision=JSON.parse(cleaned).route;
      }
     }
-   }catch(e){if(latest(c)===message)report(c,'暂时无法判断这句是不是手机操作指令：'+String(e.message||e));return;}
+   }catch(e){
+    // An auxiliary classifier must never replace the role's reply or keep the chat held.
+    // No native action is permitted on an unclassified request.
+    decision='chat';
+    console.warn('Phone intent classifier unavailable; falling back to chat',e?.name||'Error');
+   }
    if(latest(c)!==message)return;
    if(decision!=='phone'){
      // Let sendUser finish its synchronous dispatch while this message is still held.

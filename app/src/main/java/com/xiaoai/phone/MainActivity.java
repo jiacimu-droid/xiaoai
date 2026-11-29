@@ -22,6 +22,8 @@ import java.util.TreeSet;
 public final class MainActivity extends Activity {
     private static final String ORIGIN="https://appassets.androidplatform.net";
     private WebView web;
+    private android.widget.FrameLayout webHost;
+    private FloatingWindow floating;
     private ValueCallback<Uri[]> chooser;
     private boolean resumed;
     private BackupFiles backupFiles;
@@ -39,7 +41,10 @@ public final class MainActivity extends Activity {
     };
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        web=new WebView(this); setContentView(web);
+        web=new WebView(this);
+        webHost=new android.widget.FrameLayout(this);
+        webHost.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(webHost);
+        floating=new FloatingWindow(this,webHost,web);
         WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
         // Call TTS arrives asynchronously after synthesis; a prior tap is no longer a media gesture.
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -93,6 +98,11 @@ public final class MainActivity extends Activity {
                     JSONObject req=new JSONObject(raw); String id=req.getString("id"); requestId=id; JSONObject command=req.getJSONObject("command");
                     java.util.function.Consumer<JSONObject> respond=r->runOnUiThread(()->{try{reply.postMessage(PhoneService.json("id",id,"result",r).toString());}catch(Exception ignored){}});
                     String action=command.optString("action");
+                    if("floating_status".equals(action)){respond.accept(floating.status());return;}
+                    if("floating_toggle".equals(action)){
+                        if(!resumed){respond.accept(PhoneService.result(false,"請先回到小愛機設定浮窗",""));return;}
+                        respond.accept(floating.toggle(command.optBoolean("enabled")));return;
+                    }
                     if("status".equals(action)){statusReply=reply;respond.accept(status());return;}
                     if("accessibility_diagnostics_report".equals(action)){
                         respond.accept(PhoneService.json("ok",true,"report",AccessibilityDiagnostics.report(this,true,statusReply!=null)));
@@ -223,14 +233,16 @@ public final class MainActivity extends Activity {
         catch(RuntimeException error){statusReply=null;AccessibilityDiagnostics.fault(this,"網頁狀態推送",error);}
     }
     @Override protected void onResume(){
-        super.onResume();resumed=true;publishStatus();
+        super.onResume();resumed=true;if(floating!=null)floating.onResume();publishStatus();
         // Huawei's permission UI may return before the service binding finishes.
         // Recheck briefly; never treat a settings grant as a real connection.
         statusHandler.removeCallbacks(refreshStatus);
         for(long delay:new long[]{250,750,1500,3000,6000})statusHandler.postDelayed(refreshStatus,delay);
     }
-    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);if(speechInput!=null)speechInput.onPermissionResult(request);}
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);if(speechInput!=null)speechInput.onPermissionResult(request);if(resumed&&floating!=null)floating.refreshService();}
     @Override protected void onPause(){if(speechInput!=null)speechInput.onPause();resumed=false;statusHandler.removeCallbacks(refreshStatus);super.onPause();}
+    @Override protected void onStop(){super.onStop();if(floating!=null&&!isFinishing())floating.onBackground();}
+    @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);if(floating!=null)floating.onConfigurationChanged();}
     @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(live2d!=null&&live2d.onResult(r,c,d))return;if(backupFiles!=null&&backupFiles.onResult(r,c,d))return;if(r==42&&chooser!=null){chooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,d));chooser=null;}}
     @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
     @Override protected void onDestroy(){
@@ -243,6 +255,7 @@ public final class MainActivity extends Activity {
         if(live2d!=null)live2d.close();
         if(speechInput!=null)speechInput.close();
         if(chooser!=null){chooser.onReceiveValue(null);chooser=null;}
+        if(floating!=null)floating.close();
         if(web!=null)web.destroy();
         super.onDestroy();
     }
