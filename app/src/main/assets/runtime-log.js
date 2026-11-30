@@ -407,3 +407,146 @@ Object.assign(window, {
 xaLogCss();
 xaLogBoot();
 })();
+
+// ===== Component delivery and moment publishing reliability =====
+(function installComponentMomentFix(){
+  'use strict';
+  if(typeof cxGate!=='function'||typeof DB==='undefined'||typeof IDBX==='undefined')return;
+  CX_RE=/[\[［【]\s*(?:組件|组件|小組件|小组件)\s*[:：]\s*(letter|iphone|qq)\s*[\]］】]([\s\S]*?)[\[［【]\s*\/\s*(?:組件|组件|小組件|小组件)\s*[\]］】]/gi;
+  cxGate=function(c,parts){
+    if(!Array.isArray(parts))return parts;
+    var allowed=cxKinds(c),kept=false;
+    return parts.filter(function(p){
+      if(!p||p.type!=='card')return true;
+      var k=String(p.kind||'').toLowerCase();
+      if(kept||allowed.indexOf(k)<0)return false;
+      p.kind=k;kept=true;return true;
+    });
+  };
+  var oldPrompt=cxPrompt;
+  cxPrompt=function(c){
+    var p=oldPrompt(c);
+    if(!p)return p;
+    var at=p.indexOf('\n\n【發不發·硬性·先讀這條】');
+    if(at>=0)p=p.slice(0,at);
+    return p+'\n\n【主動分享】已允許的組件由你自主決定是否發送，不必等對方開口。想分享日常、寫信、展示QQ造型或回應請求時，均可自然附一個組件；不要為了湊數發送，不要無意義重複。一次最多一個。正文自然說話，不要重複 JSON。iPhone 是你自己的手機，其他角色的動態由系統補充。';
+  };
+  var queue=Promise.resolve(),publishing=false,pmToken=0,pmReading=false,gzToken=0,gzReading=false;
+  function persist(value){
+    var snapshot=JSON.parse(JSON.stringify(value));
+    var job=queue.catch(function(){}).then(async function(){
+      var big=false;IDBX.walk(snapshot,function(p,k,v){if(IDBX.big(v))big=true;});
+      if(big){
+        try{await IDBX.overflow('moments',snapshot);return;}
+        catch(error){
+          try{localStorage.setItem('moments',JSON.stringify(snapshot));window.__IDBM.moments=snapshot;return;}
+          catch(_){throw error;}
+        }
+      }
+      localStorage.setItem('moments',JSON.stringify(snapshot));window.__IDBM.moments=snapshot;
+    });
+    queue=job;return job;
+  }
+  var originalSet=DB.set;
+  DB.set=function(key,value){
+    if(key!=='moments')return originalSet.apply(this,arguments);
+    try{persist(value).catch(function(e){console.warn('[moments] save failed',e);});return true;}
+    catch(e){console.warn('[moments] save failed',e);return false;}
+  };
+  function readImage(file){
+    return new Promise(function(resolve,reject){
+      var reader=new FileReader();
+      reader.onerror=reader.onabort=function(){reject(new Error('圖片讀取失敗'));};
+      reader.onload=function(){
+        var im=new Image();
+        im.onerror=function(){reject(new Error('圖片格式無法讀取'));};
+        im.onload=function(){try{
+          var scale=Math.min(1,960/Math.max(im.width,im.height));
+          if(!Number.isFinite(scale)||!im.width||!im.height)throw new Error('圖片尺寸無效');
+          var cv=document.createElement('canvas');
+          cv.width=Math.max(1,Math.round(im.width*scale));cv.height=Math.max(1,Math.round(im.height*scale));
+          var ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+          ctx.drawImage(im,0,0,cv.width,cv.height);
+          var data=cv.toDataURL('image/jpeg',0.8);
+          if(!/^data:image\//.test(data))throw new Error('圖片壓縮失敗');
+          resolve(data);
+        }catch(e){reject(e);}};
+        im.src=reader.result;
+      };
+      try{reader.readAsDataURL(file);}catch(e){reject(e);}
+    });
+  }
+  async function commitPost(post){
+    if(publishing)return false;publishing=true;
+    moments.unshift(post);
+    try{await persist(moments);return true;}
+    catch(e){
+      var i=moments.indexOf(post);if(i>=0)moments.splice(i,1);
+      persist(moments).catch(function(){});
+      console.warn('[moments] publish failed',e);
+      toast('動態未保存：圖片存檔或儲存空間不足，草稿已保留，請重試');return false;
+    }finally{publishing=false;}
+  }
+  var oldOpenSingle=openNewMomentModal;
+  openNewMomentModal=function(){
+    if(publishing)return;
+    pmToken++;pmReading=false;tmpMomentImg=null;return oldOpenSingle.apply(this,arguments);
+  };
+  loadMomentImg=async function(inp){
+    if(publishing)return;
+    var f=inp.files&&inp.files[0];if(!f)return;
+    var token=++pmToken;pmReading=true;inp.value='';
+    try{
+      var data=await readImage(f);
+      if(token!==pmToken)return;
+      var prev=document.getElementById('pmImgPrev');if(!prev)return;
+      tmpMomentImg=data;prev.innerHTML='<img src="'+data+'" style="max-height:80px;border-radius:8px">';
+    }catch(e){if(token===pmToken)toast('圖片讀取失敗，請重選');}
+    finally{if(token===pmToken)pmReading=false;}
+  };
+  submitNewMoment=async function(){
+    if(pmReading)return toast('圖片正在讀取，請稍後再發表');
+    if(publishing)return;
+    var field=document.getElementById('pmText');if(!field)return;
+    var content=field.value.trim();
+    if(!content&&!tmpMomentImg)return toast('請輸入動態文字或選擇圖片');
+    var now=Date.now(),token=pmToken;
+    var post={id:'m_'+now,ts:now,authorName:userProfile.name||'用戶',authorAv:userProfile.avatar||'',time:clockOf(now),content:content,img:tmpMomentImg||'',likes:[],comments:[]};
+    if(!await commitPost(post))return;
+    if(token===pmToken){tmpMomentImg=null;closeModal();}
+    renderMoments();toast('動態發布成功');
+  };
+  var oldOpenMulti=openMomentComposer,oldCloseMulti=closeMomentComposer;
+  openMomentComposer=function(){
+    if(publishing)return;
+    gzToken++;gzReading=false;return oldOpenMulti.apply(this,arguments);
+  };
+  closeMomentComposer=function(){
+    if(publishing)return;
+    gzToken++;gzReading=false;return oldCloseMulti.apply(this,arguments);
+  };
+  momentComposerPick=async function(inp){
+    if(gzReading||publishing)return toast('圖片正在處理，請稍後再選');
+    var files=Array.from((inp&&inp.files)||[]).slice(0,Math.max(0,9-gzPending.length));
+    if(inp)inp.value='';if(!files.length)return;
+    var token=gzToken;gzReading=true;
+    try{
+      var results=await Promise.allSettled(files.map(readImage));
+      if(token!==gzToken)return;
+      results.forEach(function(r){if(r.status==='fulfilled'&&gzPending.length<9)gzPending.push(r.value);});
+      gzRenderPreviews();
+      if(results.some(function(r){return r.status==='rejected';}))toast('部分圖片讀取失敗，請重選');
+    }finally{if(token===gzToken)gzReading=false;}
+  };
+  momentComposerPublish=async function(){
+    if(gzReading)return toast('圖片正在讀取，請稍後再發表');
+    if(publishing)return;
+    var field=document.getElementById('gzPostText'),content=((field&&field.value)||'').trim();
+    if(!content&&!gzPending.length)return toast('請輸入動態文字或選擇圖片');
+    var now=Date.now(),token=gzToken;
+    var post={id:'m_'+now,ts:now,authorName:gzMeName(),authorAv:userProfile.avatar||'',time:clockOf(now),content:content,img:gzPending[0]||'',imgs:gzPending.slice(),likes:[],comments:[]};
+    if(!await commitPost(post))return;
+    if(token===gzToken)closeMomentComposer();
+    renderMoments();toast('動態發布成功');
+  };
+})();
