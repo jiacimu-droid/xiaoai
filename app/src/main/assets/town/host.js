@@ -6,13 +6,16 @@
  if(!desktopItems.some(i=>i.key===key)){desktopItems.push({type:'app',key,span:1});DB.set('desktopItems',desktopItems)}
  renderDesktop();
  let frame=null;
+ const orient=enabled=>{try{window.PhoneNative?.postMessage(JSON.stringify({event:'town_orientation',enabled}))}catch(e){console.warn(e)}};
+ const close=()=>{if(!frame)return;frame.remove();frame=null;orient(false)};
+ window.__closeTownGame=()=>{if(!frame){orient(false);return}const f=frame;f.contentWindow.postMessage({channel:'hanamizaka-host',type:'exit-request'},'*');setTimeout(()=>{if(frame===f)close()},250)};
  const original=handleAppClick;
  handleAppClick=function(id){if(id!==key)return original.apply(this,arguments);if(document.getElementById('home')?.classList.contains('editing')||frame)return;
- frame=document.createElement('iframe');frame.src='town/index.html';frame.title='花见坂';frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483646;background:#acccba';document.body.append(frame);frame.focus()};
+ frame=document.createElement('iframe');frame.src='town/index.html';frame.title='花见坂';frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483646;background:#acccba';document.body.append(frame);orient(true);frame.focus()};
  addEventListener('message',async e=>{
   if(!frame||e.source!==frame.contentWindow||e.data?.channel!=='hanamizaka')return;
   const d=e.data,source=e.source,reply=payload=>{if(source===frame?.contentWindow)source.postMessage({channel:'hanamizaka-host',...payload},'*')};
-  if(d.type==='exit'){frame.remove();frame=null;return}
+  if(d.type==='exit'){close();return}
   if(d.type==='roster'){reply({type:'roster',list:chars.filter(c=>c&&c.id!=null).map(c=>({id:String(c.id),name:c.remark||c.name||'旅伴'}))});return}
   if(d.type!=='chat')return;
   try{let c=chars.find(c=>String(c.id)===d.id),cfg=activeApi();if(!c)throw Error('通讯录里找不到这位角色');if(!cfg)throw Error('请先在小爱机设置里选择模型');

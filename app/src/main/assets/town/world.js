@@ -10,12 +10,23 @@ for(let [id,[v,f,colors]] of Object.entries(MODEL)){let pos=[],col=[],pal=colors
 function model(id,x,y,z){let m=new T.Mesh(geos[id],colored);scene.add(m);m.position.set(x,y,z);return m}
 const matrix=new T.Object3D();function setInstance(mesh,i,[x,y,z,s,r]){matrix.position.set(x,y,z);matrix.rotation.set(0,r,0);matrix.scale.setScalar(s);matrix.updateMatrix();mesh.setMatrixAt(i,matrix.matrix)}
 function batch(g,m,list){let o=new T.InstancedMesh(g,m,list.length);list.forEach((p,i)=>setInstance(o,i,p));scene.add(o);return o}
-model('meadow',0,0,0);model('path',0,0,0);
-const hemi=new T.HemisphereLight(0xfff3da,0xa2b58e,1.6),sun=new T.DirectionalLight(0xffedc8,1.4);sun.position.set(-35,55,25);scene.add(hemi,sun);
+
+function ground(id,base){
+ const m=model(id,0,0,0),p=m.geometry.attributes.position,uv=[];
+ for(let i=0;i<p.count;i++)uv.push(p.getX(i)*.19,p.getZ(i)*.19);
+ m.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ const c=document.createElement('canvas');c.width=c.height=32;const ctx=c.getContext('2d');let s=812;
+ for(let y=0;y<32;y++)for(let x=0;x<32;x++){s=(s*1664525+1013904223)>>>0;let v=base+((s>>>27)%5)*12;ctx.fillStyle='rgb('+v+','+v+','+Math.max(0,v-9)+')';ctx.fillRect(x,y,1,1)}
+ const tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.magFilter=T.NearestFilter;tex.minFilter=T.NearestFilter;tex.generateMipmaps=false;
+ m.material=colored.clone();m.material.map=tex;m.material.color.set('#d5d1c6');
+}
+ground('meadow',154);ground('path',184);
+
+const hemi=new T.HemisphereLight(0xdcd7ed,0x69685c,1.1),sun=new T.DirectionalLight(0xffedc8,1.4);sun.position.set(-35,55,25);scene.add(hemi,sun);
 const walls=[],sites=[],houses=[],lights=[],flowers=[],wings=[],decor=[];
 function wall(x,z,w,d){walls.push({x,z,w:w/2,d:d/2})}
 function site(type,name,x,z,props={}){const s={type,name,x,z,...props};sites.push(s);return s}
-function sign(text,x,y,z,w){let c=document.createElement('canvas');c.width=256;c.height=70;let p=c.getContext('2d');p.fillStyle='#775a44';p.fillRect(0,0,256,70);p.strokeStyle='#d4be92';p.strokeRect(4,4,248,62);p.font='bold 37px serif';p.textAlign='center';p.fillStyle='#fff0cf';p.fillText(text,128,48);let tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;let m=new T.Mesh(new T.PlaneGeometry(w,w*70/256),new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));scene.add(m);m.position.set(x,y,z);return m}
+function sign(text,x,y,z,w){let c=document.createElement('canvas');c.width=256;c.height=70;let p=c.getContext('2d');p.fillStyle='#775a44';p.fillRect(0,0,256,70);p.strokeStyle='#d4be92';p.strokeRect(4,4,248,62);p.font='bold 37px serif';p.textAlign='center';p.fillStyle='#fff0cf';p.fillText(text,128,48);let tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.NearestFilter;tex.minFilter=T.NearestFilter;tex.generateMipmaps=false;let m=new T.Mesh(new T.PlaneGeometry(w,w*70/256),new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));scene.add(m);m.position.set(x,y,z);return m}
 for(let [id,name,x,z] of [['flower','花乃屋',-5,-11],['bread','麦日和',5,-21],['home','风铃小屋',-4,-33]]){
  model(id,x,0,z);let cover=[model(id+'Cover',x,0,z),sign(name,x,2.97,z+2.72,2.05)];houses.push({id,name,x,z,cover});site(id,name,x,z+.22,{range:2.35});wall(x,z-2.35,6,.22);for(let dx of [-2.95,2.95])wall(x+dx,z,.22,4.8);for(let dx of [-2,2])wall(x+dx,z+2.33,2,.25);wall(x-1.3,z-1.88,2.9,.62);wall(x+1.7,z-1.3,1.95,.95);wall(x-2.44,z+1.75,.68,.68);
  if(id==='home')wall(x-1.7,z+.48,1.5,2);for(let dx of [-1.98,1.98])lights.push({o:part(scene,box,'#ffda90',x+dx,1.67,z+2.536,1.36,1.23,.012),house:id});
@@ -49,3 +60,14 @@ batch(new T.BoxGeometry(.14,.95,.15),new T.MeshLambertMaterial({color:'#a68c60'}
 for(const list of Object.values(forest))for(const [x,y,z,s] of list)treeShades.push([x,y+.026,z,s,0]);
 const shadeGeo=new T.CircleGeometry(1,11);shadeGeo.rotateX(-Math.PI/2);shadeGeo.scale(1.5,1,1.12);
 batch(shadeGeo,new T.MeshBasicMaterial({color:'#90ac76',side:T.DoubleSide}),treeShades);
+
+// A weathered fence and unlit observation shelter behind the mannequin row.
+const ridgeZ=44.9,ridgeX=path(46.5);
+for(let i=0;i<9;i++){const x=ridgeX+(i-4)*1.2,y=height(ridgeZ);part(scene,box,'#514a47',x,y+.65,ridgeZ,.12,1.3,.13);wall(x,ridgeZ,.16,.17)}
+for(const y of [.35,.92])part(scene,box,'#635952',ridgeX,height(ridgeZ)+y,ridgeZ,9.7,.10,.10);
+for(let i=0;i<6;i++){let x=ridgeX+(i-2.5)*1.27;part(scene,box,'#716b64',x,height(46.5)+.04,46.5,1.06,.08,.78)}
+const sx=ridgeX+6.5,sz=45,sy=height(sz);
+part(scene,box,'#746d65',sx,sy+1.1,sz,2.3,2.2,.16);
+for(const dx of [-1.08,1.08]){part(scene,box,'#514945',sx+dx,sy+1.1,sz+.65,.15,2.2,1.45);wall(sx+dx,sz+.65,.2,1.5)}
+part(scene,box,'#514b50',sx,sy+2.27,sz+.6,2.7,.17,1.8);wall(sx,sz,2.3,.2);
+sign('人偶观察区',sx,sy+1.78,sz+.1,1.8);

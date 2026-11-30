@@ -26,6 +26,14 @@ public final class MainActivity extends Activity {
     private FloatingWindow floating;
     private ValueCallback<Uri[]> chooser;
     private boolean resumed;
+    private boolean townLandscape;
+    private int priorOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+    private void setTownLandscape(boolean enabled){
+        if(enabled==townLandscape)return;
+        if(enabled)priorOrientation=getRequestedOrientation();
+        townLandscape=enabled;
+        setRequestedOrientation(enabled?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:priorOrientation);
+    }
     private BackupFiles backupFiles;
     private Live2DStore live2d;
     private SpeechInput speechInput;
@@ -60,6 +68,7 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient(){
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap favicon){
                 statusReply=null;
+                if(townLandscape)setTownLandscape(false);
                 floating.onPageStarted();
                 super.onPageStarted(v,url,favicon);
             }
@@ -98,6 +107,7 @@ public final class MainActivity extends Activity {
                     String raw=msg.getData(); if(raw==null||raw.length()>230000)return;
                     JSONObject req=new JSONObject(raw);
                     String event=req.optString("event");
+                    if("town_orientation".equals(event)){boolean enabled=req.optBoolean("enabled");runOnUiThread(()->setTownLandscape(enabled));return;}
                     if("floating_state".equals(event)||"floating_caption".equals(event)){
                         floating.onWebEvent(event,req.getJSONObject("data"));return;
                     }
@@ -255,7 +265,7 @@ public final class MainActivity extends Activity {
     @Override protected void onStop(){super.onStop();if(floating!=null&&!isFinishing())floating.onBackground();}
     @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);if(floating!=null)floating.onConfigurationChanged();}
     @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(live2d!=null&&live2d.onResult(r,c,d))return;if(backupFiles!=null&&backupFiles.onResult(r,c,d))return;if(r==42&&chooser!=null){chooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,d));chooser=null;}}
-    @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(townLandscape){web.evaluateJavascript("if(window.__closeTownGame)window.__closeTownGame();",null);setTownLandscape(false);return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
     @Override protected void onDestroy(){
         statusHandler.removeCallbacks(refreshStatus);
         PhoneService.removeConnectionListener(connectionListener);
