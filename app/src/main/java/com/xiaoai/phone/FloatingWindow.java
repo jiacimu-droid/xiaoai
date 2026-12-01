@@ -59,6 +59,8 @@ final class FloatingWindow {
     private View attached;
     private WindowManager.LayoutParams params;
     private Panel panel;
+    private ImageView ballAvatar;
+    private TextView ballInitial;
     private TextView caption;
     private WindowManager.LayoutParams captionParams;
     private boolean background, ballOnLeft;
@@ -147,6 +149,7 @@ final class FloatingWindow {
         resetCaption();
         sendingKey = "";
         if (panel != null) panel.bind(new JSONObject());
+        if (ballAvatar != null) bindBall(new JSONObject());
     }
 
     void syncWeb() {
@@ -181,6 +184,7 @@ final class FloatingWindow {
     void onWebEvent(String event, JSONObject data) {
         if ("floating_state".equals(event)) {
             if (panel != null) panel.bind(data);
+            if (ballAvatar != null) bindBall(data);
             return;
         }
         String text = data.optString("text");
@@ -273,6 +277,8 @@ final class FloatingWindow {
         attached = null;
         params = null;
         panel = null;
+        ballAvatar = null;
+        ballInitial = null;
     }
 
     private boolean add(View view, WindowManager.LayoutParams next) {
@@ -301,9 +307,17 @@ final class FloatingWindow {
     private void showBall() {
         if (attached != null) return;
         int size = dp(48);
-        TextView ball = control("爱", "打开小爱机聊天浮窗", 20);
+        FrameLayout ball = new FrameLayout(host);
+        ball.setContentDescription("打开小爱机聊天浮窗");
         ball.setBackground(surface(0xfff0dce9, 24));
+        ball.setClipToOutline(true);
         ball.setElevation(dp(4));
+        ballInitial = label("爱", 20);
+        ball.addView(ballInitial, new FrameLayout.LayoutParams(-1, -1));
+        ballAvatar = new ImageView(host);
+        ballAvatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ballAvatar.setVisibility(View.GONE);
+        ball.addView(ballAvatar, new FrameLayout.LayoutParams(-1, -1));
         WindowManager.LayoutParams next = layout(size, size);
         Rect bounds = safeBounds();
         next.x = ballOnLeft ? bounds.left + dp(4) : bounds.right - size - dp(4);
@@ -313,6 +327,24 @@ final class FloatingWindow {
         dragFrom(ball, false);
         if (add(ball, next)) updateCaption();
         syncWeb();
+    }
+
+    private void bindBall(JSONObject state) {
+        if (ballAvatar == null || ballInitial == null) return;
+        String name = state.optString("name", "小爱机");
+        ballInitial.setText(name.isEmpty() || "小爱机".equals(name) ? "爱" : name.substring(0, name.offsetByCodePoints(0, 1)));
+        ballAvatar.setImageDrawable(null);
+        ballAvatar.setVisibility(View.GONE);
+        String data = state.optString("avatar");
+        if (data.isEmpty() || data.length() > 100000) return;
+        try {
+            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+            android.graphics.Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            if (bitmap != null) {
+                ballAvatar.setImageBitmap(bitmap);
+                ballAvatar.setVisibility(View.VISIBLE);
+            }
+        } catch (IllegalArgumentException ignored) { /* Keep the character initial. */ }
     }
 
     private void showPanel() {

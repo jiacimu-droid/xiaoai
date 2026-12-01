@@ -45,10 +45,10 @@ function thumbnail(source) {
     if (source !== avatarSource) return;
     try {
       const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 48;
+      canvas.width = canvas.height = 96;
       const length = Math.min(image.naturalWidth, image.naturalHeight);
       canvas.getContext('2d').drawImage(image, (image.naturalWidth - length) / 2,
-        (image.naturalHeight - length) / 2, length, length, 0, 0, 48, 48);
+        (image.naturalHeight - length) / 2, length, length, 0, 0, 96, 96);
       avatarData = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
       refresh();
     } catch (_) { /* Cross-origin images can fall back to the character initial. */ }
@@ -58,7 +58,7 @@ function thumbnail(source) {
 }
 
 function updatePanel() {
-  if (mode !== 'panel') return;
+  if (mode !== 'panel' && mode !== 'ball') return;
   const {character, key, call} = conversation();
   const messages = call ? callLog : character?.msgs || [];
   let index = messages.length - 1;
@@ -80,6 +80,11 @@ function updatePanel() {
     text: typeof body === 'string' && body.trim() ? body.slice(0, 32000)
       : !character ? '回到小爱机选择聊天对象' : call ? '等对方开口…' : '还没有回复'
   };
+  // The collapsed ball only needs the portrait and name, not private chat text.
+  if (mode === 'ball') {
+    delete state.text;
+    delete state.replyId;
+  }
   const serialized = JSON.stringify(state);
   if (lastState !== serialized) {
     lastState = serialized;
@@ -88,7 +93,7 @@ function updatePanel() {
 }
 
 function refresh() {
-  if (mode !== 'panel' || scheduled) return;
+  if (!mode || scheduled) return;
   scheduled = true;
   Promise.resolve().then(() => {
     scheduled = false;

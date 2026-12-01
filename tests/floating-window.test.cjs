@@ -255,3 +255,20 @@ test('the caption switch leaves the Japanese role prompt, call history and MiniM
   assert.match(prompts[0], /【說話語言·硬性·優先級最高】[^\n]+日本語/);
   assert.doesNotMatch(prompts[0], /【翻譯·硬性】|\[譯\]|\[ZH\]|默認繁體中文/);
 });
+
+
+test('collapsed ball receives the current portrait identity without message content', async () => {
+  const {api, events, context} = run();
+  api.setMode('ball', true, true);
+  await flush();
+  let state = events.filter(e => e.event === 'floating_state').at(-1).data;
+  assert.equal(state.name, '江渡');
+  assert.equal(state.key, 'chat:r1');
+  assert.equal(state.text, undefined);
+  context.cur = {id: 'r2', name: '另一个角色', msgs: []};
+  api.refresh();
+  await flush();
+  state = events.filter(e => e.event === 'floating_state').at(-1).data;
+  assert.equal(state.name, '另一个角色');
+  assert.equal(state.key, 'chat:r2');
+});
