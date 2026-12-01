@@ -93,7 +93,26 @@ public final class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient(){
             @Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> cb,FileChooserParams p){
                 if(chooser!=null)chooser.onReceiveValue(null); chooser=cb;
-                try{startActivityForResult(p.createIntent(),42);return true;}catch(Exception e){chooser=null;cb.onReceiveValue(null);return true;}
+                try{
+                    Intent intent=p.createIntent();
+                    if(p.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE)intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivityForResult(intent,42);return true;
+                }catch(Exception first){
+                    try{
+                        Intent fallback=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+                        String[] types=p.getAcceptTypes();
+                        String type=types!=null&&types.length==1&&types[0].contains("/")?types[0]:"*/*";
+                        fallback.setType(type);
+                        if(types!=null&&types.length>1)fallback.putExtra(Intent.EXTRA_MIME_TYPES,types);
+                        fallback.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,p.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
+                        fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivityForResult(fallback,42);return true;
+                    }catch(Exception second){
+                        chooser=null;cb.onReceiveValue(null);
+                        android.widget.Toast.makeText(MainActivity.this,"无法打开文件选择器",android.widget.Toast.LENGTH_SHORT).show();return true;
+                    }
+                }
             }
         });
         if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
@@ -264,7 +283,19 @@ public final class MainActivity extends Activity {
     @Override protected void onPause(){if(speechInput!=null)speechInput.onPause();resumed=false;statusHandler.removeCallbacks(refreshStatus);super.onPause();}
     @Override protected void onStop(){super.onStop();if(floating!=null&&!isFinishing())floating.onBackground();}
     @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);if(floating!=null)floating.onConfigurationChanged();}
-    @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(live2d!=null&&live2d.onResult(r,c,d))return;if(backupFiles!=null&&backupFiles.onResult(r,c,d))return;if(r==42&&chooser!=null){chooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,d));chooser=null;}}
+    @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(live2d!=null&&live2d.onResult(r,c,d))return;if(backupFiles!=null&&backupFiles.onResult(r,c,d))return;if(r==42&&chooser!=null){
+        ValueCallback<Uri[]> callback=chooser;chooser=null;
+        Uri[] selected=null;
+        if(c==RESULT_OK&&d!=null){
+            java.util.LinkedHashSet<Uri> uris=new java.util.LinkedHashSet<>();
+            android.content.ClipData clip=d.getClipData();
+            if(clip!=null)for(int i=0;i<clip.getItemCount();i++){Uri uri=clip.getItemAt(i).getUri();if(uri!=null)uris.add(uri);}
+            if(d.getData()!=null)uris.add(d.getData());
+            if(!uris.isEmpty())selected=uris.toArray(new Uri[0]);
+            else selected=WebChromeClient.FileChooserParams.parseResult(c,d);
+        }
+        callback.onReceiveValue(selected);
+    }}
     @Override public void onBackPressed(){if(townLandscape){web.evaluateJavascript("if(window.__closeTownGame)window.__closeTownGame();",null);setTownLandscape(false);return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
     @Override protected void onDestroy(){
         statusHandler.removeCallbacks(refreshStatus);

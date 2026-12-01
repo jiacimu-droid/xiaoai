@@ -9,6 +9,7 @@ function setup(){
  const state={notices,writes,records,fail:false,readers:[],taskCalls:[]};
  const c={console:{warn(){}},CX_RE:null,cxGate(){},cxKinds(c){return c.allowed;},cxPrompt(){return 'schema\n\n【發不發·硬性·先讀這條】no';},
  DB:{set(){return true;}},IDBX:{walk(v,fn){if(!v||typeof v!=='object')return;for(const [k,val] of Object.entries(v)){if(typeof val==='string')fn(v,k,val);else if(val&&typeof val==='object')this.walk(val,fn);}},big(s){return s.length>20000;},async overflow(k,v){if(state.fail)throw Error('quota');writes.push(v);}},
+ stickers:[],importStk(){},guessEmoFromName(){return '';},mngStk(){},
  window:{__IDBM:{}},localStorage:{setItem(k,v){if(state.fail)throw Error('quota');writes.push(JSON.parse(v));}},moments:records,
  openNewMomentModal(){},loadMomentImg(){},submitNewMoment(){},openMomentComposer(){},closeMomentComposer(){c.gzPending=[];},
  momentComposerPick(){},momentComposerPublish(){},tmpMomentImg:null,gzPending:[],gzRenderPreviews(){},gzMeName(){return 'me';},
@@ -18,6 +19,7 @@ function setup(){
  xaCompose(...args){state.taskCalls.push(args);return 'task';},xaCloseCompose(){c.XEDIT=null;c.XQUOTE=null;c.XCMPIMG='';},
  xaRnd(){return 0;},xdRender(){},
  FileReader:class{readAsDataURL(){state.readers.push(this);}},
+ Image:class{constructor(){this.width=32;this.height=32;}set src(v){this.onload();}},
  document:{getElementById(){return {value:''};}}
  };
  vm.createContext(c);vm.runInContext(patch,c);return {c,state};
@@ -54,4 +56,28 @@ test('X image publishing rolls back failed writes, retains draft and retries onc
  assert.equal(c.XD.posts.length,1);assert.match(state.notices.at(-1),/已發佈/);
  assert.equal(c.XCMPIMG,'');assert.equal(c.window.__IDBM.xappData,c.XD);
  assert.equal(state.writes.at(-1).posts.length,1);
+});
+
+test('sticker import continues after one invalid image and waits for the save',async()=>{
+ const {c,state}=setup();const pending=c.importStk({files:[{name:'bad.png'},{name:'happy.png'}],value:'x'});
+ state.readers[0].onerror();await Promise.resolve();await Promise.resolve();
+ assert.equal(state.readers.length,2);state.readers[1].result='data:image/png;base64,'+'a'.repeat(24000);state.readers[1].onload();
+ await pending;assert.equal(c.stickers.length,1);assert.equal(c.stickers[0].name,'happy');
+ assert.match(state.notices.at(-1),/已導入 1 張表情，1 張讀取失敗/);assert.equal(state.writes.at(-1).length,1);
+});
+test('failed sticker storage leaves previous stickers intact and does not claim success',async()=>{
+ const {c,state}=setup();c.stickers.push({name:'old',url:'old'});state.fail=true;
+ const pending=c.importStk({files:[{name:'new.png'}],value:'x'});
+ state.readers[0].result='data:image/png;base64,'+'a'.repeat(24000);state.readers[0].onload();await pending;
+ assert.equal(c.stickers.length,1);assert.equal(c.stickers[0].name,'old');assert.match(state.notices.at(-1),/未保存/);
+});
+test('small images use compatible IndexedDB references before localStorage write',async()=>{
+ const {c,state}=setup();const stored=new Map();let written;
+ c.crypto=require('node:crypto').webcrypto;c.TextEncoder=TextEncoder;
+ c.indexedDB={open(){const request={};queueMicrotask(()=>{request.result={transaction(){const tx={objectStore(){return {put(v,k){stored.set(k,v);}};}};queueMicrotask(()=>tx.oncomplete());return tx;}};request.onsuccess();});return request;}};
+ c.localStorage.setItem=(k,v)=>{if(v.includes('data:image/'))throw Error('quota');written=JSON.parse(v);};
+ c.gzPending=['data:image/png;base64,abc'];await c.momentComposerPublish();
+ assert.equal(state.records.length,1);assert.match(written[0].img,/^@@idb@@media_/);
+ assert.equal(stored.get(written[0].img.slice('@@idb@@'.length)),c.moments[0].img);
+ assert.match(state.notices.at(-1),/發布成功/);
 });

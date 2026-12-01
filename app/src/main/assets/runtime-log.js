@@ -432,28 +432,81 @@ xaLogBoot();
     return p+'\n\n【主動分享】已允許的組件由你自主決定是否發送，不必等對方開口。想分享日常、寫信、展示QQ造型或回應請求時，均可自然附一個組件；不要為了湊數發送，不要無意義重複。一次最多一個。正文自然說話，不要重複 JSON。iPhone 是你自己的手機，其他角色的動態由系統補充。';
   };
   var queues=Object.create(null),publishing=false,pmToken=0,pmReading=false,gzToken=0,gzReading=false;
+  // Store even small images outside the WebView's ~5 MB localStorage quota.
+  // Keep the existing @@idb@@ format so existing startup hydration can read them.
+  var mediaDb;
+  function openMediaDb(){
+    if(!mediaDb){
+      mediaDb=new Promise(function(resolve,reject){
+        var r=indexedDB.open('xa_overflow_v1',1);
+        r.onupgradeneeded=function(){if(!r.result.objectStoreNames.contains('b'))r.result.createObjectStore('b');};
+        r.onsuccess=function(){resolve(r.result);};r.onerror=function(){reject(r.error||Error('media database open failed'));};
+        r.onblocked=function(){reject(Error('media database blocked'));};
+      });
+      mediaDb.catch(function(){mediaDb=null;});
+    }
+    return mediaDb;
+  }
+  async function compactMedia(snapshot){
+    var items=[],refs=new Map();
+    IDBX.walk(snapshot,function(p,k,v){if(/^data:image\//i.test(v))items.push({p:p,k:k,v:v});});
+    if(!items.length)return snapshot;
+    for(var item of items){
+      if(!refs.has(item.v)){
+        var digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(item.v));
+        refs.set(item.v,'media_'+Array.from(new Uint8Array(digest),function(n){return n.toString(16).padStart(2,'0');}).join(''));
+      }
+      item.p[item.k]=(IDBX.REF||'@@idb@@')+refs.get(item.v);
+    }
+    var db=await openMediaDb();
+    await new Promise(function(resolve,reject){
+      var tx=db.transaction('b','readwrite'),store=tx.objectStore('b');
+      tx.oncomplete=resolve;tx.onerror=tx.onabort=function(){reject(tx.error||Error('media save failed'));};
+      refs.forEach(function(key,value){store.put(value,key);});
+    });
+    return snapshot;
+  }
   function persist(value,key){
     key=key||'moments';
     var snapshot=JSON.parse(JSON.stringify(value));
     window.__IDBM[key]=value;
     var job=(queues[key]||Promise.resolve()).catch(function(){}).then(async function(){
       var big=false;IDBX.walk(snapshot,function(p,k,v){if(IDBX.big(v))big=true;});
-      if(big){
+      var media=false;IDBX.walk(snapshot,function(p,k,v){if(/^data:image\//i.test(v))media=true;});
+      if(media&&typeof indexedDB!=='undefined'&&typeof crypto!=='undefined'&&crypto.subtle&&typeof TextEncoder!=='undefined'){
+        var packed=await compactMedia(JSON.parse(JSON.stringify(snapshot)));
+        // If even reference metadata hits the quota, move existing inline
+        // media from known stores without deleting or overwriting newer data.
+        try{localStorage.setItem(key,JSON.stringify(packed));}
+        catch(error){
+          if(!error||!(error.name==='QuotaExceededError'||error.code===22||error.code===1014))throw error;
+          for(var other of ['moments','stickers','xappData','chars','favorites','userProfile']){
+            if(other===key)continue;
+            try{
+              var raw=localStorage.getItem(other);
+              if(!raw||raw.indexOf('data:image/')<0)continue;
+              var small=JSON.stringify(await compactMedia(JSON.parse(raw)));
+              if(small.length<raw.length&&localStorage.getItem(other)===raw)localStorage.setItem(other,small);
+            }catch(e){console.warn('[media] could not compact '+other,e);}
+          }
+          localStorage.setItem(key,JSON.stringify(packed));
+        }
+      }else if(big){
         try{await IDBX.overflow(key,snapshot);}
         catch(error){try{localStorage.setItem(key,JSON.stringify(snapshot));}catch(_){throw error;}}
       }else localStorage.setItem(key,JSON.stringify(snapshot));
       // The overflow helper caches its snapshot; keep the live object, never a stale copy.
-      window.__IDBM[key]=key==='moments'?moments:(XD||value);
+      window.__IDBM[key]=key==='moments'?moments:key==='stickers'?stickers:(XD||value);
     });
     queues[key]=job;return job;
   }
   var originalSet=DB.set;
   DB.set=function(key,value){
-    if(key!=='moments'&&key!=='xappData')return originalSet.apply(this,arguments);
+    if(key!=='moments'&&key!=='xappData'&&key!=='stickers')return originalSet.apply(this,arguments);
     try{persist(value,key).catch(function(e){console.warn('[social] '+key+' save failed',e);});return true;}
     catch(e){console.warn('[social] '+key+' save failed',e);return false;}
   };
-  function readImage(file){
+  function readImage(file,keepSticker){
     return new Promise(function(resolve,reject){
       var reader=new FileReader(),timer=setTimeout(function(){reject(new Error('圖片讀取逾時'));},20000);
       var accept=resolve,fail=reject;
@@ -464,13 +517,16 @@ xaLogBoot();
         var im=new Image();
         im.onerror=function(){reject(new Error('圖片格式無法讀取'));};
         im.onload=function(){try{
-          var scale=Math.min(1,960/Math.max(im.width,im.height));
+          // Preserve normal transparent/animated sticker files without flattening.
+          if(keepSticker&&/^data:image\/(?:png|gif|webp|jpeg);base64,/i.test(reader.result)&&reader.result.length<=2800000){resolve(reader.result);return;}
+          var scale=Math.min(1,(keepSticker?720:960)/Math.max(im.width,im.height));
           if(!Number.isFinite(scale)||!im.width||!im.height)throw new Error('圖片尺寸無效');
           var cv=document.createElement('canvas');
           cv.width=Math.max(1,Math.round(im.width*scale));cv.height=Math.max(1,Math.round(im.height*scale));
-          var ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+          var ctx=cv.getContext('2d');
+          if(!keepSticker){ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);}
           ctx.drawImage(im,0,0,cv.width,cv.height);
-          var data=cv.toDataURL('image/jpeg',0.8);
+          var data=keepSticker?cv.toDataURL('image/webp',0.85):cv.toDataURL('image/jpeg',0.8);
           if(!/^data:image\//.test(data))throw new Error('圖片壓縮失敗');
           resolve(data);
         }catch(e){reject(e);}};
@@ -478,6 +534,36 @@ xaLogBoot();
       };
       try{reader.readAsDataURL(file);}catch(e){reject(e);}
     });
+  }
+  // Import each selected image independently, await durable storage before success.
+  var stickerImporting=false;
+  if(typeof importStk==='function'&&typeof stickers!=='undefined'){
+    importStk=async function(inp){
+      if(stickerImporting)return toast('表情包正在導入，請稍後');
+      var files=Array.from((inp&&inp.files)||[]);if(inp)inp.value='';
+      if(!files.length)return;
+      stickerImporting=true;
+      var added=[],failed=0;
+      try{
+        for(var f of files){
+          try{
+            var data=await readImage(f,true);
+            var base=String(f.name||'表情').replace(/\.[^.]+$/,'')||'表情',name=base,n=2;
+            while(stickers.some(function(x){return x.name===name;}))name=base+' '+n++;
+            var entry={name:name,url:data,isGlobal:true,emo:typeof guessEmoFromName==='function'?guessEmoFromName(base):''};
+            stickers.push(entry);added.push(entry);
+          }catch(e){failed++;console.warn('[stickers] image read failed',e);}
+        }
+        if(!added.length)return toast('表情包導入失敗：沒有可讀取的圖片');
+        try{await persist(stickers,'stickers');}
+        catch(e){
+          added.forEach(function(entry){var i=stickers.indexOf(entry);if(i>=0)stickers.splice(i,1);});
+          console.warn('[stickers] save failed',e);return toast('表情包未保存：儲存失敗，請重試');
+        }
+        if(document.getElementById('stkMng')&&typeof mngStk==='function')mngStk();
+        toast('已導入 '+added.length+' 張表情'+(failed?'，'+failed+' 張讀取失敗':''));
+      }finally{stickerImporting=false;}
+    };
   }
   async function commitPost(post){
     if(publishing)return false;publishing=true;
@@ -534,7 +620,7 @@ xaLogBoot();
     if(inp)inp.value='';if(!files.length)return;
     var token=gzToken;gzReading=true;
     try{
-      var results=await Promise.allSettled(files.map(readImage));
+      var results=await Promise.allSettled(files.map(function(f){return readImage(f,false);}));
       if(token!==gzToken)return;
       results.forEach(function(r){if(r.status==='fulfilled'&&gzPending.length<9)gzPending.push(r.value);});
       gzRenderPreviews();
