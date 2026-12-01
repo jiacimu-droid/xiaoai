@@ -8,6 +8,18 @@ const linger = 3500, translationTimeout = 25000;
 let mode = '', lastState = '', scheduled = false;
 let captionsEnabled = false, canSimplify = false;
 let avatarSource = '', avatarData = '';
+const selectedRoleKey = 'xaFloatingRoleId';
+function selectedCharacter() {
+  const roles = typeof chars !== 'undefined' && Array.isArray(chars) ? chars : [];
+  const current = typeof cur !== 'undefined' && cur ? roles.find(c => c.id === cur.id) : null;
+  if (current) {
+    try { if (DB.get(selectedRoleKey, null) !== current.id) DB.set(selectedRoleKey, current.id); } catch (_) {}
+    return current;
+  }
+  let lastId = null;
+  try { lastId = DB.get(selectedRoleKey, null); } catch (_) {}
+  return roles.find(c => c.id === lastId) || (roles.length === 1 ? roles[0] : null);
+}
 let session, sessionNumber = 0;
 let pendingCaption = null, playingCaption = null;
 const captionQueue = [];
@@ -23,7 +35,7 @@ function callConnected() {
 
 function conversation() {
   const call = callPhase === 'connected' && !!callChar;
-  const character = call ? callChar : cur;
+  const character = call ? callChar : selectedCharacter();
   if (!character) return {key: '', call, character};
   if (call && session !== callLog) {
     session = callLog;
@@ -39,6 +51,9 @@ function thumbnail(source) {
   avatarSource = source;
   avatarData = '';
   if (!source) return '';
+  // A local uploaded portrait can be shown immediately while a compact thumbnail is prepared.
+  const embedded = source.match(/^data:image\/(?:png|jpe?g|webp);base64,([A-Za-z0-9+/=]+)$/i);
+  if (embedded && embedded[1].length <= 90000) avatarData = embedded[1];
   const image = new Image();
   if (!source.startsWith('data:')) image.crossOrigin = 'anonymous';
   image.onload = () => {
@@ -54,7 +69,7 @@ function thumbnail(source) {
     } catch (_) { /* Cross-origin images can fall back to the character initial. */ }
   };
   image.src = source;
-  return '';
+  return avatarData;
 }
 
 function updatePanel() {
@@ -110,6 +125,12 @@ function send(key, text) {
     callSay(text).catch(() => {});
   } else {
     if (target.character.blocked) return false;
+    if (!cur || cur.id !== target.character.id) {
+      const index = chars.findIndex(c => c.id === target.character.id);
+      if (index < 0) return false;
+      openChat(index);
+    }
+    if (!cur || cur.id !== target.character.id) return false;
     sendUser(text);
   }
   refresh();
@@ -265,6 +286,7 @@ function reset() {
 }
 
 function setMode(next, enabled, localConversion) {
+  selectedCharacter();
   mode = next;
   captionsEnabled = enabled;
   canSimplify = localConversion;
