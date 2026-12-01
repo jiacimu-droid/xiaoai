@@ -75,6 +75,12 @@ g.xaNativeToggle=async function(){
   const current=await refresh();
   if(!current.ok){toast(unavailable(current));return;}
   if(current.connected&&!turningOff)return;
+  if(!current.connected&&current.enabled){
+   const linked=await g.xaNativeWaitForConnection();
+   if(!linked.connected)toast('系统已授权，正在等待无障碍服务连接；无需重复授权，可查看连接诊断。');
+   return;
+  }
+  if(!current.connected&&current.grantKnown===false){toast(unavailable(current));return;}
   const result=await rpc(current.connected?'disable':'authorize');
   if(!acceptStatus(result)&&result?.why)toast(result.why);
  }finally{toggling=false;}
@@ -155,7 +161,15 @@ g.xaClearAppLocks=async function(){
 };
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',lockSettings);
 else lockSettings();
-g.__xaAct=async function(action,args){const s=await refresh();if(!s.connected)return {ok:false,why:unavailable(s),screen:''};return rpc(action,args);};
+g.__xaAct=async function(action,args){
+ // The native bridge checks the actual service and target on every operation.
+ // A fresh status RPC is only needed when no connected status is available.
+ const s=status?.connected?status:await g.xaNativeWaitForConnection();
+ if(!s.connected)return {ok:false,why:unavailable(s),screen:''};
+ const result=await rpc(action,args);
+ if(!result?.ok)refresh().catch(()=>{}); // refresh evidence, never repeat the action
+ return result;
+};
 if(typeof module!=='undefined')module.exports={rpc,refresh};
 function initStatus(){renderStatus(false);refresh();}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initStatus);else initStatus();
