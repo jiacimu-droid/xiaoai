@@ -10,8 +10,10 @@ let captionsEnabled = false, canSimplify = false;
 let avatarSource = '', avatarData = '';
 const selectedRoleKey = 'xaFloatingRoleId';
 function selectedCharacter() {
-  const roles = typeof chars !== 'undefined' && Array.isArray(chars) ? chars : [];
-  const current = typeof cur !== 'undefined' && cur ? roles.find(c => c.id === cur.id) : null;
+  const hasRoleList = typeof chars !== 'undefined' && Array.isArray(chars);
+  const roles = hasRoleList ? chars : [];
+  const active = typeof cur !== 'undefined' ? cur : null;
+  const current = active && (hasRoleList ? roles.find(c => c.id === active.id) : active);
   if (current) {
     try { if (DB.get(selectedRoleKey, null) !== current.id) DB.set(selectedRoleKey, current.id); } catch (_) {}
     return current;
