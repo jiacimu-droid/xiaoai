@@ -11,7 +11,7 @@ test('the APK entry loads each diagnostics script once in startup order',()=>{
  assert.deepEqual(scripts.filter(name=>name.startsWith('runtime-log')||name==='phone-bridge.js'),[
   'runtime-log-early.js','phone-bridge.js','runtime-log.js',
  ]);
- assert.doesNotMatch(html,/\bfunction\s+(?:xaLogBoot|xaLogSink)\s*\(|\bDB\.set\s*=/);
+ assert.doesNotMatch(require('../tools/build-web.cjs').readSourceHtml(),/\bfunction\s+(?:xaLogBoot|xaLogSink)\s*\(|\bDB\.set\s*=/);
 });
 
 test('the report includes early script errors and native diagnostics without request or task contents',async()=>{

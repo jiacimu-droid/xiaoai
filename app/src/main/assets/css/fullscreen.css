@@ -1,0 +1,42 @@
+
+/* 全屏模式：一併隱藏頂部狀態欄（治癒手機 / 時鐘） */
+body.fs #statusbar{display:none!important}
+body.fs #verPill{display:none!important}
+/* 蘋果適配：手機高度跟隨可視區域，輸入欄避開安全區 */
+body.apple{padding:0;background:var(--bg);align-items:flex-start}
+body.apple #phone{height:var(--appH,844px);max-height:none}
+body.apple.fs #phone{width:100vw;height:var(--appH,100vh);max-height:none}
+body.apple #inbar,body.apple .date-inbar,body.apple .x-dminbar{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+body.apple #statusbar{padding-top:env(safe-area-inset-top,0px);height:calc(38px + env(safe-area-inset-top,0px))}
+body.apple #pageDots{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+/* 桌面左右兩側透明換頁小按鈕 */
+.desk-nav{position:absolute;top:50%;transform:translateY(-50%);width:26px;height:78px;display:none;align-items:center;justify-content:center;background:rgba(255,255,255,.30);color:rgba(74,66,60,.5);font-size:20px;line-height:1;z-index:7;cursor:pointer;-webkit-tap-highlight-color:transparent;opacity:.5;border:none;padding:0;transition:opacity .2s,background .2s}
+.desk-nav.show{display:flex}
+#deskNavL{left:0;border-radius:0 12px 12px 0}
+#deskNavR{right:0;border-radius:12px 0 0 12px}
+.desk-nav:active{background:rgba(255,255,255,.65);opacity:1}
+.desk-nav.off{opacity:.12;pointer-events:none}
+#home.editing .desk-nav{opacity:1;background:rgba(255,255,255,.55)}
+/* ===== v1182 桌面組件配色 ===== */
+.wt-cream{--wtbg:#fffce8;--wtbd:#f2e6b8;--wtink:#5c5030;--wtsub:#8a783b}
+.wt-sky{--wtbg:#eaf3ff;--wtbd:#cfe2fb;--wtink:#2f4a68;--wtsub:#5c7fa8}
+.wt-moss{--wtbg:#eef4ea;--wtbd:#d5e3cd;--wtink:#3f5540;--wtsub:#6c8468}
+.wt-blush{--wtbg:#fdeef0;--wtbd:#f6d6dc;--wtink:#6b3b45;--wtsub:#a86674}
+.wt-sand{--wtbg:#f7f0e2;--wtbd:#e8dcc2;--wtink:#5a4c33;--wtsub:#8b7a55}
+.wt-lilac{--wtbg:#f1edfb;--wtbd:#ddd4f2;--wtink:#4a3f66;--wtsub:#7c6ba3}
+.wt-mint{--wtbg:#e8f6f1;--wtbd:#cbe9df;--wtink:#2f5a4e;--wtsub:#5f9184}
+.wt-rose{--wtbg:#fdeef4;--wtbd:#f5d3e2;--wtink:#7a3a58;--wtsub:#b06a8c}
+.wt-ink{--wtbg:#2b2f36;--wtbd:#3c434d;--wtink:#eae7e1;--wtsub:#a9b0bb}
+.wt-paper{--wtbg:transparent;--wtbd:var(--sand);--wtink:var(--ink);--wtsub:var(--ink-soft)}
+.w-memo{background:var(--wtbg,#fffce8)!important;border-color:var(--wtbd,#f2e6b8)!important}
+.w-memo-hd{color:var(--wtsub,#8a783b)!important}
+.w-memo-body{color:var(--wtink,#5c5030)!important}
+.w-clock-time{color:var(--wtink,var(--ink))}
+.w-clock-date{color:var(--wtsub,var(--ink-soft))}
+.w-clock-tag{background:var(--wtbd,var(--sand));color:var(--wtink,#6b5d42)}
+.w-weather-temp{color:var(--wtink,var(--ink))}
+.w-weather-desc{color:var(--wtsub,var(--ink-soft))}
+.w-weather-box .tag.g{background:var(--wtbd,var(--sand));color:var(--wtink,#6b5d42)}
+.tone-row{display:flex;flex-wrap:wrap;gap:7px;margin:6px 0 12px}
+.tone-dot{border:1.5px solid rgba(0,0,0,.12);border-radius:10px;padding:6px 9px;font-size:11px;font-weight:700;cursor:pointer;background:var(--wtbg,#fff);color:var(--wtink,#333);-webkit-tap-highlight-color:transparent}
+.tone-dot.on{border-color:#c0603a;box-shadow:0 0 0 2px rgba(192,96,58,.18)}

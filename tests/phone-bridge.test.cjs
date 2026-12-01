@@ -51,7 +51,7 @@ test('unavailable bridge status is not displayed as a revoked grant',async()=>{
  assert.match(label.textContent,/無法核對/);assert.match(result.why,/無法核對/);
  assert.deepEqual(calls.map(c=>c.action),['status']);
 });
-test('HTML uses original settings and task bridge',()=>{const h=fs.readFileSync('app/src/main/assets/index.html','utf8');assert.match(h,/id="xaNativeTg"/);assert.match(h,/var XA_ACTS=\[[^\]]*'swipe'/);assert.match(h,/await br\(a,args\)/);assert.match(h,/src="phone-bridge.js"/);});
+test('HTML uses original settings and task bridge',()=>{const h=require('../tools/build-web.cjs').readSourceHtml();assert.match(h,/id="xaNativeTg"/);assert.match(h,/var XA_ACTS=\[[^\]]*'swipe'/);assert.match(h,/await br\(a,args\)/);assert.match(h,/src="phone-bridge.js"/);});
 test('native diagnostics stays reachable without a working WebView message bridge',()=>{
  const window={location:{origin:'https://appassets.androidplatform.net'}};
  let button;

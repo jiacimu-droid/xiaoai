@@ -1,0 +1,136 @@
+/* cx_ip5_css.txt — iPhone5 復古朋友圈 · 作用域 CSS（每條規則都以 .cx-ip5 前綴）
+   源於 /tmp/suite_ip5.html 的 <style>：已收割 --變數進 .cx-ip5{}、@media 已遞迴、
+   @keyframes 改名 cxiIOSShake / cxiSlideLeft / cxiAfNeon（引用同步）、註解已清除、演示頁外殼已剔除；
+   不含全域選擇器（html body * :root）、不含釘死視窗的定位、不含樣式表引入指令、不含任何網路網址。
+   用法：整段貼進宿主 <style>；卡片根元素必須是 <div class="cx-wrap cx-ip5">。 */
+.cx-ip5{
+  display:block;
+  white-space:normal;word-break:normal;overflow-wrap:normal;cursor:auto;
+  --i5-accent:#576b95;
+  --i5-accent-soft:#4c5154;
+  --i5-accent-line:#3a3f42;
+  --i5-body:#fdfdfd;
+  --i5-ring:#e8e8e8;
+  --i5-screen:#111;
+  --i5-card:#ffffff;
+  --i5-ink:#111;
+  --i5-muted:#b2b2b2;
+  --i5-line:#f1f1f1;
+  --i5-interact:#f7f7f7;
+  --i5-interact-line:#ebebeb;
+  --i5-ph:#f4f5f6;
+  --i5-ph-line:#b0b0b0;
+  --i5-lock-bg:linear-gradient(160deg,#2b1e4f 0%,#6d3b6b 45%,#d06a5a 100%);
+  --i5-cover-bg:linear-gradient(135deg,#12243d 0%,#2f6a8f 55%,#8fd0c9 100%);
+  --i5-feed-max:100%;
+}
+.cx-ip5 .cen_mini_phone{width:300px; height:600px; background:var(--i5-body); border-radius:38px; box-shadow:inset 0 0 6px rgba(0,0,0,.05),0 15px 35px rgba(0,0,0,.15),0 0 0 1px var(--i5-ring); margin:0 auto; position:relative; padding:60px 12px 70px 12px; box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang TC","Microsoft JhengHei",sans-serif; font-size:13px; line-height:1.35; -webkit-user-select:none; user-select:none; white-space:normal; word-break:normal; cursor:auto}
+.cx-ip5 .cen_mini_phone:focus{outline:none}
+.cx-ip5 .cen_mini_phone:focus-visible{box-shadow:inset 0 0 6px rgba(0,0,0,.05),0 15px 35px rgba(0,0,0,.15),0 0 0 1px var(--i5-ring),0 0 0 2px rgba(87,107,149,.32)}
+.cx-ip5 .cen_mini_phone::before{content:''; position:absolute; top:25px; left:50%; transform:translateX(-50%); width:45px; height:5px; background:#d4d4d4; border-radius:3px; box-shadow:inset 0 1px 2px rgba(0,0,0,.1)}
+.cx-ip5 .cen_mini_phone::after{content:''; position:absolute; top:22px; left:36%; width:10px; height:10px; background:#222; border-radius:50%; box-shadow:inset 0 0 2px rgba(255,255,255,.3)}
+.cx-ip5 .cen_mini_phone .cen_home_button{position:absolute; bottom:12px; left:50%; transform:translateX(-50%); width:46px; height:46px; border-radius:50%; border:2px solid #e0e0e0; background:linear-gradient(135deg,#f9f9f9,#ececec); cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.9)}
+.cx-ip5 .cen_mini_phone .cen_home_button::after{content:''; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:14px; height:14px; border:2px solid #ccc; border-radius:4px}
+.cx-ip5 .cen_mini_phone .cen_screen_glass{width:100%; height:100%; background:var(--i5-screen); position:relative; overflow:hidden; border:1px solid #000; box-sizing:border-box; box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.cx-ip5 .cen_mini_phone .cen_status_bar{position:absolute; top:0; left:0; width:100%; height:20px; display:flex; justify-content:space-between; align-items:center; padding:0 6px; box-sizing:border-box; font-size:10px; color:#fff; z-index:9999; text-shadow:0 1px 2px rgba(0,0,0,.8); pointer-events:none}
+.cx-ip5 .cen_mini_phone .cen_lock_visual{position:absolute; inset:0; background:var(--i5-screen); z-index:10; color:#fff; transition:opacity .3s ease}
+.cx-ip5 .cen_mini_phone .cen_lock_wall{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; border:0; padding:0; margin:0; background:var(--i5-lock-bg); background-size:cover; background-position:center}
+.cx-ip5 .cen_mini_phone .cen_lock_scrim{position:absolute; inset:0; background:linear-gradient(180deg,rgba(0,0,0,.34) 0%,rgba(0,0,0,.08) 38%,rgba(0,0,0,.44) 100%)}
+.cx-ip5 .cen_mini_phone .cen_lock_time{position:absolute; top:30px; width:100%; text-align:center; font-size:50px; font-weight:200; letter-spacing:1px; text-shadow:0 2px 4px rgba(0,0,0,.35); line-height:1; margin:0}
+.cx-ip5 .cen_mini_phone .cen_lock_date{position:absolute; top:90px; width:100%; text-align:center; font-size:13px; opacity:.92; text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.cx-ip5 .cen_mini_phone .cen_lock_hint{position:absolute; top:125px; width:100%; text-align:center; font-size:13px; letter-spacing:1px; text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.cx-ip5 .cen_mini_phone .cen_lock_hint.cen-err{color:#ff6b5e; text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.cx-ip5 .cen_mini_phone .cen_dot_group{position:absolute; top:155px; left:50%; transform:translateX(-50%); display:flex; gap:16px; width:96px; height:14px}
+.cx-ip5 .cen_mini_phone .cen_dot{width:12px; height:12px; border-radius:50%; border:1.5px solid #fff; box-sizing:border-box; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:background .1s}
+.cx-ip5 .cen_mini_phone .cen_dot.filled{background:#fff}
+.cx-ip5 .cen_mini_phone .cen_shake_error{animation:cxiIOSShake .4s cubic-bezier(.36,.07,.19,.97) both}
+@keyframes cxiIOSShake{0%,100%{transform:translateX(-50%)} 20%,60%{transform:translateX(calc(-50% - 15px))} 40%,80%{transform:translateX(calc(-50% + 15px))}}
+.cx-ip5 .cen_mini_phone .cen_keypad_visual{position:absolute; bottom:15px; left:50%; transform:translateX(-50%); width:216px; height:276px; display:grid; grid-template-columns:repeat(3,60px); gap:12px 18px}
+.cx-ip5 .cen_mini_phone .cen_key{width:60px; height:60px; border-radius:50%; background:linear-gradient(180deg,rgba(255,255,255,.26),rgba(255,255,255,.09)); box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 -2px 4px rgba(0,0,0,.16),0 2px 4px rgba(0,0,0,.22); display:flex; flex-direction:column; justify-content:center; align-items:center; cursor:pointer; border:1px solid rgba(255,255,255,.14); -webkit-tap-highlight-color:transparent; transition:background .1s}
+.cx-ip5 .cen_mini_phone .cen_key:active{background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(255,255,255,.36))}
+.cx-ip5 .cen_mini_phone .cen_key_num{font-size:28px; font-weight:300; line-height:1; pointer-events:none; text-shadow:0 1px 2px rgba(0,0,0,.3)}
+.cx-ip5 .cen_mini_phone .cen_key_char{font-size:9px; letter-spacing:1px; opacity:.7; margin-top:1px; pointer-events:none}
+.cx-ip5 .cen_mini_phone .cen_unlocked_system{position:absolute; inset:0; background:var(--i5-card); z-index:1000; opacity:0; pointer-events:none; transform:scale(1.05); transition:opacity .3s ease,transform .3s ease; overflow:hidden}
+.cx-ip5 .cen_mini_phone .cen_unlocked_system.active{opacity:1; pointer-events:auto; transform:scale(1)}
+.cx-ip5 .cen_mini_phone .cen_scroll_view{width:100%; height:100%; background:var(--i5-card); overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; scroll-behavior:smooth; position:relative}
+.cx-ip5 .cen_mini_phone .cen_scroll_view::-webkit-scrollbar{display:none}
+.cx-ip5 .cen_mini_phone .cen_wx_header{position:absolute; top:0; left:0; width:100%; height:60px; display:flex; justify-content:space-between; align-items:flex-end; padding:0 12px 10px; box-sizing:border-box; color:#fff; z-index:100; text-shadow:0 1px 3px rgba(0,0,0,.6); pointer-events:none}
+.cx-ip5 .cen_mini_phone .cen_wx_header .icon_back{font-size:22px; font-weight:300}
+.cx-ip5 .cen_mini_phone .cen_wx_header .icon_camera{font-size:18px}
+.cx-ip5 .cen_mini_phone .cen_cover_area{position:relative; width:100%; height:280px; background:var(--i5-cover-bg)}
+.cx-ip5 .cen_mini_phone .cen_cover_img{width:100%; height:100%; object-fit:cover; display:block; border:0}
+.cx-ip5 .cen_mini_phone .cen_user_info{position:absolute; bottom:-20px; right:12px; display:flex; align-items:flex-start}
+.cx-ip5 .cen_mini_phone .cen_user_name{color:#ffffff; font-size:18px; font-weight:700; margin-right:12px; margin-top:10px; text-shadow:0 1px 3px rgba(0,0,0,.85)}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap{width:64px; height:64px; border-radius:6px; background:#ffffff; padding:2px; box-sizing:content-box; box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.cx-ip5 .cen_mini_phone .cen_user_avatar{width:100%; height:100%; border-radius:4px; object-fit:cover; display:block}
+.cx-ip5 .cen_mini_phone .cen_signature{text-align:right; padding:30px 12px 12px; font-size:12px; color:#888888; border-bottom:1px solid var(--i5-line)}
+.cx-ip5 .cen_mini_phone .cen_feed_list{padding-bottom:30px}
+.cx-ip5 .cen_mini_phone .cen_post_item{display:flex; padding:15px 12px; border-bottom:1px solid var(--i5-line)}
+.cx-ip5 .cen_mini_phone .cen_post_avatar{width:40px; height:40px; border-radius:4px; background-color:#e0e0e0; margin-right:10px; flex-shrink:0; overflow:hidden}
+.cx-ip5 .cen_mini_phone .cen_post_avatar img{width:100%; height:100%; border-radius:4px; object-fit:cover; display:block; border:0}
+.cx-ip5 .cen_mini_phone .cen_post_avatar .cen_avatar_ph, .cx-ip5 .cen_mini_phone .cen_user_avatar_wrap .cen_avatar_ph{display:flex; align-items:center; justify-content:center; width:100%; height:100%; border-radius:4px; color:#fff; font-size:19px; font-weight:700; line-height:1; background:linear-gradient(135deg,#7f8fa6,#4b6584)}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap .cen_avatar_ph{font-size:28px}
+.cx-ip5 .cen_mini_phone .cen_post_content{flex:1; min-width:0}
+.cx-ip5 .cen_mini_phone .cen_post_author{font-size:15px; font-weight:600; color:var(--i5-accent); margin-bottom:4px}
+.cx-ip5 .cen_mini_phone .cen_post_text{font-size:14px; line-height:1.4; color:var(--i5-ink); margin-bottom:8px; overflow-wrap:break-word; word-wrap:break-word; white-space:pre-wrap}
+.cx-ip5 .cen_mini_phone .cen_post_text.cen-clamp{max-height:5.6em; overflow-y:auto; overflow-x:hidden; padding-right:4px; position:relative}
+.cx-ip5 .cen_mini_phone .cen_post_images{width:100%; margin-bottom:10px}
+.cx-ip5 .cen_mini_phone .cen_mock_img{width:100%; height:140px; background:var(--i5-ph); border:2px dashed var(--i5-ph-line); border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:500; color:#777; text-align:center; padding:10px; box-sizing:border-box; letter-spacing:1px}
+.cx-ip5 .cen_mini_phone img.cen_mock_img{border:0; padding:0; object-fit:cover}
+.cx-ip5 .cen_mini_phone .cen_post_footer{display:flex; justify-content:space-between; align-items:center; position:relative; margin-bottom:8px}
+.cx-ip5 .cen_mini_phone .cen_post_time{font-size:12px; color:var(--i5-muted)}
+.cx-ip5 .cen_mini_phone .cen_post_loc{font-size:12px; color:var(--i5-muted); margin-top:2px}
+.cx-ip5 .cen_mini_phone details.cen_action_panel{position:absolute; right:0; top:-6px}
+.cx-ip5 .cen_mini_phone summary.cen_action_btn{list-style:none; width:28px; height:20px; background:var(--i5-line); border-radius:4px; display:flex; justify-content:center; align-items:center; color:var(--i5-accent); font-weight:bold; cursor:pointer}
+.cx-ip5 .cen_mini_phone summary.cen_action_btn::-webkit-details-marker{display:none}
+.cx-ip5 .cen_mini_phone summary.cen_action_btn::before{content:"··"; letter-spacing:1px; padding-bottom:6px}
+.cx-ip5 .cen_mini_phone .cen_action_menu{position:absolute; right:38px; top:-4px; background:var(--i5-accent-soft); border-radius:4px; display:flex; color:#fff; font-size:12px; overflow:hidden; width:120px; box-shadow:0 2px 5px rgba(0,0,0,.2); animation:cxiSlideLeft .2s ease-out}
+@keyframes cxiSlideLeft{from{width:0;opacity:0}to{width:120px;opacity:1}}
+.cx-ip5 .cen_mini_phone .cen_action_item{flex:1; text-align:center; padding:8px 0; cursor:pointer; position:relative}
+.cx-ip5 .cen_mini_phone .cen_action_item:first-child::after{content:''; position:absolute; right:0; top:8px; bottom:8px; width:1px; background:var(--i5-accent-line)}
+.cx-ip5 .cen_mini_phone .cen_interaction_area{background-color:var(--i5-interact); border-radius:4px; position:relative; margin-top:6px}
+.cx-ip5 .cen_mini_phone .cen_interaction_area::before{content:''; position:absolute; top:-8px; left:10px; border-width:4px; border-style:solid; border-color:transparent transparent var(--i5-interact) transparent}
+.cx-ip5 .cen_mini_phone .cen_likes{padding:6px 8px; font-size:13px; color:var(--i5-accent); font-weight:500; border-bottom:1px solid var(--i5-interact-line); overflow-wrap:break-word}
+.cx-ip5 .cen_mini_phone .cen_likes::before{content:"\2661 "; font-size:12px; margin-right:2px}
+.cx-ip5 .cen_mini_phone .cen_comments{padding:4px 8px 6px}
+.cx-ip5 .cen_mini_phone .cen_comment_item{font-size:13px; line-height:1.4; color:var(--i5-ink); margin-top:3px; overflow-wrap:break-word}
+.cx-ip5 .cen_mini_phone .cen_comment_name{color:var(--i5-accent); font-weight:500; cursor:pointer}
+.cx-ip5 .cen_mini_phone .cen_interaction_area.cen-clamp{max-height:110px; overflow-y:auto; overflow-x:hidden}
+.cx-ip5 .cen_mini_phone.cen-mode-feed{width:100%; max-width:300px; height:auto; padding:0; background:var(--i5-card); border-radius:10px; box-shadow:0 0 0 1px var(--i5-ring),0 6px 16px rgba(0,0,0,.12); overflow:hidden}
+.cx-ip5 .cen_mini_phone.cen-mode-feed::before, .cx-ip5 .cen_mini_phone.cen-mode-feed::after{content:none}
+.cx-ip5 .cen_mini_phone.cen-mode-feed .cen_home_button, .cx-ip5 .cen_mini_phone.cen-mode-feed .cen_status_bar, .cx-ip5 .cen_mini_phone.cen-mode-feed .cen_lock_visual, .cx-ip5 .cen_mini_phone.cen-mode-feed .cen_wx_header{display:none}
+.cx-ip5 .cen_mini_phone.cen-mode-feed .cen_screen_glass{height:auto; background:var(--i5-card); border:0}
+.cx-ip5 .cen_mini_phone.cen-mode-feed .cen_unlocked_system{position:static; opacity:1; pointer-events:auto; transform:none; background:var(--i5-card)}
+.cx-ip5 .cen_mini_phone.cen-mode-feed .cen_scroll_view{height:auto; max-height:var(--i5-feed-max); overflow:visible}
+.cx-ip5 .cen_mini_phone.cen-mode-feed .cen_cover_area{height:120px}
+@media (prefers-reduced-motion: reduce){
+  .cx-ip5 .cen_mini_phone .cen_shake_error{animation:none}
+  .cx-ip5 .cen_mini_phone .cen_action_menu{animation:none}
+  .cx-ip5 .cen_mini_phone .cen_lock_visual, .cx-ip5 .cen_mini_phone .cen_unlocked_system, .cx-ip5 .cen_mini_phone .cen_key, .cx-ip5 .cen_mini_phone .cen_dot{transition:none}
+  .cx-ip5 .cen_mini_phone .cen_scroll_view{scroll-behavior:auto}
+}
+.cx-ip5 .cen_mini_phone.cxi-idle .cen_action_menu{animation-play-state:paused}
+.cx-ip5 .cen_mini_phone.cxi-idle .cen_shake_error{animation-play-state:paused}
+.cx-ip5 .cen_cover_img{background:var(--i5-cover-bg);background-size:cover;background-position:center}
+.cx-ip5 img.cen_cover_img{background:none}
+.cx-ip5 .cen_mini_phone.cen-mode-feed .cen_cover_area{height:92px}
+.cx-ip5 .cen_mini_phone.cen-mode-feed .cen_signature{padding:14px 12px 10px}
+.cx-ip5 .cen_mini_phone.cen-mode-feed .cen_post_item{padding:12px}
+.cx-ip5 .cen_mini_phone.cen-mode-feed .cen_mock_img{height:104px;padding:8px}
+/* 相機圖標改由 CSS 繪製：避免容器沒有彩色字體時變成方框 */
+.cx-ip5 .cen_mini_phone .cen_wx_header .icon_camera{display:block;width:22px;height:16px;border:1.5px solid #fff;border-radius:4px;position:relative;box-sizing:border-box}
+.cx-ip5 .cen_mini_phone .cen_wx_header .icon_camera::before{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border:1.5px solid #fff;border-radius:50%;box-sizing:border-box}
+.cx-ip5 .cen_mini_phone .cen_wx_header .icon_camera::after{content:"";position:absolute;top:-4px;left:4px;width:8px;height:3px;border-radius:2px 2px 0 0;background:#fff}
+/* ---- 頭像框：沿用宿主 AV_FRAMES 的九種樣式，套在朋友圈右下角那顆大頭像的外框上 ---- */
+@keyframes cxiAfNeon{0%,100%{box-shadow:0 0 0 2px #0e1a22,0 0 0 4px #5ce1ff,0 0 10px 2px rgba(92,225,255,.55)}50%{box-shadow:0 0 0 2px #0e1a22,0 0 0 4px #b06bff,0 0 16px 4px rgba(176,107,255,.6)}}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-gold{box-shadow:0 0 0 2px #fff,0 0 0 4px #d9b268,0 3px 9px rgba(0,0,0,.24)}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-sakura{box-shadow:0 0 0 2px #fff,0 0 0 4px #f2a0bb,0 0 10px rgba(242,160,187,.5)}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-neon{animation:cxiAfNeon 2.2s ease-in-out infinite}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-ink{box-shadow:0 0 0 2px #fff,0 0 0 5px rgba(50,50,50,.85)}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-candy{box-shadow:0 0 0 2px #fff,0 0 0 4px #ffd6e8,0 0 0 6px #a9e7ff}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-leaf{box-shadow:0 0 0 2px #fff,0 0 0 5px #8fae86}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-wave{box-shadow:0 0 0 2px #fff,0 0 0 4px #7fb2ff,0 2px 6px rgba(0,0,0,.2);transform:rotate(-4deg)}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-film{border-radius:9px;background:#fff;padding:5px}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-film .cen_user_avatar, .cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-film .cen_avatar_ph{border-radius:5px}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-star{border-radius:50%;padding:4px;background:conic-gradient(from 0deg,#f9d423,#ff4e50,#a1c4fd,#f9d423)}
+.cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-star .cen_user_avatar, .cx-ip5 .cen_mini_phone .cen_user_avatar_wrap.af-star .cen_avatar_ph{border-radius:50%}

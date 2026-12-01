@@ -16,3 +16,12 @@
 
 ## 語音轉文字
 聊天標題列的「語音轉文字」使用 Android 原生麥克風錄音，完成後才將音訊直接送往 ElevenLabs Scribe API。輸入自己的 STT API Key（僅本機私有設定保存），可選自動、粵語、普通話或英文；可先編輯轉寫結果，再填入聊天輸入框或複製。不會自動發送訊息；離開錄音畫面會取消未提交錄音。既有語音及 TTS 設定保持不變。服務用量依 ElevenLabs 帳戶計費。
+
+## 网页源码目录（模块化）
+- `app/src/main/assets/index.html`：页面结构及开屏守门脚本。
+- `assets/css/`：页面与组件样式；`assets/js/`：独立脚本。
+- `app/src/main/web-src/core/`：存储、聊天、通话、记忆、朋友圈、桌面、办事等核心业务；`web-src/ayi2/`：爱爱乙系统及素材。
+- `web-src/bundles.json`：经典脚本拼接顺序。源码片段共享作用域，不能作为 ES module 单独加载；大段素材以 .part 原样保存。
+- Gradle 自动生成 `js/core.js` 与 `js/ayi2.js`；APK 内不重复包含源码片段。
+- `node tools/build-web.cjs --check` 检查脚本及资源引用；`node tools/build-web.cjs --preview` 生成 `app/build/web-preview/` 网页目录，原生能力仍需 APK。
+- 保留原有存储键、包名、签名、业务源码和脚本顺序。

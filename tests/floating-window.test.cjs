@@ -208,7 +208,7 @@ test('switching to the floating ball during playback publishes the current trans
 });
 
 test('the caption switch leaves the Japanese role prompt, call history and MiniMax input identical', async () => {
-  const html = fs.readFileSync(require.resolve('../app/src/main/assets/index.html'), 'utf8');
+  const html = require('../tools/build-web.cjs').readSourceHtml();
   const functions = html.slice(html.indexOf('function callStopAudio('), html.indexOf('function openRedPacketModal()'))
     + html.slice(html.indexOf('function buildSys(c,'), html.indexOf('function cleanPunct('));
   const spoken = [], prompts = [];

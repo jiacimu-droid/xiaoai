@@ -1,0 +1,5 @@
+
+.cx-slot{display:block;position:relative;white-space:normal;margin:10px 0 12px;max-width:100%;text-indent:0}
+.cx-miss{display:block;padding:10px 12px;border-radius:12px;background:#efece6;color:#6b6560;font-size:12px;line-height:1.6;border:1px dashed rgba(0,0,0,.14)}
+.cx-tag{display:inline-block;font-size:10px;letter-spacing:.5px;color:rgba(0,0,0,.38);margin:0 0 4px 2px}
+.date-a .cx-slot,.bub .cx-slot{margin-left:0}

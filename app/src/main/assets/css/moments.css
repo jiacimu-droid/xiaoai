@@ -1,0 +1,185 @@
+
+/* ================= 朋友圈 · 兩套皮 =================
+   皮 A「原版·高透」= Gz-*  （參考 mq/ref.html，糕手小枝の粉刷匠／秦温璟）
+   皮 B「IG 風」    = Cen-* （參考 ig/ref.html，姜耐 censy）
+   註：參考檔原本用小寫 cen-*，但主檔別處（本體機元件）已有全域 .cen-* 規則，
+       會互相污染，故此處一律改成大寫開頭的 Cen-，數值／顏色／尺寸照抄原檔。
+   兩套皮都只在 #wxTabMoments 內生效，不外洩。                                       */
+
+/* ---------- 頂欄三顆圖標（用戶嫌太靠邊、彼此太近） ---------- */
+#wxTabMoments{overflow:hidden}
+#wxTabMoments .hd{padding:0 16px 0 10px}
+#momentHdRt{width:auto;height:auto;display:flex;align-items:center;gap:12px;background:none;color:inherit;font-size:inherit;border-radius:0;cursor:default}
+#momentHdRt:active{background:none}
+.m-hbtn{color:var(--ink);width:34px;height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:center;border-radius:50%;cursor:pointer;transition:background .18s ease,transform .18s ease}
+.m-hbtn svg{width:19px;height:19px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.m-hbtn:active{transform:scale(.88)}
+#wxTabMoments:not(.gz-mode) .m-hbtn:hover{background:rgba(0,0,0,.06)}
+
+/* ---------- 皮 A：頁面外殼（全透明玻璃需要深色底） ---------- */
+#wxTabMoments.gz-mode{background:radial-gradient(130% 85% at 80% 0%,#3a4257 0%,#262b39 42%,#171a22 100%)}
+#wxTabMoments.gz-mode .hd{background:rgba(255,255,255,.05);border-bottom-color:rgba(255,255,255,.12)}
+#wxTabMoments.gz-mode .hd .ti{color:#fff}
+#wxTabMoments.gz-mode .hd .bk svg{stroke:#fff}
+#wxTabMoments.gz-mode .m-hbtn:hover{background:rgba(255,255,255,.12)}
+#wxTabMoments.gz-mode .m-hbtn{color:#fff}
+#wxTabMoments.gz-mode .m-hbtn svg{stroke:#fff}
+#wxTabMoments.gz-mode .body{background:transparent}
+#wxTabMoments.gz-mode .moment-cover-wrap{height:140px;margin:12px 16px 0;border-bottom:1px dashed rgba(255,255,255,.2);background-color:transparent}
+#wxTabMoments.gz-mode .moment-user-badge{right:8px;bottom:-20px;gap:12px}
+#wxTabMoments.gz-mode .moment-user-name{font-size:16px;font-weight:600;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+#wxTabMoments.gz-mode .moment-user-av{width:58px;height:58px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);box-shadow:none;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600;color:rgba(255,255,255,.8)}
+#wxTabMoments.gz-mode .moment-user-av img{border-radius:0}
+#wxTabMoments.gz-mode .moment-feed{padding:0 16px 24px;display:block;gap:0}
+
+/* ---------- 皮 A：Gz-* 組件（逐條照抄 mq/ref.html） ---------- */
+#wxTabMoments.gz-mode .Gz-feed-list{display:flex;flex-direction:column;gap:20px;margin-top:36px}
+#wxTabMoments.gz-mode .Gz-feed-item{display:flex;gap:12px;background:transparent;border-bottom:.5px solid rgba(255,255,255,.1);padding-bottom:16px;transition:opacity .25s ease,transform .25s ease;user-select:none;-webkit-user-select:none}
+#wxTabMoments.gz-mode .Gz-feed-item.Gz-removing{opacity:0;transform:translateY(-8px)}
+#wxTabMoments.gz-mode .Gz-feed-avatar{width:40px;height:40px;border-radius:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);flex-shrink:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:rgba(255,255,255,.75)}
+#wxTabMoments.gz-mode .Gz-feed-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+#wxTabMoments.gz-mode .Gz-feed-content{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+#wxTabMoments.gz-mode .Gz-author{font-size:14px;font-weight:600;color:#7993c1;line-height:1.2}
+#wxTabMoments.gz-mode .Gz-text{font-size:14px;line-height:1.5;color:#f1f1f1;word-break:break-word;white-space:pre-wrap}
+#wxTabMoments.gz-mode .Gz-media-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:4px;max-width:240px}
+#wxTabMoments.gz-mode .Gz-media-grid.Gz-single-img{grid-template-columns:1fr;max-width:160px}
+#wxTabMoments.gz-mode .Gz-media-box{aspect-ratio:1 / 1;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#wxTabMoments.gz-mode .Gz-media-box img{width:100%;height:100%;object-fit:cover;display:block}
+#wxTabMoments.gz-mode .Gz-meta{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px;color:rgba(255,255,255,.45);position:relative}
+#wxTabMoments.gz-mode .Gz-action-box{position:relative;display:flex;align-items:center}
+#wxTabMoments.gz-mode .Gz-action-btn{background:rgba(255,255,255,.08);border:none;border-radius:4px;padding:4px 8px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#wxTabMoments.gz-mode .Gz-action-btn svg{width:14px;height:14px;fill:rgba(255,255,255,.6);stroke:none}
+#wxTabMoments.gz-mode .Gz-popover-menu{position:absolute;right:36px;top:50%;transform:translateY(-50%) scaleX(0);transform-origin:right center;background:rgba(20,20,25,.65);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.15);border-radius:6px;display:flex;align-items:center;padding:4px 8px;gap:8px;transition:transform .2s cubic-bezier(0.16,1,0.3,1),opacity .2s ease;opacity:0;pointer-events:none;z-index:10}
+#wxTabMoments.gz-mode .Gz-popover-menu.Gz-active{transform:translateY(-50%) scaleX(1);opacity:1;pointer-events:auto}
+#wxTabMoments.gz-mode .Gz-menu-item{display:flex;align-items:center;gap:4px;background:none;border:none;color:#fff;font-size:12px;cursor:pointer;padding:2px 4px;white-space:nowrap;font-family:inherit}
+#wxTabMoments.gz-mode .Gz-menu-item svg{width:14px;height:14px;stroke:#fff;fill:none}
+#wxTabMoments.gz-mode .Gz-menu-item.Gz-item-delete{color:#ff7b7b}
+#wxTabMoments.gz-mode .Gz-menu-item.Gz-item-delete svg{stroke:#ff7b7b}
+#wxTabMoments.gz-mode .Gz-menu-divider{width:1px;height:12px;background:rgba(255,255,255,.2)}
+#wxTabMoments.gz-mode .Gz-interaction-box{margin-top:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:4px;padding:6px 8px;font-size:12px;display:flex;flex-direction:column;gap:4px}
+#wxTabMoments.gz-mode .Gz-interaction-box.Gz-hide,#wxTabMoments.gz-mode .Gz-likes.Gz-hide{display:none !important}
+#wxTabMoments.gz-mode .Gz-likes{display:flex;align-items:center;gap:4px;color:#7993c1;padding-bottom:2px}
+#wxTabMoments.gz-mode .Gz-likes.Gz-bordered{border-bottom:.5px solid rgba(255,255,255,.06);padding-bottom:4px}
+#wxTabMoments.gz-mode .Gz-likes svg{width:12px;height:12px;stroke:#7993c1;fill:none;flex-shrink:0}
+#wxTabMoments.gz-mode .Gz-comment-item{line-height:1.4;color:rgba(255,255,255,.85);word-break:break-word}
+#wxTabMoments.gz-mode .Gz-comment-user{color:#7993c1;font-weight:500}
+#wxTabMoments.gz-mode .Gz-input-bar{margin-top:8px;display:none;gap:6px}
+#wxTabMoments.gz-mode .Gz-input-bar.Gz-show{display:flex}
+#wxTabMoments.gz-mode .Gz-input-field{flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);border-radius:4px;padding:4px 8px;color:#fff;font-size:12px;outline:none;margin-bottom:0}
+#wxTabMoments.gz-mode .Gz-input-field::placeholder{color:rgba(255,255,255,.35)}
+#wxTabMoments.gz-mode .Gz-submit-btn{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:4px;color:#fff;font-size:12px;padding:4px 10px;cursor:pointer}
+#wxTabMoments.gz-mode .Gz-empty{padding:40px 10px;text-align:center;color:rgba(255,255,255,.45);font-size:13px;line-height:1.9}
+
+/* ---------- 發動態玻璃卡（兩套皮共用；照抄 Gz-post-* 數值） ---------- */
+.Gz-post-modal{position:absolute;inset:0;background:transparent !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;z-index:100;display:none;align-items:center;justify-content:center;padding:16px;pointer-events:none}
+.Gz-post-modal.Gz-open{display:flex}
+.Gz-post-card{pointer-events:auto;width:100%;max-width:380px;background:rgba(20,20,26,.85);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 12px 40px rgba(0,0,0,.6);color:#fff}
+.Gz-post-header{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:500;color:#fff;letter-spacing:.5px}
+.Gz-post-close{background:none;border:none;color:rgba(255,255,255,.5);cursor:pointer;padding:4px;font-size:16px;line-height:1}
+.Gz-post-textarea{width:100%;height:80px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:10px;color:#fff;font-size:13px;line-height:1.5;resize:none;outline:none;box-sizing:border-box;margin-bottom:0;font-family:inherit}
+.Gz-post-textarea::placeholder{color:rgba(255,255,255,.3)}
+.Gz-img-uploader{display:flex;flex-direction:column;gap:8px}
+.Gz-img-input-row{display:flex;gap:8px;align-items:center}
+.Gz-img-url-input{flex:1;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:4px;padding:6px 10px;color:#fff;font-size:12px;outline:none;margin-bottom:0}
+.Gz-img-url-input::placeholder{color:rgba(255,255,255,.28)}
+.Gz-img-add-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:4px;color:#fff;font-size:12px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.Gz-preview-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.Gz-preview-grid:empty{display:none}
+.Gz-preview-item{aspect-ratio:1 / 1;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.15);border-radius:4px;position:relative;overflow:hidden}
+.Gz-preview-item img{width:100%;height:100%;object-fit:cover;display:block}
+.Gz-preview-del{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.6);border:none;color:#fff;border-radius:50%;width:16px;height:16px;font-size:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;line-height:1;padding:0}
+.Gz-post-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
+.Gz-post-cancel{background:transparent;border:1px solid rgba(255,255,255,.18);border-radius:4px;padding:6px 14px;font-size:12px;color:rgba(255,255,255,.7);cursor:pointer}
+.Gz-post-send{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);border-radius:4px;padding:6px 16px;font-size:12px;color:#fff;cursor:pointer;font-weight:500;transition:all .2s ease}
+.Gz-post-send:hover{background:rgba(255,255,255,.22)}
+
+/* ---------- 皮 B：頁面外殼（淺底，卡片自帶玻璃） ---------- */
+#wxTabMoments.cen-mode .moment-cover-wrap{display:none}
+#wxTabMoments.cen-mode .moment-feed{padding:14px 0 16px;display:block;gap:0}
+
+/* ---------- 皮 B：Cen-* 組件（逐條照抄 ig/ref.html） ---------- */
+#wxTabMoments.cen-mode .Cen-widget-wrapper{width:100%;max-width:340px;height:600px;margin:0 auto;background:rgba(245,245,245,.85);backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px);border-radius:20px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:#111;display:flex;flex-direction:column;position:relative;box-shadow:0 8px 25px rgba(0,0,0,.05);border:1px solid rgba(255,255,255,.6);box-sizing:border-box}
+#wxTabMoments.cen-mode .Cen-scroll-hide::-webkit-scrollbar{display:none}
+#wxTabMoments.cen-mode .Cen-scroll-hide{-ms-overflow-style:none;scrollbar-width:none}
+#wxTabMoments.cen-mode .Cen-app-header{display:flex;justify-content:space-between;align-items:center;padding:15px 15px 0 15px}
+#wxTabMoments.cen-mode .Cen-icon-btn{width:20px;height:20px;cursor:pointer;color:#111;fill:none;stroke:currentColor;stroke-width:2}
+#wxTabMoments.cen-mode .Cen-top-sec{padding:12px 15px 15px 15px;border-bottom:1px solid rgba(0,0,0,.05)}
+#wxTabMoments.cen-mode .Cen-user-row{display:flex;align-items:flex-start;gap:12px}
+#wxTabMoments.cen-mode .Cen-avatar-wrapper{position:relative;width:50px;height:50px;flex-shrink:0}
+#wxTabMoments.cen-mode .Cen-avatar-box{width:100%;height:100%;border-radius:50%;border:2px solid #ccc;cursor:pointer;background-color:#ddd;background-size:cover;background-position:center;background-repeat:no-repeat;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff;overflow:hidden}
+#wxTabMoments.cen-mode .Cen-avatar-box img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
+/* 頭像右下角那個小相機加號角標：參考檔是一張外鏈圖，離線規則改用 CSS 畫 */
+#wxTabMoments.cen-mode .Cen-avatar-add{position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;border-radius:50%;background:#0095f6;border:2px solid #f5f5f5;z-index:10;pointer-events:none}
+#wxTabMoments.cen-mode .Cen-avatar-add::before,#wxTabMoments.cen-mode .Cen-avatar-add::after{content:'';position:absolute;left:50%;top:50%;background:#fff;border-radius:1px;transform:translate(-50%,-50%)}
+#wxTabMoments.cen-mode .Cen-avatar-add::before{width:7px;height:1.6px}
+#wxTabMoments.cen-mode .Cen-avatar-add::after{width:1.6px;height:7px}
+#wxTabMoments.cen-mode .Cen-info-box{flex:1;min-width:0}
+#wxTabMoments.cen-mode .Cen-id-row{font-weight:700;font-size:14px;display:flex;align-items:center;gap:4px;outline:none}
+#wxTabMoments.cen-mode .Cen-id-row svg{width:12px;height:12px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;cursor:pointer}
+#wxTabMoments.cen-mode .Cen-stats-row{display:flex;justify-content:space-between;margin-top:6px;text-align:center;font-size:11px}
+#wxTabMoments.cen-mode .Cen-stat-item{display:flex;flex-direction:column}
+#wxTabMoments.cen-mode .Cen-stat-num{font-weight:bold;font-size:13px}
+#wxTabMoments.cen-mode .Cen-bio{font-size:11px;margin-top:10px;line-height:1.4;color:#333;outline:none;border-radius:4px}
+#wxTabMoments.cen-mode [contenteditable="true"]{outline:none;transition:background .15s ease,box-shadow .15s ease}
+#wxTabMoments.cen-mode [contenteditable="true"]:hover{background:rgba(0,0,0,.03)}
+#wxTabMoments.cen-mode [contenteditable="true"]:focus{background:#fff;box-shadow:0 0 0 1px #0095f6 inset}
+#wxTabMoments.cen-mode .Cen-btn-row{display:flex;gap:8px;margin-top:8px}
+#wxTabMoments.cen-mode .Cen-btn{flex:1;padding:5px 0;background:#efefef;border-radius:6px;text-align:center;font-size:11px;font-weight:600;cursor:pointer;transition:transform .1s,background .2s}
+#wxTabMoments.cen-mode .Cen-btn:active{transform:scale(.96)}
+#wxTabMoments.cen-mode .Cen-btn.Cen-icon-only{flex:0 0 30px;display:flex;align-items:center;justify-content:center}
+#wxTabMoments.cen-mode .Cen-btn.Cen-icon-only svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
+#wxTabMoments.cen-mode .Cen-discover-sec{padding:12px 0 12px 15px;border-bottom:1px solid rgba(0,0,0,.05);display:none}
+#wxTabMoments.cen-mode .Cen-discover-sec.active{display:block;animation:CenFade .2s ease}
+#wxTabMoments.cen-mode .Cen-disc-title{font-size:12px;font-weight:bold;margin-bottom:8px;display:flex;justify-content:space-between;padding-right:15px}
+#wxTabMoments.cen-mode .Cen-disc-more{color:#0095f6;font-size:11px;font-weight:normal;cursor:pointer}
+#wxTabMoments.cen-mode .Cen-disc-scroll{display:flex;gap:8px;overflow-x:auto;padding-right:15px}
+#wxTabMoments.cen-mode .Cen-npc-card{min-width:95px;border:1px solid #eaeaea;border-radius:6px;padding:10px 8px;text-align:center;background:#fff;display:flex;flex-direction:column;align-items:center}
+#wxTabMoments.cen-mode .Cen-npc-avatar{width:40px;height:40px;border-radius:50%;cursor:pointer;background-color:#ddd;background-size:cover;background-position:center;background-repeat:no-repeat;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#fff;overflow:hidden}
+#wxTabMoments.cen-mode .Cen-npc-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+#wxTabMoments.cen-mode .Cen-npc-name{font-size:11px;font-weight:bold;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;outline:none;margin-top:6px}
+#wxTabMoments.cen-mode .Cen-npc-desc{font-size:9px;color:#888;margin-bottom:8px;outline:none;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wxTabMoments.cen-mode .Cen-npc-follow{width:100%;background:#0095f6;color:#fff;font-size:11px;font-weight:600;padding:4px 0;border-radius:4px;cursor:pointer;transition:all .2s}
+#wxTabMoments.cen-mode .Cen-npc-follow.followed{background:#efefef;color:#111}
+#wxTabMoments.cen-mode .Cen-tabs{display:flex;justify-content:space-around;padding:8px 0;border-bottom:1px solid rgba(0,0,0,.05)}
+#wxTabMoments.cen-mode .Cen-tab{cursor:pointer;display:flex;align-items:center;justify-content:center;width:100%}
+#wxTabMoments.cen-mode .Cen-tab svg{width:20px;height:20px;color:#aaa;transition:color .2s;fill:none;stroke:currentColor;stroke-width:2}
+#wxTabMoments.cen-mode .Cen-tab.active svg{color:#111}
+#wxTabMoments.cen-mode .Cen-view-container{flex:1;overflow-y:auto;padding:12px 15px}
+#wxTabMoments.cen-mode .Cen-view{display:none;animation:CenFade .3s ease}
+#wxTabMoments.cen-mode .Cen-view.active{display:block}
+@keyframes CenFade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+#wxTabMoments.cen-mode .Cen-post-title{font-weight:bold;font-size:13px;margin-bottom:12px}
+#wxTabMoments.cen-mode .Cen-post-slider-wrapper{width:100%;height:160px;border-radius:6px;position:relative;margin-bottom:8px;overflow:hidden;background:#eee}
+#wxTabMoments.cen-mode .Cen-post-slider-track{display:flex;width:100%;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth}
+#wxTabMoments.cen-mode .Cen-post-slide{min-width:100%;height:100%;flex-shrink:0;scroll-snap-align:start;background-color:#ddd;background-size:cover;background-position:center;background-repeat:no-repeat}
+#wxTabMoments.cen-mode .Cen-post-badge{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.6);color:#fff;font-size:9px;padding:2px 5px;border-radius:8px;pointer-events:none;z-index:10;font-variant-numeric:tabular-nums}
+#wxTabMoments.cen-mode .Cen-post-interact{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:600;color:#444;margin-bottom:8px;width:100%}
+#wxTabMoments.cen-mode .Cen-post-interact span{cursor:pointer}
+#wxTabMoments.cen-mode .Cen-post-caption{font-size:11px;line-height:1.4;margin-bottom:8px;outline:none;border-radius:4px}
+#wxTabMoments.cen-mode .Cen-post-date{font-size:10px;font-family:Consolas,Monaco,"Courier New",monospace;color:#000;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid #fff;box-shadow:0 1px 0 rgba(0,0,0,.03);outline:none;letter-spacing:.5px}
+#wxTabMoments.cen-mode .Cen-comments{font-size:11px;padding-top:4px}
+#wxTabMoments.cen-mode .Cen-comment{margin-bottom:5px;outline:none;line-height:1.45}
+#wxTabMoments.cen-mode .Cen-comment-add{color:#888;cursor:pointer}
+#wxTabMoments.cen-mode .Cen-timeline{border-left:2px solid #ddd;padding-left:12px;margin-top:8px}
+#wxTabMoments.cen-mode .Cen-tl-item{position:relative;margin-bottom:18px}
+#wxTabMoments.cen-mode .Cen-tl-item:last-child{margin-bottom:8px}
+#wxTabMoments.cen-mode .Cen-tl-item::before{content:'';position:absolute;left:-17px;top:2px;width:8px;height:8px;background:#fff;border:2px solid #111;border-radius:50%}
+#wxTabMoments.cen-mode .Cen-tl-header{display:flex;align-items:center;gap:6px;margin-bottom:4px;outline:none}
+#wxTabMoments.cen-mode .Cen-tl-year{font-size:13px;font-weight:800;color:#111}
+#wxTabMoments.cen-mode .Cen-tl-subtitle{font-size:12px;font-weight:600;color:#555}
+#wxTabMoments.cen-mode .Cen-tl-desc{font-size:11px;color:#444;line-height:1.5;outline:none;text-align:justify;border-radius:4px}
+#wxTabMoments.cen-mode .Cen-npc-list-v{display:flex;flex-direction:column;gap:12px}
+#wxTabMoments.cen-mode .Cen-npc-row{display:flex;gap:10px;align-items:flex-start;border-bottom:1px solid #eee;padding-bottom:12px}
+#wxTabMoments.cen-mode .Cen-npc-row:last-child{border-bottom:none;margin-bottom:8px}
+#wxTabMoments.cen-mode .Cen-rel-avatar{width:42px;height:42px;border-radius:50%;flex-shrink:0;cursor:pointer;border:1px solid rgba(0,0,0,.05);background-color:#ddd;background-size:cover;background-position:center;background-repeat:no-repeat;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:#fff;overflow:hidden}
+#wxTabMoments.cen-mode .Cen-rel-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+#wxTabMoments.cen-mode .Cen-npc-info{flex:1;min-width:0;display:flex;flex-direction:column}
+#wxTabMoments.cen-mode .Cen-tags-row{display:flex;gap:5px;margin-bottom:6px;flex-wrap:wrap}
+#wxTabMoments.cen-mode .Cen-tag{font-size:9px;color:#444;border:1px solid #dcdcdc;padding:2px 6px;border-radius:10px;outline:none;background:#fafafa;font-weight:500}
+#wxTabMoments.cen-mode .Cen-detail-text{font-size:11px;font-weight:600;color:#222;margin-bottom:3px;outline:none}
+#wxTabMoments.cen-mode .Cen-detail-text span{font-weight:normal;color:#666;margin-left:5px}
+#wxTabMoments.cen-mode .Cen-desc-text{font-size:10px;color:#666;line-height:1.4;margin-top:4px;outline:none;word-break:break-all}
+#wxTabMoments.cen-mode .Cen-bottom-nav{height:42px;border-top:1px solid rgba(0,0,0,.05);display:flex;justify-content:space-around;align-items:center;background:#fff;font-size:18px;color:#111}
+#wxTabMoments.cen-mode .Cen-bottom-nav span{cursor:pointer;line-height:1}
+#wxTabMoments.cen-mode .Cen-watermark{position:absolute;bottom:50px;right:10px;font-size:9px;color:rgba(0,0,0,.2);pointer-events:none}
+#wxTabMoments.cen-mode .Cen-empty{font-size:11px;color:#888;line-height:1.8;padding:14px 0}

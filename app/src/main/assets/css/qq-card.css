@@ -1,0 +1,15 @@
+
+/* ===== QQ秀氣泡卡：卡裡跑的就是 CMP_WIDGETS 裡那份 b64 元件（同一份原始碼，不另寫版式） ===== */
+.cx-qq{display:block;position:relative;width:100%;min-width:0;margin:0;padding:0}
+.cx-qq-shell{position:relative;width:100%;min-height:150px;overflow:hidden;background:#D6DCEC;border-radius:4px;
+  border:1px solid rgba(0,0,0,.16);box-sizing:border-box}
+.cx-qq-frame{display:block;width:100%;border:0;background:#D6DCEC}
+.cx-qq-load{padding:14px 12px;font-size:12px;line-height:1.6;color:#5d6774;background:#D6DCEC}
+.cx-qq-hint{display:block;font-size:10px;line-height:1.5;color:rgba(0,0,0,.42);margin:4px 2px 0;letter-spacing:.3px}
+.cx-qq-full{position:fixed;inset:0;z-index:2147483000;background:rgba(6,10,18,.84);display:flex;
+  align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
+.cx-qq-full .cx-qq-frame{box-shadow:0 14px 46px rgba(0,0,0,.6);border-radius:3px}
+.cx-qq-fx-btn{position:absolute;right:16px;top:14px;width:30px;height:26px;line-height:24px;text-align:center;
+  font:bold 14px/24px Tahoma;color:#003399;background:linear-gradient(#FFF,#D2E7F7);border:1px solid #5A9BD5;
+  border-radius:3px;cursor:pointer;z-index:2}
+.cx-qq-fx-btn:hover{background:#FFF}

@@ -24,3 +24,25 @@ dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }
+
+ // Generate the original classic-script bundles from ordered source fragments.
+ def webSourceDir = file('src/main/web-src')
+ def webOutputDir = layout.buildDirectory.dir('generated/xiaoaiWebAssets')
+ def assembleWebAssets = tasks.register('assembleWebAssets') {
+     inputs.dir(webSourceDir)
+     outputs.dir(webOutputDir)
+     doLast {
+         def output = webOutputDir.get().asFile
+         project.delete(output)
+         def manifest = new groovy.json.JsonSlurper().parse(new File(webSourceDir, 'bundles.json'))
+         manifest.each { name, parts ->
+             def dest = new File(output, name)
+             dest.parentFile.mkdirs()
+             dest.withOutputStream { stream ->
+                 parts.each { part -> stream.write(new File(webSourceDir, part).bytes) }
+             }
+         }
+     }
+ }
+ android.sourceSets.main.assets.srcDir(webOutputDir)
+ tasks.named('preBuild').configure { dependsOn(assembleWebAssets) }

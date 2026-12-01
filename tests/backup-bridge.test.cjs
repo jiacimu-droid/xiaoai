@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const src=fs.readFileSync('app/src/main/assets/backup-bridge.js','utf8');
-const html=fs.readFileSync('app/src/main/assets/index.html','utf8');
+const html=require('../tools/build-web.cjs').readSourceHtml();
 const legacy=html.slice(html.indexOf('const BACKUP_KEYS='),html.indexOf('function exportData(){'));
 function make({native=false,idb,write}={}){
  const store=new Map(),messages=[],clipboard=[],chunks=[],commands=[],window={__IDBM:{}};
