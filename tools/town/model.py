@@ -110,4 +110,43 @@ for z in range(-54,56):
     for a,b,col in [(-2.25,-2,'c5c397'),(-2,2,'e2ce9f'),(2,2.25,'c5c397')]:
         surface([(trail(z+t)+dx,height(z+t)+.065,z+t) for t,dx in [(0,a),(1,a),(1,b),(0,b)]],[(0,1,2,3)],col)
 finish('path')
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'models.js'),'w') as out:out.write('const MODEL='+json.dumps(library,separators=(',',':'))+';')
+asset_dir=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../app/src/main/assets/town')
+def save_models(filename,prefix):
+    with open(os.path.join(asset_dir,filename),'w') as out:
+        out.write(prefix+json.dumps(library,separators=(',',':'))+';')
+save_models('models.js','const MODEL=')
+library.clear()
+begin()
+# Kasuga-style stone lantern: a splayed foot, tapered column and concave cap.
+rings(0,0,0,[(0,.43,.43),(.12,.43,.43),(.22,.30,.30)],'827e72')
+rings(0,.2,0,[(0,.25,.25),(.12,.19,.19),(.66,.15,.15),(.78,.26,.26)],'9b9785')
+rings(0,.97,0,[(0,.28,.28),(.1,.38,.38),(.16,.34,.34)],'77796d',8)
+for x in [-.19,.19]:
+    for z in [-.19,.19]:box(x,1.34,z,.072,.42,.072,'716e65')
+rings(0,1.55,0,[(0,.54,.54),(.065,.55,.55),(.14,.39,.39),(.31,.21,.21),(.35,.13,.13)],'667368',8)
+oval(0,1.99,0,.12,.15,.12,'8a9180')
+finish('stoneLantern')
+begin()
+# Exposed rafter tails and scalloped ridge end-caps on the timber shop roofs.
+for side in [-1,1]:
+    box(0,3.04,side*2.82,6.94,.12,.15,'725841')
+    for i in range(17):
+        box(-3.2+i*.4,3.01,side*2.88,.11,.11,.38,'986f4e')
+    oval(side*3.47,4.57,0,.10,.17,.19,'586968')
+finish('roofTrim')
+begin()
+# Sheltered snowbanks curve around the upper meadow, clear of the trail.
+for i in range(23):
+    z=36+(i*7)%20
+    x=trail(z)+(1 if i%2 else -1)*(6+(i*3)%7)
+    edge=[]
+    for j in range(12):
+        a=j*pi/6
+        xx=x+cos(a)*(1.4+i%3*.45)*(1+.12*sin(3*a+i))
+        zz=z+sin(a)*(.9+i%4*.17)
+        edge.append((xx,height(zz)+.08,zz))
+    for j in range(12):
+        surface([(x,height(z)+.24,z),edge[(j+1)%12],edge[j]],[(0,1,2)],['ecede3','dbe7e2','f4f0e4'][(j//4+i)%3])
+finish('summitSnow')
+with open(os.path.join(asset_dir,'street-models.js'),'w') as out:
+    out.write('Object.assign(MODEL,'+json.dumps(library,separators=(',',':'))+');')

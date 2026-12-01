@@ -20,7 +20,7 @@ function ground(id,base){
  const tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.magFilter=T.NearestFilter;tex.minFilter=T.NearestFilter;tex.generateMipmaps=false;
  m.material=colored.clone();m.material.map=tex;m.material.color.set('#d5d1c6');
 }
-ground('meadow',154);ground('path',184);
+model('summitSnow',0,0,0);ground('meadow',154);ground('path',184);
 
 const hemi=new T.HemisphereLight(0xdcd7ed,0x69685c,1.1),sun=new T.DirectionalLight(0xffedc8,1.4);sun.position.set(-35,55,25);scene.add(hemi,sun);
 const walls=[],sites=[],houses=[],lights=[],flowers=[],wings=[],decor=[];
@@ -28,12 +28,18 @@ function wall(x,z,w,d){walls.push({x,z,w:w/2,d:d/2})}
 function site(type,name,x,z,props={}){const s={type,name,x,z,...props};sites.push(s);return s}
 function sign(text,x,y,z,w){let c=document.createElement('canvas');c.width=256;c.height=70;let p=c.getContext('2d');p.fillStyle='#775a44';p.fillRect(0,0,256,70);p.strokeStyle='#d4be92';p.strokeRect(4,4,248,62);p.font='bold 37px serif';p.textAlign='center';p.fillStyle='#fff0cf';p.fillText(text,128,48);let tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.NearestFilter;tex.minFilter=T.NearestFilter;tex.generateMipmaps=false;let m=new T.Mesh(new T.PlaneGeometry(w,w*70/256),new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));scene.add(m);m.position.set(x,y,z);return m}
 for(let [id,name,x,z] of [['flower','花乃屋',-5,-11],['bread','麦日和',5,-21],['home','风铃小屋',-4,-33]]){
- model(id,x,0,z);let cover=[model(id+'Cover',x,0,z),sign(name,x,2.97,z+2.72,2.05)];houses.push({id,name,x,z,cover});site(id,name,x,z+.22,{range:2.35});wall(x,z-2.35,6,.22);for(let dx of [-2.95,2.95])wall(x+dx,z,.22,4.8);for(let dx of [-2,2])wall(x+dx,z+2.33,2,.25);wall(x-1.3,z-1.88,2.9,.62);wall(x+1.7,z-1.3,1.95,.95);wall(x-2.44,z+1.75,.68,.68);
+ model(id,x,0,z);let cover=[model(id+'Cover',x,0,z),model('roofTrim',x,0,z),sign(name,x,2.97,z+2.72,2.05)];houses.push({id,name,x,z,cover});site(id,name,x,z+.22,{range:2.35});wall(x,z-2.35,6,.22);for(let dx of [-2.95,2.95])wall(x+dx,z,.22,4.8);for(let dx of [-2,2])wall(x+dx,z+2.33,2,.25);wall(x-1.3,z-1.88,2.9,.62);wall(x+1.7,z-1.3,1.95,.95);wall(x-2.44,z+1.75,.68,.68);
  if(id==='home')wall(x-1.7,z+.48,1.5,2);for(let dx of [-1.98,1.98])lights.push({o:part(scene,box,'#ffda90',x+dx,1.67,z+2.536,1.36,1.23,.012),house:id});
 }
 model('torii',path(32),height(32),32);for(let dx of [-2.15,2.15])wall(path(32)+dx,32,.44,.44);
 for(let z of [44,-28]){let x=path(z)-3.4,y=height(z);for(let dx of [-.7,.7]){part(scene,box,'#596758',x+dx,y+.42,z,.13,.84,.47)}for(let dz of [-.19,0,.19])part(scene,box,'#c39567',x,y+.58,z+dz,1.95,.1,.16);for(let dy of [.84,1.05])part(scene,box,'#be9167',x,y+dy,z-.22,1.95,.15,.1);site('bench','山路长椅',x,z+.55);wall(x,z,1.96,.6)}
-for(let z of [39,24,9,-2,-15,-28,-39]){let x=path(z)+2.6,y=height(z);part(scene,box,'#786449',x,y+1.4,z,.14,2.8,.14);let l=part(scene,ball,'#ffdd9c',x,y+2.83,z,.28,.37,.28);lights.push({o:l,lamp:true});part(scene,cone,'#637870',x,y+3.22,z,.41,.26,.4);wall(x,z,.32,.32)}
+for(const z of [39,24,9,-2,-15,-28,-39]){
+ const x=path(z)+2.6,y=height(z);
+ model('stoneLantern',x,y,z);
+ const paper=part(scene,box,'#f2ce93',x,y+1.34,z,.34,.38,.34);
+ lights.push({o:paper,lamp:true});
+ wall(x,z,.82,.82);
+}
 part(scene,box,'#bd7868',4.3,1,-14,1.2,2,.8);let vending=part(scene,box,'#c9ddd4',4.3,1.42,-13.57,1,.94,.05);lights.push({o:vending,lamp:true});for(let j=0;j<3;j++)for(let i=0;i<5;i++)part(scene,box,['#e4ae66','#87b0a4','#d8adbb'][i%3],3.91+i*.195,1.1+j*.28,-13.51,.1,.18,.11);part(scene,box,'#585b54',4.3,.47,-13.57,.76,.24,.08);wall(4.3,-14,1.25,.85);site('machine','售货机',4.3,-13.25);
 const forest={};for(let i=0;i<535;i++){let x=random()*68-34,z=random()*108-52;if((z>43&&Math.abs(x-path(49))<12)||Math.abs(x-path(z))<(z<0?11:8.2))continue;let id=z>26&&random()<.48?'spruce':random()<.18?'sakura':'maple',s=.68+random()*.75;(forest[id]??=[]).push([x,height(z),z,s,random()*6]);wall(x,z,.65*s,.65*s)}for(let [id,e] of Object.entries(forest))batch(geos[id],colored,e);
 function mountain(x,z,w,h){let p=[],colors=[],r=Array.from({length:11},()=>.78+random()*.3),crest=r.map(()=>.52+random()*.23);
