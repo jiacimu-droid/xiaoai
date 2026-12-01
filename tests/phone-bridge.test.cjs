@@ -19,13 +19,15 @@ function env(initial, statusReply){
 }
 test('disabled bridge refuses action',async()=>{const {window,calls}=env(false);const r=await window.__xaAct('swipe',{});assert.equal(r.ok,false);assert.equal(calls.length,1);});
 test('enabled bridge routes action and real reply',async()=>{const {window,calls}=env(true);const r=await window.__xaAct('swipe',{startX:.5});assert.equal(r.screen,'actual nodes');assert.equal(calls[1].action,'swipe');assert.equal(calls[1].startX,.5);});
-test('a grant that is waiting for Android to bind stays enabled and opens settings',async()=>{
- const {window,calls,label,toggle}=env({ok:true,enabled:true,connected:false,revision:1});
+test('a grant that is waiting for Android to bind stays enabled without asking for authorization again',async()=>{
+ const {window,calls,label,toggle,messages}=env({ok:true,enabled:true,connected:false,revision:1});
  const result=await window.__xaAct('swipe',{});
  assert.equal(result.ok,false);assert.match(result.why,/系統已授權/);
  assert.equal(label.textContent,'系統已授權 · 服務未連接');assert.equal(toggle.on,true);
  await window.xaNativeToggle();
- assert.deepEqual(calls.map(c=>c.action),['status','status','authorize']);
+ assert.equal(toggle.on,true);
+ assert.deepEqual(calls.map(c=>c.action),Array(9).fill('status'));
+ assert.match(messages.at(-1),/无需重复授权/);
 });
 test('a tap on the pending grant cannot switch off a service that just connected',async()=>{
  const {window,calls,push}=env({ok:true,enabled:true,connected:false,revision:1});
@@ -147,7 +149,8 @@ test('uncertain submission ends the task without clicking twice',async()=>{
  const {g,c,calls}=executionEnv({ok:false,submitted:true,why:'点击后没有看到回执'}),t={q:'帮我发个朋友圈：今天放晴',steps:[],state:'run'};
  const step={action:'publish_moments',args:{label:'发表'}};
  await g.xaExec(t,c,step);await g.xaExec(t,c,step);
- assert.deepEqual(calls,['status','publish_moments']);assert.equal(t.state,'fail');
+ assert.deepEqual(calls,['status','publish_moments','status']);assert.equal(t.state,'fail');
+ assert.equal(calls.filter(a=>a==='publish_moments').length,1);
 });
 
 test('explicit role supervision reaches native phone task routing',async()=>{
@@ -179,7 +182,7 @@ test('unknown grant is not reported as revoked and cannot run actions',async()=>
  const {window,label,calls}=env({ok:true,enabled:false,connected:false,grantKnown:false,revision:1});
  const result=await window.__xaAct('swipe',{});
  assert.equal(result.ok,false);assert.match(label.textContent,/未知/);assert.match(result.why,/無法確認/);
- assert.deepEqual(calls.map(c=>c.action),['status']);
+ assert.deepEqual(calls.map(c=>c.action),Array(4).fill('status'));
 });
 test('missing WebView bridge has a usable status and diagnostic fallback',async()=>{
  const window={location:{origin:'https://appassets.androidplatform.net'}};
