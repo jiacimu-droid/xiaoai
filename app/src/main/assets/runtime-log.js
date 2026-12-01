@@ -431,31 +431,34 @@ xaLogBoot();
     if(at>=0)p=p.slice(0,at);
     return p+'\n\n【主動分享】已允許的組件由你自主決定是否發送，不必等對方開口。想分享日常、寫信、展示QQ造型或回應請求時，均可自然附一個組件；不要為了湊數發送，不要無意義重複。一次最多一個。正文自然說話，不要重複 JSON。iPhone 是你自己的手機，其他角色的動態由系統補充。';
   };
-  var queue=Promise.resolve(),publishing=false,pmToken=0,pmReading=false,gzToken=0,gzReading=false;
-  function persist(value){
+  var queues=Object.create(null),publishing=false,pmToken=0,pmReading=false,gzToken=0,gzReading=false;
+  function persist(value,key){
+    key=key||'moments';
     var snapshot=JSON.parse(JSON.stringify(value));
-    var job=queue.catch(function(){}).then(async function(){
+    window.__IDBM[key]=value;
+    var job=(queues[key]||Promise.resolve()).catch(function(){}).then(async function(){
       var big=false;IDBX.walk(snapshot,function(p,k,v){if(IDBX.big(v))big=true;});
       if(big){
-        try{await IDBX.overflow('moments',snapshot);return;}
-        catch(error){
-          try{localStorage.setItem('moments',JSON.stringify(snapshot));window.__IDBM.moments=snapshot;return;}
-          catch(_){throw error;}
-        }
-      }
-      localStorage.setItem('moments',JSON.stringify(snapshot));window.__IDBM.moments=snapshot;
+        try{await IDBX.overflow(key,snapshot);}
+        catch(error){try{localStorage.setItem(key,JSON.stringify(snapshot));}catch(_){throw error;}}
+      }else localStorage.setItem(key,JSON.stringify(snapshot));
+      // The overflow helper caches its snapshot; keep the live object, never a stale copy.
+      window.__IDBM[key]=key==='moments'?moments:(XD||value);
     });
-    queue=job;return job;
+    queues[key]=job;return job;
   }
   var originalSet=DB.set;
   DB.set=function(key,value){
-    if(key!=='moments')return originalSet.apply(this,arguments);
-    try{persist(value).catch(function(e){console.warn('[moments] save failed',e);});return true;}
-    catch(e){console.warn('[moments] save failed',e);return false;}
+    if(key!=='moments'&&key!=='xappData')return originalSet.apply(this,arguments);
+    try{persist(value,key).catch(function(e){console.warn('[social] '+key+' save failed',e);});return true;}
+    catch(e){console.warn('[social] '+key+' save failed',e);return false;}
   };
   function readImage(file){
     return new Promise(function(resolve,reject){
-      var reader=new FileReader();
+      var reader=new FileReader(),timer=setTimeout(function(){reject(new Error('圖片讀取逾時'));},20000);
+      var accept=resolve,fail=reject;
+      resolve=function(data){clearTimeout(timer);accept(data);};
+      reject=function(error){clearTimeout(timer);fail(error);};
       reader.onerror=reader.onabort=function(){reject(new Error('圖片讀取失敗'));};
       reader.onload=function(){
         var im=new Image();
@@ -548,5 +551,92 @@ xaLogBoot();
     if(!await commitPost(post))return;
     if(token===gzToken)closeMomentComposer();
     renderMoments();toast('動態發布成功');
+  };
+
+  // The monolithic HTML declares xaCompose twice. The late task declaration
+  // shadows the X UI declaration. Dispatch explicitly, retaining task behavior.
+  var taskCompose=xaCompose, xPublishing=false,xReading=false,xToken=0;
+  function openXComposer(editId,opts){
+    if(xPublishing)return;
+    var el=document.getElementById('xAppBody');if(!el||!XD)return;
+    var previous=document.getElementById('xCmp');if(previous)previous.remove();
+    xToken++;xReading=false;XCOMP=true;XEDIT=editId||null;XQUOTE=(opts&&opts.quote)||null;XCMPIMG='';
+    var old=XEDIT?XD.posts.find(function(p){return p.id===XEDIT;}):null;
+    if(old&&old.img)XCMPIMG=old.img;
+    el.insertAdjacentHTML('beforeend','<div class="x-compose" id="xCmp">'
+      +'<div class="ch"><div class="cl" onclick="xaCloseCompose()">取消</div><div class="ct">'+(old?'編輯貼文':'新貼文')+'</div><div class="cl" style="color:#1d9bf0;font-weight:700" onclick="xaSubmitPost()">'+(old?'儲存':'發佈')+'</div></div>'
+      +'<textarea id="xCmpTxt" placeholder="有什麼新鮮事？" oninput="xaCnt()"></textarea>'
+      +'<div id="xCmpImgBox" style="padding:0 16px"></div><div id="xCmpQuote" style="padding:0 16px"></div>'
+      +'<div class="cf"><span onclick="xaPickPostImg()" style="color:#1d9bf0;font-size:18px;cursor:pointer">▣</span><span onclick="xaAiAskPost()" style="color:#71767b;font-size:12px">✨ 讓 AI 寫一條</span><span style="color:#71767b;font-size:12px">所有人可見 ⌄</span><span style="color:#71767b;font-size:12px" id="xCmpCnt">0/280</span></div></div>');
+    var field=document.getElementById('xCmpTxt');
+    if(field)field.value=old?String(old.text||''):'';
+    paintXImage();if(XQUOTE)xaPaintQuote();
+    var token=xToken;
+    setTimeout(function(){if(token!==xToken||!field)return;field.focus();field.setSelectionRange(field.value.length,field.value.length);xaCnt();},60);
+  }
+  xaCompose=function(editId,opts){
+    // Task caller passes a character object and a message brief.
+    // X UI uses no arguments, a post id, or null plus a quote options object.
+    if(editId&&typeof editId==='object')return taskCompose.apply(this,arguments);
+    return openXComposer(editId,opts);
+  };
+  function paintXImage(){
+    var box=document.getElementById('xCmpImgBox');if(!box)return;
+    box.textContent='';
+    if(!XCMPIMG)return;
+    var wrap=document.createElement('div');wrap.className='pimg';
+    var im=document.createElement('img');im.src=XCMPIMG;wrap.appendChild(im);
+    var del=document.createElement('button');del.type='button';del.textContent='移除圖片';
+    del.onclick=function(){if(!xPublishing&&!xReading){XCMPIMG='';paintXImage();}};
+    wrap.appendChild(del);box.appendChild(wrap);
+  }
+  var oldCloseX=xaCloseCompose;
+  xaCloseCompose=function(){if(xPublishing)return;xToken++;xReading=false;return oldCloseX.apply(this,arguments);};
+  xaPickPostImg=function(){
+    if(xReading||xPublishing)return;
+    var host=document.getElementById('xCmp');if(!host)return;
+    var inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.style.display='none';host.appendChild(inp);
+    var token=xToken;
+    inp.onchange=async function(){
+      var f=inp.files&&inp.files[0];inp.remove();if(!f||token!==xToken)return;
+      xReading=true;
+      try{var data=await readImage(f);if(token!==xToken)return;XCMPIMG=data;paintXImage();}
+      catch(e){if(token===xToken){console.warn('[X] image failed',e);toast('圖片讀取失敗，請重選');}}
+      finally{if(token===xToken)xReading=false;}
+    };
+    inp.addEventListener('cancel',function(){inp.remove();},{once:true});inp.click();
+  };
+  xaSubmitPost=async function(){
+    if(xPublishing)return;
+    if(xReading)return toast('圖片正在讀取，請稍後再發佈');
+    var field=document.getElementById('xCmpTxt');if(!field||!XD||!Array.isArray(XD.posts))return;
+    var txt=field.value.trim();
+    if(!txt&&!XCMPIMG&&!XQUOTE)return toast('請輸入文字或選擇圖片');
+    if(txt.length>280)return toast('超過 280 字了');
+    var post,old,quoted,quoteOld,isNew=false;
+    xPublishing=true;
+    try{
+      if(XEDIT){
+        post=XD.posts.find(function(p){return p.id===XEDIT;});
+        if(!post)throw new Error('找不到原貼文');
+        old=Object.assign({},post);post.text=txt;post.edited=true;post.img=XCMPIMG||'';
+      }else{
+        var now=Date.now();
+        post={id:'u'+now+'_'+Math.random().toString(36).slice(2,8),uid:'me',ts:now,time:clockOf(now),text:txt,likes:0,reposts:0,replies:0,views:xaRnd(txt+'v',900)+60,liked:false,reposted:false,img:XCMPIMG||'',replyList:[]};
+        if(XQUOTE){
+          quoted=XD.posts.find(function(p){return p.id===XQUOTE;});
+          if(quoted){quoteOld={reposts:quoted.reposts,reposted:quoted.reposted};post.quote=XQUOTE;quoted.reposts=(quoted.reposts||0)+1;quoted.reposted=quoted.reposted||false;}
+        }
+        XD.posts.unshift(post);isNew=true;
+      }
+      await persist(XD,'xappData');
+    }catch(e){
+      if(isNew){var i=XD.posts.indexOf(post);if(i>=0)XD.posts.splice(i,1);}
+      else if(old&&post){Object.keys(post).forEach(function(k){if(!(k in old))delete post[k];});Object.assign(post,old);}
+      if(quoted&&quoteOld)Object.assign(quoted,quoteOld);
+      persist(XD,'xappData').catch(function(){});
+      console.warn('[X] publish failed',e);toast('發佈失敗，草稿已保留，請重試');return;
+    }finally{xPublishing=false;}
+    __xuCache=null;XQUOTE=null;xaCloseCompose();XV='home';XTAB='for';xdRender();toast(isNew?'已發佈':'已更新');
   };
 })();
