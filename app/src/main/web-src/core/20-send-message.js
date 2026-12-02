@@ -122,7 +122,9 @@ async function runAutoReply(c){
    if(!hist.length){c._q=0;break;}
    /* v1212：這條才是「說完就回」的主路。v1211 只把思維鏈接在按 ⚡ 那條路上，所以多數人開了也看不到 */
    const _cotP=(typeof cotAsk==='function')?cotAsk(c,cfg):null;
-   const reply=await sendChat(cfg,[{role:'system',content:buildSys(c)},...hist]);
+   const perceptionContext=await window.XaPerception?.chatContext(c);
+   let reply=await sendChat(cfg,[{role:'system',content:buildSys(c)+(perceptionContext?.prompt||'')},...hist]);
+   if(perceptionContext)reply=await window.XaPerception.chatResult(c,reply,perceptionContext);
    const nowT=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
    const parts=parseReplyF(reply,c).map(p=>({role:'a',time:nowT,...p}));
    if(!parts.length){
