@@ -20,7 +20,10 @@ public final class CompanionPulseService extends Service {
             &&android.provider.Settings.canDrawOverlays(service)&&Notifier.granted(service);
     }
     static void shareFeedback(String text){shareFeedback=text;changed();}
-    private static long sleep=60*60000L,awake=15*60000L,nextWake=0,awakeUntil=0,nextPulse=0,nextShare=0;
+    private static long sleep=60*60000L,nextWake=0,awakeUntil=0,nextPulse=0,nextShare=0,fastUntil=0;
+    private static long revision=0;
+    private static final long DEFAULT_AWAKE=15*60000L;
+    private static final long FAST_PULSE=60000L;
     private static final long PULSE=300000L;
     private static final int ID=724;
     private static final String CHANNEL="xiaoai_perception";
@@ -28,7 +31,7 @@ public final class CompanionPulseService extends Service {
     private final Runnable tick=this::tick;
     private static long now(){return SystemClock.elapsedRealtime();}
     private static long minutes(JSONObject c,String key,int def,int max){return Math.max(1,Math.min(max,c.optInt(key,def)))*60000L;}
-    static JSONObject status(){return PhoneService.json("ok",true,"enabled",enabled,"role",role,"sleep",sleep/60000L,"awake",awake/60000L,"sharing",!pkg.isEmpty(),"shareRole",shareRole,"pkg",pkg,"session",session,"shareFeedback",shareFeedback);}
+    static JSONObject status(){return PhoneService.json("ok",true,"enabled",enabled,"role",role,"sleep",sleep/60000L,"awake",awakeUntil>now(),"fast",fastUntil>now(),"revision",revision,"nextInMinutes",Math.max(0,((awakeUntil>now()?Math.min(nextPulse,awakeUntil):nextWake)-now()+59999)/60000),"sharing",!pkg.isEmpty(),"shareRole",shareRole,"pkg",pkg,"session",session,"shareFeedback",shareFeedback);}
     private static void changed(){if(listener!=null)listener.changed();}
     private static boolean update(Context c){
         try{
@@ -41,16 +44,32 @@ public final class CompanionPulseService extends Service {
     }
     static boolean configure(Context c,JSONObject cmd){
         enabled=cmd.optBoolean("enabled");role=enabled?cmd.optString("role"):"";
-        sleep=minutes(cmd,"sleep",60,1440);awake=minutes(cmd,"awake",15,120);
-        nextWake=now()+sleep;awakeUntil=0;nextPulse=0;
+        sleep=minutes(cmd,"sleep",60,1440);revision++;
+        nextWake=now()+sleep;awakeUntil=0;nextPulse=0;fastUntil=0;
         return update(c);
+    }
+    /** Only the currently user-enabled role may change its own bounded cadence. */
+    static boolean adjust(JSONObject cmd){
+        if(!enabled||!role.equals(cmd.optString("role"))||revision!=cmd.optLong("revision",-1))return false;
+        long t=now();
+        String mode=cmd.optString("mode");
+        if("sleep".equals(mode)){awakeUntil=0;fastUntil=0;nextPulse=0;nextWake=t+sleep;}
+        else if("normal".equals(mode)||"fast".equals(mode)){
+            long duration=minutes(cmd,"durationMinutes",15,30);
+            if(awakeUntil==0||awakeUntil<=t)nextPulse=t+PULSE;
+            awakeUntil=Math.max(awakeUntil,t+duration);
+            fastUntil="fast".equals(mode)?t+duration:0;
+            nextPulse=Math.min(nextPulse,t+("fast".equals(mode)?FAST_PULSE:PULSE));
+            if("normal".equals(mode))nextPulse=t+PULSE;
+        }else return false;
+        changed();return true;
     }
     static boolean startShare(Context c,String r,String p){
         shareRole=r;pkg=p;session=java.util.UUID.randomUUID().toString();shareFeedback="等待所选应用画面";nextShare=now();
         return update(c);
     }
     static void stopShare(Context c){pkg="";shareRole="";session="";shareFeedback="";nextShare=0;update(c);}
-    static void stopAll(Context c){enabled=false;role="";pkg="";shareRole="";session="";nextWake=awakeUntil=nextPulse=nextShare=0;c.stopService(new Intent(c,CompanionPulseService.class));changed();}
+    static void stopAll(Context c){enabled=false;role="";pkg="";shareRole="";session="";revision++;nextWake=awakeUntil=nextPulse=nextShare=fastUntil=0;c.stopService(new Intent(c,CompanionPulseService.class));changed();}
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent i,int flags,int id){
         if(i!=null&&"stop".equals(i.getAction())){stopAll(this);stopSelf();return START_NOT_STICKY;}
@@ -83,9 +102,10 @@ public final class CompanionPulseService extends Service {
         boolean shareDue=!pkg.isEmpty()&&t>=nextShare;
         boolean roleDue=false;
         if(enabled){
-            if(awakeUntil!=0&&t>=awakeUntil){awakeUntil=0;nextWake=t+sleep;}
-            if(awakeUntil==0&&t>=nextWake){awakeUntil=t+awake;nextPulse=t;}
-            if(awakeUntil!=0&&t>=nextPulse){roleDue=true;nextPulse=t+PULSE;}
+            if(fastUntil!=0&&t>=fastUntil){fastUntil=0;nextPulse=t+PULSE;}
+            if(awakeUntil!=0&&t>=awakeUntil){awakeUntil=0;fastUntil=0;nextWake=t+sleep;changed();}
+            if(awakeUntil==0&&t>=nextWake){awakeUntil=t+DEFAULT_AWAKE;nextPulse=t;changed();}
+            if(awakeUntil!=0&&t>=nextPulse){roleDue=true;nextPulse=t+(fastUntil>t?FAST_PULSE:PULSE);}
         }
         if(shareDue){nextShare=t+PULSE;listener.pulse(shareRole,"screen",session,pkg);}
         if(roleDue&&!(shareDue&&role.equals(shareRole)))listener.pulse(role,"background","","");
@@ -93,7 +113,7 @@ public final class CompanionPulseService extends Service {
     }
     @Override public void onDestroy(){
         handler.removeCallbacks(tick);
-        if(running==this){running=null;enabled=false;role="";pkg="";shareRole="";session="";changed();}
+        if(running==this){running=null;revision++;enabled=false;fastUntil=0;awakeUntil=0;role="";pkg="";shareRole="";session="";changed();}
         super.onDestroy();
     }
 }
