@@ -75,6 +75,7 @@ public final class PhoneService extends AccessibilityService {
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e){
         if(!acceptsEvents||e==null||(instance!=null&&instance!=this))return;
+        if(e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||e.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED)shareWindowEpoch++;
         // A real system-delivered event proves this instance is reachable even
         // on devices where it arrives before the connection callback.
         if(instance==null)connected("event");
@@ -185,18 +186,86 @@ public final class PhoneService extends AccessibilityService {
         }
         for(int j=0;j<n.getChildCount();j++)dump(n.getChild(j),b,depth+1,count);
     }
-    // Separate read-only sharing path: never changes the task target or grants gesture access.
-    JSONObject shareObservation(String pkg){
-        if(instance!=this||locked()||blockedPackage(pkg))return result(false,"屏幕不可观察","");
+    // Sharing has its own read-only path; it cannot grant any task or gesture access.
+    private long shareWindowEpoch=0;
+    private boolean sharingCapture=false;
+    private static final class SharedFrame {
+        final int window; final Rect bounds; final List<Rect> masks; final long epoch;
+        SharedFrame(int window,Rect bounds,List<Rect> masks,long epoch){this.window=window;this.bounds=bounds;this.masks=masks;this.epoch=epoch;}
+        boolean matches(SharedFrame other){return other!=null&&window==other.window&&epoch==other.epoch&&bounds.equals(other.bounds)&&masks.equals(other.masks);}
+    }
+    private SharedFrame sharedFrame(String pkg){
+        if(instance!=this||locked()||blockedPackage(pkg))return null;
         android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
-        if(power==null||!power.isInteractive())return result(false,"屏幕已关闭","");
+        if(power==null||!power.isInteractive()||getPackageManager().getLaunchIntentForPackage(pkg)==null)return null;
         AccessibilityNodeInfo r=getRootInActiveWindow();
-        if(r==null||r.getPackageName()==null||!pkg.contentEquals(r.getPackageName()))return result(false,"当前不在已共享的应用","");
-        // Only an explicitly selected launchable application may be observed.
-        if(getPackageManager().getLaunchIntentForPackage(pkg)==null||sensitive(r,0,new int[]{0}))return result(false,"受保护页面","");
-        StringBuilder b=new StringBuilder();dump(r,b,0,new int[]{0});
-        if(b.length()==0)return result(false,"当前没有可读控件","");
-        return result(true,"已读取当前可见控件","前台应用："+pkg+"；"+b.substring(0,Math.min(3500,b.length())));
+        if(r==null||r.getPackageName()==null||!pkg.contentEquals(r.getPackageName())||sensitive(r,0,new int[]{0}))return null;
+        Rect bounds=new Rect();
+        List<AccessibilityWindowInfo> windows=getWindows();
+        AccessibilityWindowInfo target=null;
+        for(AccessibilityWindowInfo w:windows)if(w.getId()==r.getWindowId()&&w.getType()==AccessibilityWindowInfo.TYPE_APPLICATION&&w.isActive()){target=w;break;}
+        if(target==null)return null;
+        target.getBoundsInScreen(bounds);
+        if(bounds.isEmpty())return null;
+        List<Rect> masks=new ArrayList<>();
+        // Android 11–13 capture the display. Crop to the chosen app and mask other visible windows.
+        if(android.os.Build.VERSION.SDK_INT<34){
+            DisplayMetrics m=screenMetrics();
+            if(!bounds.intersect(0,0,m.widthPixels,m.heightPixels))return null;
+            for(AccessibilityWindowInfo w:windows){
+                if(w.getId()==target.getId()||w.getLayer()<target.getLayer())continue;
+                Rect overlap=new Rect();w.getBoundsInScreen(overlap);
+                if(overlap.intersect(bounds))masks.add(overlap);
+            }
+            masks.sort(Comparator.comparingInt((Rect b)->b.left).thenComparingInt(b->b.top).thenComparingInt(b->b.right).thenComparingInt(b->b.bottom));
+        }
+        return new SharedFrame(r.getWindowId(),bounds,masks,shareWindowEpoch);
+    }
+    void captureSharedScreen(String pkg,Consumer<JSONObject> cb){
+        if(android.os.Build.VERSION.SDK_INT<30){cb.accept(result(false,"Android 11 以下不支持无障碍截图",""));return;}
+        if(sharingCapture){cb.accept(result(false,"上一帧尚未结束",""));return;}
+        final SharedFrame before=sharedFrame(pkg);
+        if(before==null){cb.accept(result(false,"已暂停：未处于所选应用或当前页面受保护",""));return;}
+        sharingCapture=true;
+        try{
+            TakeScreenshotCallback callback=new TakeScreenshotCallback(){
+                @Override public void onSuccess(ScreenshotResult shot){
+                    android.graphics.Bitmap hardware=null,software=null,cropped=null,scaled=null;
+                    try{
+                        SharedFrame after=sharedFrame(pkg);
+                        if(!before.matches(after)){cb.accept(result(false,"窗口发生变化，已丢弃截图",""));return;}
+                        hardware=android.graphics.Bitmap.wrapHardwareBuffer(shot.getHardwareBuffer(),shot.getColorSpace());
+                        if(hardware==null)throw new IllegalStateException("截图不可用");
+                        software=hardware.copy(android.graphics.Bitmap.Config.ARGB_8888,true);
+                        if(software==null)throw new IllegalStateException("无法读取截图");
+                        if(android.os.Build.VERSION.SDK_INT<34){
+                            DisplayMetrics dm=screenMetrics();
+                            if(software.getWidth()!=dm.widthPixels||software.getHeight()!=dm.heightPixels)throw new IllegalStateException("屏幕尺寸已变化");
+                            android.graphics.Canvas canvas=new android.graphics.Canvas(software);
+                            android.graphics.Paint paint=new android.graphics.Paint();paint.setColor(android.graphics.Color.BLACK);
+                            for(Rect mask:before.masks)canvas.drawRect(mask,paint);
+                            Rect b=before.bounds;
+                            cropped=android.graphics.Bitmap.createBitmap(software,b.left,b.top,b.width(),b.height());
+                        }else cropped=software;
+                        float scale=Math.min(1f,1080f/Math.max(cropped.getWidth(),cropped.getHeight()));
+                        scaled=android.graphics.Bitmap.createScaledBitmap(cropped,Math.max(1,Math.round(cropped.getWidth()*scale)),Math.max(1,Math.round(cropped.getHeight()*scale)),true);
+                        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+                        if(!scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG,75,out)||out.size()>600000)throw new IllegalStateException("截图编码失败");
+                        if(!before.matches(sharedFrame(pkg))){cb.accept(result(false,"窗口发生变化，已丢弃截图",""));return;}
+                        cb.accept(json("ok",true,"why","已获取真实应用画面","image","data:image/jpeg;base64,"+android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP)));
+                    }catch(RuntimeException e){cb.accept(result(false,"截图不可用",""));}
+                    finally{
+                        if(scaled!=null&&scaled!=cropped)scaled.recycle();
+                        if(cropped!=null&&cropped!=software)cropped.recycle();
+                        if(software!=null)software.recycle();if(hardware!=null)hardware.recycle();
+                        shot.getHardwareBuffer().close();sharingCapture=false;
+                    }
+                }
+                @Override public void onFailure(int errorCode){sharingCapture=false;cb.accept(result(false,"系统未提供截图（"+errorCode+"）",""));}
+            };
+            if(android.os.Build.VERSION.SDK_INT>=34)takeScreenshotOfWindow(before.window,getMainExecutor(),callback);
+            else takeScreenshot(android.view.Display.DEFAULT_DISPLAY,getMainExecutor(),callback);
+        }catch(RuntimeException e){sharingCapture=false;cb.accept(result(false,"系统截图不可用",""));}
     }
     private String observe(AccessibilityNodeInfo r){StringBuilder b=new StringBuilder();dump(r,b,0,new int[]{0});observedAt=SystemClock.elapsedRealtime();until=observedAt+180000;return "前台应用："+allowed+"；屏幕："+screenMetrics().widthPixels+"×"+screenMetrics().heightPixels+"；"+(b.length()==0?"没有可读控件；不要猜坐标":b.substring(0,Math.min(3500,b.length())));}
     private void finish(long g,Consumer<JSONObject> cb,boolean accepted,String why){

@@ -13,6 +13,9 @@ public final class CompanionPulseService extends Service {
     private static CompanionPulseService running;
     private static String role="",shareRole="",pkg="",session="";
     private static boolean enabled=false;
+    private static String shareFeedback="";
+    static boolean isSharing(String r,String s,String p){return !pkg.isEmpty()&&pkg.equals(p)&&shareRole.equals(r)&&session.equals(s)&&PhoneService.instance!=null;}
+    static void shareFeedback(String text){shareFeedback=text;changed();}
     private static long sleep=60*60000L,awake=15*60000L,nextWake=0,awakeUntil=0,nextPulse=0,nextShare=0;
     private static final long PULSE=300000L;
     private static final int ID=724;
@@ -21,7 +24,7 @@ public final class CompanionPulseService extends Service {
     private final Runnable tick=this::tick;
     private static long now(){return SystemClock.elapsedRealtime();}
     private static long minutes(JSONObject c,String key,int def,int max){return Math.max(1,Math.min(max,c.optInt(key,def)))*60000L;}
-    static JSONObject status(){return PhoneService.json("ok",true,"enabled",enabled,"role",role,"sleep",sleep/60000L,"awake",awake/60000L,"sharing",!pkg.isEmpty(),"shareRole",shareRole,"pkg",pkg,"session",session);}
+    static JSONObject status(){return PhoneService.json("ok",true,"enabled",enabled,"role",role,"sleep",sleep/60000L,"awake",awake/60000L,"sharing",!pkg.isEmpty(),"shareRole",shareRole,"pkg",pkg,"session",session,"shareFeedback",shareFeedback);}
     private static void changed(){if(listener!=null)listener.changed();}
     private static boolean update(Context c){
         try{
@@ -39,10 +42,10 @@ public final class CompanionPulseService extends Service {
         return update(c);
     }
     static boolean startShare(Context c,String r,String p){
-        shareRole=r;pkg=p;session=java.util.UUID.randomUUID().toString();nextShare=now();
+        shareRole=r;pkg=p;session=java.util.UUID.randomUUID().toString();shareFeedback="等待所选应用画面";nextShare=now();
         return update(c);
     }
-    static void stopShare(Context c){pkg="";shareRole="";session="";nextShare=0;update(c);}
+    static void stopShare(Context c){pkg="";shareRole="";session="";shareFeedback="";nextShare=0;update(c);}
     static void stopAll(Context c){enabled=false;role="";pkg="";shareRole="";session="";nextWake=awakeUntil=nextPulse=nextShare=0;c.stopService(new Intent(c,CompanionPulseService.class));changed();}
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent i,int flags,int id){
@@ -62,7 +65,7 @@ public final class CompanionPulseService extends Service {
         PendingIntent stopShare=PendingIntent.getService(this,726,new Intent(this,CompanionPulseService.class).setAction("stop_share"),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(pkg.isEmpty()?"小爱机后台感知":"小爱机正在共享屏幕")
-            .setContentText(pkg.isEmpty()?"角色按作息醒来":"仅观察所选应用，每5分钟一次")
+            .setContentText(pkg.isEmpty()?"角色按作息醒来":"所选应用视觉共享，每5分钟一帧")
             .setContentIntent(open).setOngoing(true);
         if(!pkg.isEmpty())builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"结束共享",stopShare).build());
         if(enabled)builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"全部停止",stop).build());

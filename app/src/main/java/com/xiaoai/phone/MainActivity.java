@@ -27,13 +27,19 @@ public final class MainActivity extends Activity {
     private final CompanionPulseService.Listener pulseListener=new CompanionPulseService.Listener(){
         public void pulse(String role,String source,String session,String pkg){
             if(web==null)return;
-            JSONObject observation=PhoneService.result(false,"未开启屏幕共享","");
-            if(!pkg.isEmpty()){
+            if("screen".equals(source)){
                 PhoneService service=PhoneService.instance;
-                observation=service==null?PhoneService.result(false,"无障碍未连接",""):service.shareObservation(pkg);
-                if(!observation.optBoolean("ok")&&"screen".equals(source))return;
+                if(service==null||!CompanionPulseService.isSharing(role,session,pkg))return;
+                service.captureSharedScreen(pkg,frame->{
+                    if(web==null||CompanionPulseService.listener!=this||!CompanionPulseService.isSharing(role,session,pkg))return;
+                    if(!frame.optBoolean("ok")){CompanionPulseService.shareFeedback(frame.optString("why"));return;}
+                    CompanionPulseService.shareFeedback("已获取真实画面");
+                    JSONObject event=PhoneService.json("role",role,"source",source,"session",session,"image",frame.optString("image"),"at",System.currentTimeMillis());
+                    web.evaluateJavascript("window.XaPerception?.pulse("+event.toString()+")",null);
+                });
+                return;
             }
-            JSONObject event=PhoneService.json("role",role,"source",source,"session",session,"screen",observation.optString("screen"),"at",System.currentTimeMillis());
+            JSONObject event=PhoneService.json("role",role,"source",source,"session",session,"at",System.currentTimeMillis());
             web.evaluateJavascript("window.XaPerception?.pulse("+event.toString()+")",null);
         }
         public void changed(){if(web!=null)web.evaluateJavascript("window.XaPerception?.sync()",null);}
@@ -161,6 +167,7 @@ public final class MainActivity extends Activity {
                         CompanionPulseService.stopShare(this);respond.accept(PhoneService.result(true,"已结束共享",""));return;
                     }
                     if("screen_share_start".equals(action)){
+                        if(android.os.Build.VERSION.SDK_INT<30){respond.accept(PhoneService.result(false,"视觉共享需要 Android 11 或以上",""));return;}
                         if(!resumed||PhoneService.instance==null||!Settings.canDrawOverlays(this)||!Notifier.granted(this)){
                             respond.accept(PhoneService.result(false,"请先在设置开启无障碍、浮窗权限及通知权限",""));return;
                         }
@@ -169,7 +176,7 @@ public final class MainActivity extends Activity {
                             respond.accept(PhoneService.result(false,"请选择可共享的普通应用及角色",""));return;
                         }
                         new android.app.AlertDialog.Builder(this).setTitle("共享屏幕")
-                            .setMessage("仅在所选应用处于前台时，每5分钟读取可见文字并发送给当前角色配置的模型服务。请勿共享他人隐私或敏感页面。通知栏可随时停止。")
+                            .setMessage("仅在所选应用处于前台时，每5分钟获取一张真实画面并发送给当前角色配置的视觉模型服务。Android 11–13 使用屏幕截图并裁剪所选应用；请勿共享他人隐私或敏感页面。通知栏可随时停止。")
                             .setNegativeButton("取消",(d,w)->respond.accept(PhoneService.result(false,"已取消","")))
                             .setPositiveButton("开始共享",(d,w)->{
                                 floating.toggle(true);

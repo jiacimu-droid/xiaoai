@@ -26,6 +26,15 @@ test('screen stimulus requires a matching live session and recipient',async()=>{
  await api.pulse({role:'a',source:'screen',session:'old',screen:'old',at:1});
  await api.pulse({role:'b',source:'screen',session:'new',screen:'other',at:1});
  assert.equal(calls.length,0);
- await api.pulse({role:'a',source:'screen',session:'new',screen:'current',at:1});
- assert.equal(calls.length,1);assert.match(calls[0].at(-1).content,/current/);
+ await api.pulse({role:'a',source:'screen',session:'new',screen:'text only',at:1});
+ assert.equal(calls.length,0);
+ const image='data:image/jpeg;base64,/9j/2Q==';
+ await api.pulse({role:'a',source:'screen',session:'old',image,at:1});
+ await api.pulse({role:'b',source:'screen',session:'new',image,at:1});
+ assert.equal(calls.length,0);
+ await api.pulse({role:'a',source:'screen',session:'new',image,at:1});
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].at(-1).content[1].type,'image_url');
+ assert.equal(calls[0].at(-1).content[1].image_url.url,image);
+ assert.equal(calls[0].at(-1).content[0].type,'text');
 });
