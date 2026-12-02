@@ -185,6 +185,19 @@ public final class PhoneService extends AccessibilityService {
         }
         for(int j=0;j<n.getChildCount();j++)dump(n.getChild(j),b,depth+1,count);
     }
+    // Separate read-only sharing path: never changes the task target or grants gesture access.
+    JSONObject shareObservation(String pkg){
+        if(instance!=this||locked()||blockedPackage(pkg))return result(false,"屏幕不可观察","");
+        android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+        if(power==null||!power.isInteractive())return result(false,"屏幕已关闭","");
+        AccessibilityNodeInfo r=getRootInActiveWindow();
+        if(r==null||r.getPackageName()==null||!pkg.contentEquals(r.getPackageName()))return result(false,"当前不在已共享的应用","");
+        // Only an explicitly selected launchable application may be observed.
+        if(getPackageManager().getLaunchIntentForPackage(pkg)==null||sensitive(r,0,new int[]{0}))return result(false,"受保护页面","");
+        StringBuilder b=new StringBuilder();dump(r,b,0,new int[]{0});
+        if(b.length()==0)return result(false,"当前没有可读控件","");
+        return result(true,"已读取当前可见控件","前台应用："+pkg+"；"+b.substring(0,Math.min(3500,b.length())));
+    }
     private String observe(AccessibilityNodeInfo r){StringBuilder b=new StringBuilder();dump(r,b,0,new int[]{0});observedAt=SystemClock.elapsedRealtime();until=observedAt+180000;return "前台应用："+allowed+"；屏幕："+screenMetrics().widthPixels+"×"+screenMetrics().heightPixels+"；"+(b.length()==0?"没有可读控件；不要猜坐标":b.substring(0,Math.min(3500,b.length())));}
     private void finish(long g,Consumer<JSONObject> cb,boolean accepted,String why){
         if(g!=generation){cb.accept(result(false,"任務已停止", ""));return;}busy=false;AccessibilityNodeInfo r=root();

@@ -1,0 +1,75 @@
+package com.xiaoai.phone;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.ServiceInfo;
+import android.os.*;
+import org.json.JSONObject;
+
+/** User-started native clock. It emits stimuli, never chooses role actions. */
+public final class CompanionPulseService extends Service {
+    interface Listener {void pulse(String role,String source,String session,String pkg);void changed();}
+    static Listener listener;
+    private static String role="",shareRole="",pkg="",session="";
+    private static boolean enabled=false;
+    private static long sleep=60*60000L,awake=15*60000L,nextWake=0,awakeUntil=0,nextPulse=0,nextShare=0;
+    private static final long PULSE=300000L;
+    private static final int ID=724;
+    private static final String CHANNEL="xiaoai_perception";
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final Runnable tick=this::tick;
+    private static long now(){return SystemClock.elapsedRealtime();}
+    private static long minutes(JSONObject c,String key,int def,int max){return Math.max(1,Math.min(max,c.optInt(key,def)))*60000L;}
+    static JSONObject status(){return PhoneService.json("ok",true,"enabled",enabled,"role",role,"sleep",sleep/60000L,"awake",awake/60000L,"sharing",!pkg.isEmpty(),"shareRole",shareRole,"pkg",pkg,"session",session);}
+    private static void changed(){if(listener!=null)listener.changed();}
+    private static void update(Context c){
+        if(enabled||!pkg.isEmpty())c.startForegroundService(new Intent(c,CompanionPulseService.class));
+        else c.stopService(new Intent(c,CompanionPulseService.class));
+        changed();
+    }
+    static void configure(Context c,JSONObject cmd){
+        enabled=cmd.optBoolean("enabled");role=enabled?cmd.optString("role"):"";
+        sleep=minutes(cmd,"sleep",60,1440);awake=minutes(cmd,"awake",15,120);
+        nextWake=now()+sleep;awakeUntil=0;nextPulse=0;
+        update(c);
+    }
+    static void startShare(Context c,String r,String p){
+        shareRole=r;pkg=p;session=java.util.UUID.randomUUID().toString();nextShare=now();
+        update(c);
+    }
+    static void stopShare(Context c){pkg="";shareRole="";session="";nextShare=0;update(c);}
+    static void stopAll(Context c){enabled=false;role="";pkg="";shareRole="";session="";nextWake=awakeUntil=nextPulse=nextShare=0;c.stopService(new Intent(c,CompanionPulseService.class));changed();}
+    @Override public IBinder onBind(Intent i){return null;}
+    @Override public int onStartCommand(Intent i,int flags,int id){
+        if(i!=null&&"stop".equals(i.getAction())){stopAll(this);stopSelf();return START_NOT_STICKY;}
+        if(listener==null||(!enabled&&pkg.isEmpty())){stopSelf();return START_NOT_STICKY;}
+        NotificationManager nm=getSystemService(NotificationManager.class);
+        if(nm==null){stopAll(this);return START_NOT_STICKY;}
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"后台感知与屏幕共享",NotificationManager.IMPORTANCE_LOW));
+        PendingIntent open=PendingIntent.getActivity(this,724,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop=PendingIntent.getService(this,725,new Intent(this,CompanionPulseService.class).setAction("stop"),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        Notification n=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(pkg.isEmpty()?"小爱机后台感知":"小爱机正在共享屏幕")
+            .setContentText(pkg.isEmpty()?"角色按作息醒来":"仅观察所选应用，每5分钟一次")
+            .setContentIntent(open).addAction(new Notification.Action.Builder(null,"停止感知与共享",stop).build()).setOngoing(true).build();
+        try{if(Build.VERSION.SDK_INT>=34)startForeground(ID,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(ID,n);}
+        catch(RuntimeException e){stopAll(this);stopSelf();return START_NOT_STICKY;}
+        handler.removeCallbacks(tick);handler.post(tick);return START_NOT_STICKY;
+    }
+    private void tick(){
+        if(listener==null){stopAll(this);return;}
+        long t=now();
+        if(!pkg.isEmpty()&&(PhoneService.instance==null||!android.provider.Settings.canDrawOverlays(this)||!Notifier.granted(this))){stopShare(this);}
+        boolean shareDue=!pkg.isEmpty()&&t>=nextShare;
+        boolean roleDue=false;
+        if(enabled){
+            if(awakeUntil!=0&&t>=awakeUntil){awakeUntil=0;nextWake=t+sleep;}
+            if(awakeUntil==0&&t>=nextWake){awakeUntil=t+awake;nextPulse=t;}
+            if(awakeUntil!=0&&t>=nextPulse){roleDue=true;nextPulse=t+PULSE;}
+        }
+        if(shareDue){nextShare=t+PULSE;listener.pulse(shareRole,"screen",session,pkg);}
+        if(roleDue&&!(shareDue&&role.equals(shareRole)))listener.pulse(role,"background","","");
+        if(enabled||!pkg.isEmpty())handler.postDelayed(tick,15000L);else stopSelf();
+    }
+    @Override public void onDestroy(){handler.removeCallbacks(tick);super.onDestroy();}
+}

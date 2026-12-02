@@ -24,6 +24,20 @@ public final class MainActivity extends Activity {
     private WebView web;
     private android.widget.FrameLayout webHost;
     private FloatingWindow floating;
+    private final CompanionPulseService.Listener pulseListener=new CompanionPulseService.Listener(){
+        public void pulse(String role,String source,String session,String pkg){
+            if(web==null)return;
+            JSONObject observation=PhoneService.result(false,"未开启屏幕共享","");
+            if(!pkg.isEmpty()){
+                PhoneService service=PhoneService.instance;
+                observation=service==null?PhoneService.result(false,"无障碍未连接",""):service.shareObservation(pkg);
+                if(!observation.optBoolean("ok")&&"screen".equals(source))return;
+            }
+            JSONObject event=PhoneService.json("role",role,"source",source,"session",session,"screen",observation.optString("screen"),"at",System.currentTimeMillis());
+            web.evaluateJavascript("window.XaPerception?.pulse("+event.toString()+")",null);
+        }
+        public void changed(){if(web!=null)web.evaluateJavascript("window.XaPerception?.sync()",null);}
+    };
     private ValueCallback<Uri[]> chooser;
     private boolean resumed;
     private boolean townLandscape;
@@ -53,6 +67,7 @@ public final class MainActivity extends Activity {
         webHost=new android.widget.FrameLayout(this);
         webHost.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(webHost);
         floating=new FloatingWindow(this,web);
+        CompanionPulseService.listener=pulseListener;
         WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
         // Call TTS arrives asynchronously after synthesis; a prior tap is no longer a media gesture.
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -134,6 +149,35 @@ public final class MainActivity extends Activity {
                     String id=req.getString("id"); requestId=id; JSONObject command=req.getJSONObject("command");
                     java.util.function.Consumer<JSONObject> respond=r->runOnUiThread(()->{try{reply.postMessage(PhoneService.json("id",id,"result",r).toString());}catch(Exception ignored){}});
                     String action=command.optString("action");
+                    if("perception_status".equals(action)){respond.accept(CompanionPulseService.status());return;}
+                    if("perception_config".equals(action)){
+                        if(!resumed){respond.accept(PhoneService.result(false,"请在小爱机内设置后台感知",""));return;}
+                        boolean on=command.optBoolean("enabled");
+                        if(on&&command.optString("role").isEmpty()){respond.accept(PhoneService.result(false,"请选择角色",""));return;}
+                        CompanionPulseService.configure(this,command);
+                        respond.accept(PhoneService.result(true,on?"后台感知已开启":"后台感知已关闭",""));return;
+                    }
+                    if("screen_share_stop".equals(action)){
+                        CompanionPulseService.stopShare(this);respond.accept(PhoneService.result(true,"已结束共享",""));return;
+                    }
+                    if("screen_share_start".equals(action)){
+                        if(!resumed||PhoneService.instance==null||!Settings.canDrawOverlays(this)||!Notifier.granted(this)){
+                            respond.accept(PhoneService.result(false,"请先在设置开启无障碍、浮窗权限及通知权限",""));return;
+                        }
+                        String pkg=command.optString("pkg"),role=command.optString("role");
+                        if(role.isEmpty()||PhoneService.blockedPackage(this,pkg)||getPackageManager().getLaunchIntentForPackage(pkg)==null){
+                            respond.accept(PhoneService.result(false,"请选择可共享的普通应用及角色",""));return;
+                        }
+                        new android.app.AlertDialog.Builder(this).setTitle("共享屏幕")
+                            .setMessage("仅在所选应用处于前台时，每5分钟读取可见文字并发送给当前角色配置的模型服务。请勿共享他人隐私或敏感页面。通知栏可随时停止。")
+                            .setNegativeButton("取消",(d,w)->respond.accept(PhoneService.result(false,"已取消","")))
+                            .setPositiveButton("开始共享",(d,w)->{
+                                floating.toggle(true);
+                                CompanionPulseService.startShare(this,role,pkg);
+                                respond.accept(PhoneService.result(true,"已开始共享",""));
+                            }).setOnCancelListener(d->respond.accept(PhoneService.result(false,"已取消",""))).show();
+                        return;
+                    }
                     if("floating_status".equals(action)){respond.accept(floating.status());return;}
                     if("floating_caption_toggle".equals(action)){
                         if(!resumed){respond.accept(PhoneService.result(false,"请回到小爱机设置浮窗字幕",""));return;}
@@ -162,6 +206,7 @@ public final class MainActivity extends Activity {
                     }
                     PhoneService service=PhoneService.instance;
                     if("disable".equals(action)){
+                        CompanionPulseService.stopShare(this);
                         if(service!=null)service.revoke();
                         respond.accept(status());return;
                     }
@@ -298,6 +343,7 @@ public final class MainActivity extends Activity {
     }}
     @Override public void onBackPressed(){if(townLandscape){web.evaluateJavascript("if(window.__closeTownGame)window.__closeTownGame();",null);setTownLandscape(false);return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
     @Override protected void onDestroy(){
+        if(CompanionPulseService.listener==pulseListener){CompanionPulseService.stopAll(this);CompanionPulseService.listener=null;}
         statusHandler.removeCallbacks(refreshStatus);
         PhoneService.removeConnectionListener(connectionListener);
         getContentResolver().unregisterContentObserver(grantObserver);

@@ -57,6 +57,7 @@ function unavailable(s){
  if(s.grantKnown===false)return '無法確認系統授權，請查看「連接診斷」，並非已確認未授權。';
  return '無障礙未授權，請在系統設置開啟「小愛機 · 手機操作」。';
 }
+g.xaPerceptionRpc=(action,args)=>rpc(action,args);
 g.xaNativeRefresh=refresh;
 g.xaPhoneDiagnostics=()=>rpc('accessibility_diagnostics_report');
 g.xaNativeUnavailable=unavailable;
