@@ -394,6 +394,7 @@ window.NightWardrobe = [
   "layer": "accessory",
   "name": "配件疤痕",
   "source": "初始配件疤痕.png",
+  "aboveBody": true,
   "price": 0,
   "bounds": [
    494,

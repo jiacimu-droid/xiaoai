@@ -4,10 +4,15 @@ import android.app.Activity;
 import android.content.Intent;
 import android.database.ContentObserver;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.*;
 import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebViewAssetLoader;
@@ -47,12 +52,61 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> chooser;
     private boolean resumed;
     private boolean townLandscape;
+    private boolean nightMarketFullscreen;
+    private int priorSystemUiVisibility;
+    private int priorCutoutMode;
+    private int priorBarsBehavior;
     private int priorOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     private void setTownLandscape(boolean enabled){
         if(enabled==townLandscape)return;
         if(enabled)priorOrientation=getRequestedOrientation();
         townLandscape=enabled;
         setRequestedOrientation(enabled?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:priorOrientation);
+    }
+    private void setNightMarketMode(boolean enabled){
+        if(enabled==nightMarketFullscreen)return;
+        nightMarketFullscreen=enabled;
+        if(Build.VERSION.SDK_INT>=28){
+            WindowManager.LayoutParams attributes=getWindow().getAttributes();
+            if(enabled)priorCutoutMode=attributes.layoutInDisplayCutoutMode;
+            attributes.layoutInDisplayCutoutMode=enabled
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES : priorCutoutMode;
+            getWindow().setAttributes(attributes);
+        }
+        if(enabled){
+            if(Build.VERSION.SDK_INT>=30){
+                WindowInsetsController controller=getWindow().getInsetsController();
+                if(controller!=null)priorBarsBehavior=controller.getSystemBarsBehavior();
+            }else{
+                priorSystemUiVisibility=getWindow().getDecorView().getSystemUiVisibility();
+            }
+            hideNightMarketBars();
+        }else if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController controller=getWindow().getInsetsController();
+            if(controller!=null){
+                controller.setSystemBarsBehavior(priorBarsBehavior);
+                controller.show(WindowInsets.Type.systemBars());
+            }
+        }else{
+            getWindow().getDecorView().setSystemUiVisibility(priorSystemUiVisibility);
+        }
+        setTownLandscape(enabled);
+    }
+    private void hideNightMarketBars(){
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController controller=getWindow().getInsetsController();
+            if(controller!=null){
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsets.Type.systemBars());
+            }
+        }else{
+            getWindow().getDecorView().setSystemUiVisibility(priorSystemUiVisibility
+                | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+    }
+    private void leaveLandscapeGame(){
+        if(nightMarketFullscreen)setNightMarketMode(false);
+        else if(townLandscape)setTownLandscape(false);
     }
     private BackupFiles backupFiles;
     private Live2DStore live2d;
@@ -89,7 +143,7 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient(){
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap favicon){
                 statusReply=null;
-                if(townLandscape)setTownLandscape(false);
+                leaveLandscapeGame();
                 floating.onPageStarted();
                 super.onPageStarted(v,url,favicon);
             }
@@ -148,6 +202,7 @@ public final class MainActivity extends Activity {
                     JSONObject req=new JSONObject(raw);
                     String event=req.optString("event");
                     if("town_orientation".equals(event)){boolean enabled=req.optBoolean("enabled");runOnUiThread(()->setTownLandscape(enabled));return;}
+                    if("night_market_fullscreen".equals(event)){boolean enabled=req.optBoolean("enabled");runOnUiThread(()->setNightMarketMode(enabled));return;}
                     if("floating_state".equals(event)||"floating_caption".equals(event)){
                         floating.onWebEvent(event,req.getJSONObject("data"));return;
                     }
@@ -338,6 +393,10 @@ public final class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);if(speechInput!=null)speechInput.onPermissionResult(request);if(resumed&&floating!=null)floating.refreshService();}
     @Override protected void onPause(){if(speechInput!=null)speechInput.onPause();resumed=false;statusHandler.removeCallbacks(refreshStatus);super.onPause();}
     @Override protected void onStop(){super.onStop();if(floating!=null&&!isFinishing())floating.onBackground();}
+    @Override public void onWindowFocusChanged(boolean hasFocus){
+        super.onWindowFocusChanged(hasFocus);
+        if(hasFocus&&nightMarketFullscreen)hideNightMarketBars();
+    }
     @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);if(floating!=null)floating.onConfigurationChanged();}
     @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(live2d!=null&&live2d.onResult(r,c,d))return;if(backupFiles!=null&&backupFiles.onResult(r,c,d))return;if(r==42&&chooser!=null){
         ValueCallback<Uri[]> callback=chooser;chooser=null;
@@ -352,7 +411,7 @@ public final class MainActivity extends Activity {
         }
         callback.onReceiveValue(selected);
     }}
-    @Override public void onBackPressed(){if(townLandscape){web.evaluateJavascript("if(!window.__closeNightMarket?.() && window.__closeTownGame)window.__closeTownGame();",null);setTownLandscape(false);return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(townLandscape){web.evaluateJavascript("if(!window.__closeNightMarket?.() && window.__closeTownGame)window.__closeTownGame();",null);leaveLandscapeGame();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
     @Override protected void onDestroy(){
         if(CompanionPulseService.listener==pulseListener){CompanionPulseService.stopAll(this);CompanionPulseService.listener=null;}
         statusHandler.removeCallbacks(refreshStatus);

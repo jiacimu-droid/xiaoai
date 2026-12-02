@@ -59,8 +59,6 @@
   let rosterLoaded = false;
   let page = 'home';
   let selected = null;
-  let requestedStock = null;
-  let errandTicket = 0;
   let panelKind, shopTab = 'food', wardrobeLayer = 'body', wardrobeRole;
   let idleAt = 30;
   let pendingIdle = false;
@@ -139,9 +137,14 @@
 
   function avatar(id) {
     const look = {...DEFAULT_LOOK, ...state.looks[id]};
-    return '<div class="avatar" aria-hidden="true">' + [...layers].reverse().map(([layer]) => {
-      const item = items.get(look[layer]);
-      if (!item || !has(item)) return '';
+    const worn = [...layers].reverse().map(([layer]) => items.get(look[layer])).filter(item => item && has(item));
+    const scarIndex = worn.findIndex(item => item.aboveBody);
+    if (scarIndex !== -1) {
+      const [scar] = worn.splice(scarIndex,1);
+      const bodyIndex = worn.findIndex(item => item.layer === 'body');
+      worn.splice(bodyIndex + 1,0,scar);
+    }
+    return '<div class="avatar" aria-hidden="true">' + worn.map(item => {
       const [x,y,w,h] = item.bounds.map(value => value / 11.52);
       return '<img src="art/wardrobe/' + item.id + '.webp" alt="" draggable="false" style="left:' + x + '%;top:' + y + '%;width:' + w + '%;height:' + h + '%">';
     }).join('') + '</div>';
@@ -169,8 +172,8 @@
     $('message').placeholder = speaker ? '和角色说句话…' : '选择角色后就能聊天';
     $('message').disabled = !speaker;
     $('chat').querySelector('button').disabled = !speaker;
-    $('solo').textContent = shift ? '继续营业' : '单人营业';
-    $('duo').hidden = !!shift;
+    $('solo').textContent = shift ? (shift.staff ? '继续双人营业' : '继续单人营业') : '单人营业';
+    $('duo').hidden = !!shift?.staff;
     $('decorations').innerHTML = goods.filter(item => item.kind === 'decor' && has(item)).map(item => '<img src="' + item.art + '" alt="' + item.name + '" title="' + item.name + '">').join('');
     $('gifts').innerHTML = goods.filter(item => item.kind === 'gift' && has(item)).map(item =>
       '<button data-gift="' + item.id + '" title="拖给角色，或先轻点礼物再点角色" aria-label="' + item.name + '">' +
@@ -224,12 +227,9 @@
       body.innerHTML = '<div class="choices"><button data-wallpaper="pick">从相册选图</button><button data-wallpaper="reset">恢复内置背景</button></div>';
     } else if (panelKind === 'staff') {
       const ids = state.cast.length ? state.cast : roster.map(role => role.id);
-      body.innerHTML = ids.length ? '<p>你负责烤串，角色负责按你的要求递食材和调料。</p><div class="choices">' +
+      body.innerHTML = ids.length ? '<p>顾客点单后，角色会把串放上烤盘。你负责加调料、烤熟和递给顾客。</p><div class="choices">' +
         ids.map(id => '<button data-staff="' + html(id) + '">' + html(roleName(id)) + '</button>').join('') +
         '</div>' : '<p>请先在小爱机通讯录添加角色。</p>';
-    } else if (panelKind === 'errand') {
-      body.innerHTML = '<p>请' + html(roleName(state.shift.staff)) + '帮你拿：</p><div class="tiles">' +
-        [...food.filter(has), ...flavors.filter(has)].map(item => tile(item, 'data-errand="' + item.id + '"')).join('') + '</div>';
     } else if (panelKind === 'summary') {
       const summary = state.summary;
       body.innerHTML = '<p>营业收入 ¥' + summary.earned + ' · 今日租金 ¥' + RENT +
@@ -242,7 +242,6 @@
 
   function renderService() {
     const shift = state.shift;
-    const partner = !!shift.staff;
     $('customers').innerHTML = shift.customers.map(order => {
       const profile = profiles[order.profile];
       const text = order.lines.map(line => (line.done ? '✓ ' : '') + items.get(line.food).name +
@@ -259,17 +258,13 @@
       (slot ? itemImage(items.get(slot.food)) + '<small></small><progress aria-label="烤制进度" max="100"></progress>' : '') +
       '</button>'
     ).join('');
-    $('stock-title').textContent = partner ? roleName(shift.staff) + '递来的食材' : '食材箱';
-    $('assistant-pick').hidden = !partner;
-    const stock = partner ? (requestedStock && food.some(item => item.id === requestedStock) ? [items.get(requestedStock)] : []) : food.filter(has);
-    $('stock').innerHTML = stock.map(item =>
+    $('stock').innerHTML = food.filter(has).map(item =>
       '<button class="food" data-food="' + item.id + '" aria-label="' + item.name + '">' + itemImage(item) + '<span>' + item.name + '</span></button>'
     ).join('');
-    if (partner && !stock.length) $('stock').textContent = '请角色拿食材';
     $('seasonings').innerHTML = flavors.map(item => {
-      const available = has(item) && (!partner || requestedStock === item.id);
+      const available = has(item);
       return '<button data-flavor="' + item.id + '"' + (available ? '' : ' disabled') + ' title="' +
-        (has(item) ? item.name : '商城解锁') + '">' + (has(item) ? html(item.name) : '＋') + '</button>';
+        (available ? item.name : '商城解锁') + '">' + (available ? html(item.name) : '＋') + '</button>';
     }).join('');
     $('end').textContent = shift.wave >= 3 && !shift.customers.length ? '结算' : '收摊';
     refreshClocks();
@@ -308,14 +303,15 @@
     if (!state.shift) {
       state.earned = 0;
       state.shift = {staff, clock:0, wave:0, served:0, left:0, customers:[], grill:Array(6).fill(null), arrival:0};
-      requestedStock = null;
       idleAt = 30;
     } else {
+      if (staff) state.shift.staff = staff;
       idleAt = state.shift.clock + 30;
     }
     page = 'service';
     selected = null;
     if (state.shift.wave === 0) newWave();
+    else prepareOrders(state.shift);
     save();
     render();
   }
@@ -338,6 +334,7 @@
         lines:Array.from({length:pairs}, () => ({food:random(menu).id, flavor:random(season), done:false}))
       };
     });
+    prepareOrders(shift);
     save();
     render();
     try {
@@ -369,8 +366,6 @@
     state.earned = 0;
     page = 'home';
     selected = null;
-    requestedStock = null;
-    errandTicket++;
     save();
     render();
     panel('今日营业', 'summary');
@@ -384,7 +379,7 @@
   function markSelection() {
     document.querySelectorAll('.selected').forEach(node => node.classList.remove('selected'));
     if (!selected) return;
-    const panel = selected.kind === 'slot' ? $('grill') : selected.kind === 'food' ? $('stock') : $('gifts');
+    const panel = selected.kind === 'slot' ? $('grill') : $('gifts');
     for (const button of panel.querySelectorAll('button')) {
       if (button.dataset[selected.kind] === String(selected.id)) button.classList.add('selected');
     }
@@ -396,13 +391,34 @@
     markSelection();
   }
 
-  function grillFood(foodId, index) {
+  function prepareOrders(shift) {
+    if (!shift.staff) return;
+    const waiting = shift.customers.flatMap(order => order.lines.filter(line => !line.done));
+    const usable = shift.grill.filter(slot => slot && heat(slot)[0] !== 'burnt');
+    // Reserve already seasoned matches first. Unseasoned skewers can cover any
+    // remaining order for the same food once the player adds its seasoning.
+    usable.sort((a,b) => Number(Boolean(b.flavor)) - Number(Boolean(a.flavor)));
+    for (const slot of usable) {
+      const match = waiting.findIndex(line => line.food === slot.food &&
+        (!slot.flavor || line.flavor === slot.flavor));
+      if (match !== -1) waiting.splice(match,1);
+    }
+    let added = 0;
+    for (const line of waiting) {
+      const slot = shift.grill.indexOf(null);
+      if (slot === -1) break;
+      shift.grill[slot] = {food:line.food, started:shift.clock, flavor:null};
+      added++;
+    }
+    if (added) caption('我把订单上的' + added + '串放上烤盘了。', shift.staff);
+  }
+
+  function grillFood(foodId, index = state.shift?.grill.indexOf(null)) {
     const shift = state.shift;
     if (!shift || !food.some(item => item.id === foodId && has(item))) return;
-    if (shift.staff && requestedStock !== foodId) return notify('先请角色把食材递过来。');
+    if (index === -1) return notify('烤盘满了，先递出或丢掉一串。');
     if (shift.grill[index]) return notify('这个烤位已经有一串了。');
     shift.grill[index] = {food:foodId, started:shift.clock, flavor:null};
-    if (shift.staff) requestedStock = null;
     selected = {kind:'slot', id:index};
     save();
     render();
@@ -412,10 +428,9 @@
     const shift = state.shift;
     const slot = shift?.grill[index];
     if (!slot) return notify('先选中烤架上的一串。');
-    if (!flavors.some(item => item.id === flavor && has(item)) || (shift.staff && requestedStock !== flavor)) return;
+    if (!flavors.some(item => item.id === flavor && has(item))) return;
     if (heat(slot)[0] === 'burnt') return notify('这串已经烤糊了。');
     slot.flavor = flavor;
-    if (shift.staff) requestedStock = null;
     save();
     render();
   }
@@ -441,14 +456,17 @@
       notify(profiles[order.profile].name + '结账 ¥' + income);
       nextCustomer();
     }
+    prepareOrders(shift);
     save();
     render();
   }
 
   function discard(index) {
-    if (!state.shift?.grill[index]) return notify('先选择要丢弃的烤串。');
-    state.shift.grill[index] = null;
+    const shift = state.shift;
+    if (!shift?.grill[index]) return notify('先选择要丢弃的烤串。');
+    shift.grill[index] = null;
     selected = null;
+    prepareOrders(shift);
     save();
     render();
   }
@@ -477,30 +495,6 @@
       }
     } catch (error) {
       if (intent !== 'idle') caption(error.message);
-    }
-  }
-
-  async function fetchStock(id) {
-    const shift = state.shift;
-    if (!shift?.staff) return;
-    const item = items.get(id);
-    if (!item || !has(item)) return;
-    const ticket = ++errandTicket;
-    const options = [...food.filter(has), ...flavors.filter(has)].map(item => ({id:item.id, name:item.name}));
-    caption('正在取' + item.name + '…', shift.staff);
-    try {
-      const result = await ask('errand', {role:shift.staff, item:{id,name:item.name}, options});
-      if (state.shift !== shift || errandTicket !== ticket) return;
-      if (!options.some(entry => entry.id === result?.item)) {
-        caption(result?.text || '没有拿到食材，请再叫我一声。', shift.staff);
-        return;
-      }
-      requestedStock = result.item;
-      caption(result.text || '拿来' + items.get(result.item).name + '了。', shift.staff);
-      if (result.item !== id) notify('拿来的是' + items.get(result.item).name + '，可以请角色重拿。');
-      render();
-    } catch (error) {
-      if (state.shift === shift && errandTicket === ticket) caption(error.message);
     }
   }
 
@@ -568,7 +562,6 @@
   $('background').onclick = () => panel('初始界面背景','background');
   $('solo').onclick = () => begin();
   $('duo').onclick = () => panel('选择帮厨角色','staff');
-  $('assistant-pick').onclick = () => panel('帮我拿一下','errand');
   $('exit').onclick = closeGame;
   $('trash').onclick = () => discard(selected?.kind === 'slot' ? selected.id : -1);
   $('end').onclick = () => {
@@ -615,10 +608,6 @@
       $('panel').close();
       begin(data.staff);
       return;
-    } else if ('errand' in data) {
-      $('panel').close();
-      fetchStock(data.errand);
-      return;
     } else if ('summary' in data || 'end' in data) {
       $('panel').close();
       if (data.end === 'yes') closeShift();
@@ -642,6 +631,7 @@
   }
 
   $('market').addEventListener('pointerdown', event => {
+    swallowClick = false;
     const source = event.target.closest('[data-food],[data-slot],[data-gift],[data-flavor]');
     if (!source || source.disabled || event.button !== 0) return;
     if (source.dataset.slot !== undefined && !state.shift?.grill[Number(source.dataset.slot)]) return;
@@ -649,6 +639,11 @@
   });
   addEventListener('pointermove', event => {
     if (!drag || event.pointerId !== drag.id) return;
+    if (!drag.source.isConnected) {
+      drag.ghost?.remove();
+      drag = null;
+      return;
+    }
     if (!drag.ghost && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 8) {
       drag.ghost = document.createElement('div');
       drag.ghost.className = 'drag-ghost';
@@ -666,7 +661,6 @@
     ghost.remove();
     if (event.type === 'pointerup') {
       swallowClick = true;
-      setTimeout(() => { swallowClick = false; },0);
       const target = document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-slot],[data-customer],[data-role],#trash');
       transfer(source,target);
     }
@@ -674,7 +668,9 @@
   addEventListener('pointerup', finishDrag);
   addEventListener('pointercancel', finishDrag);
   $('market').addEventListener('click', event => {
-    if (swallowClick) {
+    if (swallowClick && event.detail !== 0) {
+      swallowClick = false;
+      event.preventDefault();
       event.stopImmediatePropagation();
       return;
     }
@@ -691,11 +687,10 @@
     } else if (data.gift) {
       select('gift',data.gift);
     } else if (data.food) {
-      select('food',data.food);
+      grillFood(data.food);
     } else if (data.slot !== undefined) {
       const index = Number(data.slot);
-      if (selected?.kind === 'food') grillFood(selected.id,index);
-      else if (state.shift?.grill[index]) select('slot',index);
+      if (state.shift?.grill[index]) select('slot',index);
     } else if (data.flavor) {
       seasonSlot(data.flavor, selected?.kind === 'slot' ? selected.id : -1);
     } else if (data.customer) {

@@ -20,8 +20,8 @@
   `;
   document.head.append(style);
 
-  function orient(enabled) {
-    try { window.PhoneNative?.postMessage(JSON.stringify({event:'town_orientation', enabled})); }
+  function setFullscreen(enabled) {
+    try { window.PhoneNative?.postMessage(JSON.stringify({event:'night_market_fullscreen', enabled})); }
     catch (error) { console.warn(error); }
   }
 
@@ -30,7 +30,7 @@
     for (const controller of controllers) controller.abort();
     frame.remove();
     frame = null;
-    orient(false);
+    setFullscreen(false);
     document.getElementById('ghList')?.querySelector('[data-night-market-card]')?.focus();
   }
 
@@ -41,7 +41,7 @@
     frame.title = '灯下小串';
     frame.src = 'night-market/index.html';
     document.body.append(frame);
-    orient(true);
+    setFullscreen(true);
     frame.focus();
   };
 
@@ -94,21 +94,6 @@
     return {text:clean(reply,220)};
   }
 
-  async function errand(data, role) {
-    const options = Array.isArray(data.options) ? data.options.slice(0,22).filter(item =>
-      /^(food-([1-9]|1[0-8])|scallion|cilantro|chili|cumin)$/.test(item?.id) && clean(item.name,30)
-    ).map(item => ({id:item.id,name:clean(item.name,30)})) : [];
-    if (!options.some(item => item.id === data.item?.id)) throw new Error('这份食材还没解锁。');
-    const request = options.find(item => item.id === data.item.id);
-    const raw = await prompt([
-      {role:'system',content:roleSetup(role) + '你负责帮忙拿食材或调料。照要求选库里的东西，按角色性格说一句。你可以选错，拿错会实际递出你选的物品。只输出 JSON 对象 {"item":"库存ID","text":"一句话"}。'},
-      {role:'user',content:JSON.stringify({request,options})}
-    ]);
-    const result = parse(raw);
-    if (!options.some(item => item.id === result.item)) throw new Error('角色没从现有食材里选出来，可以再叫一次。');
-    return {item:result.item,text:clean(result.text)};
-  }
-
   async function customers(data) {
     if (!Array.isArray(data.orders) || !data.orders.length) return [];
     const orders = data.orders.slice(0,3).map(order => ({
@@ -142,12 +127,11 @@
       )});
       return;
     }
-    if (!['chat','errand','customers'].includes(data.type) || !Number.isSafeInteger(data.id)) return;
+    if (!['chat','customers'].includes(data.type) || !Number.isSafeInteger(data.id)) return;
     try {
       const role = chars.find(role => String(role?.id) === data.role);
       if (data.type !== 'customers' && !role) throw new Error('通讯录里找不到这位角色。');
-      const value = data.type === 'chat' ? await chat(data, role) :
-        data.type === 'errand' ? await errand(data, role) : await customers(data);
+      const value = data.type === 'chat' ? await chat(data, role) : await customers(data);
       reply({type:'reply', id:data.id, value});
     } catch (error) {
       reply({type:'reply', id:data.id, error:error.name === 'AbortError' ? '模型回应超时，可以再试一次。' :
