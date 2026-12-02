@@ -156,6 +156,10 @@ public final class MainActivity extends Activity {
                     java.util.function.Consumer<JSONObject> respond=r->runOnUiThread(()->{try{reply.postMessage(PhoneService.json("id",id,"result",r).toString());}catch(Exception ignored){}});
                     String action=command.optString("action");
                     if("perception_status".equals(action)){respond.accept(CompanionPulseService.status());return;}
+                    if("perception_adjust".equals(action)){
+                        boolean ok=CompanionPulseService.adjust(command);
+                        respond.accept(PhoneService.result(ok,ok?"感知频率已调整":"后台感知未启用或角色状态已变化",""));return;
+                    }
                     if("perception_config".equals(action)){
                         if(!resumed){respond.accept(PhoneService.result(false,"请在小爱机内设置后台感知",""));return;}
                         boolean on=command.optBoolean("enabled");
