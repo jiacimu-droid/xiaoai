@@ -95,3 +95,12 @@ test('saved character state never serializes transient reply locks',()=>{
  assert.equal(c._replying,true);
  assert.match(src,/delete c\._replying;delete c\._typing;delete c\._q/);
 });
+
+test('both manual lightning and automatic replies use the role-bound queue and capability context',()=>{
+ const manual=fs.readFileSync(require.resolve('../app/src/main/web-src/core/28-memory.js'),'utf8');
+ const send=fs.readFileSync(require.resolve('../app/src/main/web-src/core/20-send-message.js'),'utf8');
+ assert.match(manual,/function respond\(\)\{[\s\S]*?scheduleAutoReply\(cur\)/);
+ assert.match(send,/XaPerception\?\.chatContext\(c\)/);
+ assert.match(send,/buildSys\(c\)\+capability/);
+ assert.match(source,/应用真实能力：主动消息/);
+});

@@ -71,7 +71,6 @@ async function pulse(event){
 // Use the same native clock during an actual private-chat reply, with no extra model call.
 async function chatContext(c){
  try{
-  if(state&&!state.enabled)return null;
   await sync();
   if(!state?.enabled||String(state.role)!==String(c.id))return null;
   const revision=state.revision;
@@ -81,7 +80,7 @@ async function chatContext(c){
    await sync();
   }
   if(!state?.enabled||String(state.role)!==String(c.id)||state.revision!==revision)return null;
-  return {revision,prompt:'\n【自主感知调度】你当前的感知频率为每'+(state.fast?1:5)+'分钟。若你正在关心的事需要更及时的跟进，可在本次正常聊天内容末尾另起一行输出 [XA_PERCEPTION:fast]（每1分钟，直到你自主调整）；需要恢复正常用 [XA_PERCEPTION:normal]（每5分钟，每次再自主判断）；想暂时休眠用 [XA_PERCEPTION:sleep]（回到常规唤醒间隔，不等于放弃目标）。无需改变时不输出标记。这是内部调度标记，不是对用户说的话，不需要翻译。若你接受了用户要求在若干分钟后主动发消息的明确任务，或自己明确承诺在若干分钟后发消息，必须在回复末尾单独输出 [XA_MESSAGE_IN:分钟数:任务简述]，如 [XA_MESSAGE_IN:5:五分钟后发消息测试]。系统会保存到期时间，独立于休眠和感知频率唤醒你。仅在接受有明确时间的发消息承诺时输出；用户取消时输出 [XA_MESSAGE_CANCEL]。当前未完成承诺：'+JSON.stringify(pending(c))};
+  return {revision,prompt:'\n【应用真实能力：主动消息】当前角色已启用后台感知，小爱机能在没有新用户消息时唤醒你、实际发送你选择的消息，且能登记明确的定时发消息承诺。普通回复模式（自动或闪电）只控制用户消息后的回复，不限制自主感知。不要把通用聊天模型不能自主运行的限制误认为本应用没有主动发消息能力。\n【自主感知调度】你当前的感知频率为每'+(state.fast?1:5)+'分钟。若你正在关心的事需要更及时的跟进，可在本次正常聊天内容末尾另起一行输出 [XA_PERCEPTION:fast]（每1分钟，直到你自主调整）；需要恢复正常用 [XA_PERCEPTION:normal]（每5分钟，每次再自主判断）；想暂时休眠用 [XA_PERCEPTION:sleep]（回到常规唤醒间隔，不等于放弃目标）。无需改变时不输出标记。这是内部调度标记，不是对用户说的话，不需要翻译。若你接受了用户要求在若干分钟后主动发消息的明确任务，或自己明确承诺在若干分钟后发消息，必须在回复末尾单独输出 [XA_MESSAGE_IN:分钟数:任务简述]，如 [XA_MESSAGE_IN:5:五分钟后发消息测试]。系统会保存到期时间，独立于休眠和感知频率唤醒你。仅在接受有明确时间的发消息承诺时输出；用户取消时输出 [XA_MESSAGE_CANCEL]。当前未完成承诺：'+JSON.stringify(pending(c))};
  }catch(_){return null;}
 }
 async function chatResult(c,raw,ctx){

@@ -110,38 +110,11 @@ function pfMemDel(id){
  const c=pfCurChar(); c.memories=c.memories.filter(x=>x.id!==id); save(); openMemorySheet(); toast('已刪除這條記憶');
 }
 
-async function respond(){
-if(!cur)return;
-if(cur.blocked)return toast('對方已被妳拉黑，無法接收或回覆消息');
-if(!cur.msgs.length)return toast('先發條消息吧');
-const cfg=activeApi();if(!cfg)return toast('先去「設置」配置 API');
-const M=document.getElementById('msgs');const load=document.createElement('div');load.className='m a';load.innerHTML=`<div class="mav">${cur.avatar?`<img src="${cur.avatar}">`:'?'}</div><div class="bub"><div class="spin" style="margin:0;width:16px;height:16px;border-width:2px"></div></div>`;M.appendChild(load);M.scrollTop=M.scrollHeight;
-
-const hist=cur.msgs.filter(m=>m.type!=='recalled').map(m=>{
-  let c=m.content;
-  if(m.type==='sticker')c=`[表情:${m.content}]`;
-  else if(m.type==='voice')c=`[語音] ${m.content}`;
-  else if(m.type==='image')c=`[圖片]`;
-  else if(m.type==='redpacket')c=`[給你發了紅包: ¥${m.content.amount}，祝福語: ${m.content.note}]`;
-  else if(m.type==='transfer')c=`[給你發起轉賬: ¥${m.content.amount}，備註: ${m.content.note}]`;
-  else if(m.type==='gift')c=`[送了你一份禮物: ${m.content.name} (${m.content.desc})]`;
-  else if(m.type==='contact')c=`[推薦了名片: ${m.content.name}]`;
-  else if(m.type==='location')c=`[分享了位置: ${m.content.title}]`;
-  else if(m.type==='file')c=`[發送了文件: ${m.content.name}]`;
-  else if(m.type==='call')c=`[語音通話已結束]`;
-  else if(m.type==='card')c='[我發了一張'+((typeof CX_LABEL!=='undefined'&&CX_LABEL[m.kind])||'組件')+'給你]';
-  if(m.type==='text'&&typeof cxStrip==='function')c=cxStrip(c);
-  if(m.quote)c=`(引用「${m.quote.name}」的話: "${m.quote.content}") `+c;
-  return{role:m.role==='u'?'user':'assistant',content:c};
-});
-
-const _cotP=(typeof cotAsk==='function')?cotAsk(cur,cfg):null;
-try{const reply=await sendChat(cfg,[{role:'system',content:buildSys(cur)},...hist]);
-load.remove();
-const nowT=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-const parts=parseReplyF(reply,cur).map(p=>({role:'a',time:nowT,...p}));parts.forEach(p=>cur.msgs.push(p));try{cxHarvest(cur,parts);}catch(e){}
-if(_cotP&&typeof cotLater==='function'){try{cotLater(cur,parts,_cotP);}catch(e){}}
-save();renderMsgs();if(typeof maybeSummarize==='function')maybeSummarize(cur);try{maybeAiCall(cur);}catch(e){}}
-catch(e){load.remove();toast(friendly(e))}
+// Manual lightning and automatic replies use the same role-bound queue, memory and perception context.
+function respond(){
+ if(!cur)return;
+ if(cur.blocked)return toast('對方已被妳拉黑，無法接收或回覆消息');
+ if(!cur.msgs.length)return toast('先發條消息吧');
+ if(cur._replying||cur._q>0)return;
+ scheduleAutoReply(cur);
 }
-

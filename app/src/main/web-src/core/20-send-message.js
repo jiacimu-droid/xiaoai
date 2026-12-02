@@ -67,7 +67,7 @@ function renderReplyModeRow(){
  var tip=document.getElementById('replyModeTip');
  if(tip)tip.textContent=(md==='flash')?'你發完他不會自己開口；點輸入框右邊那顆亮起來的⚡，他才會回。適合「我要把話說完再讓他回」。':'你發完他就直接回（預設）。';
 }
-function setReplyMode(md){if(!cur)return toast('先選一個好友');cur.replyMode=(md==='flash')?'flash':'auto';save();renderReplyModeRow();respNeed();toast(md==='flash'?'改成按⚡才回':'改回說完就回');}
+function setReplyMode(md){if(!cur)return toast('先選一個好友');const c=cur;c.replyMode=(md==='flash')?'flash':'auto';save();renderReplyModeRow();respNeed();toast(md==='flash'?'改成按⚡才回':'改回說完就回');if(c.replyMode==='auto'&&!c._replying&&!(c._q>0)&&c.msgs?.at(-1)?.role==='u')scheduleAutoReply(c);}
 function respNeed(){
  try{
   var b=document.querySelector('#inbar .ibtn.resp');if(!b)return;
@@ -123,10 +123,11 @@ async function runAutoReply(c){
    /* v1212：這條才是「說完就回」的主路。v1211 只把思維鏈接在按 ⚡ 那條路上，所以多數人開了也看不到 */
    const _cotP=(typeof cotAsk==='function')?cotAsk(c,cfg):null;
    const perceptionContext=await window.XaPerception?.chatContext(c);
+   const capability=perceptionContext?.prompt||'\n【应用能力】小爱机支持后台感知和角色主动发消息；当前角色的后台感知未启用或暂未连接时，需在设置中开启并选择该角色，不能把当前状态误解为 AI 天生无法主动发消息。不要声称已经安排了未登记的定时消息。';
    const replyController=new AbortController();
    const replyTimer=setTimeout(()=>replyController.abort(),120000);
    let reply;
-   try{reply=await sendChat(cfg,[{role:'system',content:buildSys(c)+(perceptionContext?.prompt||'')},...hist],{signal:replyController.signal});}
+   try{reply=await sendChat(cfg,[{role:'system',content:buildSys(c)+capability},...hist],{signal:replyController.signal});}
    finally{clearTimeout(replyTimer);}
    if(perceptionContext)reply=await window.XaPerception.chatResult(c,reply,perceptionContext);
    const nowT=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
