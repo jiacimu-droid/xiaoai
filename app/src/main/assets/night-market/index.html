@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>灯下小串 · 夜市</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="wardrobe.js"></script>
+<script defer src="market.js"></script>
+</head>
+<body>
+<main id="market" class="market">
+  <header class="topbar">
+    <button id="exit" class="quiet" aria-label="返回游戏厅">‹ 返回</button>
+    <button id="shop">商城</button>
+    <div class="ledger"><span id="day"></span><b id="balance"></b><span id="earnings"></span></div>
+    <button id="wardrobe">衣橱</button>
+  </header>
+  <section id="home" class="home" aria-label="开摊前">
+    <aside class="home-title"><h1>灯下小串</h1><button id="background" class="quiet">换背景</button></aside>
+    <div id="cast" class="cast" aria-label="在场角色"></div>
+    <aside class="home-actions">
+      <button id="cast-pick" class="quiet">选择角色</button>
+      <div id="decorations" class="decorations" aria-label="摆设"></div>
+      <div id="gifts" class="gifts" aria-label="待送礼物"></div>
+      <div class="start-actions"><button id="solo" class="accent">单人营业</button><button id="duo" class="accent">和角色开摊</button></div>
+    </aside>
+  </section>
+  <section id="service" class="service" aria-label="夜市营业" hidden>
+    <div id="customers" class="customers" aria-label="排队顾客"></div>
+    <div class="counter">
+      <div class="station-left"><button id="trash" title="丢掉选中的烤串">丢弃</button><button id="end" class="quiet">收摊</button></div>
+      <div class="grill" id="grill" aria-label="烤架"></div>
+      <div id="seasonings" class="seasonings" aria-label="调料"></div>
+      <div class="supplies"><div class="supplies-top"><strong id="stock-title">食材</strong><button id="assistant-pick" class="quiet" hidden>请角色帮拿</button></div><div id="stock" class="stock" aria-label="食材箱"></div></div>
+    </div>
+  </section>
+  <footer class="foot">
+    <form id="chat" class="chat">
+      <select id="speaker" aria-label="对话角色"></select>
+      <input id="message" autocomplete="off" maxlength="500" placeholder="和角色说句话…" aria-label="聊天内容">
+      <button type="submit">发送</button>
+    </form>
+    <div id="caption" class="caption" aria-live="polite"></div>
+  </footer>
+  <div id="toast" class="toast" role="status"></div>
+  <dialog id="panel"><div class="panel-head"><h2 id="panel-title"></h2><button id="panel-close" class="quiet" aria-label="关闭">×</button></div><div id="panel-body"></div></dialog>
+  <input id="background-file" type="file" accept="image/*" hidden>
+</main>
+</body>
+</html>

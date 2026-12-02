@@ -116,7 +116,7 @@ function renderGhall(){
  const box=document.getElementById('ghList'); if(!box)return;
  box.innerHTML=GH_LIST.map(function(g){
   const last=DB.get('ghLast_'+g.key,0);
-  return '<div class="gh-card" onclick="ghOpen(\''+g.key+'\')">'
+  return '<div class="gh-card"'+(g.key==='night-market'?' data-night-market-card tabindex="0" role="button" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}"':'')+' onclick="ghOpen(\''+g.key+'\')">'
    +'<div class="gh-ic">'+g.emoji+'</div>'
    +'<div class="gh-t">'+esc(g.name)+'</div>'
    +'<div class="gh-d">'+esc(g.desc)+'</div>'
@@ -129,6 +129,7 @@ function ghDecode(k){
  try{var bin=atob(b),bytes=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);return new TextDecoder('utf-8').decode(bytes);}catch(e){return '';}
 }
 function ghOpen(k){
+ if(k==='night-market'&&window.__openNightMarket){window.__openNightMarket();return;}
  const g=GH_LIST.find(function(x){return x.key===k;})||GH_LIST[0];
  const html=ghDecode(g.key);
  const f=document.getElementById('ghFrame');

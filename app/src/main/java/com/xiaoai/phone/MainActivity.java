@@ -352,7 +352,7 @@ public final class MainActivity extends Activity {
         }
         callback.onReceiveValue(selected);
     }}
-    @Override public void onBackPressed(){if(townLandscape){web.evaluateJavascript("if(window.__closeTownGame)window.__closeTownGame();",null);setTownLandscape(false);return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(townLandscape){web.evaluateJavascript("if(!window.__closeNightMarket?.() && window.__closeTownGame)window.__closeTownGame();",null);setTownLandscape(false);return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
     @Override protected void onDestroy(){
         if(CompanionPulseService.listener==pulseListener){CompanionPulseService.stopAll(this);CompanionPulseService.listener=null;}
         statusHandler.removeCallbacks(refreshStatus);
