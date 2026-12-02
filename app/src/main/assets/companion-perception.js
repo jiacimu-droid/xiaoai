@@ -77,7 +77,7 @@ async function chatContext(c){
 async function chatResult(c,raw,ctx){
  if(!ctx||typeof raw!=='string')return raw;
  let choice=null;
- const clean=raw.replace(/^\\s*\\[XA_PERCEPTION:(fast|normal|sleep):(\\d{1,2})\\]\\s*$/gm,(_,mode,n)=>{choice={mode,durationMinutes:Math.min(30,Math.max(1,Number(n)||15))};return '';}).trim();
+ const clean=raw.replace(/^\s*\[XA_PERCEPTION:(fast|normal|sleep):(\d{1,2})\]\s*$/gm,(_,mode,n)=>{choice={mode,durationMinutes:Math.min(30,Math.max(1,Number(n)||15))};return '';}).trim();
  if(choice&&!c.blocked&&!c._q&&state?.enabled&&String(state.role)===String(c.id)&&state.revision===ctx.revision){
   try{await rpc('perception_adjust',{role:String(c.id),revision:ctx.revision,...choice});await sync();}catch(_){}
  }
