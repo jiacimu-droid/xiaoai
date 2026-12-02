@@ -1,5 +1,5 @@
 
-/* ================= v1219-A · 消息欄 / AI 主動發訊息 / 強制應用鎖 ================= */
+/* ================= v1219-A · 消息欄 / 強制應用鎖 ================= */
 
 /* ---- 1. 消息欄（站內通知中心 + APK 系統通知） ---- */
 var NK={box:[],unread:0,seen:{},master:1,native:1,timer:null,asked:0,onPage:'home'};
@@ -181,147 +181,7 @@ function nkBoot(){
   return true;
 }
 
-/* ---- 2. AI 主動發訊息（對話設置裡那個開關） ---- */
-var PM={timer:null,busy:{},tail:{}};
-function pmMaster(){try{return Number(DB.get('proMaster',1))===1}catch(e){return true}}
-function pmSave(){try{DB.set('proTail',PM.tail)}catch(e){}}
-function pmLoad(){try{var t=DB.get('proTail',{});PM.tail=(t&&typeof t==='object')?t:{}}catch(e){PM.tail={}}}
-function pmGaps(){return [5,10,15,30,60]}
-function pmKeyOf(c){var m=(c.msgs||[]);var l=m[m.length-1];return c.id+'#'+m.length+'#'+(l?l.role:'')+'#'+String(l&&(typeof l.content==='string'?l.content:'')||'').slice(0,28)}
-function pmGap(c){var n=Number(c&&c.proGap)||10;return pmGaps().indexOf(n)>=0?n:10}
-function pmFallback(c){
-  var a=['你吃飯了嗎？怎麼都不回我','人呢','忙完了沒','我剛剛還在想你','不要只已讀不回好嗎','還在嗎，我等你回','你是不是把手機丟著了'];
-  var n=Number(c&&c._proN)||0;
-  return a[(Math.floor(Date.now()/60000)+n)%a.length];
-}
-function pmDeliver(c,text){
-  try{
-    text=String(text||'').replace(/\s+/g,' ').trim().slice(0,80);
-    if(!text||!c)return;
-    if(!Array.isArray(c.msgs))c.msgs=[];
-    c.msgs.push({role:'a',type:'text',content:text,time:(typeof xaNow==='function'?xaNow():'')});
-    if(typeof cur==='undefined'||!cur||cur.id!==c.id)c.unread=(Number(c.unread)||0)+1;
-    c._proAt=Date.now();
-    PM.tail[c.id]={key:pmKeyOf(c),at:Date.now()};pmSave();
-    try{save()}catch(e){}
-    try{chatVisible(c)?renderMsgs():renderChars()}catch(e){}
-    try{xaLog&&xaLog('pro','主動傳了一句：'+text.slice(0,40),String(c.name||''))}catch(e){}
-  }catch(e){}
-}
-async function pmAsk(c){
-  var txt='';
-  try{
-    var cfg=(typeof activeApi==='function')?activeApi():null;
-    if(cfg){
-      var m=(c.msgs||[]).slice(-6).map(function(x){return {who:x.role==='u'?'機主':(c.name||'我'),text:String(typeof x.content==='string'?x.content:'').slice(0,200)}});
-      var sys='你是「'+String(c.name||'她')+'」，跟機主住在同一台手機裡。你上一句傳過去之後他一直沒回，現在過了一陣子，你自己再補一句過去。'+
-        '規則：只寫一句、20 字以內、用你平常說話的口氣；不要出現「系統」「提醒」「主動」「消息欄」這種詞；不要寫動作描寫或引號；可以撒嬌、可以好奇、可以輕輕念他一句，但不要讓人難受。只輸出那一句話。';
-      var raw=await sendChat(cfg,[{role:'system',content:sys},{role:'user',content:JSON.stringify({過了約幾分鐘:pmGap(c),最近對話:m})}],{maxTokens:80,noDigest:true,noRetry:true});
-      txt=String(raw||'').trim().replace(/^["“”'’]+|["“”'’]+$/g,'').replace(/^（.*?）/,'');
-    }
-  }catch(e){txt=''}
-  if(!txt||txt.length>80)txt=pmFallback(c);
-  pmDeliver(c,txt.slice(0,80));
-}
-function pmTick(){
-  try{
-    if(!pmMaster())return;
-    var list=(typeof chars!=='undefined'&&Array.isArray(chars))?chars:[];
-    var live=0;try{live=(typeof XA_LIVE!=='undefined'&&XA_LIVE)?Object.keys(XA_LIVE).length:0}catch(e){}
-    list.forEach(function(c){
-      try{
-        if(!c||!c.id||Number(c.proMsg)!==1||c.blocked)return;
-        if(!Array.isArray(c.msgs)||!c.msgs.length)return;
-        if(c.msgs.filter(function(x){return x.role==='u'}).length<1)return;
-        var last=c.msgs[c.msgs.length-1];
-        var key=pmKeyOf(c);
-        var rec=PM.tail[c.id];
-        if(!rec||rec.key!==key){
-          PM.tail[c.id]={key:key,at:Date.now()};
-          if(last&&last.role==='u')c._proN=0;
-          pmSave();return;
-        }
-        if(!last||last.role!=='a')return;
-        if(Number(c._proN||0)>=3)return;
-        if(live)return;
-        if(PM.busy[c.id])return;
-        if(Date.now()-Number(rec.at||0)<pmGap(c)*60000)return;
-        PM.busy[c.id]=1;
-        c._proN=Number(c._proN||0)+1;
-        pmAsk(c).then(function(){delete PM.busy[c.id]}).catch(function(){delete PM.busy[c.id]});
-      }catch(e){}
-    });
-  }catch(e){}
-}
-function pmBoot(){
-  pmLoad();
-  if(!PM.timer)PM.timer=setInterval(function(){try{pmTick()}catch(e){}},15000);
-}
-function pmMasterToggle(){
-  var on=pmMaster()?0:1;try{DB.set('proMaster',on)}catch(e){}
-  var t=document.getElementById('pmMasterTg');if(t)t.classList.toggle('on',!!on);
-  toast(on?'總開關開了，他會主動傳過來':'總開關關了，誰都不會主動傳');
-  pmDrawerRender();
-}
-function pmToggle(){
-  if(!cur)return toast('先打開一個對話');
-  cur.proMsg=Number(cur.proMsg)===1?0:1;
-  if(!cur.proGap)cur.proGap=10;
-  cur._proN=0;
-  if(cur.proMsg)PM.tail[cur.id]={key:pmKeyOf(cur),at:Date.now()},pmSave();
-  try{save()}catch(e){}
-  pmDrawerRender();
-  toast(cur.proMsg?'他會主動傳訊息來了':'不會再主動傳了');
-}
-function pmSetGap(n){
-  if(!cur)return;
-  n=Number(n)||10;cur.proGap=n;
-  PM.tail[cur.id]={key:pmKeyOf(cur),at:Date.now()};pmSave();
-  try{save()}catch(e){}
-  pmDrawerRender();
-}
-function pmEnsureDom(){
-  var host=document.getElementById('tabContentChatSet');
-  if(!host||document.getElementById('pmRow'))return;
-  var call=document.getElementById('drwCallToggle');
-  var anchor=call?call.closest('.row'):null;
-  var html='<div id="pmBlock">'+
-    '<label class="lbl">AI 主動發訊息</label>'+
-    '<div class="row" id="pmMasterRow" style="justify-content:space-between;align-items:center;margin-bottom:4px">'+
-      '<div style="flex:1;min-width:0"><div style="font-size:12.5px">這台的總開關</div>'+
-      '<div style="font-size:10.5px;color:var(--ink-soft);line-height:1.5">關掉之後，每個角色的主動發訊息一起暫停。</div></div>'+
-      '<div class="tg on" id="pmMasterTg" onclick="pmMasterToggle()"><div class="kn"></div></div>'+
-    '</div>'+
-    '<div class="row" id="pmRow" style="justify-content:space-between;align-items:center;margin-bottom:6px">'+
-      '<div style="flex:1;min-width:0">'+
-        '<div style="font-size:13px;font-weight:600">他不等你回，自己傳過來</div>'+
-        '<div style="font-size:11px;color:var(--ink-soft);line-height:1.5" id="pmTip"></div>'+
-      '</div>'+
-      '<div class="tg" id="pmTg" onclick="pmToggle()"><div class="kn"></div></div>'+
-    '</div>'+
-    '<label class="lbl">隔幾分鐘再追你一句</label>'+
-    '<div id="pmGapRow" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>'+
-    '</div>';
-  if(anchor&&anchor.parentNode)anchor.insertAdjacentHTML('afterend',html);
-  else host.insertAdjacentHTML('beforeend',html);
-  try{pmDrawerRender()}catch(e){}
-}
-function pmDrawerRender(){
-  try{
-    pmEnsureDom();
-    var mt=document.getElementById('pmMasterTg');if(mt)mt.classList.toggle('on',pmMaster());
-    var tg=document.getElementById('pmTg');if(!tg)return;
-    var on=Number(cur&&cur.proMsg)===1;
-    tg.classList.toggle('on',!!on);
-    var tip=document.getElementById('pmTip');
-    if(tip){
-      if(!on)tip.textContent='關著的時候他只在回你的話，絕不自己傳過來。';
-      else tip.textContent='你最後已讀不回、超過 '+pmGap(cur)+' 分鐘，他會自己再傳一句；連追 3 次還沒回就閉嘴，等你開口才重開。'+(pmMaster()?'':'　但上面的總開關目前關著。');
-    }
-    var row=document.getElementById('pmGapRow');
-    if(row)row.innerHTML=pmGaps().map(function(n){return '<button class="btn '+(pmGap(cur)===n?'':'ghost ')+'sm" style="white-space:nowrap" onclick="pmSetGap('+n+')">'+n+' 分</button>'}).join('');
-  }catch(e){}
-}
+/* 主動聊天由 companion-perception.js 的統一感知脈衝決定，不另設追訊計時器。 */
 
 /* ---- 3. 強制應用鎖（設置頁） ---- */
 var LK={evts:[],last:0,seenAt:0,min:60,cache:[],locks:[],curPkg:''};
@@ -1055,9 +915,7 @@ function v1219Pass(){
   }}catch(e){}
   try{nkBoot()}catch(e){}
   try{if(!V1219.flowLoaded&&typeof chars!=='undefined'&&Array.isArray(chars)&&chars.length){wkLoad();V1219.flowLoaded=1}}catch(e){}
-  try{pmBoot()}catch(e){}
   try{wkWireBridge()}catch(e){}
-  try{pmEnsureDom()}catch(e){}
 }
 var V1219_GO=null;
 function v1219GoWrap(){
@@ -1075,16 +933,6 @@ function v1219GoWrap(){
     return r;
   };
 }
-var V1219_DR=null;
-function v1219DrawerWrap(){
-  if(V1219_DR||typeof renderDrawerContent!=='function')return;
-  V1219_DR=renderDrawerContent;
-  renderDrawerContent=function(){
-    var r=V1219_DR.apply(this,arguments);
-    try{pmDrawerRender()}catch(e){}
-    return r;
-  };
-}
 function v1219Hint(){
   try{
     if(DB.get('v1219Hint',''))return;
@@ -1093,5 +941,5 @@ function v1219Hint(){
   }catch(e){}
 }
 try{
-  v1219Boot();v1219GoWrap();v1219DrawerWrap();v1219Hint();
+  v1219Boot();v1219GoWrap();v1219Hint();
 }catch(e){}
