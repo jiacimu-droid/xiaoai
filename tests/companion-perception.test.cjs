@@ -79,8 +79,8 @@ test('explicit future message is stored, armed independently, and fulfilled only
  setResponse('{"thought":"还没发","message":""}');
  await api.pulse({role:'a',source:'background',at:Date.now()});
  assert.equal(c.perceptionReminders.length,1);
- assert.match(calls.at(-1)[0].content,/已到期的主动消息承诺/);
- setResponse('{"thought":"该发了","message":"我来啦"}');
+ assert.match(calls.at(-1)[0].content,/此刻需要推进的原约定/);
+ setResponse(JSON.stringify({thought:'想继续关心她',message:'我来啦',fulfilledTaskIds:[c.perceptionReminders[0].id]}));
  await api.pulse({role:'a',source:'background',at:Date.now()});
  assert.equal(c.msgs[0].content,'我来啦');
  assert.equal(c.perceptionReminders.length,0);
@@ -103,4 +103,26 @@ test('both manual lightning and automatic replies use the role-bound queue and c
  assert.match(send,/XaPerception\?\.chatContext\(c\)/);
  assert.match(send,/buildSys\(c\)\+capability/);
  assert.match(source,/应用真实能力：主动消息/);
+});
+
+test('normal pulse is an internal appraisal, not a five-minute notification, and shares life guide with private chat',async()=>{
+ const {api,c,calls,setResponse}=run();
+ c.lastPerceptionThought='想问她今天复习得怎样';
+ const ctx=await api.chatContext(c);
+ assert.match(ctx.prompt,/同一个人的连续生活决定/);
+ assert.match(ctx.prompt,/想问她今天复习得怎样/);
+ setResponse('{"thought":"想和她说句话","message":"今天复习得怎么样","schedule":{"mode":"keep"}}');
+ await api.pulse({role:'a',source:'background',at:Date.now()});
+ assert.match(calls[0][0].content,/同一个人的连续生活决定/);
+ assert.match(calls[0][0].content,/普通感知不报时/);
+ assert.doesNotMatch(calls[0].at(-1).content,/intervalMinutes|defaultWakeMinutes|后台醒来/);
+ assert.equal(c.msgs[0].content,'今天复习得怎么样');
+});
+test('unrelated spontaneous message does not complete a due commitment',async()=>{
+ const {api,c,setResponse}=run();
+ c.perceptionReminders=[{id:'p',note:'问候复习进度',at:Date.now()-1}];
+ setResponse('{"thought":"想分享趣事","message":"刚看到个好玩的","fulfilledTaskIds":[]}');
+ await api.pulse({role:'a',source:'background',at:Date.now()});
+ assert.equal(c.msgs.length,1);
+ assert.equal(c.perceptionReminders.length,1);
 });
