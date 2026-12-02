@@ -57,7 +57,7 @@ public final class CompanionPulseService extends Service {
         else if("normal".equals(mode)||"fast".equals(mode)){
             long duration=minutes(cmd,"durationMinutes",15,30);
             if(awakeUntil==0||awakeUntil<=t)nextPulse=t+PULSE;
-            awakeUntil=Math.max(awakeUntil,t+duration);
+            awakeUntil=Math.max(awakeUntil,t+Math.max(duration,DEFAULT_AWAKE));
             fastUntil="fast".equals(mode)?t+duration:0;
             nextPulse=Math.min(nextPulse,t+("fast".equals(mode)?FAST_PULSE:PULSE));
             if("normal".equals(mode))nextPulse=t+PULSE;
@@ -102,7 +102,7 @@ public final class CompanionPulseService extends Service {
         boolean shareDue=!pkg.isEmpty()&&t>=nextShare;
         boolean roleDue=false;
         if(enabled){
-            if(fastUntil!=0&&t>=fastUntil){fastUntil=0;nextPulse=t+PULSE;}
+            if(fastUntil!=0&&t>=fastUntil){fastUntil=0;changed();}
             if(awakeUntil!=0&&t>=awakeUntil){awakeUntil=0;fastUntil=0;nextWake=t+sleep;changed();}
             if(awakeUntil==0&&t>=nextWake){awakeUntil=t+DEFAULT_AWAKE;nextPulse=t;changed();}
             if(awakeUntil!=0&&t>=nextPulse){roleDue=true;nextPulse=t+(fastUntil>t?FAST_PULSE:PULSE);}
