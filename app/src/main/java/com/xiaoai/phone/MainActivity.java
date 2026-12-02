@@ -29,25 +29,42 @@ public final class MainActivity extends Activity {
     private WebView web;
     private android.widget.FrameLayout webHost;
     private FloatingWindow floating;
+    private boolean perceptionReady;
     private final CompanionPulseService.Listener pulseListener=new CompanionPulseService.Listener(){
-        public void pulse(String role,String source,String session,String pkg){
+        public void pulse(String role,String session,String pkg,boolean perceptionDue,long revision){
             if(web==null)return;
-            if("screen".equals(source)){
-                PhoneService service=PhoneService.instance;
-                if(service==null||!CompanionPulseService.isSharing(role,session,pkg))return;
-                service.captureSharedScreen(pkg,frame->{
-                    if(web==null||CompanionPulseService.listener!=this||!CompanionPulseService.isSharing(role,session,pkg))return;
-                    if(!frame.optBoolean("ok")){CompanionPulseService.shareFeedback(frame.optString("why"));return;}
-                    CompanionPulseService.shareFeedback("已获取真实画面");
-                    JSONObject event=PhoneService.json("role",role,"source",source,"session",session,"image",frame.optString("image"),"at",System.currentTimeMillis());
-                    web.evaluateJavascript("window.XaPerception?.pulse("+event.toString()+")",null);
-                });
+            if(pkg.isEmpty()){
+                backgroundPulse(role,revision);
                 return;
             }
-            JSONObject event=PhoneService.json("role",role,"source",source,"session",session,"at",System.currentTimeMillis());
+            PhoneService service=PhoneService.instance;
+            if(service==null||!CompanionPulseService.isSharing(role,session,pkg)){
+                if(perceptionDue)backgroundPulse(role,revision);
+                return;
+            }
+            service.captureSharedScreen(pkg,frame->{
+                if(web==null||CompanionPulseService.listener!=this)return;
+                boolean sharing=CompanionPulseService.isSharing(role,session,pkg);
+                if(!sharing||!frame.optBoolean("ok")){
+                    if(sharing)CompanionPulseService.shareFeedback(frame.optString("why"));
+                    if(perceptionDue)backgroundPulse(role,revision);
+                    return;
+                }
+                CompanionPulseService.shareFeedback("已获取真实画面");
+                JSONObject event=PhoneService.json("role",role,"source","screen","session",session,
+                    "image",frame.optString("image"),"at",System.currentTimeMillis(),
+                    "perceptionDue",perceptionDue,"revision",revision);
+                web.evaluateJavascript("window.XaPerception?.pulse("+event.toString()+")",null);
+            });
+        }
+        private void backgroundPulse(String role,long revision){
+            if(!CompanionPulseService.acceptsPulse(role,revision))return;
+            JSONObject event=PhoneService.json("role",role,"source","background",
+                "at",System.currentTimeMillis(),"revision",revision);
             web.evaluateJavascript("window.XaPerception?.pulse("+event.toString()+")",null);
         }
         public void changed(){if(web!=null)web.evaluateJavascript("window.XaPerception?.sync()",null);}
+        public boolean ready(){return perceptionReady;}
     };
     private ValueCallback<Uri[]> chooser;
     private boolean resumed;
@@ -143,6 +160,7 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient(){
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap favicon){
                 statusReply=null;
+                perceptionReady=false;
                 leaveLandscapeGame();
                 floating.onPageStarted();
                 super.onPageStarted(v,url,favicon);
@@ -210,9 +228,9 @@ public final class MainActivity extends Activity {
                     String id=req.getString("id"); requestId=id; JSONObject command=req.getJSONObject("command");
                     java.util.function.Consumer<JSONObject> respond=r->runOnUiThread(()->{try{reply.postMessage(PhoneService.json("id",id,"result",r).toString());}catch(Exception ignored){}});
                     String action=command.optString("action");
-                    if("perception_status".equals(action)){respond.accept(CompanionPulseService.status());return;}
+                    if("perception_status".equals(action)){perceptionReady=true;respond.accept(CompanionPulseService.status());return;}
                     if("perception_adjust".equals(action)){
-                        boolean ok=CompanionPulseService.adjust(command);
+                        boolean ok=CompanionPulseService.adjust(this,command);
                         respond.accept(PhoneService.result(ok,ok?"感知频率已调整":"后台感知未启用或角色状态已变化",""));return;
                     }
                     if("perception_config".equals(action)){
@@ -384,7 +402,7 @@ public final class MainActivity extends Activity {
         catch(RuntimeException error){statusReply=null;AccessibilityDiagnostics.fault(this,"網頁狀態推送",error);}
     }
     @Override protected void onResume(){
-        super.onResume();resumed=true;if(floating!=null)floating.onResume();publishStatus();
+        super.onResume();resumed=true;CompanionPulseService.restore(this);if(floating!=null)floating.onResume();publishStatus();
         // Huawei's permission UI may return before the service binding finishes.
         // Recheck briefly; never treat a settings grant as a real connection.
         statusHandler.removeCallbacks(refreshStatus);
@@ -411,9 +429,9 @@ public final class MainActivity extends Activity {
         }
         callback.onReceiveValue(selected);
     }}
-    @Override public void onBackPressed(){if(townLandscape){web.evaluateJavascript("if(!window.__closeNightMarket?.() && window.__closeTownGame)window.__closeTownGame();",null);leaveLandscapeGame();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(townLandscape){web.evaluateJavascript("if(!window.__closeNightMarket?.() && window.__closeTownGame)window.__closeTownGame();",null);leaveLandscapeGame();return;}if(web.canGoBack())web.goBack();else if(CompanionPulseService.perceptionEnabled())moveTaskToBack(true);else super.onBackPressed();}
     @Override protected void onDestroy(){
-        if(CompanionPulseService.listener==pulseListener){CompanionPulseService.stopAll(this);CompanionPulseService.listener=null;}
+        if(CompanionPulseService.listener==pulseListener){CompanionPulseService.listener=null;CompanionPulseService.pause(this);}
         statusHandler.removeCallbacks(refreshStatus);
         PhoneService.removeConnectionListener(connectionListener);
         getContentResolver().unregisterContentObserver(grantObserver);

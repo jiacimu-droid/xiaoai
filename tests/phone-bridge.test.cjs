@@ -91,6 +91,14 @@ test('virtual component chat stays in the normal chat lane',async()=>{
  assert.deepEqual(events,['chat']);
 });
 
+test('a timed message to the user uses the companion reply queue',async()=>{
+ for(const request of ['五分钟后给我发一条消息','发条消息给我','给我发个消息，五分钟后']){
+  const {g,c,events}=routingEnv({request});
+  g.xaTaskEntry(c,request);g.scheduleAutoReply(c);await settle();
+  assert.deepEqual(events,['chat']);
+ }
+});
+
 function executionEnv(submission={ok:true,verified:true,submitted:true,why:'已核实',screen:'fresh screen'}){
  const c={id:'role1',msgs:[]}, calls=[];
  const g={PhoneNative:{postMessage(raw){const m=JSON.parse(raw);const a=m.command.action;calls.push(a);queueMicrotask(()=>this.onmessage({data:JSON.stringify({id:m.id,result:a==='status'?{ok:true,enabled:true,connected:true}:a==='send_message'||a==='publish_moments'?submission:{ok:true,screen:'fresh screen',image:'data:image/jpeg;base64,AAAA'}})}));}},xaTaskEntry(){},xaLoop(){},xaExec(t,c,st){calls.push(st.action);if(st.action==='open_app')t.steps.push({a:'open_app',ok:true,screen:'front app'});if(st.action==='done')t.state='done';return 'break';},xaTaskSys(){return 'task';},xaTaskAsk(){return 'goal';}};

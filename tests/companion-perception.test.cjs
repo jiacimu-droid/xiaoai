@@ -4,8 +4,8 @@ function run(){
  const c={id:'a',name:'A',msgs:[]},other={id:'b',name:'B',msgs:[]};
  let state={ok:true,enabled:true,role:'a',sharing:false,session:'',revision:1,awake:true,fast:false,sleep:120};
  let response='{"thought":"在想事情","message":""}',calls=[],adjustments=[];
- const window={xaPerceptionRpc:async(action,args)=>{if(action==='perception_adjust'){adjustments.push(args);if(args.mode!=='deadline')state={...state,awake:args.mode!=='sleep',fast:args.mode==='fast'};}return {...state}},addEventListener(){}};
- const context={window,chars:[c,other],document:{readyState:'loading',addEventListener(){},getElementById(){return null}},activeApi:()=>({}),buildChatHist:()=>[],buildSys:x=>'role '+x.name,sendChatRaw:async(cfg,msgs)=>{calls.push(msgs);return response},AbortController,setTimeout,clearTimeout,xaSanitize:s=>s,save(){},chatVisible:()=>false,renderChars(){},renderContacts(){},console,Date};
+ const window={xaPerceptionRpc:async(action,args)=>{if(action==='perception_adjust'){adjustments.push(args);if(['wake','sleep','normal','fast'].includes(args.mode))state={...state,awake:args.mode!=='sleep',fast:args.mode==='fast'};}return {...state}},addEventListener(){}};
+ const context={window,chars:[c,other],document:{readyState:'loading',addEventListener(){},getElementById(){return null}},activeApi:()=>({}),buildChatHist:()=>[],buildSys:x=>'role '+x.name,sendChatRaw:async(cfg,msgs,opts)=>{calls.push(msgs);return typeof response==='function'?response(opts):response},AbortController,setTimeout,clearTimeout,xaSanitize:s=>s,save(){},chatVisible:()=>false,renderChars(){},renderContacts(){},console,Date};
  vm.runInNewContext(source,context);
  return {c,other,calls,adjustments,api:window.XaPerception,setState:x=>state={...state,...x},setResponse:x=>response=x};
 }
@@ -39,14 +39,15 @@ test('screen stimulus requires a matching live session and recipient',async()=>{
  assert.equal(calls[0].at(-1).content[0].type,'text');
 });
 
-test('five-minute and one-minute continuation are role choices without duration limits',async()=>{
+test('the role can change frequency or choose its next wake',async()=>{
  const {api,adjustments,setResponse}=run();
  for(const mode of ['fast','fast','normal','sleep']){
-  setResponse(JSON.stringify({thought:'根据情况选择',message:'',schedule:{mode}}));
+  setResponse(JSON.stringify({thought:'根据情况选择',message:'',schedule:{mode,wakeMinutes:mode==='sleep'?23:undefined}}));
   await api.pulse({role:'a',source:'background',at:1});
  }
  assert.deepEqual(adjustments.map(a=>a.mode),['fast','fast','normal','sleep']);
- assert.ok(adjustments.every(a=>a.role==='a'&&a.revision===1&&!('durationMinutes' in a)));
+ assert.ok(adjustments.every(a=>a.role==='a'&&a.revision===1));
+ assert.equal(adjustments.at(-1).wakeMinutes,23);
 });
 test('ordinary chat shares the same schedule and strips internal markers',async()=>{
  const {api,c,adjustments}=run();
@@ -55,15 +56,34 @@ test('ordinary chat shares the same schedule and strips internal markers',async(
  assert.ok(ctx);
  const reply=await api.chatResult(c,'我陪着你\n[XA_PERCEPTION:fast]',ctx);
  assert.equal(reply,'我陪着你');
- assert.equal(adjustments[0].mode,'fast');
- assert.ok(!('durationMinutes' in adjustments[0]));
+ assert.deepEqual(adjustments.map(a=>a.mode),['wake','fast']);
 });
-test('native timer prompts again rather than automatically ending an awake or high-frequency session',()=>{
- const java=fs.readFileSync(require.resolve('../app/src/main/java/com/xiaoai/phone/CompanionPulseService.java'),'utf8');
- assert.match(java,/FAST_PULSE=60000L/);
- assert.match(java,/PULSE=300000L/);
- assert.doesNotMatch(java,/awakeUntil|fastUntil|DEFAULT_AWAKE|durationMinutes/);
- assert.match(java,/if\(awake&&t>=nextPulse\)\{roleDue=true;nextPulse=t\+\(fast\?FAST_PULSE:PULSE\);\}/);
+test('an unavailable shared frame falls back to the due ordinary appraisal',async()=>{
+ const {api,calls,setState}=run();
+ setState({sharing:true,shareRole:'a',session:'new'});
+ await api.pulse({role:'a',source:'screen',session:'new',perceptionDue:true,revision:1,at:1});
+ assert.equal(calls.length,1);
+ assert.equal(typeof calls[0].at(-1).content,'string');
+ await api.pulse({role:'a',source:'background',revision:0,at:1});
+ assert.equal(calls.length,1);
+});
+
+test('user chat can interrupt a slow pulse without a stale proactive message',async()=>{
+ const {api,c,setResponse}=run();
+ let finish,started;
+ const running=new Promise(resolve=>{started=resolve;});
+ setResponse(({signal})=>new Promise(resolve=>{finish=resolve;started(signal);}));
+ const pulse=api.pulse({role:'a',source:'background',at:1});
+ const signal=await running;
+ assert.equal(c._replying,undefined);
+ c.msgs.push({role:'u',type:'text',content:'现在和你说件事'});
+ api.interrupt(c);
+ assert.equal(signal.aborted,true);
+ const ctx=await api.chatContext(c);
+ assert.ok(ctx);
+ finish('{"message":"一条已过时的话","schedule":{"mode":"sleep"}}');
+ await pulse;
+ assert.equal(c.msgs.length,1);
 });
 
 test('explicit future message is stored, armed independently, and fulfilled only after a sent message',async()=>{
@@ -73,18 +93,18 @@ test('explicit future message is stored, armed independently, and fulfilled only
  assert.equal(reply,'好，五分钟后找你');
  assert.equal(c.perceptionReminders.length,1);
  assert.ok(c.perceptionReminders[0].at>Date.now());
- assert.ok(adjustments.some(a=>a.mode==='deadline'&&a.at===c.perceptionReminders[0].at));
+ assert.ok(adjustments.some(a=>a.mode==='deadline'&&a.times.includes(c.perceptionReminders[0].at)));
  assert.ok(adjustments.some(a=>a.mode==='sleep'));
  c.perceptionReminders[0].at=Date.now()-1;
  setResponse('{"thought":"还没发","message":""}');
  await api.pulse({role:'a',source:'background',at:Date.now()});
  assert.equal(c.perceptionReminders.length,1);
- assert.match(calls.at(-1)[0].content,/此刻需要推进的原约定/);
+ assert.match(calls.at(-1).at(-1).content,/五分钟后发消息测试/);
  setResponse(JSON.stringify({thought:'想继续关心她',message:'我来啦',fulfilledTaskIds:[c.perceptionReminders[0].id]}));
  await api.pulse({role:'a',source:'background',at:Date.now()});
  assert.equal(c.msgs[0].content,'我来啦');
  assert.equal(c.perceptionReminders.length,0);
- assert.ok(adjustments.some(a=>a.mode==='deadline'&&a.at===0));
+ assert.ok(adjustments.some(a=>a.mode==='deadline'&&a.times.length===0));
 });
 test('saved character state never serializes transient reply locks',()=>{
  const src=fs.readFileSync(require.resolve('../app/src/main/web-src/core/01-storage.js'),'utf8');
@@ -109,12 +129,12 @@ test('normal pulse is an internal appraisal, not a five-minute notification, and
  const {api,c,calls,setResponse}=run();
  c.lastPerceptionThought='想问她今天复习得怎样';
  const ctx=await api.chatContext(c);
- assert.match(ctx.prompt,/同一个人的连续生活决定/);
+ assert.match(ctx.prompt,/连续生活/);
  assert.match(ctx.prompt,/想问她今天复习得怎样/);
  setResponse('{"thought":"想和她说句话","message":"今天复习得怎么样","schedule":{"mode":"keep"}}');
  await api.pulse({role:'a',source:'background',at:Date.now()});
- assert.match(calls[0][0].content,/同一个人的连续生活决定/);
- assert.match(calls[0][0].content,/普通感知不报时/);
+ assert.match(calls[0][0].content,/连续生活/);
+ assert.match(calls[0][0].content,/提到时间要有实际的谈话理由/);
  assert.doesNotMatch(calls[0].at(-1).content,/intervalMinutes|defaultWakeMinutes|后台醒来/);
  assert.equal(c.msgs[0].content,'今天复习得怎么样');
 });
@@ -125,4 +145,15 @@ test('unrelated spontaneous message does not complete a due commitment',async()=
  await api.pulse({role:'a',source:'background',at:Date.now()});
  assert.equal(c.msgs.length,1);
  assert.equal(c.perceptionReminders.length,1);
+});
+
+
+test('the perception prompt uses private-chat identity and memory without its forced speech format',()=>{
+ const source=fs.readFileSync(require.resolve('../app/src/main/web-src/core/24-ai-response.js'),'utf8');
+ const prompt=vm.runInNewContext('('+source.slice(source.indexOf('function buildSys('),source.indexOf('\nreturn p;\n}',source.indexOf('function buildSys('))+'\nreturn p;\n}'.length)+')',{wbActive:()=>[],wbBlock:()=> '世界书事实'});
+ const result=prompt({name:'A',setting:'自己的人设',memories:[{text:'以前发生的事'}]},{perception:true});
+ assert.match(result,/自己的人设/);
+ assert.match(result,/以前发生的事/);
+ assert.match(result,/世界书事实/);
+ assert.doesNotMatch(result,/每次回覆|硬性|紅包|只輸出角色會實際說出口/);
 });

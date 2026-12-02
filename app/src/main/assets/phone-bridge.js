@@ -25,7 +25,7 @@ bridge.onmessage=function(e){
 function rpc(action,args){return new Promise(resolve=>{
  const id=String(++seq),timer=setTimeout(()=>{
   pending.delete(id);resolve({ok:false,uncertain:true,why:'原生操作未回報，請先觀察，不要直接重試',screen:''});
- },action==='screen_share_start'?120000:action==='status'||action==='accessibility_diagnostics_report'?2500:15000);
+ },action==='screen_share_start'?120000:action==='status'||action==='accessibility_diagnostics_report'||action==='perception_status'||action==='perception_adjust'?2500:15000);
  pending.set(id,{resolve,timer});
  try{bridge.postMessage(JSON.stringify({id,command:Object.assign({},args||{},{action})}));}
  catch(e){clearTimeout(timer);pending.delete(id);resolve({ok:false,why:'無法連接 Android',screen:''});}
@@ -255,6 +255,10 @@ g.xaTaskEntry=function(c,txt){
  if(!c||!txt||c.blocked)return;
  if(xaFeedAnswer(c,txt)){route.set(c,{message:latest(c)});return;}
  const request=compact(txt),directive=request.split(/[：:]/,1)[0];
+ // An in-app promise to contact the person in this chat belongs to the role.
+ const companionMessage=/(?:(?:给|給)我(?:发|發)(?:送)?(?:一?[条條]|[个個])?(?:消息|讯息|訊息|信息|私信)|(?:发|發)(?:送)?(?:一?[条條]|[个個])?(?:消息|讯息|訊息|信息|私信)(?:给|給)我)/;
+ if(companionMessage.test(request)&&!/(?:微信|QQ|WeChat|小[红紅]书|抖音)/i.test(request))return;
+
  const explicit=!virtual(directive)&&!/(?:会怎样|會怎樣|教程|怎么打开|怎麼打開|是什么意思|是什麼意思)/.test(directive)&&(directApp.test(request)||outbound(request)||lockIntent(request));
  // First-person status updates are ordinary conversation, not instructions to operate Android.
  const selfUpdate=/^我(?:先|去|要|准备|準備|打算|等会|等會|待会|待會|自己|现在|現在|刚|剛|来|來)/.test(request)&&!/(?:[，,。！？；;]|然后|然後)(?:你|请|請|帮我|幫我|替我)/.test(request);
@@ -269,7 +273,7 @@ g.xaTaskEntry=function(c,txt){
      const cfg=activeApi();
      if(!cfg)decision='chat';
      else{
-       const raw=await (g.xaPhoneClassify||sendChatRaw)(cfg,[{role:'system',content:'判断最新一句是否明确要求操作真实 Android 手机。只返回 JSON {"route":"phone"} 或 {"route":"chat"}。按用户指令打开应用、点击屏幕、查看真实应用属于 phone。小爱机内置组件、闲聊问句、举例、角色扮演、用户描述自己要做什么（例如我去看看 token 用了多少）或仅讨论操作都属于 chat。不确定时返回 chat。'}, {role:'user',content:JSON.stringify({request:txt,recent:(c.msgs||[]).filter(m=>m.type==='text').slice(-5).map(m=>({role:m.role,text:String(m.content||'').slice(0,500)}))})}],{maxTokens:100,noDigest:true});
+       const raw=await (g.xaPhoneClassify||sendChatRaw)(cfg,[{role:'system',content:'判断最新一句是否明确要求操作真实 Android 手机。只返回 JSON {"route":"phone"} 或 {"route":"chat"}。按用户指令打开应用、点击屏幕、查看真实应用属于 phone。小爱机小爱机内角色稍后联系本人、内置组件、闲聊问句、举例、角色扮演、用户描述自己要做什么（例如我去看看 token 用了多少）或仅讨论操作都属于 chat。不确定时返回 chat。'}, {role:'user',content:JSON.stringify({request:txt,recent:(c.msgs||[]).filter(m=>m.type==='text').slice(-5).map(m=>({role:m.role,text:String(m.content||'').slice(0,500)}))})}],{maxTokens:100,noDigest:true});
        const cleaned=String(raw||'').trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi,'');
        decision=JSON.parse(cleaned).route;
      }

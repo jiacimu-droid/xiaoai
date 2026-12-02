@@ -108,6 +108,7 @@ function scheduleAutoReply(c){
  if(!activeApi()){if(chatVisible(c))toast('请先配置模型接口');return;}
  c._q=(c._q||0)+1;
  if(c._replying)return;
+ window.XaPerception?.interrupt?.(c);
  runAutoReply(c);
 }
 async function runAutoReply(c){
@@ -176,6 +177,7 @@ if(pendingQuote&&!fromOverlay){
   msg.quote=pendingQuote;
   cancelQuote();
 }
+window.XaPerception?.interrupt?.(cur);
 cur.msgs.push(msg);cur.unread=0;save();if(!fromOverlay)inp.value='';renderMsgs();
 try{if(typeof xaTaskEntry==='function')xaTaskEntry(cur,t);}catch(e){}/* v1215：辦事是另一條車道，這裡只是遞一句話過去 */
 if(replyModeOf(cur)==='flash'){try{respNeed();}catch(e){}return;}

@@ -45,7 +45,7 @@ function toggleChatPreset(k){
  toast(cur.presets.length?('已選：'+cur.presets.map(x=>CHAT_PRESETS[x].name).join(' + ')):'這位角色的內置詞全部關掉了（本機不再用兜底硬塞）');
 }
 
-function buildSys(c,{voiceCall=false}={}){
+function buildSys(c,{voiceCall=false,perception=false}={}){
 let p=`你在扮演角色「${c.name}」。${c.setting||''}`;
 const books=wbActive(c);
 /* v1206：世界書原文挪到 system 最後一塊（wbBlock），這裡不再提前塞，免得被兩萬字規則蓋掉 */
@@ -54,7 +54,8 @@ if(!Array.isArray(c.presets)&&c.preset)c.presets=[c.preset];
 var _pk=(typeof presetKeysFor==='function')?presetKeysFor(c):(Array.isArray(c.presets)?c.presets:[]);
 if(_pk.length){
   var _ps=_pk.map(function(k){return CHAT_PRESETS[k];}).filter(Boolean);
-  if(_ps.length){
+  if(perception)_ps.forEach(pre=>{p+='\n\n【角色设定｜'+pre.name+'】\n'+pre.text;});
+  else if(_ps.length){
     var _pt=_ps.reduce(function(s,x){return s+String(x.text||'').length;},0);
     p+='\n\n【內置創作規則 · 本次開了 '+_ps.length+' 份／共 '+_pt+' 字 · 多份疊加 · 優先級高於以上所有說明 · 必須逐字深讀並全部執行】\n'
      +'下面每一份都要從第一個字讀到最後一個字，包括條目編號、括號補充、範例句、詞庫與「禁止／務必」清單；不准跳讀、不准只讀名字就當作看過了、不准只挑一兩條來演。幾份之間衝突時，以排在後面的那份與角色人設為準。這次回覆裡看不見某一條的痕跡，就算這一條沒讀。';
@@ -64,6 +65,13 @@ if(_pk.length){
 }
 if(Array.isArray(c.memories)&&c.memories.length){const mm=c.memories.slice(-20).map(x=>'· '+x.text).join('\n');p+='\n\n【長期記憶：你們之間真實發生過的事，請自然遵守，不要否認或遺忘】\n'+mm;}
 try{const _me=(typeof pfActiveObj==='function')?pfActiveObj():null;if(_me)p+='\n\n【聊天者身份（「我」）】名字：'+(_me.name||'我')+'；賬號：'+(_me.handle||'')+'。'+(_me.bio||'')+'（請以這個身份理解「我」的處境與職業，不要替「我」設定與此衝突的背景。）';}catch(e){}
+if(perception){
+ try{p+=wbBlock(c);}catch(e){}
+ const language=c.speakLang;
+ p+='\n若决定发消息，只在 message 字段写本人实际会发的聊天文字，保持本人的口吻、语言和用词。';
+ if(language&&language!=='自動'&&language!=='自动')p+='发言使用角色设置的语言：'+language+'。';
+ return p;
+}
 if((function(){try{return DB.get('voiceFreq','normal')==='off'}catch(e){return false}})()){
 p+='\n\n【禁語音·硬性】機主已經把「語音訊息頻度」設成不發：從這輪開始你不准輸出 [語音] 標記，也不准寫「(語音)」「（日語語音）」這類括號旁白。想念出來的話就直接照普通文字打，本機不會再給你語音條；寫了也不會變成語音，只會變成一塊難看的文字。';
 }else{

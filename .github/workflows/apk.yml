@@ -72,11 +72,13 @@ jobs:
           test -x "$sdk_root/build-tools/35.0.0/apksigner"
       - name: Verify bridge and runtime diagnostics
         run: node tools/build-web.cjs --check && node --check app/src/main/assets/phone-bridge.js && node --check app/src/main/assets/speech-input.js && node --test tests/*.test.cjs
-      - name: Verify Huawei grant evidence reconciliation
+      - name: Verify native grant evidence and perception clock
         run: |
           out="$(mktemp -d)"
           javac -d "$out" app/src/main/java/com/xiaoai/phone/GrantEvidence.java tests/GrantEvidenceTest.java
           java -cp "$out" com.xiaoai.phone.GrantEvidenceTest
+          javac -d "$out" app/src/main/java/com/xiaoai/phone/CompanionPulseClock.java tests/CompanionPulseClockTest.java
+          java -cp "$out" com.xiaoai.phone.CompanionPulseClockTest
       - name: Check fixed private-use signing key
         run: |
           test "$(git hash-object ci/test-signing.jks)" = "c982bfd903de2c03fe9a76e60b3d2696336f5260"
