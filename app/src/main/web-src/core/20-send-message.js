@@ -105,16 +105,16 @@ function setAvatarFrame(who,f){
 
 function scheduleAutoReply(c){
  if(!c||c.blocked)return;
- if(!activeApi())return;
+ if(!activeApi()){if(chatVisible(c))toast('请先配置模型接口');return;}
  c._q=(c._q||0)+1;
  if(c._replying)return;
  runAutoReply(c);
 }
 async function runAutoReply(c){
  c._replying=true;c._typing=true;
- if(chatVisible(c))renderMsgs();
- const cfg=activeApi();
  try{
+  if(chatVisible(c))renderMsgs();
+  const cfg=activeApi();
   while((c._q||0)>0){
    c._q--;
    await new Promise(r=>setTimeout(r,650));
@@ -123,7 +123,11 @@ async function runAutoReply(c){
    /* v1212：這條才是「說完就回」的主路。v1211 只把思維鏈接在按 ⚡ 那條路上，所以多數人開了也看不到 */
    const _cotP=(typeof cotAsk==='function')?cotAsk(c,cfg):null;
    const perceptionContext=await window.XaPerception?.chatContext(c);
-   let reply=await sendChat(cfg,[{role:'system',content:buildSys(c)+(perceptionContext?.prompt||'')},...hist]);
+   const replyController=new AbortController();
+   const replyTimer=setTimeout(()=>replyController.abort(),120000);
+   let reply;
+   try{reply=await sendChat(cfg,[{role:'system',content:buildSys(c)+(perceptionContext?.prompt||'')},...hist],{signal:replyController.signal});}
+   finally{clearTimeout(replyTimer);}
    if(perceptionContext)reply=await window.XaPerception.chatResult(c,reply,perceptionContext);
    const nowT=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
    const parts=parseReplyF(reply,c).map(p=>({role:'a',time:nowT,...p}));

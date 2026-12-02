@@ -22,6 +22,8 @@ public final class CompanionPulseService extends Service {
     static void shareFeedback(String text){shareFeedback=text;changed();}
     private static long sleep=120*60000L,nextWake=0,nextPulse=0,nextShare=0;
     private static boolean awake=false,fast=false;
+    // Independent explicit message commitments; normal sleep must not postpone them.
+    private static long deadline=0,deadlineRetry=0;
     private static long revision=0;
     private static final long FAST_PULSE=60000L;
     private static final long PULSE=300000L;
@@ -45,7 +47,7 @@ public final class CompanionPulseService extends Service {
     static boolean configure(Context c,JSONObject cmd){
         enabled=cmd.optBoolean("enabled");role=enabled?cmd.optString("role"):"";
         sleep=minutes(cmd,"sleep",120,1440);revision++;
-        nextWake=now()+sleep;awake=false;fast=false;nextPulse=0;
+        nextWake=now()+sleep;awake=false;fast=false;nextPulse=0;deadline=deadlineRetry=0;
         return update(c);
     }
     /** The clock offers another appraisal, never settles sleep just because time elapsed. */
@@ -53,6 +55,7 @@ public final class CompanionPulseService extends Service {
         if(!enabled||!role.equals(cmd.optString("role"))||revision!=cmd.optLong("revision",-1))return false;
         long t=now();
         String mode=cmd.optString("mode");
+        if("deadline".equals(mode)){deadline=Math.max(0,cmd.optLong("at",0));deadlineRetry=0;return true;}
         if("sleep".equals(mode)){awake=false;fast=false;nextPulse=0;nextWake=t+sleep;}
         else if("normal".equals(mode)||"fast".equals(mode)){
             awake=true;fast="fast".equals(mode);nextPulse=t+(fast?FAST_PULSE:PULSE);
@@ -64,7 +67,7 @@ public final class CompanionPulseService extends Service {
         return update(c);
     }
     static void stopShare(Context c){pkg="";shareRole="";session="";shareFeedback="";nextShare=0;update(c);}
-    static void stopAll(Context c){enabled=false;role="";pkg="";shareRole="";session="";revision++;awake=false;fast=false;nextWake=nextPulse=nextShare=0;c.stopService(new Intent(c,CompanionPulseService.class));changed();}
+    static void stopAll(Context c){enabled=false;role="";pkg="";shareRole="";session="";revision++;awake=false;fast=false;nextWake=nextPulse=nextShare=deadline=deadlineRetry=0;c.stopService(new Intent(c,CompanionPulseService.class));changed();}
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent i,int flags,int id){
         if(i!=null&&"stop".equals(i.getAction())){stopAll(this);stopSelf();return START_NOT_STICKY;}
@@ -99,6 +102,7 @@ public final class CompanionPulseService extends Service {
         if(enabled){
             if(!awake&&t>=nextWake){awake=true;fast=false;nextPulse=t;changed();}
             if(awake&&t>=nextPulse){roleDue=true;nextPulse=t+(fast?FAST_PULSE:PULSE);}
+            if(deadline>0&&System.currentTimeMillis()>=deadline&&t>=deadlineRetry){roleDue=true;deadlineRetry=t+FAST_PULSE;}
         }
         if(shareDue){nextShare=t+PULSE;listener.pulse(shareRole,"screen",session,pkg);}
         if(roleDue&&!(shareDue&&role.equals(shareRole)))listener.pulse(role,"background","","");
@@ -106,7 +110,7 @@ public final class CompanionPulseService extends Service {
     }
     @Override public void onDestroy(){
         handler.removeCallbacks(tick);
-        if(running==this){running=null;revision++;enabled=false;fast=false;awake=false;role="";pkg="";shareRole="";session="";changed();}
+        if(running==this){running=null;revision++;deadline=deadlineRetry=0;enabled=false;fast=false;awake=false;role="";pkg="";shareRole="";session="";changed();}
         super.onDestroy();
     }
 }

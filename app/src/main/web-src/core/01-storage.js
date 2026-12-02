@@ -2,6 +2,8 @@
 // ===== STORAGE =====
 // ===== STORAGE OVERFLOW (IndexedDB) =====
 window.__IDBM=window.__IDBM||{};
+// These flags describe only work in the current WebView, never durable character state.
+function xaPersistJSON(k,v){return JSON.stringify(v,k==='chars'?((key,value)=>['_replying','_typing','_q'].includes(key)?undefined:value):undefined);}
 const IDBX=(function(){
  const REF='@@idb@@';
  let dbp=null; const done={};
@@ -13,14 +15,16 @@ const IDBX=(function(){
  function big(s){ return s.length>20000&&s.indexOf(REF)!==0; }
  function isRef(s){ return typeof s==='string'&&s.length>REF.length&&s.indexOf(REF)===0; }
  function resolve(v){ const refs=[]; walk(v,(p,k,s)=>{ if(isRef(s))refs.push({p,k,key:s.slice(REF.length)}); }); if(!refs.length)return Promise.resolve(false); return Promise.all(refs.map(r=>get(r.key).catch(()=>null))).then(vals=>{ refs.forEach((r,i)=>{ const val=vals[i]; r.p[r.k]=(typeof val==='string')?val:''; }); return true; }); }
- function overflow(k,orig){ let clone; try{ clone=JSON.parse(JSON.stringify(orig)); }catch(e){ return Promise.reject(e); } const items=[]; walk(clone,(p,key,s)=>{ if(big(s))items.push({p,key,s,h:h(s)}); }); if(!items.length)return Promise.reject(new Error('no-big')); return Promise.all(items.map(it=>put(it.h,it.s))).then(()=>{ items.forEach(it=>{ it.p[it.key]=REF+it.h; }); localStorage.setItem(k,JSON.stringify(clone)); window.__IDBM[k]=orig; }).catch(e=>{ throw e; }); }
+ function overflow(k,orig){ let clone; try{ clone=JSON.parse(xaPersistJSON(k,orig)); }catch(e){ return Promise.reject(e); } const items=[]; walk(clone,(p,key,s)=>{ if(big(s))items.push({p,key,s,h:h(s)}); }); if(!items.length)return Promise.reject(new Error('no-big')); return Promise.all(items.map(it=>put(it.h,it.s))).then(()=>{ items.forEach(it=>{ it.p[it.key]=REF+it.h; }); localStorage.setItem(k,JSON.stringify(clone)); window.__IDBM[k]=orig; }).catch(e=>{ throw e; }); }
  return {REF,resolve,overflow,big,isRef,walk};
 })();
 const DB={
 get:(k,d)=>{try{if(Object.prototype.hasOwnProperty.call(window.__IDBM,k))return window.__IDBM[k];const s=localStorage.getItem(k);if(s===null)return d;const v=JSON.parse(s);return v==null?d:v}catch(e){return d}},
-set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));window.__IDBM[k]=v;return true}catch(e){try{var q=e&&(e.name==='QuotaExceededError'||e.name==='NS_ERROR_DOM_QUOTA_REACHED'||e.code===22||e.code===1014);if(!q){try{stoWarn('本機存檔失敗：'+((e&&e.name)||'未知原因')+'——這台瀏覽器不讓網頁存資料，重新整理就會不見');}catch(_w){}return false;}if(!v||typeof v!=='object')throw e;IDBX.overflow(k,v).catch(()=>{if(!window.__stoQWarn){window.__stoQWarn=1;toast('儲存空間已滿（約 5MB 上限），本次改動不會被保存。可清理舊聊天記錄、圖片、錄音後重試')}});return true}catch(_){if(!window.__stoQWarn){window.__stoQWarn=1;toast('儲存空間已滿（約 5MB 上限），本次改動不會被保存。可清理舊聊天記錄、圖片、錄音後重試')}return false}}}
+set:(k,v)=>{try{localStorage.setItem(k,xaPersistJSON(k,v));window.__IDBM[k]=v;return true}catch(e){try{var q=e&&(e.name==='QuotaExceededError'||e.name==='NS_ERROR_DOM_QUOTA_REACHED'||e.code===22||e.code===1014);if(!q){try{stoWarn('本機存檔失敗：'+((e&&e.name)||'未知原因')+'——這台瀏覽器不讓網頁存資料，重新整理就會不見');}catch(_w){}return false;}if(!v||typeof v!=='object')throw e;IDBX.overflow(k,v).catch(()=>{if(!window.__stoQWarn){window.__stoQWarn=1;toast('儲存空間已滿（約 5MB 上限），本次改動不會被保存。可清理舊聊天記錄、圖片、錄音後重試')}});return true}catch(_){if(!window.__stoQWarn){window.__stoQWarn=1;toast('儲存空間已滿（約 5MB 上限），本次改動不會被保存。可清理舊聊天記錄、圖片、錄音後重試')}return false}}}
 };
 let apis=DB.get('apis',[]),chars=DB.get('chars',[]),wbs=DB.get('wbs',[]),stickers=DB.get('stickers',[]);
+// Recover installations that saved an in-flight reply during an app restart.
+for(const c of chars){if(c){delete c._replying;delete c._typing;delete c._q;}}
 let userProfile=DB.get('userProfile',{name:'用戶',wxid:'wxid_user',avatar:'',balance:'68820.00',region:'中國'});
 let favorites=DB.get('favorites',[]);
 

@@ -4,7 +4,7 @@ function run(){
  const c={id:'a',name:'A',msgs:[]},other={id:'b',name:'B',msgs:[]};
  let state={ok:true,enabled:true,role:'a',sharing:false,session:'',revision:1,awake:true,fast:false,sleep:120};
  let response='{"thought":"在想事情","message":""}',calls=[],adjustments=[];
- const window={xaPerceptionRpc:async(action,args)=>{if(action==='perception_adjust'){adjustments.push(args);state={...state,awake:args.mode!=='sleep',fast:args.mode==='fast'};}return {...state}},addEventListener(){}};
+ const window={xaPerceptionRpc:async(action,args)=>{if(action==='perception_adjust'){adjustments.push(args);if(args.mode!=='deadline')state={...state,awake:args.mode!=='sleep',fast:args.mode==='fast'};}return {...state}},addEventListener(){}};
  const context={window,chars:[c,other],document:{readyState:'loading',addEventListener(){},getElementById(){return null}},activeApi:()=>({}),buildChatHist:()=>[],buildSys:x=>'role '+x.name,sendChatRaw:async(cfg,msgs)=>{calls.push(msgs);return response},AbortController,setTimeout,clearTimeout,xaSanitize:s=>s,save(){},chatVisible:()=>false,renderChars(){},renderContacts(){},console,Date};
  vm.runInNewContext(source,context);
  return {c,other,calls,adjustments,api:window.XaPerception,setState:x=>state={...state,...x},setResponse:x=>response=x};
@@ -64,4 +64,34 @@ test('native timer prompts again rather than automatically ending an awake or hi
  assert.match(java,/PULSE=300000L/);
  assert.doesNotMatch(java,/awakeUntil|fastUntil|DEFAULT_AWAKE|durationMinutes/);
  assert.match(java,/if\(awake&&t>=nextPulse\)\{roleDue=true;nextPulse=t\+\(fast\?FAST_PULSE:PULSE\);\}/);
+});
+
+test('explicit future message is stored, armed independently, and fulfilled only after a sent message',async()=>{
+ const {api,c,adjustments,setResponse,calls}=run();
+ const ctx=await api.chatContext(c);
+ const reply=await api.chatResult(c,'好，五分钟后找你\n[XA_MESSAGE_IN:5:五分钟后发消息测试]\n[XA_PERCEPTION:sleep]',ctx);
+ assert.equal(reply,'好，五分钟后找你');
+ assert.equal(c.perceptionReminders.length,1);
+ assert.ok(c.perceptionReminders[0].at>Date.now());
+ assert.ok(adjustments.some(a=>a.mode==='deadline'&&a.at===c.perceptionReminders[0].at));
+ assert.ok(adjustments.some(a=>a.mode==='sleep'));
+ c.perceptionReminders[0].at=Date.now()-1;
+ setResponse('{"thought":"还没发","message":""}');
+ await api.pulse({role:'a',source:'background',at:Date.now()});
+ assert.equal(c.perceptionReminders.length,1);
+ assert.match(calls.at(-1)[0].content,/已到期的主动消息承诺/);
+ setResponse('{"thought":"该发了","message":"我来啦"}');
+ await api.pulse({role:'a',source:'background',at:Date.now()});
+ assert.equal(c.msgs[0].content,'我来啦');
+ assert.equal(c.perceptionReminders.length,0);
+ assert.ok(adjustments.some(a=>a.mode==='deadline'&&a.at===0));
+});
+test('saved character state never serializes transient reply locks',()=>{
+ const src=fs.readFileSync(require.resolve('../app/src/main/web-src/core/01-storage.js'),'utf8');
+ const helper=src.match(/function xaPersistJSON\(k,v\)\{[^\n]+\}/)[0];
+ const persist=vm.runInNewContext(helper+';xaPersistJSON');
+ const c={id:'a',_replying:true,_typing:true,_q:3,replyMode:'auto',msgs:[{content:'hi'}]};
+ assert.deepEqual(JSON.parse(persist('chars',[c])),[{id:'a',replyMode:'auto',msgs:[{content:'hi'}]}]);
+ assert.equal(c._replying,true);
+ assert.match(src,/delete c\._replying;delete c\._typing;delete c\._q/);
 });
