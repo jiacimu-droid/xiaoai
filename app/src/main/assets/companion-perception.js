@@ -58,6 +58,31 @@ async function pulse(event){
  }}
  finally{clearTimeout(timer);busy.delete(c.id);c._replying=false;if(c._q>0)runAutoReply(c);}
 }
+// Use the same native clock during an actual private-chat reply, with no extra model call.
+async function chatContext(c){
+ if(!state?.enabled||String(state.role)!==String(c.id))return null;
+ try{
+  await sync();
+  if(!state?.enabled||String(state.role)!==String(c.id))return null;
+  const revision=state.revision;
+  if(!state.awake){
+   const r=await rpc('perception_adjust',{role:String(c.id),revision,mode:'normal',durationMinutes:15});
+   if(!r?.ok)return null;
+   await sync();
+  }
+  if(!state?.enabled||String(state.role)!==String(c.id)||state.revision!==revision)return null;
+  return {revision,prompt:'\n【自主感知调度】你当前的感知频率为每'+(state.fast?1:5)+'分钟。若你正在关心的事需要更及时的跟进，可在本次正常聊天内容末尾另起一行输出 [XA_PERCEPTION:fast:15]（每1分钟，持续15分钟）；需要恢复正常用 [XA_PERCEPTION:normal:15]（每5分钟）；事情结束想休眠用 [XA_PERCEPTION:sleep:0]。数字可改为1至30分钟。无需改变时不输出标记。这是内部调度标记，不是对用户说的话，不需要翻译。'};
+ }catch(_){return null;}
+}
+async function chatResult(c,raw,ctx){
+ if(!ctx||typeof raw!=='string')return raw;
+ let choice=null;
+ const clean=raw.replace(/^\\s*\\[XA_PERCEPTION:(fast|normal|sleep):(\\d{1,2})\\]\\s*$/gm,(_,mode,n)=>{choice={mode,durationMinutes:Math.min(30,Math.max(1,Number(n)||15))};return '';}).trim();
+ if(choice&&!c.blocked&&!c._q&&state?.enabled&&String(state.role)===String(c.id)&&state.revision===ctx.revision){
+  try{await rpc('perception_adjust',{role:String(c.id),revision:ctx.revision,...choice});await sync();}catch(_){}
+ }
+ return clean;
+}
 async function settings(){
  await sync();
  const saved=DB.get('xaPerceptionPrefs',{})||{};
@@ -105,7 +130,7 @@ function install(){
  }
  sync();
 }
-g.XaPerception={pulse,sync,configure,share,settings,sharedCharacter:()=>state?.sharing?role(state.shareRole):null};
+g.XaPerception={pulse,sync,configure,share,settings,chatContext,chatResult,sharedCharacter:()=>state?.sharing?role(state.shareRole):null};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install);else install();
 g.addEventListener('focus',sync);
 })(window);
