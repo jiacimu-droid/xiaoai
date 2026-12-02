@@ -10,6 +10,7 @@ async function sync(){
   generation++;for(const ctrl of busy.values())ctrl.abort();
  }
  state=s;
+ g.XaFloating?.refresh();
  const b=document.getElementById('xaPerceptionSettings');
  if(b)b.textContent='后台感知 · '+(s.enabled?'已开启':'已关闭');
  const e=document.getElementById('xaShareEntry');
@@ -46,15 +47,17 @@ async function pulse(event){
 }
 async function settings(){
  await sync();
+ const saved=DB.get('xaPerceptionPrefs',{})||{};
  const options=(typeof chars!=='undefined'?chars:[]).filter(c=>!c.blocked).map(c=>'<option value="'+esc(String(c.id))+'">'+esc(c.remark||c.name)+'</option>').join('');
  if(!options)return toast('请先添加角色');
- modal('<h3>后台感知</h3><label>角色</label><select id="xaPulseRole" style="width:100%">'+options+'</select><label>休眠（分钟）</label><input id="xaPulseSleep" type="number" min="1" max="1440" value="'+(state?.sleep||60)+'"><label>清醒（分钟）</label><input id="xaPulseAwake" type="number" min="1" max="120" value="'+(state?.awake||15)+'"><p>清醒期间每5分钟感知一次，不要求角色回复。</p><button class="btn full" onclick="XaPerception.configure(true)">开启 / 保存</button><button class="btn full ghost" onclick="XaPerception.configure(false)">关闭后台感知</button>');
- if(state?.role)document.getElementById('xaPulseRole').value=state.role;
+ modal('<h3>后台感知</h3><label>角色</label><select id="xaPulseRole" style="width:100%">'+options+'</select><label>休眠（分钟）</label><input id="xaPulseSleep" type="number" min="1" max="1440" value="'+(state?.enabled?state.sleep:saved.sleep||60)+'"><label>清醒（分钟）</label><input id="xaPulseAwake" type="number" min="1" max="120" value="'+(state?.enabled?state.awake:saved.awake||15)+'"><p>清醒期间每5分钟感知一次，不要求角色回复。</p><button class="btn full" onclick="XaPerception.configure(true)">开启 / 保存</button><button class="btn full ghost" onclick="XaPerception.configure(false)">关闭后台感知</button>');
+ if(state?.role||saved.role)document.getElementById('xaPulseRole').value=state?.role||saved.role;
  else if(typeof cur!=='undefined'&&cur)document.getElementById('xaPulseRole').value=String(cur.id);
 }
 async function configure(on){
- const r=await rpc('perception_config',{enabled:on,role:document.getElementById('xaPulseRole')?.value||'',sleep:Number(document.getElementById('xaPulseSleep')?.value)||60,awake:Number(document.getElementById('xaPulseAwake')?.value)||15});
- toast(r.why);if(r.ok)closeModal();await sync();
+ const prefs={role:document.getElementById('xaPulseRole')?.value||'',sleep:Math.min(1440,Math.max(1,Math.round(Number(document.getElementById('xaPulseSleep')?.value)||60))),awake:Math.min(120,Math.max(1,Math.round(Number(document.getElementById('xaPulseAwake')?.value)||15)))};
+ const r=await rpc('perception_config',{enabled:on,...prefs});
+ toast(r.why);if(r.ok){DB.set('xaPerceptionPrefs',prefs);closeModal();}await sync();
 }
 async function share(){
  await sync();
@@ -83,7 +86,7 @@ function install(){
  }
  sync();
 }
-g.XaPerception={pulse,sync,configure,share,settings};
+g.XaPerception={pulse,sync,configure,share,settings,sharedCharacter:()=>state?.sharing?role(state.shareRole):null};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install);else install();
 g.addEventListener('focus',sync);
 })(window);

@@ -37,7 +37,7 @@ function callConnected() {
 
 function conversation() {
   const call = callPhase === 'connected' && !!callChar;
-  const character = call ? callChar : selectedCharacter();
+  const character = call ? callChar : (window.XaPerception?.sharedCharacter() || selectedCharacter());
   if (!character) return {key: '', call, character};
   if (call && session !== callLog) {
     session = callLog;

@@ -154,8 +154,8 @@ public final class MainActivity extends Activity {
                         if(!resumed){respond.accept(PhoneService.result(false,"请在小爱机内设置后台感知",""));return;}
                         boolean on=command.optBoolean("enabled");
                         if(on&&command.optString("role").isEmpty()){respond.accept(PhoneService.result(false,"请选择角色",""));return;}
-                        CompanionPulseService.configure(this,command);
-                        respond.accept(PhoneService.result(true,on?"后台感知已开启":"后台感知已关闭",""));return;
+                        boolean ok=CompanionPulseService.configure(this,command);
+                        respond.accept(PhoneService.result(ok,ok?(on?"后台感知已开启":"后台感知已关闭"):"系统未允许后台服务启动",""));return;
                     }
                     if("screen_share_stop".equals(action)){
                         CompanionPulseService.stopShare(this);respond.accept(PhoneService.result(true,"已结束共享",""));return;
@@ -173,8 +173,8 @@ public final class MainActivity extends Activity {
                             .setNegativeButton("取消",(d,w)->respond.accept(PhoneService.result(false,"已取消","")))
                             .setPositiveButton("开始共享",(d,w)->{
                                 floating.toggle(true);
-                                CompanionPulseService.startShare(this,role,pkg);
-                                respond.accept(PhoneService.result(true,"已开始共享",""));
+                                boolean ok=CompanionPulseService.startShare(this,role,pkg);
+                                respond.accept(PhoneService.result(ok,ok?"已开始共享":"系统未允许共享服务启动",""));
                             }).setOnCancelListener(d->respond.accept(PhoneService.result(false,"已取消",""))).show();
                         return;
                     }

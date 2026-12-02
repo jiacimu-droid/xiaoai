@@ -25,7 +25,7 @@ bridge.onmessage=function(e){
 function rpc(action,args){return new Promise(resolve=>{
  const id=String(++seq),timer=setTimeout(()=>{
   pending.delete(id);resolve({ok:false,uncertain:true,why:'原生操作未回報，請先觀察，不要直接重試',screen:''});
- },action==='status'||action==='accessibility_diagnostics_report'?2500:15000);
+ },action==='screen_share_start'?120000:action==='status'||action==='accessibility_diagnostics_report'?2500:15000);
  pending.set(id,{resolve,timer});
  try{bridge.postMessage(JSON.stringify({id,command:Object.assign({},args||{},{action})}));}
  catch(e){clearTimeout(timer);pending.delete(id);resolve({ok:false,why:'無法連接 Android',screen:''});}
