@@ -14,7 +14,11 @@ public final class CompanionPulseService extends Service {
     private static String role="",shareRole="",pkg="",session="";
     private static boolean enabled=false;
     private static String shareFeedback="";
-    static boolean isSharing(String r,String s,String p){return !pkg.isEmpty()&&pkg.equals(p)&&shareRole.equals(r)&&session.equals(s)&&PhoneService.instance!=null;}
+    static boolean isSharing(String r,String s,String p){
+        CompanionPulseService service=running;
+        return service!=null&&!pkg.isEmpty()&&pkg.equals(p)&&shareRole.equals(r)&&session.equals(s)&&PhoneService.instance!=null
+            &&android.provider.Settings.canDrawOverlays(service)&&Notifier.granted(service);
+    }
     static void shareFeedback(String text){shareFeedback=text;changed();}
     private static long sleep=60*60000L,awake=15*60000L,nextWake=0,awakeUntil=0,nextPulse=0,nextShare=0;
     private static final long PULSE=300000L;
