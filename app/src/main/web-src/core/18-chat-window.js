@@ -171,7 +171,7 @@ else if(m.type==='call'){
   inner=`<div class="bub"><div class="card-call"><span>📞</span><span>${esc(m.content)}</span></div></div>`;
 }
 else{
-  inner=`<div class="bub">${quoteHtml}${esc(cleanPunct(m.content))}</div>`;
+  inner=`<div class="bub">${esc(cleanPunct(m.content))}${quoteHtml?`<div style="margin-top:6px;max-width:100%;min-width:0">${quoteHtml}</div>`:""}</div>`;
 }
 
 if(m.tr&&m.role!=='u'){
