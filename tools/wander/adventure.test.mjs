@@ -51,3 +51,20 @@ test('continuous passes and ordered routes do not clip through the other actor',
   }
  }
 });
+
+test('a following companion steps off a blocked return route without phasing through the player',()=>{
+ const w=createWanderWorld({
+  nodes:[N('a',0),N('b',3),N('c',6),N('side',3,2.0)],
+  edges:[['a','b'],['b','c'],['b','side']],chunks:[],
+  spawn:{player:'c',companion:'b'},terrain:{walkable:[[-1,7,-2.5,2.5]],obstacles:[]}
+ });
+ assert(w.command('player',{type:'move',node:'a'}));
+ let separation=Infinity;
+ for(let i=0;i<220;i++){
+  w.tick(.1);const {player:p,companion:c}=w.snapshot();
+  separation=Math.min(separation,Math.hypot(p.x-c.x,p.z-c.z));
+ }
+ assert.equal(w.snapshot().player.node,'a');
+ assert.equal(w.snapshot().player.target,null);
+ assert(separation>=.7998);
+});

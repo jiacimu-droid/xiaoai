@@ -17,6 +17,22 @@ if(config)try{
  const runtime=await mountWander({THREE,canvas,loader,manifest:config,
   onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
  });
+ // Older packs have no extension controls. New destinations are declared
+ // by the local map and must refer to nodes verified by the game.
+ const ids=new Set(config.layout.nodes.map(n=>n.id));
+ const places=new Map();
+ const routeButtons=$('.dock');
+ if(Array.isArray(config.layout.destinations)&&routeButtons){
+  for(const item of config.layout.destinations.slice(0,4)){
+   if(!item||typeof item.label!=='string'||item.label.trim().length===0||item.label.length>12||!ids.has(item.id)||places.has(item.id))continue;
+   places.set(item.id,item.label.trim());
+   const b=document.createElement('button');
+   b.textContent=item.label.trim();
+   b.dataset.node=item.id;
+   routeButtons.insertBefore(b,$('#follow'));
+   controls.push(b);
+  }
+ }
  controls.forEach(b=>b.disabled=false);
  let point=null, pinch=null, cameraYaw=-1.02;
  runtime.orbit(cameraYaw,-.08);
@@ -54,6 +70,11 @@ if(config)try{
   $('#goal').textContent=puzzle.label(stage);
   $('#status').textContent='已载入 '+status.loaded.length+' / '+config.layout.chunks.length+' 片街区 · 拖动旋转，双指缩放';
   document.body.dataset.stage=String(stage);
+  const here=places.get(snap.player.node);
+  if(here&&snap.player.target===null&&!snap.player.moving){
+   $('#status').textContent='已到达：'+here+' · 拖动旋转，双指缩放';
+   document.body.dataset.landmark=snap.player.node;
+  }else delete document.body.dataset.landmark;
   document.body.dataset.ready=String(status.ready&&status.loaded.length>0);
  },250);
  addEventListener('pagehide',()=>{clearInterval(painter);runtime.dispose();},{once:true});

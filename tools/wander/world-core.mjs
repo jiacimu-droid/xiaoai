@@ -55,7 +55,7 @@ export function createWanderWorld(layout) {
   const actors={};
   for(const role of ["player","companion"]){
     const n=get(layout.spawn[role]);
-    actors[role]={node:n.id,x:n.x,y:n.y,z:n.z,yaw:0,route:[],animation:"idle",moving:false,speed:1.65,drive:null,offPath:false};
+    actors[role]={node:n.id,x:n.x,y:n.y,z:n.z,yaw:0,route:[],animation:"idle",moving:false,speed:1.65,drive:null,offPath:false,yieldTarget:null,blockedByActor:false};
   }
   const spacing=walkable.length?.8:0;
   function occupied(role,x,z){
@@ -85,13 +85,13 @@ export function createWanderWorld(layout) {
     const base=entry?.id??(mid?a.route[0]:a.node);
     const p=path(base,dest);
     if(p===null)return false;
-    a.drive=null;
+    a.drive=null;a.yieldTarget=null;
     a.offPath=false;
     a.route=mid||entry?[base,...p]:p;
     return true;
   }
   function stop(role){
-    const a=actors[role];a.drive=null;
+    const a=actors[role];a.drive=null;a.yieldTarget=null;
     if(a.route.length&&distance(a,get(a.node))>0.00001)a.route=a.route.slice(0,1);
     else a.route=[];
   }
@@ -102,6 +102,7 @@ export function createWanderWorld(layout) {
       const a=actors[role],n=Math.hypot(cmd.x,cmd.z);
       if(n<.01){a.drive=null;return true;}
       a.drive={x:cmd.x/Math.max(n,1),z:cmd.z/Math.max(n,1)};
+      a.yieldTarget=null;
       a.route=[];a.offPath=true;
       if(role==="companion")mode="independent";
       return true;
@@ -119,14 +120,19 @@ export function createWanderWorld(layout) {
   }
   function advance(role,dt){
     const a=actors[role];let budget=a.speed*dt;
-    a.moving=false;
+    a.moving=false;a.blockedByActor=false;
+    if(a.yieldTarget){
+      const dx=a.yieldTarget.x-a.x,dz=a.yieldTarget.z-a.z,d=Math.hypot(dx,dz);
+      if(d<.05){a.yieldTarget=null;a.drive=null;}
+      else{const speed=Math.min(1,d/Math.max(.001,budget));a.drive={x:dx/d*speed,z:dz/d*speed};}
+    }
     if(a.drive){
       const length=Math.hypot(a.drive.x,a.drive.z)*budget;
       const count=Math.max(1,Math.ceil(length/.08));
       const dx=a.drive.x*budget/count,dz=a.drive.z*budget/count;
       for(let i=0;i<count;i++){
-        if(dx&&allowed(a.x+dx,a.z)&&!occupied(role,a.x+dx,a.z)){a.x+=dx;a.moving=true;}
-        if(dz&&allowed(a.x,a.z+dz)&&!occupied(role,a.x,a.z+dz)){a.z+=dz;a.moving=true;}
+        if(dx&&allowed(a.x+dx,a.z)){if(!occupied(role,a.x+dx,a.z)){a.x+=dx;a.moving=true;}else a.blockedByActor=true;}
+        if(dz&&allowed(a.x,a.z+dz)){if(!occupied(role,a.x,a.z+dz)){a.z+=dz;a.moving=true;}else a.blockedByActor=true;}
       }
       if(a.moving)a.yaw=Math.atan2(a.drive.x,a.drive.z);
       let best=null,dist=Infinity;
@@ -139,7 +145,7 @@ export function createWanderWorld(layout) {
       const dest=get(a.route[0]),d=distance(a,dest);
       if(d>0.000001){
         const amount=reachBeforeOther(role,dest,Math.min(d,budget),d);
-        if(amount<=.000001)break;
+        if(amount<=.000001){a.blockedByActor=true;break;}
         const t=amount/d;
         a.yaw=Math.atan2(dest.x-a.x,dest.z-a.z);
         a.x+=(dest.x-a.x)*t;a.y+=(dest.y-a.y)*t;a.z+=(dest.z-a.z)*t;
@@ -152,13 +158,29 @@ export function createWanderWorld(layout) {
     }
     a.animation=a.moving?(a.speed>2?"run":"walk"):"idle";
   }
+  function stepAside(p,c){
+    if(c.yieldTarget)return true;
+    const next=p.route.length?nodes.get(p.route[0]):null;
+    const vx=next?next.x-p.x:p.drive?.x??0,vz=next?next.z-p.z:p.drive?.z??0;
+    const norm=Math.hypot(vx,vz);
+    if(norm<.01)return false;
+    // If the shoulder is blocked by a real wall, also try a diagonal
+    // retreat. Every candidate must have a continuous, walkable corridor.
+    for(const width of [1.65,1.2,1.0])for(const bias of [0,.45,.85])for(const side of [1,-1]){
+      const landing={x:c.x+(-vz*side+vx*bias)/norm*width,z:c.z+(vx*side+vz*bias)/norm*width};
+      if(!clearLine(c,landing)||Math.hypot(p.x-landing.x,p.z-landing.z)<spacing+.25)continue;
+      c.route=[];c.offPath=true;c.yieldTarget=landing;
+      return true;
+    }
+    return false;
+  }
   function tick(seconds){
     if(!finite(seconds)||seconds<0)throw new Error("Invalid frame time");
     // A suspended WebView must not simulate hours of missed frames.
     const dt=Math.min(seconds,0.1);
     const p=actors.player,c=actors.companion;
     advance("player",dt);
-    if(mode==="follow"){
+    if(mode==="follow"&&!(spacing&&(c.yieldTarget||p.blockedByActor&&stepAside(p,c)))){
       // Choose a reachable preceding waypoint rather than crossing walls directly.
       let goal=p.node;
       if(spacing){
