@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 final class Notifier {
     static final String CHANNEL_MSG = "xiaoai_message";
+    private static final String CHANNEL_ALERT = "xiaoai_message_alert_v2";
     static final String CHANNEL_GUARD = "xiaoai_guard";
     private static final String POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS";
     private static final int GUARD_ID = 9001;
@@ -36,11 +37,53 @@ final class Notifier {
             NotificationChannel guard = new NotificationChannel(CHANNEL_GUARD, "應用鎖攔截", NotificationManager.IMPORTANCE_LOW);
             guard.setDescription("被強制鎖擋下來、還有鎖時間到放行時的紀錄。");
             m.createNotificationChannel(msg);
+            NotificationChannel alert = new NotificationChannel(CHANNEL_ALERT, "角色消息提醒", NotificationManager.IMPORTANCE_HIGH);
+            alert.setDescription("角色新消息的提示音和横幅提醒");
+            alert.setSound(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI, new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            m.createNotificationChannel(alert);
             m.createNotificationChannel(guard);
             channelsReady = true;
         } catch (RuntimeException | LinkageError bad) {
             AccessibilityDiagnostics.fault(c, "建立通知管道", bad);
         }
+    }
+
+    // Existing channels cannot be upgraded in place. Migrate only the old default,
+    // not an explicitly muted or customized channel.
+    private static String messageChannel(NotificationManager m) {
+        if(Build.VERSION.SDK_INT<26)return CHANNEL_MSG;
+        NotificationChannel old=m.getNotificationChannel(CHANNEL_MSG);
+        if(old!=null&&(old.getImportance()!=NotificationManager.IMPORTANCE_DEFAULT
+            ||old.getSound()==null
+            ||(Build.VERSION.SDK_INT>=29&&old.hasUserSetImportance())
+            ||(Build.VERSION.SDK_INT>=30&&old.hasUserSetSound())))return CHANNEL_MSG;
+        return CHANNEL_ALERT;
+    }
+
+    private static android.media.Ringtone currentTone;
+    static String playMessageSound(Context c) {
+        ensure(c);
+        if(!granted(c))return "no_perm";
+        try {
+            NotificationManager m=c.getSystemService(NotificationManager.class);
+            android.media.AudioManager audio=c.getSystemService(android.media.AudioManager.class);
+            if(m==null||audio==null)return "no_manager";
+            if(audio.getRingerMode()!=android.media.AudioManager.RINGER_MODE_NORMAL
+                ||m.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL)return "";
+            android.net.Uri sound=android.provider.Settings.System.DEFAULT_NOTIFICATION_URI;
+            if(Build.VERSION.SDK_INT>=26){
+                NotificationChannel channel=m.getNotificationChannel(messageChannel(m));
+                if(channel==null||channel.getImportance()<NotificationManager.IMPORTANCE_DEFAULT||channel.getSound()==null)return "";
+                sound=channel.getSound();
+            }
+            if(currentTone!=null&&currentTone.isPlaying())return "";
+            currentTone=android.media.RingtoneManager.getRingtone(c.getApplicationContext(),sound);
+            if(currentTone!=null){
+                currentTone.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                currentTone.play();
+            }
+            return "";
+        }catch(RuntimeException e){AccessibilityDiagnostics.fault(c,"播放消息提示音",e);return "fault";}
     }
 
     static boolean granted(Context c) {
@@ -84,7 +127,7 @@ final class Notifier {
             String head = title == null || title.trim().isEmpty() ? "小愛機" : trim(title, 24);
             String text = body == null ? "" : trim(body, 200);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                    ? new Notification.Builder(c, CHANNEL_GUARD.equals(channel) ? CHANNEL_GUARD : CHANNEL_MSG)
+                    ? new Notification.Builder(c, CHANNEL_GUARD.equals(channel) ? CHANNEL_GUARD : messageChannel(m))
                     : new Notification.Builder(c);
             Intent open = new Intent(c, MainActivity.class)
                     .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -97,6 +140,10 @@ final class Notifier {
                     .setContentIntent(tap)
                     .setAutoCancel(true)
                     .setWhen(System.currentTimeMillis());
+            if(!CHANNEL_GUARD.equals(channel)){
+                b.setCategory(Notification.CATEGORY_MESSAGE);
+                if(Build.VERSION.SDK_INT<26)b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_SOUND);
+            }
             int id = CHANNEL_GUARD.equals(channel) ? GUARD_ID : (Math.abs(SEQ.incrementAndGet()) % 5000 + 1000);
             m.notify(id, b.build());
             return "";
