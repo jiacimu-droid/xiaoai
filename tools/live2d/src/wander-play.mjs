@@ -9,6 +9,7 @@ import {createStreetStory} from '../../wander/street-story.mjs';
 import {MAIL_KEY,MAIL_NOTE_LIMIT,mailPlan,mailState,parseMail,fileMail} from '../../wander/street-mail.mjs';
 import {DRINKS,STOP_KEY,stopPlan,stopState,parseStopRecord,redeemStamp} from '../../wander/street-stop.mjs';
 import {photoPlan,photoLayout,photoState,photoFrame,photoRecord,parsePhoto,PHOTO_KEY} from '../../wander/street-photo.mjs';
+import {nextStreetPlan,nextStreetOpportunity,nearNextStreet} from '../../wander/next-street.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
 async function playLocalStreet(){
 const $=s=>document.querySelector(s),canvas=$('#view'),controls=[...document.querySelectorAll('button')];
@@ -24,7 +25,7 @@ const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
- const stop=stopPlan(config),mail=mailPlan(config);
+ const stop=stopPlan(config),mail=mailPlan(config),nextStreet=nextStreetPlan(config);
  const nodes=new Map(config.layout.nodes.map(n=>[n.id,n]));
  let loader=new GLTFLoader();
  loader.setPath(base);
@@ -78,8 +79,9 @@ if(config)try{
    const byMail=nearMail(view,chapter);
    const mailTarget=byMail?.player&&!byMail.partner&&!byMail.filed?mail.partner.id:null;
    const stopTarget=byStop?.player&&byStop.hasStamp&&!byStop.partner?stop.partner.id:null;
+   const nextTarget=nextStreetOpportunity(nextStreet,view,chapter)?nextStreet.meeting.id:null;
    const offered=roleOptions(stage,config.layout.nodes,config.layout.destinations||[],
-    chapter===4&&!photo&&!stopTarget&&!mailTarget?null:chapter,stopTarget,mailTarget);
+    chapter===4&&!photo&&!stopTarget&&!mailTarget&&!nextTarget?null:chapter,stopTarget,mailTarget,nextTarget);
    const compact=p=>({node:p.node,x:Math.round(p.x*10)/10,z:Math.round(p.z*10)/10});
    try{
     const result=await native.call({type:'choose',role,session,stage,chapter,player:compact(view.player),companion:compact(view.companion),options:offered.map(({id,label})=>({id,label}))});
@@ -88,7 +90,8 @@ if(config)try{
     const freshMail=mailTarget?nearMail(fresh.view,chapter):null;
     if(stage!==fresh.stage||chapter!==(fresh.side?.index??null)||
       (mailTarget&&(!freshMail?.player||freshMail.partner||freshMail.filed))||
-      (stopTarget&&!nearStop(fresh.view,chapter)?.player)){roleNotice('现在的位置或进度变了，请让角色重选下一步。');return;}
+      (stopTarget&&!nearStop(fresh.view,chapter)?.player)||
+      (nextTarget&&!mailTarget&&!stopTarget&&!nextStreetOpportunity(nextStreet,fresh.view,chapter))){roleNotice('现在的位置或进度变了，请让角色重选下一步。');return;}
     const accepted=enactRoleChoice(runtime,result,offered);
     if(!accepted){roleNotice('角色的动作没被当前地图接受，没有替他执行。');return;}
     const words=typeof result.speech==='string'?result.speech.trim().slice(0,130):'';
@@ -429,7 +432,10 @@ if(config)try{
     !stopStatus.hasStamp?'先在街灯下留一张合影，就有一枚漫游章。':
     !stopStatus.player?'去贩卖机前的小圈。':!stopStatus.partner?'你到了，等同伴站到旁边。':
     !stopStatus.ready?'都到齐了，等贩卖机加载好。':'都到了，给你们挑两瓶饮品吧。';
-  $('#goal').textContent=mailOn?mailGoal:stopOn?stopGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(part?.label??puzzle.label(stage));
+  const tripOn=nearNextStreet(nextStreet,snap.player,part?.index);
+  const tripGoal=tripOn&&Math.hypot(snap.player.x-nextStreet.landmark.x,snap.player.z-nextStreet.landmark.z)<2.6
+    ?'到了灯下路口。想回去时，可以沿来路走回旧街。':'顺着路灯走，前面是第二条街的路口。';
+  $('#goal').textContent=mailOn?mailGoal:stopOn?stopGoal:tripOn?tripGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(part?.label??puzzle.label(stage));
   photoRoute.hidden=!posing;
   photoAction.hidden=!posing?.canShoot;
   photoHelp.hidden=!posing?.player||posing.partner;

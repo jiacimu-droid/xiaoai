@@ -108,3 +108,81 @@ test('mobile analog dead zone, bounded diagonal and camera-relative drive',()=>{
  const diagon=cameraDrive(1,1,.38);
  assert.ok(Math.abs(Math.hypot(diagon.x,diagon.z)-1)<1e-8);
 });
+
+test('an authored bypass routes the companion around a parked player without moving either through the other',()=>{
+ const make=()=>createWanderWorld({
+  nodes:[N('start',0),N('park',3),N('goal',6),N('far',3,3.5),N('sideA',1,1.3),N('sideB',5,1.3)],
+  edges:[['start','park'],['park','goal'],['far','park'],['start','sideA'],['sideA','sideB'],['sideB','goal']],
+  chunks:[],spawn:{player:'park',companion:'start'},
+  terrain:{walkable:[[-1,7,-1,4]],obstacles:[]}
+ });
+ const w=make();assert(w.command('companion',{type:'move',node:'goal'}));
+ for(let i=0;i<160;i++){
+  w.tick(.05);const {player:p,companion:c}=w.snapshot();
+  assert.deepEqual([p.x,p.z],[3,0]);assert(Math.hypot(p.x-c.x,p.z-c.z)>=.7999);
+ }
+ assert.equal(w.snapshot().companion.node,'goal');
+ assert.equal(w.drainEvents().filter(e=>e.role==='companion'&&e.node==='goal').length,1);
+});
+
+test('a moving blocker which parks after the route starts triggers a real backtrack, not a false arrival',()=>{
+ const w=createWanderWorld({
+  nodes:[N('start',0),N('park',4),N('goal',8),N('initial',4,2.5),N('north',0,1.4),N('far',8,1.4)],
+  edges:[['start','park'],['park','goal'],['initial','park'],['start','north'],['north','far'],['far','goal']],
+  chunks:[],spawn:{player:'initial',companion:'start'},
+  terrain:{walkable:[[-1,9,-1,3.5]],obstacles:[]}
+ });
+ assert(w.command('player',{type:'move',node:'park'}));
+ assert(w.command('companion',{type:'move',node:'goal'}));
+ let closest=Infinity,turned=false,furthest=0;
+ for(let i=0;i<230;i++){
+  w.tick(.05);const {player:p,companion:c}=w.snapshot();
+  closest=Math.min(closest,Math.hypot(p.x-c.x,p.z-c.z));
+  if(furthest>2&&c.x<1.5)turned=true;furthest=Math.max(furthest,c.x);
+ }
+ assert.equal(w.snapshot().player.node,'park');
+ assert.equal(w.snapshot().companion.node,'goal');
+ assert(turned);assert(closest>=.7999);
+ assert.equal(w.drainEvents().filter(e=>e.role==='companion'&&e.node==='goal').length,1);
+});
+
+test('manual walking follows a valid surveyed deck and keeps the last supported height at an unsurveyed edge',()=>{
+ const w=createWanderWorld({nodes:[N('a',.10,.3),N('far',2,1.75)],edges:[['a','far']],chunks:[],
+  spawn:{player:'a',companion:'far'},terrain:{walkable:[[-1,3,-.5,2]],obstacles:[],
+   deck:{x:0,z:0,dx:.5,dz:.5,width:4,depth:2,cm:[0,10,15,20,0,10,15,20]}}});
+ w.command('companion',{type:'wait'});w.command('player',{type:'drive',x:1,z:0});
+ step(w,6);
+ assert(w.snapshot().player.y>.14&&w.snapshot().player.y<.17);
+ step(w,8);
+ assert(w.snapshot().player.y>.18&&w.snapshot().player.y<=.20);
+});
+
+import {nextStreetPlan,nextStreetOpportunity} from './next-street.mjs';
+import {roleOptions} from './role-bridge.mjs';
+test('only the supported continuation offers the real, separate companion rendezvous after chapter one',()=>{
+ const nodes=[N('entry',0),N('meet',24,2),N('lamp',26,0)];
+ const layout={nodes,chunks:[
+  {id:'next_street_join',url:'models/new_street_join.glb',minX:0,maxX:8,minZ:-3,maxZ:3},
+  {id:'new_street_vista',url:'models/new_street_vista.glb',minX:8,maxX:30,minZ:-3,maxZ:3}
+ ],terrain:{walkable:[[-1,28,-2,3]],obstacles:[]}};
+ const assets={layout,appearance:{nextStreet:{chunk:'next_street_join',entry:'entry',meeting:'meet',landmark:'lamp'}}};
+ const plan=nextStreetPlan(assets);assert(plan);
+ assert.equal(nextStreetPlan({layout}),null);
+ assert.equal(nextStreetPlan({...assets,layout:{...layout,chunks:layout.chunks.slice(1)}}),null);
+ const snap={player:N('p',6,0),companion:N('c',0,0)};
+ assert(nextStreetOpportunity(plan,snap,4));
+ assert(!nextStreetOpportunity(plan,snap,3));
+ assert(!nextStreetOpportunity(plan,{...snap,player:N('p',6,7)},4));
+ assert(!nextStreetOpportunity(plan,{...snap,companion:nodes[1]},4));
+ assert.deepEqual(roleOptions(2,nodes,[],4,null,null,'meet').at(-1),
+  {id:'end',label:'去第二条街的灯下路口等你',node:'meet'});
+});
+
+test('detail chunks may wait for the nearby camera while the older physical street still preloads',()=>{
+ const w=createWanderWorld({nodes:[N('p',0),N('c',1)],edges:[['p','c']],spawn:{player:'p',companion:'c'},
+  chunks:[{id:'road',url:'models/road.glb',minX:30,maxX:35,minZ:-2,maxZ:3},
+   {id:'detail',url:'models/detail.glb',minX:30,maxX:35,minZ:-2,maxZ:3,loadRadius:18},
+   {id:'invalid',url:'models/invalid.glb',minX:30,maxX:35,minZ:-2,maxZ:3,loadRadius:0}]});
+ assert.deepEqual(w.visibleChunksFrom([{x:0,z:0}],42).map(c=>c.id),['road','invalid']);
+ assert.deepEqual(w.visibleChunksFrom([{x:0,z:0},{x:15,z:0}],42).map(c=>c.id),['road','detail','invalid']);
+});
