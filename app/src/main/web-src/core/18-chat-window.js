@@ -46,6 +46,15 @@ function setTimeDisplayMode(mode){
   renderMsgs();
 }
 
+let xaRenderedChat=null;
+function xaRefreshChatOnResume(){
+ if(document.hidden||typeof cur==='undefined'||!cur||!document.getElementById('chat')?.classList.contains('on'))return;
+ const msgs=cur.msgs||[], last=msgs[msgs.length-1];
+ const stale=!xaRenderedChat||xaRenderedChat.c!==cur||xaRenderedChat.count!==msgs.length||xaRenderedChat.last!==last||xaRenderedChat.typing!==!!cur._typing;
+ if(cur.unread){cur.unread=0;save();try{renderChars();renderContacts();}catch(_){} }
+ if(stale)renderMsgs();
+}
+window.xaRefreshChatOnResume=xaRefreshChatOnResume;
 function renderMsgs(){
 try{respNeed();}catch(e){}
 try{setTimeout(cmpQQSync,120);}catch(e){}
@@ -60,7 +69,7 @@ try{
   if(!__vOff&&m&&m.type==='text'&&m.role!=='u'&&m.content){/* v1214：原本寫成 _vOff（沒這個變數），整段就地轉換直接被 ReferenceError 吞掉 */
    const pp=parseReply(m.content);
    if(pp.length>1||(pp[0]&&pp[0].type!=='text')){
-    pp.forEach((x,xi)=>_o.push({role:'a',type:x.type,content:x.content,time:m.time,quote:m.quote,tr:m.tr,think:xi===0?m.think:undefined,thinkOpen:xi===0?m.thinkOpen:undefined}));/* v1214：拆成多條時想法掛在第一條，不再憑空消失 */
+    pp.forEach((x,xi)=>_o.push({replyBatch:m.replyBatch,role:'a',type:x.type,content:x.content,time:m.time,quote:m.quote,tr:m.tr,think:xi===0?m.think:undefined,thinkOpen:xi===0?m.thinkOpen:undefined}));/* v1214：拆成多條時想法掛在第一條，不再憑空消失 */
     _ch=true;return;
    }
   }
@@ -208,6 +217,7 @@ if(cur._typing){
  M.insertAdjacentHTML('beforeend','<div class="m a"><div class="mav'+afClassOf('a')+'">'+(cur.avatar?`<img src="${cur.avatar}">`:(cur.name||'?').slice(0,1))+'</div><div class="bub typing-bub"><i></i><i></i><i></i></div></div>');
 }
 M.scrollTop=M.scrollHeight;
+xaRenderedChat={c:cur,count:cur.msgs.length,last:cur.msgs[cur.msgs.length-1],typing:!!cur._typing};
 }
 
 
@@ -368,7 +378,9 @@ document.addEventListener('pointerdown',function(e){
 },true);
 /* 切換頁面 / 回到桌面時，一律復原 */
 window.addEventListener('pageshow',()=>{__kbGuess=false;__baseH=0;setTimeout(kbSyncRaf,60);});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){__kbGuess=false;}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){__kbGuess=false;}else xaRefreshChatOnResume();});
+window.addEventListener('pageshow',xaRefreshChatOnResume);
+window.addEventListener('focus',xaRefreshChatOnResume);
 window.addEventListener('load',()=>{vkSetup();setTimeout(kbSyncRaf,200);});
 if(window.visualViewport){try{visualViewport.addEventListener('resize',kbSync);visualViewport.addEventListener('scroll',kbSync);}catch(e){}}
 
