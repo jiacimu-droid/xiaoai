@@ -3,7 +3,7 @@
 // ===== STORAGE OVERFLOW (IndexedDB) =====
 window.__IDBM=window.__IDBM||{};
 // These flags describe only work in the current WebView, never durable character state.
-function xaPersistJSON(k,v){return JSON.stringify(v,k==='chars'?((key,value)=>['_replying','_typing','_q'].includes(key)?undefined:value):undefined);}
+function xaPersistJSON(k,v){return JSON.stringify(v,k==='chars'?((key,value)=>['_replying','_typing','_q','__memBusy'].includes(key)?undefined:value):undefined);}
 const IDBX=(function(){
  const REF='@@idb@@';
  let dbp=null; const done={};
@@ -24,7 +24,7 @@ set:(k,v)=>{try{localStorage.setItem(k,xaPersistJSON(k,v));window.__IDBM[k]=v;re
 };
 let apis=DB.get('apis',[]),chars=DB.get('chars',[]),wbs=DB.get('wbs',[]),stickers=DB.get('stickers',[]);
 // Recover installations that saved an in-flight reply during an app restart.
-for(const c of chars){if(c){delete c._replying;delete c._typing;delete c._q;}}
+for(const c of chars){if(c){delete c._replying;delete c._typing;delete c._q;delete c.__memBusy;}}
 let userProfile=DB.get('userProfile',{name:'用戶',wxid:'wxid_user',avatar:'',balance:'68820.00',region:'中國'});
 let favorites=DB.get('favorites',[]);
 
