@@ -141,6 +141,8 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         web=new WebView(this);
+        // Do not waive renderer priority simply because the user switches apps.
+        if(Build.VERSION.SDK_INT>=26)web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,false);
         webHost=new android.widget.FrameLayout(this);
         webHost.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(webHost);
         floating=new FloatingWindow(this,web);
