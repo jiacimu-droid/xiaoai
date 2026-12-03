@@ -1,0 +1,115 @@
+// Wander shared simulation v0.1 — engine-independent, metres, Y-up.
+// Input: exported navigation graph and GLB chunk bounds. No placeholder geometry.
+// The renderer and each app's AI adapter must call this module; not an app entry point.
+export function createWanderWorld(layout) {
+  const finite = Number.isFinite;
+  const nodes = new Map();
+  if (!Array.isArray(layout.nodes) || !layout.nodes.length) throw new Error("Missing navigation nodes");
+  for (const n of layout.nodes) {
+    if (typeof n.id !== "string" || !n.id || nodes.has(n.id) || ![n.x,n.y,n.z].every(finite)) throw new Error("Invalid node");
+    nodes.set(n.id, {id:n.id,x:n.x,y:n.y,z:n.z,neighbors:[]});
+  }
+  const get = id => {const n=nodes.get(id); if(!n)throw new Error("Unknown navigation node: "+id);return n;};
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+  for (const edge of layout.edges || []) {
+    if(!Array.isArray(edge)||edge.length!==2||edge[0]===edge[1])throw new Error("Invalid navigation edge");
+    const a=get(edge[0]),b=get(edge[1]);
+    const d=distance(a,b);
+    if(d<=0)throw new Error("Zero length navigation edge");
+    a.neighbors.push([b.id,d]); b.neighbors.push([a.id,d]);
+  }
+  const chunks=(layout.chunks||[]).map(c=>{
+    if(typeof c.id!=="string"||!c.id||typeof c.url!=="string"||!c.url.endsWith(".glb")||![c.minX,c.maxX,c.minZ,c.maxZ].every(finite)||c.minX>c.maxX||c.minZ>c.maxZ)throw new Error("Invalid scene chunk");
+    return {...c};
+  });
+  if(new Set(chunks.map(c=>c.id)).size!==chunks.length)throw new Error("Duplicate scene chunk");
+  function path(start,end) {
+    get(start);get(end);
+    const costs=new Map([[start,0]]),prev=new Map(),open=new Set([start]);
+    while(open.size){
+      let at=null;
+      for(const id of open)if(at===null||costs.get(id)<costs.get(at))at=id;
+      open.delete(at);
+      if(at===end){const p=[];while(at!==start){p.unshift(at);at=prev.get(at);}return p;}
+      for(const [id,w] of get(at).neighbors){const cost=costs.get(at)+w;if(cost<(costs.get(id)??Infinity)){costs.set(id,cost);prev.set(id,at);open.add(id);}}
+    }
+    return null;
+  }
+  const actors={};
+  for(const role of ["player","companion"]){
+    const n=get(layout.spawn[role]);
+    actors[role]={node:n.id,x:n.x,y:n.y,z:n.z,yaw:0,route:[],animation:"idle",moving:false,speed:1.65};
+  }
+  let mode="follow";
+  const events=[];
+  function route(role,dest){
+    const a=actors[role];if(!a)throw new Error("Invalid actor");
+    // Finish the current edge before changing course; never cut through geometry.
+    const mid=a.route.length&&distance(a,get(a.node))>0.00001;
+    const base=mid?a.route[0]:a.node;
+    const p=path(base,dest);
+    if(p===null)return false;
+    a.route=mid?[base,...p]:p;
+    return true;
+  }
+  function stop(role){
+    const a=actors[role];
+    if(a.route.length&&distance(a,get(a.node))>0.00001)a.route=a.route.slice(0,1);
+    else a.route=[];
+  }
+  function command(role,cmd){
+    if(!actors[role]||!cmd||typeof cmd.type!=="string")return false;
+    if(cmd.type==="move"){
+      if(!nodes.has(cmd.node))return false;
+      const ok=route(role,cmd.node);
+      if(ok&&role==="companion")mode="independent";
+      return ok;
+    }
+    if(cmd.type==="follow"&&role==="companion"){mode="follow";return true;}
+    if(cmd.type==="wait"){stop(role);if(role==="companion")mode="wait";return true;}
+    if(cmd.type==="run"||cmd.type==="walk"){actors[role].speed=cmd.type==="run"?3.1:1.65;return true;}
+    return false;
+  }
+  function advance(role,dt){
+    const a=actors[role];let budget=a.speed*dt;
+    a.moving=false;
+    while(a.route.length&&budget>0){
+      const dest=get(a.route[0]),d=distance(a,dest);
+      if(d>0.000001){
+        const amount=Math.min(d,budget),t=amount/d;
+        a.yaw=Math.atan2(dest.x-a.x,dest.z-a.z);
+        a.x+=(dest.x-a.x)*t;a.y+=(dest.y-a.y)*t;a.z+=(dest.z-a.z)*t;
+        budget-=amount;a.moving=true;
+      }
+      if(distance(a,dest)<0.000001){
+        a.x=dest.x;a.y=dest.y;a.z=dest.z;a.node=dest.id;a.route.shift();
+        if(!a.route.length)events.push({type:"arrived",role,node:a.node});
+      }else break;
+    }
+    a.animation=a.moving?(a.speed>2?"run":"walk"):"idle";
+  }
+  function tick(seconds){
+    if(!finite(seconds)||seconds<0)throw new Error("Invalid frame time");
+    // A suspended WebView must not simulate hours of missed frames.
+    const dt=Math.min(seconds,0.1);
+    const p=actors.player,c=actors.companion;
+    advance("player",dt);
+    if(mode==="follow"){
+      // Choose a reachable preceding waypoint rather than crossing walls directly.
+      const goal=p.node;
+      if(distance(p,c)>2.4&&c.route.at(-1)!==goal)route("companion",goal);
+      if(distance(p,c)<1.1)stop("companion");
+    }
+    advance("companion",dt);
+  }
+  function snapshot(){
+    const copy=a=>({node:a.node,x:a.x,y:a.y,z:a.z,yaw:a.yaw,animation:a.animation,moving:a.moving,target:a.route.at(-1)??null});
+    return {player:copy(actors.player),companion:copy(actors.companion),companionMode:mode};
+  }
+  function visibleChunks(radius=40){
+    if(!finite(radius)||radius<0)throw new Error("Invalid chunk radius");
+    return chunks.filter(c=>Object.values(actors).some(a=>Math.hypot(Math.max(c.minX-a.x,0,a.x-c.maxX),Math.max(c.minZ-a.z,0,a.z-c.maxZ))<=radius)).map(c=>({id:c.id,url:c.url}));
+  }
+  function drainEvents(){return events.splice(0);}
+  return {command,tick,snapshot,visibleChunks,drainEvents};
+}
