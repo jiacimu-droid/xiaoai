@@ -18,6 +18,16 @@ public final class CompanionPulseService extends Service {
     private static CompanionPulseService running;
     private static String role="",shareRole="",pkg="",session="";
     private static boolean enabled=false;
+    // Short-lived leases for user-triggered replies, independent of proactive perception.
+    private static final java.util.Map<String,Long> replyHolds=new java.util.HashMap<>();
+    private static boolean hasReplyHolds(){replyHolds.values().removeIf(t->t<=now());return !replyHolds.isEmpty();}
+    static boolean holdReply(Context c,String id){
+        if(id.isEmpty()||id.length()>100)return false;
+        replyHolds.put(id,now()+12*60_000L);
+        if(update(c))return true;
+        replyHolds.remove(id);return false;
+    }
+    static void releaseReply(Context c,String id){replyHolds.remove(id);update(c);}
     private static String shareFeedback="";
     static boolean isSharing(String r,String s,String p){
         CompanionPulseService service=running;
@@ -48,7 +58,7 @@ public final class CompanionPulseService extends Service {
     private static void changed(){if(listener!=null)listener.changed();}
     private static boolean update(Context c){
         try{
-            if(enabled||!pkg.isEmpty()){
+            if(enabled||!pkg.isEmpty()||hasReplyHolds()){
                 if(running!=null)running.refreshNotification();
                 else c.startForegroundService(new Intent(c,CompanionPulseService.class));
             }else c.stopService(new Intent(c,CompanionPulseService.class));
@@ -117,7 +127,7 @@ public final class CompanionPulseService extends Service {
     static void stopShare(Context c){pkg="";shareRole="";session="";shareFeedback="";nextShare=0;update(c);}
     static void stopAll(Context c){prefs(c).edit().clear().apply();pause(c);}
     static void pause(Context c){
-        enabled=false;role="";pkg="";shareRole="";session="";shareFeedback="";
+        enabled=false;role="";pkg="";shareRole="";session="";shareFeedback="";replyHolds.clear();
         revision++;nextShare=0;clock.reset(sleep,0);
         c.stopService(new Intent(c,CompanionPulseService.class));changed();
     }
@@ -125,7 +135,7 @@ public final class CompanionPulseService extends Service {
     @Override public int onStartCommand(Intent i,int flags,int id){
         if(i!=null&&"stop".equals(i.getAction())){stopAll(this);stopSelf();return START_NOT_STICKY;}
         if(i!=null&&"stop_share".equals(i.getAction())){stopShare(this);return START_NOT_STICKY;}
-        if(listener==null||(!enabled&&pkg.isEmpty())){stopSelf();return START_NOT_STICKY;}
+        if(listener==null||(!enabled&&pkg.isEmpty()&&!hasReplyHolds())){stopSelf();return START_NOT_STICKY;}
         running=this;
         try{refreshNotification();}catch(RuntimeException e){pause(this);stopSelf();return START_NOT_STICKY;}
         handler.removeCallbacks(tick);handler.post(tick);return START_NOT_STICKY;
@@ -138,8 +148,8 @@ public final class CompanionPulseService extends Service {
         PendingIntent stop=PendingIntent.getService(this,725,new Intent(this,CompanionPulseService.class).setAction("stop"),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stopShare=PendingIntent.getService(this,726,new Intent(this,CompanionPulseService.class).setAction("stop_share"),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(pkg.isEmpty()?"小爱机后台感知":"小爱机正在共享屏幕")
-            .setContentText(pkg.isEmpty()?"角色按作息醒来":"所选应用视觉共享，每5分钟一帧")
+            .setContentTitle(!pkg.isEmpty()?"小爱机正在共享屏幕":enabled?"小爱机后台感知":"小爱机正在回复")
+            .setContentText(!pkg.isEmpty()?"所选应用视觉共享，每5分钟一帧":enabled?"角色按作息醒来":"本次回复完成后自动结束")
             .setContentIntent(open).setOngoing(true);
         if(!pkg.isEmpty())builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"结束共享",stopShare).build());
         if(enabled)builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"全部停止",stop).build());
@@ -164,12 +174,13 @@ public final class CompanionPulseService extends Service {
             listener.pulse(shareRole,session,pkg,combined,revision);
         }
         if(roleDue&&!combined)listener.pulse(role,"","",true,revision);
-        if(enabled||!pkg.isEmpty())handler.postDelayed(tick,15000L);else stopSelf();
+        if(enabled||!pkg.isEmpty()||hasReplyHolds())handler.postDelayed(tick,15000L);else stopSelf();
     }
     @Override public void onDestroy(){
         handler.removeCallbacks(tick);
         if(running==this){
             running=null;
+            replyHolds.clear();
             revision++;enabled=false;role="";pkg="";shareRole="";session="";
             clock.reset(sleep,0);
             changed();
