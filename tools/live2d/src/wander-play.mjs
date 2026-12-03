@@ -6,6 +6,7 @@ import {roleOptions,enactRoleChoice,makeRoleRequests} from '../../wander/role-br
 import {makeWanderVoice} from '../../wander/voice-controls.mjs';
 import {createWanderMemory} from '../../wander/street-memory.mjs';
 import {createStreetStory} from '../../wander/street-story.mjs';
+import {MAIL_KEY,MAIL_NOTE_LIMIT,mailPlan,mailState,parseMail,fileMail} from '../../wander/street-mail.mjs';
 import {DRINKS,STOP_KEY,stopPlan,stopState,parseStopRecord,redeemStamp} from '../../wander/street-stop.mjs';
 import {photoPlan,photoLayout,photoState,photoFrame,photoRecord,parsePhoto,PHOTO_KEY} from '../../wander/street-photo.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
@@ -23,7 +24,7 @@ const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
- const stop=stopPlan(config);
+ const stop=stopPlan(config),mail=mailPlan(config);
  const nodes=new Map(config.layout.nodes.map(n=>[n.id,n]));
  let loader=new GLTFLoader();
  loader.setPath(base);
@@ -52,7 +53,7 @@ if(config)try{
  const select=$('#gameRole'),ask=$('#askRole');
  listen.onclick=()=>voice.toggle(select.value);
  const remember=$('#rememberStory'),memoryStatus=$('#memoryStatus');
- const action=$('#storyAction'),help=$('#storyHelp'),journal=$('#journal'),book=$('#book'),vending=$('#vending');
+ const action=$('#storyAction'),help=$('#storyHelp'),journal=$('#journal'),book=$('#book'),vending=$('#vending'),envelope=$('#envelope');
  const read=()=>{const view=runtime.snapshot(),stage=puzzle.step(view);return {view,stage,side:story.inspect(view,stage)};};
  if(window.WanderRoleNative){
   select.hidden=false;ask.hidden=false;ask.disabled=true;
@@ -74,14 +75,20 @@ if(config)try{
    const revision=++requestGeneration, role=select.value, roleName=select.selectedOptions[0].textContent;
    const {view,stage,side}=read(),chapter=side?.index??null;
    const byStop=nearStop(view,chapter);
+   const byMail=nearMail(view,chapter);
+   const mailTarget=byMail?.player&&!byMail.partner&&!byMail.filed?mail.partner.id:null;
    const stopTarget=byStop?.player&&byStop.hasStamp&&!byStop.partner?stop.partner.id:null;
-   const offered=roleOptions(stage,config.layout.nodes,config.layout.destinations||[],chapter===4&&!photo&&!stopTarget?null:chapter,stopTarget);
+   const offered=roleOptions(stage,config.layout.nodes,config.layout.destinations||[],
+    chapter===4&&!photo&&!stopTarget&&!mailTarget?null:chapter,stopTarget,mailTarget);
    const compact=p=>({node:p.node,x:Math.round(p.x*10)/10,z:Math.round(p.z*10)/10});
    try{
     const result=await native.call({type:'choose',role,session,stage,chapter,player:compact(view.player),companion:compact(view.companion),options:offered.map(({id,label})=>({id,label}))});
     if(revision!==requestGeneration||role!==select.value)return;
     const fresh=read();
-    if(stage!==fresh.stage||chapter!==(fresh.side?.index??null)||(stopTarget&&!nearStop(fresh.view,chapter)?.player)){roleNotice('现在的位置或进度变了，请让角色重选下一步。');return;}
+    const freshMail=mailTarget?nearMail(fresh.view,chapter):null;
+    if(stage!==fresh.stage||chapter!==(fresh.side?.index??null)||
+      (mailTarget&&(!freshMail?.player||freshMail.partner||freshMail.filed))||
+      (stopTarget&&!nearStop(fresh.view,chapter)?.player)){roleNotice('现在的位置或进度变了，请让角色重选下一步。');return;}
     const accepted=enactRoleChoice(runtime,result,offered);
     if(!accepted){roleNotice('角色的动作没被当前地图接受，没有替他执行。');return;}
     const words=typeof result.speech==='string'?result.speech.trim().slice(0,130):'';
@@ -144,7 +151,50 @@ if(config)try{
  const photoPanel=$('#bookPhoto'),photoImage=$('#photoImage'),showPhoto=$('#showPhoto'),showStory=$('#showStory');
  const stopAction=$('#stopAction'),stopHelp=$('#stopHelp'),stopRoute=$('#stopRoute'),stopPanel=$('#bookStop'),showStop=$('#showStop');
  const myDrink=$('#myDrink'),friendDrink=$('#friendDrink'),tradeStatus=$('#tradeStatus');
+ const mailAction=$('#mailAction'),mailHelp=$('#mailHelp'),mailRoute=$('#mailRoute'),mailNote=$('#mailNote');
+ const mailPanel=$('#bookMail'),showMail=$('#showMail'),mailImage=$('#mailImage'),mailNotice=$('#mailNotice');
  let photoUrl=null,album=null,shooting=false,stopIntent=false,stopRecord=null;
+ let mailIntent=false,mailRecord=null,mailUrl=null;
+ mailNote.maxLength=MAIL_NOTE_LIMIT;
+ try{mailRecord=parseMail(localStorage.getItem(MAIL_KEY));}catch{}
+ const jpegUrl=jpeg=>URL.createObjectURL(new Blob([Uint8Array.from(atob(jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
+ function nearMail(view,chapter){
+  return mailState(mail,view,{chapter,album,record:mailRecord,loaded:runtime.status().loaded});
+ }
+ function moveToMail(who){
+  stopDrive();stopIntent=false;mailIntent=true;
+  if(who==='companion')invalidateCompanion();
+  const target=who==='player'?mail.player.id:mail.partner.id;
+  if(runtime.command(who,{type:'move',node:target}))showRoutes(false);
+  else roleNotice('现在走不到老屋门前。');
+  updateHUD();
+ }
+ mailRoute.onclick=()=>{
+  const {view,side}=read();if(nearMail(view,side?.index))moveToMail(actor);
+ };
+ mailHelp.onclick=()=>{
+  const {view,side}=read(),state=nearMail(view,side?.index);
+  if(state?.player&&!state.partner&&!state.filed)moveToMail('companion');
+ };
+ mailAction.onclick=()=>{
+  stopDrive();showRoutes(false);
+  const {view,side}=read(),state=nearMail(view,side?.index);
+  if(state?.filed&&state.nearby){showBook('mail');return;}
+  if(!state?.canFile||book.open||vending.open||envelope.open||shooting)return;
+  mailNotice.hidden=true;envelope.showModal();
+ };
+ $('#leaveEnvelope').onclick=()=>envelope.close();
+ $('#fileEnvelope').onclick=()=>{
+  if(!envelope.open)return;
+  const {view,side}=read();
+  mailNotice.hidden=false;
+  try{
+   const result=fileMail({storage:localStorage,plan:mail,view,chapter:side?.index,album,
+    loaded:runtime.status().loaded,note:mailNote.value});
+   if(!result.record){mailNotice.textContent='请两个人一起在信箱旁停好。';return;}
+   mailRecord=result.record;mailIntent=false;envelope.close();mailNote.value='';updateHUD();showBook('mail');
+  }catch{mailNotice.textContent='刚才没存住，照片和便笺都还在，可以再试一次。';}
+ };
  try{album=parsePhoto(localStorage.getItem(PHOTO_KEY));}catch{}
  try{stopRecord=parseStopRecord(localStorage.getItem(STOP_KEY));}catch{}
  function nearStop(view,chapter){
@@ -153,26 +203,33 @@ if(config)try{
  function showBook(page){
   let picture=page==='photo';
   const showReceipt=page==='stop'&&!!stopRecord;
+  const showLetter=page==='mail'&&!!mailRecord;
+  if(showLetter){
+   if(!mailUrl){try{mailUrl=jpegUrl(mailRecord.jpeg);}catch{}}
+   if(mailUrl&&mailImage.getAttribute('src')!==mailUrl)mailImage.src=mailUrl;
+   $('#bookMailNote').textContent=mailRecord.note||'给以后再走到这里的我们。';
+  }
   if(picture&&album){
    try{
-    if(!photoUrl)photoUrl=URL.createObjectURL(new Blob([Uint8Array.from(atob(album.jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
+    if(!photoUrl)photoUrl=jpegUrl(album.jpeg);
     if(photoImage.getAttribute('src')!==photoUrl)photoImage.src=photoUrl;
    }catch{picture=false;}
   }
   const show=!!(picture&&album&&photoUrl);
-  $('#bookStory').hidden=show||showReceipt;photoPanel.hidden=!show;stopPanel.hidden=!showReceipt;
+  $('#bookStory').hidden=show||showReceipt||showLetter;photoPanel.hidden=!show;stopPanel.hidden=!showReceipt;mailPanel.hidden=!showLetter;
   if(showReceipt){
    $('#bookMyDrink').textContent=DRINKS[stopRecord.myDrink].title;
    $('#bookFriendDrink').textContent=DRINKS[stopRecord.friendDrink].title;
   }
-  showStory.hidden=!show&&!showReceipt;showPhoto.hidden=show||!album;showStop.hidden=showReceipt||!stopRecord;
-  book.classList.toggle('photo',show);
+  showStory.hidden=!show&&!showReceipt&&!showLetter;showMail.hidden=showLetter||!mailRecord;showPhoto.hidden=show||!album;showStop.hidden=showReceipt||!stopRecord;
+  book.classList.toggle('photo',show||showLetter);
   if(!book.open)book.showModal();
  }
  journal.onclick=()=>{stopDrive();showBook('story');};
  showPhoto.onclick=()=>showBook('photo');
  showStory.onclick=()=>showBook('story');
  showStop.onclick=()=>showBook('stop');
+ showMail.onclick=()=>showBook('mail');
  function notes(){
   $('#myDrinkNote').textContent=DRINKS[myDrink.value]?.line||'';
   $('#friendDrinkNote').textContent=DRINKS[friendDrink.value]?.line||'';
@@ -183,7 +240,7 @@ if(config)try{
  }
  friendDrink.value='peach';notes();
  function moveToStop(who){
-  stopDrive();stopIntent=true;
+  stopDrive();mailIntent=false;stopIntent=true;
   if(who==='companion')invalidateCompanion();
   const target=who==='player'?stop.player.id:stop.partner.id;
   if(runtime.command(who,{type:'move',node:target}))showRoutes(false);
@@ -202,7 +259,7 @@ if(config)try{
   stopDrive();showRoutes(false);
   const {view,side}=read(),status=nearStop(view,side?.index);
   if(status?.spent&&status.nearby){showBook('stop');return;}
-  if(!status?.canTrade||book.open||shooting||vending.open)return;
+  if(!status?.canTrade||book.open||shooting||vending.open||envelope.open)return;
   tradeStatus.hidden=true;
   vending.showModal();
  };
@@ -224,7 +281,7 @@ if(config)try{
  }
  photoRoute.onclick=()=>{
   if(!currentPhoto().state)return;
-  stopIntent=false;stopDrive();if(actor==='companion')invalidateCompanion();
+  stopIntent=false;mailIntent=false;stopDrive();if(actor==='companion')invalidateCompanion();
   const id=actor==='player'?photo.player.id:photo.partner.id;
   if(runtime.command(actor,{type:'move',node:id}))showRoutes(false);
   else roleNotice('现在走不到这个合影位。');
@@ -283,7 +340,7 @@ if(config)try{
  function applyDrive(){
   let x=analog.x,z=analog.z;for(const [dx,dz] of keys.values()){x+=dx;z+=dz;}
   const active=Math.hypot(x,z)>.01;
-  if(active&&actor==='companion'&&!manual){invalidateCompanion();}
+  if(active&&!manual){stopIntent=false;mailIntent=false;if(actor==='companion')invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
  }
@@ -313,7 +370,7 @@ if(config)try{
  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=endCamera;
  canvas.addEventListener('wheel',e=>{e.preventDefault();runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
  stick.onpointerdown=e=>{
-  if(e.button!==0||stickId!==null||book.open||vending.open)return;
+  if(e.button!==0||stickId!==null||book.open||vending.open||envelope.open)return;
   const rect=stick.getBoundingClientRect(),radius=Math.max(15,rect.width*.34);
   stickId=e.pointerId;stickOrigin={x:e.clientX,y:e.clientY,radius};
   stick.setPointerCapture(stickId);stick.dataset.active='true';
@@ -338,13 +395,13 @@ if(config)try{
  $('#restore').onclick=()=>{$('#chrome').classList.remove('clean');$('#restore').hidden=true;$('#hideHud').focus();};
  for(const b of controls){
   if(b.dataset.role)b.onclick=()=>{stopDrive();actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
-  if(b.dataset.node)b.onclick=()=>{stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
+  if(b.dataset.node)b.onclick=()=>{stopIntent=false;mailIntent=false;stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
  }
  $('#follow').onclick=()=>{stopDrive();invalidateCompanion();runtime.command('companion',{type:'follow'});showRoutes(false);};
  $('#sprint').onclick=()=>{running=!running;$('#sprint').setAttribute('aria-pressed',String(running));for(const role of ['player','companion'])runtime.command(role,{type:running?'run':'walk'});};
  $('#zoomIn').onclick=()=>runtime.zoom(-.9);$('#zoomOut').onclick=()=>runtime.zoom(.9);
  const compass={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
- addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!vending.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
+ addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!vending.open&&!envelope.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){voice.clear();stopDrive();points.clear();point=null;pinch=null;}});
@@ -355,7 +412,15 @@ if(config)try{
   const part=story.inspect(snap,stage);
   const posing=photoState(photo,snap,part?.index,status.loaded);
   const stopStatus=stopState(stop,snap,{chapter:part?.index,photo:!!album,record:stopRecord,loaded:status.loaded});
-  const stopOn=!!stopStatus&&(stopIntent||stopStatus.nearby)&&!posing?.canShoot&&!posing?.player;
+  const mailStatus=mailState(mail,snap,{chapter:part?.index,album,record:mailRecord,loaded:status.loaded});
+  const mailOn=!!mailStatus&&(mailStatus.nearby||(mailIntent&&!stopStatus?.nearby))&&!posing?.player;
+  const stopOn=!mailOn&&!!stopStatus&&(stopIntent||stopStatus.nearby)&&!posing?.canShoot&&!posing?.player;
+  mailRoute.hidden=!mailStatus;
+  mailAction.hidden=!mailOn||!(mailStatus?.canFile||(mailStatus?.filed&&mailStatus.nearby));
+  if(!mailAction.hidden)mailAction.textContent=mailStatus.filed?'读留存的信':'给未来留封信';
+  mailHelp.hidden=!mailOn||!mailStatus?.player||mailStatus.filed||mailStatus.partner;
+  const mailGoal=mailStatus?.filed?'那封信已收进纪念册。':!mailStatus?.player?'去老屋门前，找墙上的信箱。':
+   !mailStatus.partner?'在信箱前等同伴到旁边。':!mailStatus.ready?'等门前街景载入。':'都到了，把这张合影留给未来的你们。';
   stopRoute.hidden=!stopStatus;
   stopAction.hidden=!stopOn||!(stopStatus?.canTrade||(stopStatus?.spent&&stopStatus.nearby));
   if(!stopAction.hidden)stopAction.textContent=stopStatus.spent?'看小票':'挑饮品';
@@ -364,7 +429,7 @@ if(config)try{
     !stopStatus.hasStamp?'先在街灯下留一张合影，就有一枚漫游章。':
     !stopStatus.player?'去贩卖机前的小圈。':!stopStatus.partner?'你到了，等同伴站到旁边。':
     !stopStatus.ready?'都到齐了，等贩卖机加载好。':'都到了，给你们挑两瓶饮品吧。';
-  $('#goal').textContent=stopOn?stopGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(part?.label??puzzle.label(stage));
+  $('#goal').textContent=mailOn?mailGoal:stopOn?stopGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(part?.label??puzzle.label(stage));
   photoRoute.hidden=!posing;
   photoAction.hidden=!posing?.canShoot;
   photoHelp.hidden=!posing?.player||posing.partner;
@@ -372,7 +437,7 @@ if(config)try{
   if(!action.hidden)action.textContent=part.verb;
   help.hidden=!part?.needsPartner;
   journal.hidden=part?.index!==4;
-  runtime.mark(stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
+  runtime.mark(mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
     posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(part?.node));
   document.body.dataset.chapter=String(part?.index??-1);
   $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';
@@ -385,7 +450,7 @@ if(config)try{
   document.body.dataset.ready=String(status.ready&&status.loaded.length>0);
  }
  const painter=setInterval(updateHUD,250);updateHUD();
- addEventListener('pagehide',()=>{clearInterval(painter);voice.clear();if(photoUrl)URL.revokeObjectURL(photoUrl);native.close();runtime.dispose();},{once:true});
+ addEventListener('pagehide',()=>{clearInterval(painter);voice.clear();if(photoUrl)URL.revokeObjectURL(photoUrl);if(mailUrl)URL.revokeObjectURL(mailUrl);native.close();runtime.dispose();},{once:true});
 }catch(e){$('#fault').hidden=false;$('#fault').textContent='加载失败：'+e.message;}
 }
 playLocalStreet();
