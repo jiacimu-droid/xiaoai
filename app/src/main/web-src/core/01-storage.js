@@ -20,7 +20,7 @@ const IDBX=(function(){
 })();
 const DB={
 get:(k,d)=>{try{if(Object.prototype.hasOwnProperty.call(window.__IDBM,k))return window.__IDBM[k];const s=localStorage.getItem(k);if(s===null)return d;const v=JSON.parse(s);return v==null?d:v}catch(e){return d}},
-set:(k,v)=>{try{localStorage.setItem(k,xaPersistJSON(k,v));window.__IDBM[k]=v;return true}catch(e){try{var q=e&&(e.name==='QuotaExceededError'||e.name==='NS_ERROR_DOM_QUOTA_REACHED'||e.code===22||e.code===1014);if(!q){try{stoWarn('本機存檔失敗：'+((e&&e.name)||'未知原因')+'——這台瀏覽器不讓網頁存資料，重新整理就會不見');}catch(_w){}return false;}if(!v||typeof v!=='object')throw e;IDBX.overflow(k,v).catch(()=>{if(!window.__stoQWarn){window.__stoQWarn=1;toast('儲存空間已滿（約 5MB 上限），本次改動不會被保存。可清理舊聊天記錄、圖片、錄音後重試')}});return true}catch(_){if(!window.__stoQWarn){window.__stoQWarn=1;toast('儲存空間已滿（約 5MB 上限），本次改動不會被保存。可清理舊聊天記錄、圖片、錄音後重試')}return false}}}
+set:(k,v,confirmOverflow=false)=>{try{localStorage.setItem(k,xaPersistJSON(k,v));window.__IDBM[k]=v;return true}catch(e){try{var q=e&&(e.name==='QuotaExceededError'||e.name==='NS_ERROR_DOM_QUOTA_REACHED'||e.code===22||e.code===1014);if(!q){try{stoWarn('本機存檔失敗：'+((e&&e.name)||'未知原因')+'——這台瀏覽器不讓網頁存資料，重新整理就會不見');}catch(_w){}return false;}if(!v||typeof v!=='object')throw e;const write=IDBX.overflow(k,v).then(()=>true,()=>{if(!window.__stoQWarn){window.__stoQWarn=1;toast('儲存空間已滿（約 5MB 上限），本次改動不會被保存。可清理舊聊天記錄、圖片、錄音後重試')}return false});return confirmOverflow?write:true}catch(_){if(!window.__stoQWarn){window.__stoQWarn=1;toast('儲存空間已滿（約 5MB 上限），本次改動不會被保存。可清理舊聊天記錄、圖片、錄音後重試')}return false}}}
 };
 let apis=DB.get('apis',[]),chars=DB.get('chars',[]),wbs=DB.get('wbs',[]),stickers=DB.get('stickers',[]);
 // Recover installations that saved an in-flight reply during an app restart.

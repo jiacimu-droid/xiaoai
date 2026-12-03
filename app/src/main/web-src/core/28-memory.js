@@ -56,8 +56,8 @@ function maybeSummarize(c){
 function pfMemRows(c){
  if(!c.memories.length)return '<div class="pf-hint" style="padding:6px 0 14px">還沒有記憶，可以在下面填一條再點「加入記憶」，或者到微信的聊天設置裡開啟記憶摘要讓 AI 自己存。</div>';
  return c.memories.map(m=>`<div class="pf-chip" style="cursor:default;align-items:flex-start">
-    <div class="ph" style="font-size:10px;background:${m.type==='auto'?'#243043':'#3a2f24'};color:#cfd6e6">${m.type==='auto'?'AI':'我'}</div>
-    <div style="flex:1"><div class="nm" style="font-size:12.5px;font-weight:500;line-height:1.5">${esc(m.text)}</div><div class="su">${m.type==='auto'?'自動總結':'手動添加'}</div></div>
+    <div class="ph" style="font-size:10px;background:${m.type==='auto'?'#243043':'#3a2f24'};color:#cfd6e6">${m.type==='game'?'🏮':m.type==='auto'?'AI':'我'}</div>
+    <div style="flex:1"><div class="nm" style="font-size:12.5px;font-weight:500;line-height:1.5">${esc(m.text)}</div><div class="su">${m.type==='game'?'共同游戏':m.type==='auto'?'自動總結':'手動添加'}</div></div>
     <div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:10px;color:#7d7d82;cursor:pointer" onclick="pfMemEdit('${m.id}')">改</span><span style="font-size:10px;color:#c96b5a;cursor:pointer" onclick="pfMemDel('${m.id}')">刪</span></div>
   </div>`).join('');
 }

@@ -16,6 +16,7 @@ public final class WanderRolePort {
     private static final Map<String,Pending> active = new HashMap<>();
     private final Handler timer = new Handler(Looper.getMainLooper());
     private boolean closed;
+    private final String portId=UUID.randomUUID().toString();
     private static final class Pending {
         final WanderRolePort owner; final int id; final Consumer<JSONObject> reply;
         Pending(WanderRolePort owner,int id,Consumer<JSONObject> reply){this.owner=owner;this.id=id;this.reply=reply;}
@@ -35,9 +36,10 @@ public final class WanderRolePort {
         Pending pending=new Pending(this,id,reply);
         final WebView view=main.get();
         String type=data.optString("type");
-        if(!"roster".equals(type)&&!"choose".equals(type))return;
+        if(!"roster".equals(type)&&!"choose".equals(type)&&!"remember".equals(type))return;
         if(view==null || active.size()>=4){answer(pending,error("请从小爱机桌面的《与你漫游》入口打开"));return;}
         String ticket=UUID.randomUUID().toString();active.put(ticket,pending);
+        try {data.put("portId",portId);}catch(Exception e){answer(pending,error("游戏会话无效"));return;}
         String request=JSONObject.quote(data.toString()),token=JSONObject.quote(ticket);
         view.post(()->{
             if(closed||main.get()!=view)return;

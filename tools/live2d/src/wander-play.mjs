@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mountWander} from '../../wander/runtime.mjs';
 import {createLanternWalk} from '../../wander/puzzle.mjs';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from '../../wander/role-bridge.mjs';
+import {createWanderMemory} from '../../wander/street-memory.mjs';
 import {createStreetStory} from '../../wander/street-story.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
 async function playLocalStreet(){
@@ -24,17 +25,21 @@ if(config)try{
  const native=makeRoleRequests(window.WanderRoleNative);
  let requestGeneration=0, awaiting=false, arrival=null;
  const session=String(Date.now())+'-'+Math.random().toString(36).slice(2,9);
+ const memory=createWanderMemory(session);
+ function invalidateCompanion(){requestGeneration++;arrival=null;memory.cancelAction();}
  const speech=$('#roleSpeech');
  function roleNotice(message){speech.hidden=false;speech.textContent=message;}
  const runtime=await mountWander({THREE,canvas,loader,manifest:config,
   onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
   onEvent:e=>{
    if(e.type==='arrived'&&e.role==='companion'&&arrival?.node===e.node){
+    memory.observe(e);
     roleNotice(arrival.roleName+'已到'+arrival.label.replace(/^(走到|去|到)/,'').split('，')[0]+'。');arrival=null;
    }
   },
  });
  const select=$('#gameRole'),ask=$('#askRole');
+ const remember=$('#rememberStory'),memoryStatus=$('#memoryStatus');
  const action=$('#storyAction'),help=$('#storyHelp'),journal=$('#journal'),book=$('#book');
  const read=()=>{const view=runtime.snapshot(),stage=puzzle.step(view);return {view,stage,side:story.inspect(view,stage)};};
  if(window.WanderRoleNative){
@@ -47,10 +52,13 @@ if(config)try{
    ask.disabled=!select.options.length;
    if(ask.disabled)roleNotice('还没有可供选择的应用角色。');
   }).catch(e=>roleNotice(e.message));
-  select.onchange=()=>{requestGeneration++;arrival=null;};
+  select.onchange=()=>{
+   invalidateCompanion();
+   if(!remember.disabled){memory.clear();remember.hidden=true;memoryStatus.hidden=true;}
+  };
   ask.onclick=async()=>{
    if(awaiting||!select.value)return;
-   awaiting=true;ask.disabled=true;arrival=null;
+   invalidateCompanion();awaiting=true;ask.disabled=true;
    const revision=++requestGeneration, role=select.value, roleName=select.selectedOptions[0].textContent;
    const {view,stage,side}=read(),chapter=side?.index??null;
    const offered=roleOptions(stage,config.layout.nodes,config.layout.destinations||[],chapter);
@@ -62,7 +70,10 @@ if(config)try{
     if(stage!==fresh.stage||chapter!==(fresh.side?.index??null)){roleNotice('机关进度变了，请让角色重选下一步。');return;}
     const accepted=enactRoleChoice(runtime,result,offered);
     if(!accepted){roleNotice('角色的动作没被当前地图接受，没有替他执行。');return;}
-    if(accepted.node)arrival={node:accepted.node,label:accepted.label,roleName};
+    if(accepted.node){
+     arrival={node:accepted.node,label:accepted.label,roleName};
+     memory.track({chapter,stage,role,node:accepted.node,action:accepted.id,receipt:result.receipt});
+    }
     const words=typeof result.speech==='string'?result.speech.trim().slice(0,130):'';
     roleNotice((words?roleName+'：'+words+' · ':'')+(accepted.node?'已选路线，正在前往':accepted.label));
    }catch(e){if(revision===requestGeneration)roleNotice(e.message);}
@@ -96,19 +107,39 @@ if(config)try{
   const {view,stage}=read();
   const next=story.advance(view,stage);
   if(!next)return;
-  try{localStorage.setItem(storyKey,JSON.stringify(story.serialize()));}
+  let saved=false;
+  try{localStorage.setItem(storyKey,JSON.stringify(story.serialize()));saved=true;}
   catch{roleNotice('这次纪念册写入失败，离开后可能无法保留进度。');}
   $('#storyLine').hidden=false;$('#storyLine').textContent=storyText[next.index-1];
-  if(next.index===4){stopDrive();journal.hidden=false;book.showModal();}
+  if(next.index===4){
+   if(memory.settle({index:next.index,saved,view,role:select.value})){
+    remember.hidden=false;remember.textContent='让'+select.selectedOptions[0].textContent+'记住这一页';
+   }
+   stopDrive();journal.hidden=false;book.showModal();
+  }
   updateHUD();
  };
  help.onclick=()=>{
   const {side}=read();
   if(!side?.needsPartner)return;
-  requestGeneration++;arrival=null;
+  invalidateCompanion();
   if(!runtime.command('companion',{type:'move',node:side.partnerNode}))roleNotice('同伴现在走不到那个落脚点。');
  };
  journal.onclick=()=>{stopDrive();book.showModal();};
+ remember.onclick=async()=>{
+  const facts=memory.offer(select.value);
+  if(!facts||remember.disabled)return;
+  remember.disabled=true;memoryStatus.hidden=false;memoryStatus.textContent='正在保存这段共同经历…';
+  try{
+   const result=await native.call(facts);
+   if(result.saved!==true)throw Error('角色记忆尚未确认写入');
+   memory.clear();remember.hidden=true;
+   memoryStatus.textContent='已写入参与角色的共同经历。';
+  }catch(e){
+   memoryStatus.textContent=e.message;
+   if(!memory.offer(select.value)){memory.clear();remember.hidden=true;}
+  }finally{remember.disabled=false;}
+ };
  $('#closeBook').onclick=()=>book.close();
  let pinch=null,cameraYaw=-1.02,point=null,stickId=null,stickOrigin=null,manual=false;
  const keys=new Map(),points=new Map(),stick=$('#stick'),thumb=$('#stickThumb');
@@ -118,7 +149,7 @@ if(config)try{
  function applyDrive(){
   let x=analog.x,z=analog.z;for(const [dx,dz] of keys.values()){x+=dx;z+=dz;}
   const active=Math.hypot(x,z)>.01;
-  if(active&&actor==='companion'&&!manual){requestGeneration++;arrival=null;}
+  if(active&&actor==='companion'&&!manual){invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
  }
@@ -173,9 +204,9 @@ if(config)try{
  $('#restore').onclick=()=>{$('#chrome').classList.remove('clean');$('#restore').hidden=true;$('#hideHud').focus();};
  for(const b of controls){
   if(b.dataset.role)b.onclick=()=>{stopDrive();actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
-  if(b.dataset.node)b.onclick=()=>{stopDrive();if(actor==='companion'){requestGeneration++;arrival=null;}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
+  if(b.dataset.node)b.onclick=()=>{stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
  }
- $('#follow').onclick=()=>{stopDrive();requestGeneration++;arrival=null;runtime.command('companion',{type:'follow'});showRoutes(false);};
+ $('#follow').onclick=()=>{stopDrive();invalidateCompanion();runtime.command('companion',{type:'follow'});showRoutes(false);};
  $('#sprint').onclick=()=>{running=!running;$('#sprint').setAttribute('aria-pressed',String(running));for(const role of ['player','companion'])runtime.command(role,{type:running?'run':'walk'});};
  $('#zoomIn').onclick=()=>runtime.zoom(-.9);$('#zoomOut').onclick=()=>runtime.zoom(.9);
  const compass={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
