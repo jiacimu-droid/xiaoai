@@ -55,6 +55,8 @@ async function pulse(event){
  if(!await sync())return;
  const c=role(event.role),cfg=activeApi();
  if(!c||c.blocked||!cfg||c._replying||c._q>0||typeof callPhase!=='undefined'&&callPhase==='connected')return;
+ /* v1222：這段時間是這個角色自己設定的睡眠時段，後台感知不替他半夜發消息 */
+ if(typeof charSleeping==='function'&&charSleeping(c))return;
  const revision=event.revision??state?.revision;
  const regular=(event.source!=='screen'||event.perceptionDue)&&enabledFor(c,revision);
  const image=event.source==='screen'&&shareMatches(c,event)&&typeof event.image==='string'&&event.image.length<=800100&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(event.image)?event.image:'';
@@ -155,7 +157,7 @@ async function settings(){
  else if(typeof cur!=='undefined'&&cur)document.getElementById('xaPulseRole').value=String(cur.id);
 }
 async function configure(on){
- const prefs={role:document.getElementById('xaPulseRole')?.value||'',sleep:Math.min(1440,Math.max(1,Math.round(Number(document.getElementById('xaPulseSleep')?.value)||120)))};
+ const prefs={role:document.getElementById('xaPulseRole')?.value||'',sleep:Math.min(1440,Math.max(1,Math.round(Number(document.getElementById('xaPulseSleep')?.value)||120))) };
  const r=await rpc('perception_config',{enabled:on,...prefs});
  toast(r.why);if(r.ok){DB.set('xaPerceptionPrefs',prefs);closeModal();}await sync();
 }
