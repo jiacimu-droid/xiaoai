@@ -210,10 +210,12 @@ export function createWanderWorld(layout) {
     const copy=a=>({node:a.node,x:a.x,y:a.y,z:a.z,yaw:a.yaw,animation:a.animation,moving:a.moving,target:a.route.at(-1)??null});
     return {player:copy(actors.player),companion:copy(actors.companion),companionMode:mode};
   }
-  function visibleChunks(radius=40){
+  function visibleChunksFrom(focus,radius=40){
     if(!finite(radius)||radius<0)throw new Error("Invalid chunk radius");
-    return chunks.filter(c=>Object.values(actors).some(a=>Math.hypot(Math.max(c.minX-a.x,0,a.x-c.maxX),Math.max(c.minZ-a.z,0,a.z-c.maxZ))<=radius)).map(c=>({id:c.id,url:c.url}));
+    const points=focus.filter(a=>a&&finite(a.x)&&finite(a.z));
+    return chunks.filter(c=>points.some(a=>Math.hypot(Math.max(c.minX-a.x,0,a.x-c.maxX),Math.max(c.minZ-a.z,0,a.z-c.maxZ))<=radius)).map(c=>({id:c.id,url:c.url}));
   }
+  function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
-  return {command,tick,snapshot,visibleChunks,drainEvents};
+  return {command,tick,snapshot,visibleChunks,visibleChunksFrom,drainEvents};
 }

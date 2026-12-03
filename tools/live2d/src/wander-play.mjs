@@ -176,7 +176,8 @@ if(config)try{
    const {view,state}=currentPhoto();
    if(!state?.canShoot)return;
 
-   const shot=runtime.takePhoto(photoFrame(view.player,view.companion));
+   const shot=await runtime.takePhoto(photoFrame(view.player,view.companion));
+   if(document.hidden)return;
    const entry=photoRecord(shot?.url);
    if(!entry)throw Error('没能拍到画面，请等街景加载好再拍。');
    localStorage.setItem(PHOTO_KEY,JSON.stringify(entry));

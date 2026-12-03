@@ -1,6 +1,7 @@
 import {createWanderWorld} from "./world-core.mjs";
 import {createWanderRenderer} from "./render-core.mjs";
 import {validateWanderManifest} from "./manifest.mjs";
+import {photoCrop} from "./photo-readback.mjs";
 
 // Host supplies a configured GLTFLoader with its resource base and optional KTX2/Meshopt decoders.
 // All model and decoder files must be packaged locally; no credentials or remote model calls here.
@@ -82,48 +83,96 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
   marker.rotation.x=-Math.PI/2;marker.visible=false;scene.add(marker);
   const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent,frameLighting,hasShadows:shadows});
   let closed=false,paused=false,raf=0,last=0,contextLost=false;
+  let photoTask=null,fastPhoto=true;
   function resize(){
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
     camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);
   }
   function loop(t){
     if(closed||paused||contextLost)return;
+    // Do not queue new GPU draws in front of the photograph's readback.
+    // DOM/UI still paints, and we do not fast-forward physics afterwards.
+    if(photoTask?.pendingGPU){last=t;raf=requestAnimationFrame(loop);return;}
     if(last===0||t-last>=1000/30-1){
       view.frame(last===0?0:(t-last)/1000);last=t;
     }
     raf=requestAnimationFrame(loop);
   }
   function takePhoto(frame){
-    if(closed||paused||contextLost||!frame)return null;
+    if(closed||paused||contextLost||!frame||photoTask)return null;
     const t=performance.now(),marked=marker.visible;
-    marker.visible=false;
+    const task=new AbortController();
+    photoTask=task;marker.visible=false;
+    let result;
     try{
-      return view.capturePhoto(frame,(source,stats)=>{
-        const w=source.width,h=source.height,aspect=16/9;
-        if(w<2||h<2)return null;
-        const sw=Math.min(w,h*aspect),sh=Math.min(h,w/aspect);
+      result=view.capturePhoto(frame,(source,stats)=>{
+        const crop=photoCrop(source.width,source.height);
+        if(!crop)return null;
         const output=document.createElement('canvas');
-        output.width=Math.max(1,Math.min(880,Math.floor(sw)));
-        output.height=Math.max(1,Math.round(output.width/aspect));
-        const context=output.getContext('2d',{alpha:false});
-        if(!context)return null;
-        // Copy synchronously, before WebGL clears the displayed drawing buffer.
-        context.drawImage(source,(w-sw)/2,(h-sh)/2,sw,sh,0,0,output.width,output.height);
-        return {url:output.toDataURL('image/jpeg',.84),stats:{...stats,ms:performance.now()-t}};
+        output.width=Math.min(880,crop.w);
+        output.height=Math.max(1,Math.round(output.width*9/16));
+        const ctx=output.getContext('2d',{alpha:false});
+        if(!ctx)return null;
+        const encode=(mode,submitMs)=>new Promise(resolve=>{
+          // The visible game canvas is no longer involved in encoding.
+          output.toBlob(blob=>{
+            if(!blob||closed||contextLost||task.signal.aborted){resolve(null);return;}
+            const reader=new FileReader();
+            reader.onload=()=>resolve(task.signal.aborted?null:
+              {url:reader.result,stats:{...stats,mode,submitMs,ms:performance.now()-t}});
+            reader.onerror=reader.onabort=()=>resolve(null);
+            reader.readAsDataURL(blob);
+          },'image/jpeg',.84);
+        });
+        if(fastPhoto&&typeof globalThis.createImageBitmap==='function'){
+          try{
+            // This same-task call takes ownership of the pixels from the shot,
+            // before the WebGL canvas can discard its drawing buffer.
+            const pending=createImageBitmap(source,crop.x,crop.y,crop.w,crop.h,{
+              resizeWidth:output.width,resizeHeight:output.height,resizeQuality:'high',
+            });
+            const submitMs=performance.now()-t;
+            task.pendingGPU=true;
+            return pending.catch(err=>{
+              if(!task.signal.aborted)fastPhoto=false;
+              throw err;
+            }).finally(()=>{task.pendingGPU=false;}).then(bitmap=>{
+              try{
+                if(task.signal.aborted)return null;
+                ctx.drawImage(bitmap,0,0);
+                return encode('bitmap',submitMs);
+              }finally{bitmap.close?.();}
+            });
+          }catch{fastPhoto=false;}
+        }
+        // Old WebViews still get the same shot, copied during its render turn.
+        ctx.drawImage(source,crop.x,source.height-crop.y-crop.h,crop.w,crop.h,0,0,output.width,output.height);
+        return encode('compat',performance.now()-t);
       });
-    }finally{marker.visible=marked;}
+    }catch(error){result=Promise.reject(error);}
+    finally{marker.visible=marked;}
+    let cancel;
+    const stopped=new Promise(resolve=>{
+      cancel=()=>resolve(null);
+      if(task.signal.aborted)cancel();else task.signal.addEventListener('abort',cancel,{once:true});
+    });
+    const timeout=setTimeout(()=>{if(task.pendingGPU)fastPhoto=false;task.abort();},9000);
+    return Promise.race([Promise.resolve(result),stopped]).finally(()=>{
+      clearTimeout(timeout);task.signal.removeEventListener('abort',cancel);
+      if(photoTask===task)photoTask=null;
+    });
   }
   function stop(){cancelAnimationFrame(raf);last=0;}
   function setPaused(value){
-    if(closed)return;paused=!!value;stop();
+    if(closed)return;paused=!!value;if(paused)photoTask?.abort();stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
-  function lost(e){e.preventDefault();contextLost=true;stop();onError({id:"webgl",error:"WebGL context lost; waiting for restore"});}
+  function lost(e){e.preventDefault();contextLost=true;photoTask?.abort();stop();onError({id:"webgl",error:"WebGL context lost; waiting for restore"});}
   function restored(){contextLost=false;if(!closed&&!paused){stop();raf=requestAnimationFrame(loop);}}
   const observer=new ResizeObserver(resize);
   function dispose(){
-    if(closed)return;closed=true;stop();observer.disconnect();
+    if(closed)return;closed=true;photoTask?.abort();stop();observer.disconnect();
     document.removeEventListener("visibilitychange",visibility);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);

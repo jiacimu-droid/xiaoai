@@ -70,6 +70,11 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     rec.status="loading";active++;
     Promise.resolve().then(()=>loader.loadAsync(rec.url)).then(gltf=>{
       if(closed||records.get(rec.id)!==rec){disposeTree(gltf.scene);return;}
+      if(!rec.wanted&&time-rec.lastWanted>=unloadDelay){
+        // A decode cannot be canceled safely. Do not install a late chunk
+        // now behind the camera; it can be requested again when needed.
+        records.delete(rec.id);disposeTree(gltf.scene);return;
+      }
       rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
       flagShadows(rec.root,false);
     }).catch(e=>{
@@ -83,8 +88,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       if(rec.wanted&&(rec.status==="queued"||(rec.status==="failed"&&time>=rec.retryAt)))loadChunk(rec);
     }
   }
-  function updateChunks(){
-    const wanted=new Map(world.visibleChunks(radius).map(c=>[c.id,c]));
+  function updateChunks(player=world.snapshot().player){
+    // Rendering follows the player and current camera. The companion's
+    // complete navigation/terrain remains resident in the simulation.
+    const wanted=new Map(world.visibleChunksFrom([player,camera.position],radius).map(c=>[c.id,c]));
     for(const [id,c] of wanted){
       let rec=records.get(id);
       if(!rec){
@@ -96,7 +103,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     for(const [id,rec] of records){
       if(wanted.has(id))continue;
       rec.wanted=false;
-      if(time-rec.lastWanted<unloadDelay)continue;
+      if(rec.status!=="queued"&&time-rec.lastWanted<unloadDelay)continue;
       if(rec.root){scene.remove(rec.root);disposeTree(rec.root);if(hasShadows)renderer.shadowMap.needsUpdate=true;}
       records.delete(id);errors.delete(id);
     }
@@ -121,7 +128,6 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     time+=dt;world.tick(dt);
     const snap=world.snapshot();
     syncActor("player",snap.player,dt);syncActor("companion",snap.companion,dt);
-    updateChunks();
     const p=snap.player,h=1.23;
     frameLighting(p);
     if(hasShadows&&(snap.player.moving||snap.companion.moving))renderer.shadowMap.needsUpdate=true;
@@ -133,6 +139,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     camera.position.y+=(ty-camera.position.y)*blend;
     camera.position.z+=(tz-camera.position.z)*blend;
     camera.lookAt(p.x,p.y+h,p.z);
+    updateChunks(p);
     for(const e of world.drainEvents())onEvent(e);
     renderer.render(scene,camera);
   }
