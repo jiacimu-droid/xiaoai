@@ -654,7 +654,7 @@ final class FloatingWindow {
             if (!nextId.equals(replyId) || !TextUtils.equals(message.getText(), text)) {
                 replyId = nextId;
                 message.setText(text);
-                messages.post(() -> messages.scrollTo(0, message.getHeight() - messages.getHeight()));
+                messages.post(() -> messages.scrollTo(0, 0));
             }
         }
 
