@@ -37,6 +37,7 @@ public final class MainActivity extends Activity {
                 backgroundPulse(role,revision);
                 return;
             }
+            final long delivery=perceptionDue?CompanionPulseService.pendingDelivery(role,revision):0;
             PhoneService service=PhoneService.instance;
             if(service==null||!CompanionPulseService.isSharing(role,session,pkg)){
                 if(perceptionDue)backgroundPulse(role,revision);
@@ -53,7 +54,7 @@ public final class MainActivity extends Activity {
                 CompanionPulseService.shareFeedback("已获取真实画面");
                 JSONObject event=PhoneService.json("role",role,"source","screen","session",session,
                     "image",frame.optString("image"),"at",System.currentTimeMillis(),
-                    "perceptionDue",perceptionDue,"revision",revision,"delivery",perceptionDue?CompanionPulseService.pendingDelivery(role,revision):0);
+                    "perceptionDue",perceptionDue,"revision",revision,"delivery",delivery);
                 web.evaluateJavascript("window.XaPerception?.pulse("+event.toString()+")",null);
             });
         }
