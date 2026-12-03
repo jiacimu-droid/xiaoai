@@ -147,9 +147,9 @@ async function runAutoReply(c){
    c._typing=false;
    if(!chatVisible(c))c.unread=(c.unread||0)+parts.length;
    save();
-   if(document.hidden)try{
+   try{
     const preview=parts.filter(p=>p.type==='text'||p.type==='voice').map(p=>String(p.content||'')).join(' ').slice(0,120);
-    window.xaNotifyPost?.(c.remark||c.name,preview||'收到新消息','chat');
+    window.xaNotifyPost?.(c.remark||c.name,preview||'收到新消息',chatVisible(c)?'chat_visible':'chat');
    }catch(e){}
    if(chatVisible(c))renderMsgs();
    else{
