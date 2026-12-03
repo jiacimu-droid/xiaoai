@@ -229,6 +229,10 @@ public final class MainActivity extends Activity {
                     String raw=msg.getData(); if(raw==null||raw.length()>230000)return;
                     JSONObject req=new JSONObject(raw);
                     String event=req.optString("event");
+                    if("wander_street_open".equals(event)){
+                        runOnUiThread(()->startActivity(new Intent(this,com.companion.wander.PrivateWanderActivity.class)));
+                        return;
+                    }
                     if("town_orientation".equals(event)){boolean enabled=req.optBoolean("enabled");runOnUiThread(()->setTownLandscape(enabled));return;}
                     if("night_market_fullscreen".equals(event)){boolean enabled=req.optBoolean("enabled");runOnUiThread(()->setNightMarketMode(enabled));return;}
                     if("floating_state".equals(event)||"floating_caption".equals(event)){

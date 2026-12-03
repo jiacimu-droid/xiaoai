@@ -35,10 +35,27 @@ export function createWanderWorld(layout) {
     }
     return null;
   }
+  // Free motion only on authored ground footprints; buildings and map borders
+  // block the capsule. Discrete substeps prevent tunnelling even off the path graph.
+  const rectangles=r=>Array.isArray(r)?r.filter(v=>Array.isArray(v)&&v.length===4&&v.every(finite)&&v[0]<v[1]&&v[2]<v[3]):[];
+  const walkable=rectangles(layout.terrain?.walkable), obstacles=rectangles(layout.terrain?.obstacles);
+  const radius=.26;
+  const allowed=(x,z)=>walkable.some(([a,b,c,d])=>x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius)&&
+    !obstacles.some(([a,b,c,d])=>x>a-radius&&x<b+radius&&z>c-radius&&z<d+radius);
+  function clearLine(a,b){
+    const steps=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.10));
+    for(let i=1;i<=steps;i++)if(!allowed(a.x+(b.x-a.x)*i/steps,a.z+(b.z-a.z)*i/steps))return false;
+    return true;
+  }
+  function nearestReachable(a){
+    let best=null, dist=Infinity;
+    for(const n of nodes.values()){const d=distance(a,n);if(d<dist&&clearLine(a,n)){best=n;dist=d;}}
+    return best;
+  }
   const actors={};
   for(const role of ["player","companion"]){
     const n=get(layout.spawn[role]);
-    actors[role]={node:n.id,x:n.x,y:n.y,z:n.z,yaw:0,route:[],animation:"idle",moving:false,speed:1.65};
+    actors[role]={node:n.id,x:n.x,y:n.y,z:n.z,yaw:0,route:[],animation:"idle",moving:false,speed:1.65,drive:null,offPath:false};
   }
   let mode="follow";
   const events=[];
@@ -46,19 +63,32 @@ export function createWanderWorld(layout) {
     const a=actors[role];if(!a)throw new Error("Invalid actor");
     // Finish the current edge before changing course; never cut through geometry.
     const mid=a.route.length&&distance(a,get(a.node))>0.00001;
-    const base=mid?a.route[0]:a.node;
+    const entry=a.offPath?nearestReachable(a):null;
+    if(a.offPath&&!entry)return false;
+    const base=entry?.id??(mid?a.route[0]:a.node);
     const p=path(base,dest);
     if(p===null)return false;
-    a.route=mid?[base,...p]:p;
+    a.drive=null;
+    a.offPath=false;
+    a.route=mid||entry?[base,...p]:p;
     return true;
   }
   function stop(role){
-    const a=actors[role];
+    const a=actors[role];a.drive=null;
     if(a.route.length&&distance(a,get(a.node))>0.00001)a.route=a.route.slice(0,1);
     else a.route=[];
   }
   function command(role,cmd){
     if(!actors[role]||!cmd||typeof cmd.type!=="string")return false;
+    if(cmd.type==="drive"&&walkable.length){
+      if(!finite(cmd.x)||!finite(cmd.z))return false;
+      const a=actors[role],n=Math.hypot(cmd.x,cmd.z);
+      if(n<.01){a.drive=null;return true;}
+      a.drive={x:cmd.x/Math.max(n,1),z:cmd.z/Math.max(n,1)};
+      a.route=[];a.offPath=true;
+      if(role==="companion")mode="independent";
+      return true;
+    }
     if(cmd.type==="move"){
       if(!nodes.has(cmd.node))return false;
       const ok=route(role,cmd.node);
@@ -73,6 +103,21 @@ export function createWanderWorld(layout) {
   function advance(role,dt){
     const a=actors[role];let budget=a.speed*dt;
     a.moving=false;
+    if(a.drive){
+      const length=Math.hypot(a.drive.x,a.drive.z)*budget;
+      const count=Math.max(1,Math.ceil(length/.08));
+      const dx=a.drive.x*budget/count,dz=a.drive.z*budget/count;
+      for(let i=0;i<count;i++){
+        if(dx&&allowed(a.x+dx,a.z)){a.x+=dx;a.moving=true;}
+        if(dz&&allowed(a.x,a.z+dz)){a.z+=dz;a.moving=true;}
+      }
+      if(a.moving)a.yaw=Math.atan2(a.drive.x,a.drive.z);
+      let best=null,dist=Infinity;
+      for(const n of nodes.values()){const d=distance(a,n);if(d<dist){best=n;dist=d;}}
+      if(best)a.node=best.id;
+      a.animation=a.moving?(a.speed>2?"run":"walk"):"idle";
+      return;
+    }
     while(a.route.length&&budget>0){
       const dest=get(a.route[0]),d=distance(a,dest);
       if(d>0.000001){

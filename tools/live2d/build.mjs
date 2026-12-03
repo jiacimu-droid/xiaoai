@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 
 const here = dirname(fileURLToPath(import.meta.url))
-execFileSync(process.execPath,['--test',resolve(here,'..','wander','archive.test.mjs')],{stdio:'inherit'})
+execFileSync(process.execPath,['--test',resolve(here,'..','wander','archive.test.mjs'),resolve(here,'..','wander','adventure.test.mjs')],{stdio:'inherit'})
 await build({
   entryPoints: [resolve(here, 'src', 'stage.js')],
   bundle: true,
@@ -18,3 +18,5 @@ await build({
 
 // Build the independent offline Wander asset converter into the APK.
 await build({entryPoints:[resolve(here,'src','wander-lab.mjs')],bundle:true,minify:true,format:'iife',target:['chrome100'],outfile:resolve(here,'..','..','app','src','main','assets','wander','lab.js'),sourcemap:false,logLevel:'info'})
+
+await build({entryPoints:[resolve(here,'src','wander-play.mjs')],bundle:true,minify:true,format:'iife',target:['chrome100'],outfile:resolve(here,'..','..','app','src','main','assets','wander','play.js'),sourcemap:false,logLevel:'info'})
