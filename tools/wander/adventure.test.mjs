@@ -95,3 +95,16 @@ test('the street letter requires real positions, two people, and deliberate inte
  assert.deepEqual(end,{progress:4});
  assert.equal(createStreetStory(nodes,end.progress).inspect(clue,2).verb,null);
 });
+
+import {stickVector,cameraDrive} from './touch-drive.mjs';
+test('mobile analog dead zone, bounded diagonal and camera-relative drive',()=>{
+ assert.deepEqual(stickVector(2,3,32),{x:0,z:0});
+ const tip=stickVector(84,84,32);
+ assert.ok(Math.abs(Math.hypot(tip.x,tip.z)-1)<1e-8);
+ const slow=stickVector(16,0,32);
+ assert.ok(slow.x>.25&&slow.x<.5);
+ const left=cameraDrive(0,-1,Math.PI/2);
+ assert.ok(Math.abs(left.x+1)<1e-8&&Math.abs(left.z)<1e-8);
+ const diagon=cameraDrive(1,1,.38);
+ assert.ok(Math.abs(Math.hypot(diagon.x,diagon.z)-1)<1e-8);
+});

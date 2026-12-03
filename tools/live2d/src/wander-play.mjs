@@ -4,6 +4,7 @@ import {mountWander} from '../../wander/runtime.mjs';
 import {createLanternWalk} from '../../wander/puzzle.mjs';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from '../../wander/role-bridge.mjs';
 import {createStreetStory} from '../../wander/street-story.mjs';
+import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
 async function playLocalStreet(){
 const $=s=>document.querySelector(s),canvas=$('#view'),controls=[...document.querySelectorAll('button')];
 controls.forEach(b=>b.disabled=true);
@@ -72,7 +73,7 @@ if(config)try{
  // by the local map and must refer to nodes verified by the game.
  const ids=new Set(config.layout.nodes.map(n=>n.id));
  const places=new Map();
- const routeButtons=$('.dock');
+ const routeButtons=$('.routeButtons');
  if(Array.isArray(config.layout.destinations)&&routeButtons){
   for(const item of config.layout.destinations.slice(0,4)){
    if(!item||typeof item.label!=='string'||item.label.trim().length===0||item.label.length>12||!ids.has(item.id)||places.has(item.id))continue;
@@ -80,7 +81,7 @@ if(config)try{
    const b=document.createElement('button');
    b.textContent=item.label.trim();
    b.dataset.node=item.id;
-   routeButtons.insertBefore(b,$('#follow'));
+   routeButtons.append(b);
    controls.push(b);
   }
  }
@@ -98,7 +99,7 @@ if(config)try{
   try{localStorage.setItem(storyKey,JSON.stringify(story.serialize()));}
   catch{roleNotice('这次纪念册写入失败，离开后可能无法保留进度。');}
   $('#storyLine').hidden=false;$('#storyLine').textContent=storyText[next.index-1];
-  if(next.index===4){journal.hidden=false;book.showModal();}
+  if(next.index===4){stopDrive();journal.hidden=false;book.showModal();}
   updateHUD();
  };
  help.onclick=()=>{
@@ -107,38 +108,81 @@ if(config)try{
   requestGeneration++;arrival=null;
   if(!runtime.command('companion',{type:'move',node:side.partnerNode}))roleNotice('同伴现在走不到那个落脚点。');
  };
- journal.onclick=()=>book.showModal();
+ journal.onclick=()=>{stopDrive();book.showModal();};
  $('#closeBook').onclick=()=>book.close();
- let point=null, pinch=null, cameraYaw=-1.02;
- runtime.orbit(cameraYaw,-.08);
- const points=new Map();
- const separation=()=>Math.hypot(...[...points.values()].slice(0,2).reduce((a,p,i)=>i?[a[0]-p.x,a[1]-p.y]:[p.x,p.y],[]));
- canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,{x:e.clientX,y:e.clientY});point={x:e.clientX,y:e.clientY};pinch=points.size>=2?separation():null});
- canvas.addEventListener('pointermove',e=>{if(!points.has(e.pointerId))return;points.set(e.pointerId,{x:e.clientX,y:e.clientY});if(points.size>=2){let next=separation();if(pinch!==null)runtime.zoom((pinch-next)*.014);pinch=next;return}if(point){const turn=(point.x-e.clientX)*.008;cameraYaw+=turn;runtime.orbit(turn,(e.clientY-point.y)*.008);}point={x:e.clientX,y:e.clientY};});
- const end=e=>{points.delete(e.pointerId);point=null;pinch=null;};
- canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
- canvas.addEventListener('wheel',e=>{e.preventDefault();runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
- for(const b of controls){
-  if(b.dataset.role)b.onclick=()=>{runtime.command(actor,{type:'drive',x:0,z:0});actor=b.dataset.role;for (const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
-  if(b.dataset.node)b.onclick=()=>{if(actor==='companion'){requestGeneration++;arrival=null;}runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node});};
+ let pinch=null,cameraYaw=-1.02,point=null,stickId=null,stickOrigin=null,manual=false;
+ const keys=new Map(),points=new Map(),stick=$('#stick'),thumb=$('#stickThumb');
+ let analog={x:0,z:0};
+ const separation=()=>{const [a,b]=points.values();return b?Math.hypot(a.x-b.x,a.y-b.y):null;};
+ const isMoving=()=>Math.hypot(analog.x,analog.z)>.01||keys.size>0;
+ function applyDrive(){
+  let x=analog.x,z=analog.z;for(const [dx,dz] of keys.values()){x+=dx;z+=dz;}
+  const active=Math.hypot(x,z)>.01;
+  if(active&&actor==='companion'&&!manual){requestGeneration++;arrival=null;}
+  if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
+  manual=active;
  }
- $('#follow').onclick=()=>{requestGeneration++;arrival=null;runtime.command('companion',{type:'follow'});};
+ function stopDrive(){
+  const id=stickId;stickId=null;stickOrigin=null;analog={x:0,z:0};keys.clear();thumb.style.transform='';stick.dataset.active='false';
+  if(id!==null&&stick.hasPointerCapture(id))stick.releasePointerCapture(id);
+  applyDrive();
+ }
+ runtime.orbit(cameraYaw,-.06);
+ // A stick finger never enters this pointer map, so the other hand can orbit
+ // during movement, and a third finger can pinch without commandeering the stick.
+ canvas.onpointerdown=e=>{
+  if(e.button!==0)return;
+  canvas.setPointerCapture(e.pointerId);
+  points.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  point=points.size===1?points.get(e.pointerId):null;
+  pinch=separation();
+ };
+ canvas.onpointermove=e=>{
+  if(!points.has(e.pointerId))return;
+  const next={x:e.clientX,y:e.clientY};points.set(e.pointerId,next);
+  if(points.size>1){const d=separation();if(pinch!==null&&d!==null)runtime.zoom(Math.max(-1.5,Math.min(1.5,(pinch-d)*.014)));pinch=d;return;}
+  if(point){const turn=(point.x-next.x)*.008;cameraYaw=(cameraYaw+turn)%(2*Math.PI);runtime.orbit(turn,(next.y-point.y)*.008);if(isMoving())applyDrive();}
+  point=next;
+ };
+ const endCamera=e=>{if(!points.delete(e.pointerId))return;point=points.size===1?points.values().next().value:null;pinch=separation();};
+ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=endCamera;
+ canvas.addEventListener('wheel',e=>{e.preventDefault();runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
+ stick.onpointerdown=e=>{
+  if(e.button!==0||stickId!==null||book.open)return;
+  const rect=stick.getBoundingClientRect(),radius=Math.max(15,rect.width*.34);
+  stickId=e.pointerId;stickOrigin={x:e.clientX,y:e.clientY,radius};
+  stick.setPointerCapture(stickId);stick.dataset.active='true';
+ };
+ stick.onpointermove=e=>{
+  if(e.pointerId!==stickId)return;
+  const {x,y,radius}=stickOrigin, dx=e.clientX-x,dz=e.clientY-y;
+  analog=stickVector(dx,dz,radius);
+  thumb.style.transform='translate('+analog.x*radius+'px,'+analog.z*radius+'px)';
+  applyDrive();
+ };
+ const releaseStick=e=>{
+  if(e.pointerId!==stickId)return;
+  stickId=null;stickOrigin=null;analog={x:0,z:0};thumb.style.transform='';stick.dataset.active='false';
+  applyDrive();
+ };
+ stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=releaseStick;
+ const routes=$('#routes'),toggle=$('#routesToggle');
+ function showRoutes(show){routes.hidden=!show;toggle.setAttribute('aria-expanded',String(show));}
+ toggle.onclick=()=>{stopDrive();showRoutes(routes.hidden);};
+ $('#hideHud').onclick=()=>{stopDrive();showRoutes(false);$('#chrome').classList.add('clean');$('#restore').hidden=false;$('#restore').focus();};
+ $('#restore').onclick=()=>{$('#chrome').classList.remove('clean');$('#restore').hidden=true;$('#hideHud').focus();};
+ for(const b of controls){
+  if(b.dataset.role)b.onclick=()=>{stopDrive();actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
+  if(b.dataset.node)b.onclick=()=>{stopDrive();if(actor==='companion'){requestGeneration++;arrival=null;}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
+ }
+ $('#follow').onclick=()=>{stopDrive();requestGeneration++;arrival=null;runtime.command('companion',{type:'follow'});showRoutes(false);};
  $('#sprint').onclick=()=>{running=!running;$('#sprint').setAttribute('aria-pressed',String(running));for(const role of ['player','companion'])runtime.command(role,{type:running?'run':'walk'});};
  $('#zoomIn').onclick=()=>runtime.zoom(-.9);$('#zoomOut').onclick=()=>runtime.zoom(.9);
- const held=new Map();
- function applyDrive(){
-  let x=0,z=0;for(const v of held.values()){x+=v[0];z+=v[1];}
-  if(actor==='companion'&&(x||z)){requestGeneration++;arrival=null;}
-  runtime.command(actor,{type:'drive',x:x*Math.cos(cameraYaw)+z*Math.sin(cameraYaw),z:-x*Math.sin(cameraYaw)+z*Math.cos(cameraYaw)});
- }
  const compass={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
- addEventListener('keydown',e=>{if(compass[e.key]){e.preventDefault();held.set(e.key,compass[e.key]);applyDrive();}});
- addEventListener('keyup',e=>{if(held.delete(e.key))applyDrive();});
- for(const b of controls.filter(b=>b.dataset.x!==undefined)){
-  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held.set(e.pointerId,[Number(b.dataset.x),Number(b.dataset.z)]);applyDrive();};
-  b.onpointerup=b.onpointercancel=e=>{if(held.delete(e.pointerId))applyDrive();};
- }
- addEventListener('blur',()=>{if(held.size){held.clear();applyDrive();}});
+ addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
+ addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
+ addEventListener('blur',stopDrive);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){stopDrive();points.clear();point=null;pinch=null;}});
  function updateHUD(){
   if(document.hidden)return;
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
@@ -151,11 +195,11 @@ if(config)try{
   journal.hidden=part?.index!==4;
   runtime.mark(nodes.get(part?.node));
   document.body.dataset.chapter=String(part?.index??-1);
-  $('#status').textContent='已载入 '+status.loaded.length+' / '+config.layout.chunks.length+' 片街区 · 拖动旋转，双指缩放';
+  $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';
   document.body.dataset.stage=String(stage);
   const here=places.get(snap.player.node);
   if(here&&snap.player.target===null&&!snap.player.moving){
-   $('#status').textContent='已到达：'+here+' · 拖动旋转，双指缩放';
+   $('#status').textContent='已到达：'+here;
    document.body.dataset.landmark=snap.player.node;
   }else delete document.body.dataset.landmark;
   document.body.dataset.ready=String(status.ready&&status.loaded.length>0);

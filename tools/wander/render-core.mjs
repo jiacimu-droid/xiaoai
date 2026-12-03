@@ -29,7 +29,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   const records=new Map(),actors=new Map();
   let closed=false,ready=false,time=0,active=0;
-  let cameraYaw=0,cameraPitch=.45,cameraDistance=6.5;
+  let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05;
   const errors=new Map();
   function report(id,error){if(closed)return;errors.set(id,String(error?.message??error));onError({id,error:errors.get(id)});}
   async function loadActor(role,config){
@@ -122,7 +122,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const snap=world.snapshot();
     syncActor("player",snap.player,dt);syncActor("companion",snap.companion,dt);
     updateChunks();
-    const p=snap.player,h=1.5;
+    const p=snap.player,h=1.23;
     frameLighting(p);
     if(hasShadows&&(snap.player.moving||snap.companion.moving))renderer.shadowMap.needsUpdate=true;
     const tx=p.x+Math.sin(cameraYaw)*Math.cos(cameraPitch)*cameraDistance;
