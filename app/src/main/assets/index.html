@@ -10,40 +10,9 @@
 </head>
 <body>
 <div id="phone">
-<!-- 開屏密碼鎖：不輸入正確密碼就進不去 -->
-<div id="bootLock" role="group" aria-label="開屏密碼">
-  <div class="bl-wall" id="blWall"></div>
-  <div class="bl-scrim"></div>
-  <div class="bl-top">
-    <div class="bl-time" id="blTime">--:--</div>
-    <div class="bl-date" id="blDate"></div>
-    <div class="bl-hint" id="blHint">請輸入密碼</div>
-    <div class="bl-dots" id="blDots">
-      <div class="bl-dot"></div><div class="bl-dot"></div><div class="bl-dot"></div><div class="bl-dot"></div>
-      <div class="bl-dot"></div><div class="bl-dot"></div><div class="bl-dot"></div><div class="bl-dot"></div>
-    </div>
-  </div>
-  <div class="bl-pad" id="blPad">
-    <div class="bl-key" data-k="1"><b>1</b></div>
-    <div class="bl-key" data-k="2"><b>2</b><i>ABC</i></div>
-    <div class="bl-key" data-k="3"><b>3</b><i>DEF</i></div>
-    <div class="bl-key" data-k="4"><b>4</b><i>GHI</i></div>
-    <div class="bl-key" data-k="5"><b>5</b><i>JKL</i></div>
-    <div class="bl-key" data-k="6"><b>6</b><i>MNO</i></div>
-    <div class="bl-key" data-k="7"><b>7</b><i>PQRS</i></div>
-    <div class="bl-key" data-k="8"><b>8</b><i>TUV</i></div>
-    <div class="bl-key" data-k="9"><b>9</b><i>WXYZ</i></div>
-    <div></div>
-    <div class="bl-key" data-k="0"><b>0</b></div>
-    <div class="bl-key fn" data-k="del">刪除</div>
-  </div>
-</div>
 <script>
-/* v1209 載入守門：整份檔案 6.7 MB，手機網路常常只抓到一半就斷，
-   後面的程式沒進來就會變成「看得到殼、裡面全白」。這段緊排在鎖屏 markup 之後、
-   鎖屏腳本之前，所以它自己一定先到，後面卡住時才輪得到它說話。 */
+/* 載入守門：主程式未完成時顯示載入診斷。 */
 (function () {
-  var bl = document.getElementById('bootLock');
   var t0 = 0, node = null, said = '';
   function alive() {
     /* markup 自己就會把桌面撐開，不能拿「看得到桌面」當主程式活著的證據；
@@ -51,12 +20,6 @@
     if (window.__APP_READY) return 1;
     return (typeof window.renderAll === 'function' && typeof window.openChat === 'function') ? 1 : 0;
   }
-  function unlocked() {
-    if (!bl) return 1;
-    if (bl.style && bl.style.display === 'none') return 1;
-    return String(bl.className).indexOf('off') >= 0 ? 1 : 0;
-  }
-  function lockOn() { try { return !!(bl && bl.__blOn); } catch (e) { return 0; } }
   function drop() { if (node && node.parentNode) node.parentNode.removeChild(node); node = null; said = ''; }
   function mk() {
     var d = document.createElement('div');
@@ -66,7 +29,7 @@
       + 'background:rgba(40,35,30,.95);color:#f6f1e8;border-radius:16px;padding:14px 16px;'
       + 'font-size:13px;line-height:1.65;box-shadow:0 10px 30px rgba(0,0,0,.35);font-family:inherit';
     d.innerHTML = '<div id="lgTx"></div>';
-    /* 掛在 body 最後面，才能蓋過 z-index 同級的鎖屏（鎖屏是 2147483647） */
+    /* 掛在 body 最後面，確保診斷提示可見。 */
     document.body.appendChild(d);
     node = d;
     return d;
@@ -97,99 +60,11 @@
   setInterval(function () {
     if (alive()) { drop(); return; }
     var now = Date.now();
-    /* 鎖屏的 markup 到了、鍵盤腳本卻還沒到 → 按了沒反應的那種卡住 */
-    if (bl && !lockOn() && !unlocked()) {
-      if (!t0) { t0 = now; return; }
-      if (now - t0 > 9000) hard('連密碼鍵盤都還沒載進來');
-      return;
-    }
-    if (!unlocked()) { t0 = 0; return; }
     if (!t0) { t0 = now; return; }
     var dt = now - t0;
-    if (dt > 12000) hard('解鎖後的程式沒下載完');
+    if (dt > 12000) hard('主程式沒下載完');
     else if (dt > 2500) soft();
   }, 600);
-})();
-</script>
-<script>
-/* ===== 開屏密碼鎖 =====
-   這段一定要緊跟在鎖屏 markup 後面：整份檔 3.5MB，手機網路要抓好久，
-   擺在檔尾就會出現「看得到鎖屏、按不到鍵盤」。圓點與鍵盤已寫死在 HTML，
-   下載到這裡（約 250KB）就能按。密碼改數字就改 PWD。 */
-(function () {
-  var PWD = '20201116';
-  var el = document.getElementById('bootLock');
-  if (!el || el.__blOn) return;
-  el.__blOn = 1;
-  var hint = document.getElementById('blHint'),
-      dots = document.getElementById('blDots'),
-      pad = document.getElementById('blPad'),
-      wall = document.getElementById('blWall'),
-      tEl = document.getElementById('blTime'),
-      dEl = document.getElementById('blDate');
-  var buf = '', locked = true;
-  var ds = [].slice.call(dots.querySelectorAll('.bl-dot'));
-
-  /* 壁紙沿用美化裡那張桌面壁紙；DB 還沒定義就等一下再讀，讀不到就用預設漸層 */
-  var tries = 0;
-  function pickWp() {
-    tries++;
-    try {
-      if (typeof DB === 'undefined') { if (tries < 40) setTimeout(pickWp, 200); return; }
-      var wp = DB.get('wp', 'none');
-      if (wp && wp !== 'none' && wp.length < 4000000) {
-        wall.style.backgroundImage = (/^(url|linear-gradient|radial-gradient)/.test(wp)) ? wp : 'url("' + wp + '")';
-      }
-    } catch (e) {}
-  }
-  pickWp();
-
-  var WK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-  function tick() {
-    try {
-      var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
-      if (tEl) tEl.textContent = z(d.getHours()) + ':' + z(d.getMinutes());
-      if (dEl) dEl.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + WK[d.getDay()];
-    } catch (e) {}
-  }
-  tick(); setInterval(tick, 10000);
-
-  function draw() { for (var i = 0; i < ds.length; i++) ds[i].className = 'bl-dot' + (i < buf.length ? ' f' : ''); }
-  function say(txt, err) { if (hint) { hint.className = 'bl-hint' + (err ? ' err' : ''); hint.textContent = txt; } }
-
-  function ok() {
-    locked = false; say('', false);
-    el.classList.add('off');
-    setTimeout(function () { el.style.display = 'none'; }, 380);
-  }
-  function bad() {
-    say('密碼錯誤，再試一次', true);
-    el.classList.add('shake');
-    setTimeout(function () { el.classList.remove('shake'); }, 440);
-    setTimeout(function () { buf = ''; draw(); }, 460);
-  }
-  function press(k) {
-    if (!locked) return;
-    if (k === 'del') { buf = buf.slice(0, -1); draw(); say('請輸入密碼', false); return; }
-    if (!/^[0-9]$/.test(k) || buf.length >= PWD.length) return;
-    buf += k; draw(); say('請輸入密碼', false);
-    if (buf.length === PWD.length) {
-      var good = buf === PWD;
-      setTimeout(function () { if (!locked) return; if (good) ok(); else bad(); }, 180);
-    }
-  }
-  pad.addEventListener('click', function (e) {
-    var b = e.target && e.target.closest ? e.target.closest('.bl-key') : null;
-    if (b && b.getAttribute('data-k')) press(b.getAttribute('data-k'));
-  });
-  document.addEventListener('keydown', function (e) {
-    if (!locked) return;
-    if (/^[0-9]$/.test(e.key)) { press(e.key); return; }
-    if (e.key === 'Backspace') { press('del'); return; }
-    if (e.key === 'Enter' && buf.length === PWD.length) { if (buf === PWD) ok(); else bad(); }
-    e.preventDefault();
-  }, true);
-  draw();
 })();
 </script>
 <div id="statusbar"><span id="clock">08:17</span><span>治癒手機</span></div>
