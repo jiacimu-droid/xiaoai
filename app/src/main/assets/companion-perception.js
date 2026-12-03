@@ -51,8 +51,18 @@ function wakeMinutes(value){
 async function adjust(c,revision,choice){
  return rpc('perception_adjust',{role:String(c.id),revision,...choice});
 }
+let lastNativeDelivery=0;
 async function pulse(event){
  if(!await sync())return;
+ const delivery=Number(event.delivery||0);
+ if(delivery>0){
+  // A native retry may arrive after the first invocation has already begun.
+  // Acknowledge again, but never spend model tokens on the same delivery twice.
+  if(!enabledFor(role(event.role)||{},event.revision))return;
+  rpc('perception_ack',{role:String(event.role),revision:event.revision,delivery}).catch(()=>{});
+  if(delivery<=lastNativeDelivery)return;
+  lastNativeDelivery=delivery;
+ }
  const c=role(event.role),cfg=activeApi();
  if(!c||c.blocked||!cfg||c._replying||c._q>0||typeof callPhase!=='undefined'&&callPhase==='connected')return;
  /* v1222：這段時間是這個角色自己設定的睡眠時段，後台感知不替他半夜發消息；
