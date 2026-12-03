@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createPairMotion} from './pair-motion.mjs';
+import {createWanderWorld,createWalkSurface} from './world-core.mjs';
+import {createHandholdInvitation,handholdStation} from './handhold.mjs';
+const p=(id,x,z)=>({id,x,y:.17,z});
+const pa=p('a',7.10,1.4),pb=p('b',7.10,2.27),ea=p('ea',1,1.4),eb=p('eb',1,2.27),hub=p('hub',3,.6);
+const deck={x:0,z:0,dx:.5,dz:.5,width:18,depth:8,cm:Array(144).fill(17)};
+const terrain={walkable:[[0,8.5,0,3.5]],obstacles:[],deck};
+const layout={terrain,nodes:[pa,pb,ea,eb,hub],edges:[['ea','hub'],['eb','hub'],['a','hub'],['b','hub']],
+ spawn:{player:'a',companion:'b'},chunks:[{id:'next_street_details',url:'models/nextstreet_original_props.glb',minX:0,maxX:8.5,minZ:0,maxZ:3.5}]};
+const appearance={handwalk:{chunk:'next_street_details',player:'a',companion:'b',endPlayer:'ea',endCompanion:'eb',yaw:-Math.PI/2}};
+const lane=handholdStation({layout,appearance},'walk').tracks;
+const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
+test('walk invitation never treats standing acceptance as consent to travel',()=>{
+ const invitation=createHandholdInvitation();
+ let token=invitation.issue('role','real','walk');
+ assert.equal(invitation.settle(token,{mode:'role',role:'real',action:'holdhands',intent:'walk',ready:true}),'invalid');
+ token=invitation.issue('role','real','walk');
+ invitation.cancel();
+ assert.equal(invitation.settle(token,{mode:'role',role:'real',action:'walkhands',intent:'walk',ready:true}),'stale');
+ token=invitation.issue('role','real','walk');
+ assert.equal(invitation.settle(token,{mode:'role',role:'real',action:'walkhands',intent:'walk',ready:true}),'accept');
+ assert.equal(handholdStation({layout,appearance}),null,'old standalone kind stays independent');
+});
+test('pair stays in place until accepted, walks both bodies and arrives exactly once',()=>{
+ const w=createWanderWorld(layout),start=w.snapshot();
+ w.tick(.1);assert.deepEqual(w.snapshot(),start);
+ assert(w.beginPairWalk(lane));assert(!w.beginPairWalk(lane));
+ w.tick(5);assert(Math.abs(w.snapshot().player.x-(pa.x-.078))<1e-8);
+ for(let i=0;i<120;i++){
+  w.tick(.1);const {player,companion}=w.snapshot();
+  assert(Math.abs(distance(player,companion)-.87)<1e-8);
+ }
+ assert.equal(w.pairStatus().kind,'arrived');assert.equal(w.snapshot().player.x,ea.x);
+ assert.equal(w.snapshot().companion.x,eb.x);assert.equal(w.snapshot().player.moving,false);
+ assert.equal(w.snapshot().companion.animation,'idle');
+});
+test('walk restores independent controls instantly on either actor taking over or leaving',()=>{
+ for(const [role,cmd] of [['player',{type:'drive',x:1,z:0}],['companion',{type:'move',node:'hub'}],['player',null]]){
+  const w=createWanderWorld(layout);
+  assert(w.beginPairWalk(lane));for(let i=0;i<12;i++)w.tick(.1);
+  const before=w.snapshot();
+  assert(cmd?w.command(role,cmd):w.stopPairWalk());
+  assert.equal(w.pairStatus().kind,'cancelled');
+  assert.equal(w.snapshot().player.x,before.player.x);assert.equal(w.snapshot().companion.x,before.companion.x);
+  w.tick(.1);assert.equal(w.pairStatus().kind,'cancelled');
+  if(!cmd)assert.equal(w.snapshot().player.x,before.player.x);
+ }
+});
+test('missing ground samples and new obstacles stop both at the last accepted position',()=>{
+ const actual=createWalkSurface(terrain);let blocked=false;
+ const clock=createPairMotion({surface:{...actual,allowed:(x,z)=>!blocked&&actual.allowed(x,z)}});
+ assert(clock.begin(lane,createWanderWorld(layout).snapshot(),true));
+ blocked=true;assert.deepEqual(clock.step(.1),{kind:'blocked'});assert.equal(clock.step(.1),null);
+ assert.equal(handholdStation({layout:{...layout,terrain:{...terrain,obstacles:[[4,4.1,1,3]]}},appearance},'walk'),null);
+});

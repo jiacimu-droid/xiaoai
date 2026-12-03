@@ -1,5 +1,6 @@
 import {handholdStation,handholdState} from './handhold.mjs';
 import {bindHoldingArms,createHandPose} from './hand-pose.mjs';
+import {bindWalkingLegs,createLegPose} from './leg-pose.mjs';
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
@@ -30,21 +31,28 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     renderer.shadowMap.needsUpdate=true;
   }
   const records=new Map(),actors=new Map();
-  const station=handholdStation(manifest),handPose=station?createHandPose(THREE):null;
-  let handPhase="idle",handMix=0,handTime=0,handGap=null,palmGap=null;
+  const stations={hold:handholdStation(manifest),walk:handholdStation(manifest,"walk")};
+  const handPose=(stations.hold||stations.walk)?createHandPose(THREE):null;
+  const legPose=stations.walk?createLegPose(THREE):null;
+  let handPhase="idle",handMode="hold",handMix=0,handTime=0,handGap=null,palmGap=null,walkOutcome=null;
   const canPose=()=>Boolean(handPose&&actors.get("player")?.arms&&actors.get("companion")?.arms);
-  const participants=snap=>handholdState(station,snap,4,[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),canPose());
-  function beginHands(){
-    if(closed||handPhase==="held"||handPhase==="aligning"||!participants(world.snapshot())?.ready)return false;
-    handPose.reset();handPhase="aligning";handMix=0;handTime=0;handGap=null;palmGap=null;return true;
+  const canWalk=()=>Boolean(legPose&&canPose()&&actors.get("player")?.legs&&actors.get("companion")?.legs);
+  const participants=(snap,mode=handMode)=>handholdState(stations[mode],snap,4,
+    records.get(stations[mode]?.chunk)?.status==="loaded"?[stations[mode].chunk]:[],mode==="walk"?canWalk():canPose());
+  function beginHands(intent="hold"){
+    if(closed||!["hold","walk"].includes(intent)||["held","aligning","walking"].includes(handPhase)||
+       !participants(world.snapshot(),intent)?.ready)return false;
+    handPose.reset();legPose?.clearFrame();handMode=intent;handPhase="aligning";handMix=0;
+    handTime=0;handGap=null;palmGap=null;walkOutcome=null;return true;
   }
   function releaseHands(hard=false){
     if(!handPose)return;
+    if(world.stopPairWalk?.())walkOutcome="cancelled";
     handGap=null;palmGap=null;
-    if(!hard&&handMix>.001&&(handPhase==="held"||handPhase==="aligning")){
+    if(!hard&&handMix>.001&&["held","aligning","walking"].includes(handPhase)){
       handPhase="releasing";return;
     }
-    handPhase="idle";handMix=0;handTime=0;handPose.reset();
+    handPhase="idle";handMix=0;handTime=0;handPose.reset();legPose?.clearFrame();
   }
   let closed=false,ready=false,time=0,active=0;
   let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05;
@@ -67,12 +75,14 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       root.scale.setScalar(config.scale??1);
       scene.add(root);
       flagShadows(root,true);
-      actors.set(role,{root,mixer,actions,state:null,yawOffset:config.yawOffset??0,arms:station?bindHoldingArms(root,role):null});
+      actors.set(role,{root,mixer,actions,state:null,yawOffset:config.yawOffset??0,arms:handPose?bindHoldingArms(root,role):null,legs:legPose?bindWalkingLegs(root,role):null});
     }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
   }
-  function syncActor(role,pose,dt,facing){
+  function syncActor(role,pose,dt,facing,dropGoal=0){
     const a=actors.get(role);if(!a)return;
-    a.root.position.set(pose.x,pose.y,pose.z);
+    a.drop=(a.drop??0)+(dropGoal-(a.drop??0))*Math.min(1,dt*13);
+    if(a.drop<.0001)a.drop=0;
+    a.root.position.set(pose.x,pose.y-a.drop,pose.z);
     const target=(facing??pose.yaw)+a.yawOffset;
     const delta=Math.atan2(Math.sin(target-a.root.rotation.y),Math.cos(target-a.root.rotation.y));
     a.root.rotation.y+=delta*Math.min(1,dt*12);
@@ -145,23 +155,45 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const dt=Number.isFinite(seconds)?Math.min(Math.max(0,seconds),.1):0;
     time+=dt;world.tick(dt);
     const snap=world.snapshot();
-    handPose?.clearFrame();
-    let activeHands=handPhase==="aligning"||handPhase==="held"||handPhase==="releasing";
-    if(activeHands&&!participants(snap)?.ready){releaseHands(true);activeHands=false;}
-    syncActor("player",snap.player,dt,activeHands?station.yaw:null);
-    syncActor("companion",snap.companion,dt,activeHands?station.yaw:null);
+    handPose?.clearFrame();legPose?.clearFrame();
+    const station=stations[handMode],pair=world.pairStatus?.()??{kind:"idle"};
+    if(handPhase==="walking"&&pair.kind!=="walking"){
+      walkOutcome=pair.kind==="arrived"?"arrived":pair.kind==="blocked"?"blocked":"cancelled";
+      releaseHands(walkOutcome!=="arrived");
+    }
+    let activeHands=["aligning","held","walking","releasing"].includes(handPhase);
+    const endingWalk=handMode==="walk"&&handPhase==="releasing";
+    const stillPaired=!snap.player.moving&&!snap.companion.moving&&
+      Math.hypot(snap.player.x-snap.companion.x,snap.player.z-snap.companion.z)<.98;
+    if(activeHands&&handPhase!=="walking"&&!(endingWalk&&stillPaired)&&!participants(snap)?.ready){
+      releaseHands(true);activeHands=false;
+    }
+    const sink=handPhase==="walking"?.039*Math.min(1,pair.seconds/.26,pair.remaining/.24):0;
+    syncActor("player",snap.player,dt,activeHands?station.yaw:null,sink);
+    syncActor("companion",snap.companion,dt,activeHands?station.yaw:null,sink);
     if(activeHands){
       const player=actors.get("player"),companion=actors.get("companion");
       const facing=[player,companion].every(a=>Math.abs(Math.sin((a.root.rotation.y-station.yaw-a.yawOffset)*.5))<.075);
       handTime+=dt;
       if(handPhase==="releasing")handMix=Math.max(0,handMix-dt*5);
       else if(facing)handMix=Math.min(1,handMix+dt*4.3);
+      if(handPhase==="walking")legPose.apply(player,companion,snap,pair.seconds,pair.remaining,station.yaw);
       let pose=null;
       if(handMix>0&&facing)pose=handPose.apply(player,companion,handMix,station.yaw);
       if(handPhase==="releasing"&&handMix===0)releaseHands(true);
       else if(handPhase!=="releasing"){
-        if(pose?.contact){handPhase="held";handGap=pose.wristGap;palmGap=pose.palmGap;}
-        else if(handPhase==="held"||handTime>1.35){releaseHands(true);handPhase="unreachable";}
+        if(pose?.contact){
+          handGap=pose.wristGap;palmGap=pose.palmGap;
+          if(handPhase==="aligning"){
+            if(handMode==="walk"){
+              if(world.beginPairWalk?.(station.tracks))handPhase="walking";
+              else{releaseHands(true);handPhase="unreachable";walkOutcome="blocked";}
+            }else handPhase="held";
+          }
+        }else if(handPhase==="walking"||handPhase==="held"||handTime>1.35){
+          const walking=handMode==="walk";releaseHands(true);handPhase="unreachable";
+          if(walking)walkOutcome="blocked";
+        }
       }
     }
     const p=snap.player,h=1.23;
@@ -181,7 +213,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
   function zoom(delta){if(Number.isFinite(delta))cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}
-  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),handStatus:handPhase,handRigReady:canPose(),handGap,palmGap};}
+  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     const shot=new THREE.PerspectiveCamera(36,camera.aspect,.10,110);
@@ -191,7 +223,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const stats={};
     try{
       // Gaze at the lens only for this captured frame; do not rotate physics actors.
-      if(handPhase!=="held")for(const [a] of poses)a.root.rotation.y=Math.atan2(frame.eye.x-a.root.position.x,frame.eye.z-a.root.position.z)+a.yawOffset;
+      if(handPhase!=="held"&&handPhase!=="walking")for(const [a] of poses)a.root.rotation.y=Math.atan2(frame.eye.x-a.root.position.x,frame.eye.z-a.root.position.z)+a.yawOffset;
       renderer.render(scene,shot);
       const r=renderer.info.render;
       stats.calls=r.calls;stats.triangles=r.triangles;

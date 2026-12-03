@@ -7,8 +7,12 @@ export const HOLD_ALTERNATIVES=Object.freeze([
  Object.freeze({id:'holdhands',label:'愿意和玩家并肩牵手'}),
  Object.freeze({id:'wait',label:'暂时不牵手'}),
 ]);
-export function handholdStation(m){
- const l=m?.layout,d=m?.appearance?.handhold;
+export const WALK_ALTERNATIVES=Object.freeze([
+ Object.freeze({id:'walkhands',label:'愿意牵着手慢走到灯下长街'}),
+ Object.freeze({id:'wait',label:'暂时不牵手散步'}),
+]);
+export function handholdStation(m,kind='hold'){
+ const l=m?.layout,d=m?.appearance?.[kind==='walk'?'handwalk':'handhold'];
  if(!l?.terrain||!d||d.chunk!=='next_street_details'||!Number.isFinite(d.yaw)||Math.abs(d.yaw)>Math.PI)return null;
  const c=l.chunks?.find(c=>c.id===d.chunk&&c.url==='models/nextstreet_original_props.glb');
  const player=l.nodes?.find(n=>n.id===d.player),companion=l.nodes?.find(n=>n.id===d.companion);
@@ -18,7 +22,14 @@ export function handholdStation(m){
  if(Math.abs((Math.sin(d.yaw)*dx+Math.cos(d.yaw)*dz)/gap(player,companion))>.14)return null;
  const {allowed,clearLine}=createWalkSurface(l.terrain);
  if(!allowed(player.x,player.z)||!allowed(companion.x,companion.z)||!clearLine(player,companion))return null;
- return {chunk:d.chunk,player,companion,yaw:d.yaw};
+ const station={chunk:d.chunk,player,companion,yaw:d.yaw};
+ if(kind!=='walk')return station;
+ const endP=l.nodes?.find(n=>n.id===d.endPlayer),endC=l.nodes?.find(n=>n.id===d.endCompanion);
+ if(!finite(endP)||!finite(endC)||!within(endP,c)||!within(endC,c)||gap(player,endP)<1||
+    gap(player,endP)>8||gap(companion,endC)>8||
+    !clearLine(player,endP)||!clearLine(companion,endC)||
+    Math.abs(Math.sin((Math.atan2(endP.x-player.x,endP.z-player.z)-d.yaw)*.5))>.045)return null;
+ return {...station,tracks:{player:{start:player,end:endP},companion:{start:companion,end:endC}}};
 }
 export function handholdState(station,view,chapter,loaded=[],rigsReady=false){
  if(!station||!finite(view?.player)||!finite(view?.companion)||chapter!==4)return null;
@@ -31,16 +42,16 @@ export function handholdState(station,view,chapter,loaded=[],rigsReady=false){
 export function createHandholdInvitation(){
  let pending=null,serial=0;
  return {
-  issue(mode,role){
-   if(pending||!['local','role'].includes(mode)||(mode==='role'&&!role))return null;
-   pending={token:++serial,mode,role};
+  issue(mode,role,intent="hold"){
+   if(pending||!['local','role'].includes(mode)||(mode==='role'&&!role)||!['hold','walk'].includes(intent))return null;
+   pending={token:++serial,mode,role,intent};
    return pending.token;
   },
-  settle(token,{mode,role,action,ready}){
-   if(!pending||pending.token!==token||pending.mode!==mode||pending.role!==role)return 'stale';
+  settle(token,{mode,role,action,ready,intent="hold"}){
+   if(!pending||pending.token!==token||pending.mode!==mode||pending.role!==role||pending.intent!==intent)return 'stale';
    pending=null;
    if(!ready)return 'stale';
-   return action==='holdhands'?'accept':action==='wait'?'decline':'invalid';
+   return action===(intent==='walk'?'walkhands':'holdhands')?'accept':action==='wait'?'decline':'invalid';
   },
   cancel(){pending=null;},
   pending(){return pending?.mode??null;},

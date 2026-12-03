@@ -1,3 +1,4 @@
+import {createPairMotion} from './pair-motion.mjs';
 // Shared collision samples for free movement and local map links.
 export function createWalkSurface(terrain) {
   const rectangles=r=>Array.isArray(r)?r.filter(v=>Array.isArray(v)&&v.length===4&&v.every(Number.isFinite)&&v[0]<v[1]&&v[2]<v[3]):[];
@@ -120,6 +121,35 @@ export function createWanderWorld(layout) {
     return Math.max(0,Math.min(amount,(-b-Math.sqrt(discr))/vv-.0001));
   }
   let mode="follow";
+  const pair=createPairMotion({surface:{allowed,clearLine,heightAt}});
+  let pairState={kind:"idle"};
+  function beginPairWalk(lane){
+    if(!Object.values(actors).every(parked)||!pair.begin(lane,snapshot(),true))return false;
+    mode="independent";pairState={kind:"walking",seconds:0,remaining:Infinity};return true;
+  }
+  function stopPairWalk(){
+    if(!pair.step(0,{interrupted:true}))return false;
+    pairState={kind:"cancelled"};
+    for(const a of Object.values(actors)){a.moving=false;a.animation="idle";}
+    return true;
+  }
+  function advancePair(dt){
+    const step=pair.step(dt);if(!step)return false;
+    pairState={kind:step.kind,seconds:step.seconds??0,remaining:step.remaining??0};
+    for(const [role,a] of Object.entries(actors)){
+      if(step.poses){
+        Object.assign(a,step.poses[role]);a.offPath=true;
+        let closest,near=Infinity;
+        for(const n of nodes.values()){
+          const d=distance(a,n);if(d<near){closest=n;near=d;}
+        }
+        if(closest)a.node=closest.id;
+      }
+      a.moving=step.kind==="walking"&&dt>0;
+      a.animation=step.kind==="walking"?"walk":"idle";
+    }
+    return true;
+  }
   const events=[];
   function route(role,dest){
     const a=actors[role];if(!a)throw new Error("Invalid actor");
@@ -147,6 +177,7 @@ export function createWanderWorld(layout) {
       if(!finite(cmd.x)||!finite(cmd.z))return false;
       const a=actors[role],n=Math.hypot(cmd.x,cmd.z);
       if(n<.01){a.drive=null;return true;}
+      stopPairWalk();
       a.drive={x:cmd.x/Math.max(n,1),z:cmd.z/Math.max(n,1)};
       a.yieldTarget=null;
       a.route=[];a.offPath=true;
@@ -155,13 +186,14 @@ export function createWanderWorld(layout) {
     }
     if(cmd.type==="move"){
       if(!nodes.has(cmd.node))return false;
+      stopPairWalk();
       const ok=route(role,cmd.node);
       if(ok&&role==="companion")mode="independent";
       return ok;
     }
-    if(cmd.type==="follow"&&role==="companion"){mode="follow";return true;}
-    if(cmd.type==="wait"){stop(role);if(role==="companion")mode="wait";return true;}
-    if(cmd.type==="run"||cmd.type==="walk"){actors[role].speed=cmd.type==="run"?3.1:1.65;return true;}
+    if(cmd.type==="follow"&&role==="companion"){stopPairWalk();mode="follow";return true;}
+    if(cmd.type==="wait"){stopPairWalk();stop(role);if(role==="companion")mode="wait";return true;}
+    if(cmd.type==="run"||cmd.type==="walk"){stopPairWalk();actors[role].speed=cmd.type==="run"?3.1:1.65;return true;}
     return false;
   }
   function advance(role,dt){
@@ -228,6 +260,7 @@ export function createWanderWorld(layout) {
     if(!finite(seconds)||seconds<0)throw new Error("Invalid frame time");
     // A suspended WebView must not simulate hours of missed frames.
     const dt=Math.min(seconds,0.1);
+    if(advancePair(dt))return;
     const p=actors.player,c=actors.companion;
     advance("player",dt);
     if(mode==="follow"&&!(spacing&&(c.yieldTarget||p.blockedByActor&&stepAside(p,c)))){
@@ -263,5 +296,5 @@ export function createWanderWorld(layout) {
   }
   function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
-  return {command,tick,snapshot,visibleChunks,visibleChunksFrom,drainEvents};
+  return {command,tick,snapshot,visibleChunks,visibleChunksFrom,drainEvents,beginPairWalk,stopPairWalk,pairStatus:()=>({...pairState})};
 }

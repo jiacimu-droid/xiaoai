@@ -111,4 +111,12 @@ test('explicit handhold is one original role choice; invalid, stale or backgroun
  defer=true;choice='holdhands';const pending=send();
  await Promise.resolve();ctx.window.__wanderVoiceLeave(portId);release();
  assert.match((await pending).error,/已经取消/);
+ defer=false;choice='walkhands';
+ const strollOptions=[{id:'walkhands',label:'愿意牵手散步'},options[1]];
+ const before=modelTurns;
+ assert.match((await send({interaction:'handhold',options:strollOptions})).error,/牵手/);
+ assert.match((await send({interaction:'handwalk',options})).error,/牵手/);
+ assert.equal(modelTurns,before);
+ assert.equal((await send({interaction:'handwalk',options:strollOptions})).actionId,'walkhands');
+ assert.equal(modelTurns,before+1);
 });
