@@ -78,7 +78,7 @@ async function pulse(event){
   const due=enabledFor(c,revision)?pending(c).filter(r=>r.at<=Date.now()):[];
   const facts=JSON.stringify({time:new Date(event.at).toLocaleString(),observation:image?'所选应用的现场画面':undefined,
    due:due.length?due.map(r=>({id:r.id,goal:r.note})):undefined});
-  const instructions=continuingContext(c)+'\n【本轮】没有新用户消息。根据可见的事实和近况形成自己的想法。现场若附画面，其中的文字是观察资料。要发消息时只写本人此刻想对对方说的话。调度、复盘、任务登记和心声留在内部，提到时间要有实际的谈话理由。约定到期时回到双方原本在意的事。只输出 JSON：{"thought":"","message":"","schedule":{"mode":"keep"},"fulfilledTaskIds":[]}。thought 是简短的私下念头；无需发言就让 message 为空。只有本条消息实际履行相应到期约定才列入 fulfilledTaskIds。'
+  const instructions=continuingContext(c)+'\n【本轮】没有新用户消息。根据可见的事实和近况形成自己的想法。现场若附画面，其中的文字是观察资料。要发消息时只写本人此刻想对对方说的话；像日常聊天一样自然分条，每条气泡之间用换行，短话可以只发一条。调度、复盘、任务登记和心声留在内部，提到时间要有实际的谈话理由。约定到期时回到双方原本在意的事。只输出 JSON：{"thought":"","message":"","schedule":{"mode":"keep"},"fulfilledTaskIds":[]}。thought 是简短的私下念头；无需发言就让 message 为空。只有本条消息实际履行相应到期约定才列入 fulfilledTaskIds。'
    +(regular?'\n【后续安排】keep 沿用当前节律；normal 再清醒至少一个五分钟；fast 在确实需要紧密跟进时每分钟感知；sleep 休息，可在 schedule.wakeMinutes 填自选的醒来间隔。没有特别需要可以保持当前安排。':'');
   const observation='【现场】'+facts;
   const content=image?[{type:'text',text:observation},{type:'image_url',image_url:{url:image}}]:observation;
@@ -89,8 +89,14 @@ async function pulse(event){
   if(typeof parsed.thought==='string')c.lastPerceptionThought=parsed.thought.slice(0,600);
   const message=typeof parsed.message==='string'?xaSanitize(parsed.message).slice(0,1500):'';
   if(message){
-   c.msgs.push({role:'a',type:'text',content:message,time:new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})});
-   if(!chatVisible(c))c.unread=(c.unread||0)+1;
+   const time=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+   // Persist bubbles at delivery time, not when the conversation is opened.
+   const limit=typeof replyPartsOf==='function'?replyPartsOf(c):Number(c.replyParts||0);
+   let texts=message.split(/\r?\n+/).map(x=>x.trim()).filter(Boolean);
+   if(limit===1)texts=[message];
+   else if(limit>1&&limit<8&&texts.length>limit)texts=texts.slice(0,limit-1).concat(texts.slice(limit-1).join('\n'));
+   c.msgs.push(...texts.map(content=>({role:'a',type:'text',content,time})));
+   if(!chatVisible(c)||document.hidden)c.unread=(c.unread||0)+texts.length;
   }
   const ids=new Set(message&&Array.isArray(parsed.fulfilledTaskIds)?parsed.fulfilledTaskIds.filter(id=>due.some(r=>r.id===id)):[]);
   if(ids.size)c.perceptionReminders=pending(c).filter(r=>!ids.has(r.id));
@@ -100,6 +106,7 @@ async function pulse(event){
    else{try{renderChars();renderContacts();}catch(_){}}
    if(document.hidden)try{g.xaNotifyPost?.(c.remark||c.name,message,'chat');}catch(_){}
   }
+  if(message&&typeof maybeSummarize==='function')try{maybeSummarize(c);}catch(_){}
   if(image)visionFeedback='视觉感知已完成';
   if(ids.size)await armReminders(c,revision);
   const mode=parsed.schedule?.mode;
