@@ -126,7 +126,7 @@ async function runAutoReply(c){
    /* v1212：這條才是「說完就回」的主路。v1211 只把思維鏈接在按 ⚡ 那條路上，所以多數人開了也看不到 */
    const _cotP=(typeof cotAsk==='function')?cotAsk(c,cfg):null;
    const perceptionContext=await window.XaPerception?.chatContext(c);
-   const capability=perceptionContext?.prompt||'\n【应用能力】小爱机支持后台感知和角色主动发消息；当前角色的后台感知未启用或暂未连接时，需在设置中开启并选择该角色，不能把当前状态误解为 AI 天生无法主动发消息。不要声称已经安排了未登记的定时消息。';
+   const capability=perceptionContext?.prompt||'\n【应用能力】你不必等用户先发消息才能联系对方。小爱机支持后台感知和角色主动发消息：后台感知启用并选中你时，你可以在后续感知中根据自己的想法、关心、分享欲或约定主动开启聊天，也可以选择不说话。当前角色的后台感知未启用或暂未连接时，需在设置中开启并选择该角色，不能把当前状态误解为 AI 天生无法主动发消息。不要声称已经安排了未登记的定时消息。';
    const replyController=new AbortController();
    const replyTimer=setTimeout(()=>replyController.abort(),120000);
    let reply;
@@ -134,12 +134,13 @@ async function runAutoReply(c){
    finally{clearTimeout(replyTimer);}
    if(perceptionContext)reply=await window.XaPerception.chatResult(c,reply,perceptionContext);
    const nowT=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-   const parts=parseReplyF(reply,c).map(p=>({role:'a',time:nowT,...p}));
+   const replyBatch=lease+'-'+c.msgs.length;
+   const parts=parseReplyF(reply,c).map(p=>({role:'a',time:nowT,...p,replyBatch}));
    if(!parts.length){
     /* 接口回了空的、或整則被閘門摘光：留一句看得見的話，不要讓視窗一聲不響 */
     var _raw=String(reply==null?'':reply).replace(/\[(紅包|轉賬|轉帳|位置|語音|語音訊息)\][ \t]*/g,' ').replace(/\[[^\]\n]{0,24}\]/g,' ').replace(/\s+/g,' ').trim();
     if(typeof v1208Note==='function')v1208Note(_raw?'回覆被本機摘光了':'接口回來了空的');
-    parts.push({role:'a',time:nowT,type:'text',content:_raw?_raw.slice(0,120):'（他這次沒接話——接口回了空的，再發一句試試）'});
+    parts.push({role:'a',time:nowT,replyBatch,type:'text',content:_raw?_raw.slice(0,120):'（他這次沒接話——接口回了空的，再發一句試試）'});
    }
    try{if(typeof cotLater==='function')cotLater(c,parts,_cotP);}catch(e){}/* v1212：想法慢半拍也沒關係，掛到這一輪第一句的上方 */
    parts.forEach(p=>{if(typeof p.content==='string'&&p.type!=='card')p.content=xaSanitize(p.content);c.msgs.push(p)});/* v1206：紅包／轉賬／位置的內存是物件，丟到字串清洗裡會變成 [object Object]，金額與備註就這樣不見了 */
