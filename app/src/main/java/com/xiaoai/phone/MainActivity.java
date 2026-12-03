@@ -37,6 +37,7 @@ public final class MainActivity extends Activity {
                 backgroundPulse(role,revision);
                 return;
             }
+            final long delivery=perceptionDue?CompanionPulseService.pendingDelivery(role,revision):0;
             PhoneService service=PhoneService.instance;
             if(service==null||!CompanionPulseService.isSharing(role,session,pkg)){
                 if(perceptionDue)backgroundPulse(role,revision);
@@ -53,14 +54,14 @@ public final class MainActivity extends Activity {
                 CompanionPulseService.shareFeedback("已获取真实画面");
                 JSONObject event=PhoneService.json("role",role,"source","screen","session",session,
                     "image",frame.optString("image"),"at",System.currentTimeMillis(),
-                    "perceptionDue",perceptionDue,"revision",revision);
+                    "perceptionDue",perceptionDue,"revision",revision,"delivery",delivery);
                 web.evaluateJavascript("window.XaPerception?.pulse("+event.toString()+")",null);
             });
         }
         private void backgroundPulse(String role,long revision){
             if(!CompanionPulseService.acceptsPulse(role,revision))return;
             JSONObject event=PhoneService.json("role",role,"source","background",
-                "at",System.currentTimeMillis(),"revision",revision);
+                "at",System.currentTimeMillis(),"revision",revision,"delivery",CompanionPulseService.pendingDelivery(role,revision));
             web.evaluateJavascript("window.XaPerception?.pulse("+event.toString()+")",null);
         }
         public void changed(){if(web!=null)web.evaluateJavascript("window.XaPerception?.sync()",null);}
@@ -141,6 +142,8 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         web=new WebView(this);
+        // Do not waive renderer priority simply because the user switches apps.
+        if(Build.VERSION.SDK_INT>=26)web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,false);
         webHost=new android.widget.FrameLayout(this);
         webHost.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(webHost);
         floating=new FloatingWindow(this,web);
@@ -228,6 +231,18 @@ public final class MainActivity extends Activity {
                     String id=req.getString("id"); requestId=id; JSONObject command=req.getJSONObject("command");
                     java.util.function.Consumer<JSONObject> respond=r->runOnUiThread(()->{try{reply.postMessage(PhoneService.json("id",id,"result",r).toString());}catch(Exception ignored){}});
                     String action=command.optString("action");
+                    if("reply_hold".equals(action)){
+                        boolean ok=CompanionPulseService.holdReply(this,command.optString("lease"));
+                        respond.accept(PhoneService.result(ok,ok?"回信运行中":"后台服务暂不可用",""));return;
+                    }
+                    if("reply_release".equals(action)){
+                        CompanionPulseService.releaseReply(this,command.optString("lease"));
+                        respond.accept(PhoneService.result(true,"",""));return;
+                    }
+                    if("perception_ack".equals(action)){
+                        CompanionPulseService.acknowledgePulse(command.optString("role"),command.optLong("revision",-1),command.optLong("delivery",0));
+                        respond.accept(PhoneService.result(true,"",""));return;
+                    }
                     if("perception_status".equals(action)){perceptionReady=true;respond.accept(CompanionPulseService.status());return;}
                     if("perception_adjust".equals(action)){
                         boolean ok=CompanionPulseService.adjust(this,command);

@@ -67,7 +67,7 @@
         var r = await orig(cfg, msgs, Object.assign({}, OO, { signal: own.signal }));
         clearTimeout(wd);
         try { if (caller && caller.removeEventListener) caller.removeEventListener('abort', onCaller); } catch (e) { }
-        notifyBack(r);
+        // Notification is posted after the role-bound reply has been saved.
         return r;
       } catch (e) {
         clearTimeout(wd);

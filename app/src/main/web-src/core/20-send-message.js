@@ -24,7 +24,7 @@ function buildChatHist(c){
  });
 }
 function xasani(t){return xaSanitize(t)}
-function chatVisible(c){try{return cur&&cur.id===c.id&&document.getElementById('chat')&&document.getElementById('chat').classList.contains('on')}catch(e){return false}}
+function chatVisible(c){try{return !document.hidden&&cur&&cur.id===c.id&&document.getElementById('chat')&&document.getElementById('chat').classList.contains('on')}catch(e){return false}}
 const AV_FRAMES=[['none','無框'],['gold','香金色'],['sakura','櫻花粉'],['neon','霓虹'],['film','拍立得'],['star','星鑽'],['ink','墨圈'],['candy','糖果'],['leaf','苔綠圈'],['wave','藍波']];
 function afClassOf(role){
  let f=(role==='u')?(userProfile&&userProfile.avatarFrame):(cur&&cur.avatarFrame);
@@ -113,6 +113,8 @@ function scheduleAutoReply(c){
 }
 async function runAutoReply(c){
  c._replying=true;c._typing=true;
+ const lease=String(c.id)+'-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+ const hold=Promise.resolve().then(()=>window.xaPerceptionRpc?.('reply_hold',{lease})).catch(()=>null);
  try{
   if(chatVisible(c))renderMsgs();
   const cfg=activeApi();
@@ -143,10 +145,14 @@ async function runAutoReply(c){
    parts.forEach(p=>{if(typeof p.content==='string'&&p.type!=='card')p.content=xaSanitize(p.content);c.msgs.push(p)});/* v1206：紅包／轉賬／位置的內存是物件，丟到字串清洗裡會變成 [object Object]，金額與備註就這樣不見了 */
    try{cxHarvest(c,parts);}catch(e){}
    c._typing=false;
+   if(!chatVisible(c))c.unread=(c.unread||0)+parts.length;
    save();
+   if(document.hidden)try{
+    const preview=parts.filter(p=>p.type==='text'||p.type==='voice').map(p=>String(p.content||'')).join(' ').slice(0,120);
+    window.xaNotifyPost?.(c.remark||c.name,preview||'收到新消息','chat');
+   }catch(e){}
    if(chatVisible(c))renderMsgs();
    else{
-    c.unread=(c.unread||0)+parts.length;
     try{renderChars();renderContacts();}catch(e){}
     try{if(document.getElementById('wechat')&&document.getElementById('wechat').classList.contains('on')){} }catch(e){}
    }
@@ -161,6 +167,7 @@ async function runAutoReply(c){
   if(chatVisible(c)){toast(friendly(e));renderMsgs();}
  }finally{
   c._typing=false;c._replying=false;save();
+  hold.then(()=>window.xaPerceptionRpc?.('reply_release',{lease})).catch(()=>{});
   if(chatVisible(c))renderMsgs();
  }
 }

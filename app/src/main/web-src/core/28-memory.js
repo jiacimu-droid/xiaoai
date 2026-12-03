@@ -1,9 +1,12 @@
 /* ===== 記憶摘要 + 記憶庫 ===== */
+const xaMemoryInFlight=new WeakSet();
 function memEnsure(c){
  if(!c)return;
  if(!Array.isArray(c.memories))c.memories=[];
  if(c.memEvery===undefined)c.memEvery=0;
- if(c.lastMemAt===undefined)c.lastMemAt=0;
+ if(!Number.isFinite(c.lastMemAt))c.lastMemAt=0;
+ c.lastMemAt=Math.max(0,Math.min(Math.floor(c.lastMemAt),(c.msgs||[]).length));
+ delete c.__memBusy; // Old versions accidentally persisted this transient flag.
 }
 function memCountSince(c){memEnsure(c);return Math.max(0,(c.msgs||[]).length-(c.lastMemAt||0));}
 function renderMemSetting(){
@@ -21,27 +24,34 @@ function setMemEvery(n){
 }
 function maybeSummarize(c){
  memEnsure(c);
- if(!c.memEvery||c.__memBusy)return;
+ if(!c||!c.memEvery||xaMemoryInFlight.has(c))return;
  if((c.msgs||[]).length-(c.lastMemAt||0)<c.memEvery)return;
  const cfg=activeApi(); if(!cfg)return;
- const recent=c.msgs.slice(-c.memEvery).filter(m=>m.type!=='recalled').map(m=>{
+ const start=c.lastMemAt, end=Math.min(c.msgs.length,start+Number(c.memEvery));
+ const batch=c.msgs.slice(start,end);
+ const recent=batch.filter(m=>m.type!=='recalled').map(m=>{
    let t=m.content; if(m.type==='sticker')t='[表情:'+m.content+']'; else if(m.type==='voice')t='[語音] '+m.content; else if(m.type==='image')t='[圖片]'; else if(m.type==='redpacket')t='[紅包] ¥'+((m.content&&m.content.amount)||'')+'：'+((m.content&&m.content.note)||''); else if(m.type==='transfer')t='[轉賬] ¥'+((m.content&&m.content.amount)||'')+'：'+((m.content&&m.content.note)||''); else if(m.type==='location')t='[位置] '+((m.content&&m.content.title)||''); else if(m.type==='gift')t='[禮物]'; else if(typeof t!=='string')t='['+m.type+']';
    return (m.role==='u'?'我：':'TA：')+t;
  }).join('\n');
- c.__memBusy=true;
- sendChat(cfg,[
-  {role:'system',content:'你是長期記憶整理助手。只輸出記憶條目，每行以「- 」開頭，每條不超過 30 字，3 到 6 條，不要解釋、不要總結心情。'},
+ xaMemoryInFlight.add(c);
+ return Promise.resolve().then(()=>sendChat(cfg,[
+  {role:'system',content:'你是長期記憶整理助手。只輸出記憶條目，每行以「- 」開頭，每條不超過 60 字，只整理尚未記錄的事實，不要解釋、不要總結心情。沒有新事實時只輸出 NONE；不為湊數捏造。'},
   {role:'user',content:'角色：'+(c.remark||c.name)+'\n已有記憶：\n'+(c.memories.map(x=>'- '+x.text).join('\n')||'（無）')+'\n\n最近對話：\n'+recent+'\n\n請輸出值得長期記住的新事實（關係進展、約定、稱呼、重要事件、偏好）。'}
- ]).then(function(txt){
-   const lines=String(txt||'').split(/\n+/).map(x=>x.replace(/^[\-\*·•]\s*/,'').trim()).filter(x=>x&&x.length<=60);
-   if(lines.length){
-     const now=Date.now();
-     lines.slice(0,6).forEach((t,i)=>c.memories.push({id:'m'+now+i,text:t,type:'auto',at:now}));
-     c.lastMemAt=(c.msgs||[]).length; save();
-     toast('已自動存入 '+Math.min(lines.length,6)+' 條記憶（檔案 → @ 可查看）');
-   }else{ c.lastMemAt=(c.msgs||[]).length; save(); }
- }).catch(function(e){ if(typeof friendly==='function')console.warn('記憶總結失敗',friendly(e)); })
- .finally(function(){ c.__memBusy=false; });
+ ],{auxiliary:true,noDigest:true})).then(function(txt){
+   // A response only commits the exact message range it actually summarized.
+   if(c.lastMemAt!==start||batch.some((m,i)=>c.msgs[start+i]!==m))return;
+   const raw=String(txt||'').trim();
+   const lines=raw.split(/\n+/).map(x=>x.match(/^\s*(?:[-*·•]|\d+[.、])\s*(.+)$/)).filter(Boolean).map(x=>x[1].trim()).filter(x=>x&&x.length<=60);
+   if(!lines.length&&!/^NONE[.!。]?$/i.test(raw))throw new Error('記憶摘要返回空白或格式錯誤');
+   const known=new Set(c.memories.map(x=>String(x.text||'').trim()));
+   const now=Date.now();
+   const fresh=lines.filter(t=>{if(known.has(t))return false;known.add(t);return true;}).slice(0,6);
+   fresh.forEach((t,i)=>c.memories.push({id:'m'+now+'-'+i,text:t,type:'auto',at:now}));
+   c.lastMemAt=end;
+   save();
+   if(fresh.length&&typeof document!=='undefined'&&!document.hidden)toast('已自動存入 '+fresh.length+' 條記憶（檔案 → @ 可查看）');
+ }).catch(function(e){ console.warn('記憶總結失敗',typeof friendly==='function'?friendly(e):e); })
+ .finally(function(){ xaMemoryInFlight.delete(c); });
 }
 function pfMemRows(c){
  if(!c.memories.length)return '<div class="pf-hint" style="padding:6px 0 14px">還沒有記憶，可以在下面填一條再點「加入記憶」，或者到微信的聊天設置裡開啟記憶摘要讓 AI 自己存。</div>';
