@@ -362,11 +362,6 @@ public final class MainActivity extends Activity {
     }
     private JSONObject postNotify(JSONObject command){
         String kind=command.optString("kind");
-        // A visible conversation needs a sound, not a duplicate system banner.
-        if("chat_visible".equals(kind)&&resumed){
-            String soundFault=Notifier.playMessageSound(this);
-            return PhoneService.result(soundFault.isEmpty(),soundFault.isEmpty()?"":"消息提示音不可用","");
-        }
         String channel="lock".equals(kind)||"guard".equals(kind)?Notifier.CHANNEL_GUARD:Notifier.CHANNEL_MSG;
         String fault=Notifier.post(this,channel,command.optString("title"),command.optString("body"));
         if(fault.isEmpty())return PhoneService.result(true,"已送出系統通知","");
