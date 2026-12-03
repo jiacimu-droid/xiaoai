@@ -1,0 +1,10 @@
+{
+  "name": "小爱机 iOS",
+  "short_name": "小爱机",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2ede8",
+  "theme_color": "#f2ede8",
+  "lang": "zh-CN"
+}

@@ -10,7 +10,10 @@ html[data-xa-starting] #phone{visibility:hidden}
 <script>document.documentElement.setAttribute('data-xa-starting','');</script>
 <script src="runtime-log-early.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,interactive-widget=resizes-content">
-<title>小愛機</title>
+<title>小愛機 iOS</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="小愛機">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/live-and-lock.css">
 </head>
@@ -467,24 +470,6 @@ html[data-xa-starting] #phone{visibility:hidden}
       </div>
     </div>
 
-    <div class="set-sec-title">AI 幫你操作手機（辦事）</div>
-    <div class="sec">
-      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
-        <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:600">總開關</div>
-          <div style="font-size:11px;color:var(--ink-soft);line-height:1.5">角色授權請在對話設置開啟。</div>
-        </div>
-        <div class="tg" id="xaMasterTg" onclick="xaToggleMaster()"><div class="kn"></div></div>
-      </div>
-      <div id="xaNativeRow" class="set-row" style="border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px">
-        <div style="flex:1"><div class="set-t">授權無障礙</div><div class="set-s" id="xaNativeStatus">未授權</div></div>
-        <div class="tg" id="xaNativeTg" role="switch" aria-label="授權無障礙" aria-checked="false" tabindex="0" onclick="window.xaNativeToggle&&xaNativeToggle()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><div class="kn"></div></div>
-      </div>
-      <label class="lbl">一單最多走幾步</label>
-      <div id="xaCapRow" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px"></div>
-      <div style="font-size:11px;color:var(--ink-soft);line-height:1.6" id="xaSetTip"></div>
-    </div>
-
     <div class="set-sec-title">運行日誌</div>
     <div class="sec">
       <div style="font-size:11px;color:var(--ink-soft);line-height:1.6;margin:2px 2px 8px">這一台自己記的賬：腳本報錯、接口叫不通、圖片音檔載入失敗、辦事卡住、存檔存不進去，都會寫進來。卡關的時候把這份報告截圖或匯出，比用口頭形容快很多。</div>
@@ -920,17 +905,6 @@ html[data-xa-starting] #phone{visibility:hidden}
     <label class="lbl">回覆時機</label>
     <div id="replyModeRow" style="display:flex;gap:6px;margin-bottom:6px"></div>
     <div id="replyModeTip" style="font-size:11px;color:var(--ink-soft);margin-bottom:14px"></div>
-
-    <label class="lbl">幫你辦事（操作手機）</label>
-    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
-      <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:600">讓他一邊聊天一邊替你操作手機</div>
-        <div style="font-size:11px;color:var(--ink-soft);line-height:1.5" id="xaCharTip"></div>
-      </div>
-      <div class="tg" id="drwTaskToggle" onclick="xaToggleChar()"><div class="kn"></div></div>
-    </div>
-    <label class="lbl">他替你辦事最多走幾步</label>
-    <div id="xaCapCharRow" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px"></div>
 
     <label class="lbl">AI 主動來電</label>
     <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:14px">
@@ -1742,9 +1716,7 @@ html[data-xa-starting] #phone{visibility:hidden}
 <script src="js/version-badge.js"></script>
 <script src="js/live.js"></script>
 <script src="js/ayi2.js"></script>
-<script src="phone-bridge.js"></script>
-<script src="floating-window.js"></script>
-<script src="companion-perception.js"></script>
+<script src="ios-platform.js"></script>
 <script src="runtime-log.js"></script>
 <script src="town/host.js"></script>
 <script src="night-market/host.js"></script>

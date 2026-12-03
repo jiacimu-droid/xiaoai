@@ -187,7 +187,7 @@ if(pendingQuote&&!fromOverlay){
 }
 window.XaPerception?.interrupt?.(cur);
 cur.msgs.push(msg);cur.unread=0;save();if(!fromOverlay)inp.value='';renderMsgs();
-try{if(typeof xaTaskEntry==='function')xaTaskEntry(cur,t);}catch(e){}/* v1215：辦事是另一條車道，這裡只是遞一句話過去 */
+
 if(replyModeOf(cur)==='flash'){try{respNeed();}catch(e){}return;}
 scheduleAutoReply(cur);
 }

@@ -1,7 +1,0 @@
-<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:description="@string/accessibility_description"
-    android:settingsActivity="com.xiaoai.phone.AccessibilityDiagnosticsActivity"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
-    android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
-    android:canTakeScreenshot="true" android:canRetrieveWindowContent="true" android:canPerformGestures="true" android:notificationTimeout="0" />
