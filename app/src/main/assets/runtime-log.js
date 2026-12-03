@@ -271,10 +271,7 @@ function xaLogText(){
   return L.join('\n');
 }
 async function xaFullLogText(){
-  var text=xaLogText();
-  if(typeof window.xaPhoneDiagnostics!=='function')return text+'\n\n原生無障礙：未取得橋接回覆';
-  var native=await window.xaPhoneDiagnostics();
-  return text+'\n\n'+(native.ok?native.report:'原生無障礙：未取得橋接回覆');
+  return xaLogText();
 }
 async function xaLogCopy(){
   try{
