@@ -60,32 +60,6 @@ final class Notifier {
         return CHANNEL_ALERT;
     }
 
-    private static android.media.Ringtone currentTone;
-    static String playMessageSound(Context c) {
-        ensure(c);
-        if(!granted(c))return "no_perm";
-        try {
-            NotificationManager m=c.getSystemService(NotificationManager.class);
-            android.media.AudioManager audio=c.getSystemService(android.media.AudioManager.class);
-            if(m==null||audio==null)return "no_manager";
-            if(audio.getRingerMode()!=android.media.AudioManager.RINGER_MODE_NORMAL
-                ||m.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL)return "";
-            android.net.Uri sound=android.provider.Settings.System.DEFAULT_NOTIFICATION_URI;
-            if(Build.VERSION.SDK_INT>=26){
-                NotificationChannel channel=m.getNotificationChannel(messageChannel(m));
-                if(channel==null||channel.getImportance()<NotificationManager.IMPORTANCE_DEFAULT||channel.getSound()==null)return "";
-                sound=channel.getSound();
-            }
-            if(currentTone!=null&&currentTone.isPlaying())return "";
-            currentTone=android.media.RingtoneManager.getRingtone(c.getApplicationContext(),sound);
-            if(currentTone!=null){
-                currentTone.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-                currentTone.play();
-            }
-            return "";
-        }catch(RuntimeException e){AccessibilityDiagnostics.fault(c,"播放消息提示音",e);return "fault";}
-    }
-
     static boolean granted(Context c) {
         if (c == null) return false;
         NotificationManager m = c.getSystemService(NotificationManager.class);
