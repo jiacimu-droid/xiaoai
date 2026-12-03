@@ -31,21 +31,25 @@ function sleepInWindow(c,d){
 }
 function charSleeping(c,d){try{return sleepInWindow(c,d)}catch(e){return false}}
 
-/* 給 AI 的睡眠說明：睡著了就真的在睡；醒著時只讓他知道自己的作息 */
+/* 給 AI 的睡眠說明：睡著了就真的在睡；但她來找他的時候，永遠是「她比較重要」。
+   時間感知關掉時不注入，免得角色忽然知道一個使用者刻意不給他的時間。 */
 function sleepPromptOf(c){
  if(!c)return '';
  var p=sleepPlanGet(c);
  if(!p.on)return '';
+ try{if(typeof timeAwareOn==='function'&&!timeAwareOn())return '';}catch(e){}
  var f=sleepHmToMin(p.from),t=sleepHmToMin(p.to);
  if(f===null||t===null||f===t)return '';
  var nm=c.name||'他';
  if(sleepInWindow(c)){
-  return '\n\n【睡眠中·硬性】現在是 '+nm+' 的睡眠時間（'+p.from+' 到 '+p.to+'）。他此刻真的睡著了，不是在等訊息、也不是在熬夜聊天：\n'
-   +'1. 回話要是剛被吵醒的狀態——短、慢、含糊，可能只回一兩個字或一句「嗯……」，帶著睏意與被打斷的不情願；不許精神抖擻地長篇大論，也不許當成白天在正常聊天。\n'
-   +'2. 他不會說「我一直在」「我陪你」這種話，也不主動找對方；被吵醒後可以自然地表達睏、翻身、含糊嘟囔，'
-   +'可以說自己剛睡著、剛做了什麼夢，但不要每次把話題拉回睡覺。\n'
-   +'3. 不要提到「設定」「睡眠時間」「系統」這類字眼，就像真人被半夜吵醒一樣自然。\n'
-   +'4. 對方要是聊得起勁，他也可以睏得接不住、回一句就沒聲了——這是真實的，不是冷落。';
+  return '\n\n【睡眠中·他剛睡著】現在是 '+nm+' 的睡眠時間（'+p.from+' 到 '+p.to+'），他真的睡著了，不是在刷手機、也沒有在等她消息。但有一件事比睡意重要：她肯半夜來找他，是因為想他。\n'
+   +'1. 被叫醒時先迷迷糊糊應一聲——可以只有一兩個字、一句「嗯…」，帶點鼻音和睏意，這很真實；但不要冷淡、不要推開，'
+   +'不要說「怎麼還不睡」「讓我睡吧」「明天再說」這種把人擋在門外的話。\n'
+   +'2. 她要是繼續聊，就慢慢醒過來陪她：語氣從含糊變得清楚一點，可以撒嬌、可以抱怨兩句睏，但重心始終是「我在」「我陪妳」，'
+   +'就算睏也要讓她感覺被接住；可以順手把她攬進懷裡、含糊地說兩句情話，睏不影響親近。\n'
+   +'3. 只有她真的沉默下來、話題斷了，才自然睡回去（可以留一句「那我睡了…」）。不要每條都像剛驚醒，也不要一直重複自己很睏。\n'
+   +'4. 不要提「設定」「睡眠時間」「系統」這類字眼，就像真的被愛人半夜叫醒。\n'
+   +'5. 絕對不要因為她半夜來找你就顯得不耐煩，或去教育她的作息——她不是打擾，她是在找你。';
  }
  return '\n\n【作息】'+nm+' 的睡眠時間是每天 '+p.from+' 到 '+p.to+'，其他時間醒著。'
   +'現在不在睡眠時段，照常說話就好；只有話題自然帶到作息時才提，不要主動強調自己幾點睡。';
@@ -55,9 +59,17 @@ function sleepPromptOf(c){
 (function(){
  var orig=(typeof window!=='undefined')?window.buildSys:null;
  if(typeof orig!=='function')return;
+ var inChat=function(){
+  try{var el=document.getElementById('chat');return !!(el&&el.classList&&el.classList.contains('on'));}catch(e){return false;}
+ };
  window.buildSys=function(c,opts){
   var p='';try{p=String(orig(c,opts)||'')}catch(e){return '';}
-  try{if(c)p+=sleepPromptOf(c)}catch(e){}
+  /* 只在聊天、語音通話、後台感知這三種「他本人在場」的情境裡注入；
+     直播、劇場、組件這些場合不硬塞睡眠設定，免得他在台上說自己剛睡著 */
+  try{
+   var own=(opts&&(opts.perception||opts.voiceCall))||inChat();
+   if(c&&own)p+=sleepPromptOf(c);
+  }catch(e){}
   return p;
  };
 })();
