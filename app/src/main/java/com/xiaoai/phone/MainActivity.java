@@ -229,6 +229,10 @@ public final class MainActivity extends Activity {
                     String raw=msg.getData(); if(raw==null||raw.length()>230000)return;
                     JSONObject req=new JSONObject(raw);
                     String event=req.optString("event");
+                    if("wander_role_result".equals(event)){
+                        com.companion.wander.WanderRolePort.receive(req);
+                        return;
+                    }
                     if("wander_street_open".equals(event)){
                         runOnUiThread(()->startActivity(new Intent(this,com.companion.wander.PrivateWanderActivity.class)));
                         return;
@@ -369,6 +373,7 @@ public final class MainActivity extends Activity {
         Notifier.ensure(this);
         // Android 13+ needs a runtime grant before the tray can carry anything.
         if(!Notifier.granted(this))Notifier.requestPermission(this);
+        com.companion.wander.WanderRolePort.bindHost(web);
         web.loadUrl(ORIGIN+"/assets/index.html");
     }
     private JSONObject postNotify(JSONObject command){
@@ -458,6 +463,7 @@ public final class MainActivity extends Activity {
     }}
     @Override public void onBackPressed(){if(townLandscape){web.evaluateJavascript("if(!window.__closeNightMarket?.() && window.__closeTownGame)window.__closeTownGame();",null);leaveLandscapeGame();return;}if(web.canGoBack())web.goBack();else if(CompanionPulseService.perceptionEnabled())moveTaskToBack(true);else super.onBackPressed();}
     @Override protected void onDestroy(){
+        com.companion.wander.WanderRolePort.unbindHost(web);
         if(CompanionPulseService.listener==pulseListener){CompanionPulseService.listener=null;CompanionPulseService.pause(this);}
         statusHandler.removeCallbacks(refreshStatus);
         PhoneService.removeConnectionListener(connectionListener);

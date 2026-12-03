@@ -1,0 +1,32 @@
+const ACTIONS=new Set(['wait','follow','west','east','gate','street','end']);
+export function roleOptions(stage,nodes,destinations=[]){
+ const have=new Set(nodes.map(n=>n.id));const o=[{id:'wait',label:'暂时原地等待'},{id:'follow',label:'跟在玩家旁边'}];
+ function add(id,label,node){if(have.has(node))o.push({id,label,node});}
+ if(stage===0){add('west','走到西灯点位','s5');add('east','走到东灯点位','n9');}
+ if(stage===1)add('gate','走到鸟居人行道会合','s12');
+ if(stage===2){add('gate','走到鸟居人行道','s12');add('street','走到新街入口',destinations[0]?.id);add('end','走到原景街尾',destinations[1]?.id);}
+ return o;
+}
+export function enactRoleChoice(runtime,result,offered){
+ if(!result||!ACTIONS.has(result.actionId))return null;
+ const opt=offered.find(x=>x.id===result.actionId);if(!opt)return null;
+ const cmd=opt.node?{type:'move',node:opt.node}:{type:opt.id};
+ if(!runtime.command('companion',cmd))return null;
+ return opt;
+}
+export function makeRoleRequests(transport,wait=23000){
+ let serial=0;const pending=new Map();
+ function receive(ev){
+  let p;try{p=JSON.parse(ev.data);}catch{return;}
+  const req=pending.get(p.id);if(!req)return;
+  pending.delete(p.id);clearTimeout(req.timeout);
+  if(typeof p.error==='string'&&p.error)req.reject(new Error(p.error));else req.resolve(p);
+ }
+ if(transport)transport.onmessage=receive;
+ return {call(payload){return new Promise((resolve,reject)=>{
+  if(!transport){reject(new Error('当前预览没有应用角色接口'));return;}
+  const id=++serial;const timeout=setTimeout(()=>{pending.delete(id);reject(new Error('角色本轮未回应，未让他执行动作'));},wait);
+  pending.set(id,{resolve,reject,timeout});
+  try{transport.postMessage(JSON.stringify({...payload,id}));}catch(e){pending.delete(id);clearTimeout(timeout);reject(e);}
+ });},close(){for(const req of pending.values()){clearTimeout(req.timeout);req.reject(new Error('已离开街区'));}pending.clear();}};
+}

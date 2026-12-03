@@ -35,6 +35,7 @@ public final class PrivateWanderActivity extends Activity {
     private static final ExecutorService PACK_IO = Executors.newSingleThreadExecutor();
     private File active;
     private WebView web;
+    private WanderRolePort rolePort;
     private TextView description;
     private Button picker;
     private Button play;
@@ -46,9 +47,35 @@ public final class PrivateWanderActivity extends Activity {
         File backup = new File(getFilesDir(), "wander-local-backup");
         if (!active.exists() && backup.isDirectory()) backup.renameTo(active);
         showPicker();
+        openBundledPrivatePack();
+    }
+
+    private void openBundledPrivatePack() {
+        // Public builds have neither this marker nor the private archive.
+        try (InputStream marker = getAssets().open("wander/self-use.marker")) {
+            if(marker.read() < 0) return;
+        } catch(IOException absent) { return; }
+        // Don't replace an existing source chosen by the owner. Its local
+        // files and the WebView save survive APK updates.
+        if(new File(active,"manifest.json").isFile()){openGame();return;}
+        loading=true;picker.setEnabled(false);play.setEnabled(false);description.setText("正在准备内置街区…");
+        PACK_IO.execute(()->{
+            boolean ok;
+            try(InputStream source=getAssets().open("wander/bundled-private.zip")){
+                if(!new File(active,"manifest.json").isFile())install(source);
+                ok=true;
+            }catch(Exception ex){ok=false;}
+            final boolean ready=ok;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                loading=false;picker.setEnabled(true);play.setEnabled(new File(active,"manifest.json").isFile());
+                if(ready)openGame();else description.setText("内置街区没通过资源校验。原有存档未删除。");
+            });
+        });
     }
 
     private void showPicker() {
+        closeRolePort();
         if (web != null) { web.destroy(); web = null; }
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -209,6 +236,10 @@ public final class PrivateWanderActivity extends Activity {
             new ByteArrayInputStream(new byte[0]));
     }
 
+    private void closeRolePort() {
+        if(rolePort!=null){rolePort.close();rolePort=null;}
+    }
+
     private void openGame() {
         web=new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);
@@ -217,6 +248,19 @@ public final class PrivateWanderActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req) {return loadResource(req.getUrl());}
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req) {return !START.equals(req.getUrl().toString());}
         });
+        if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)){
+            rolePort=new WanderRolePort(this);
+            final WanderRolePort port=rolePort;
+            androidx.webkit.WebViewCompat.addWebMessageListener(web,"WanderRoleNative",Collections.singleton(ORIGIN),
+                (view,msg,origin,main,reply)->{
+                    if(!main||view!=web||!("https".equals(origin.getScheme())&&"appassets.androidplatform.net".equals(origin.getHost())&&(origin.getPort()==-1||origin.getPort()==443))||rolePort!=port)return;
+                    String raw=msg.getData();
+                    if(raw==null||raw.length()>4096)return;
+                    try{port.request(new JSONObject(raw),result->{
+                        if(view==web&&rolePort==port&&!isFinishing())reply.postMessage(result.toString());
+                    });}catch(Exception ignored){}
+                });
+        }
         setContentView(web);
         web.loadUrl(START);
     }
@@ -224,5 +268,5 @@ public final class PrivateWanderActivity extends Activity {
     @Override protected void onPause(){ if(web!=null)web.onPause(); super.onPause(); }
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
     @Override public void onBackPressed(){if(web!=null)showPicker();else super.onBackPressed();}
-    @Override protected void onDestroy(){if(web!=null){web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onDestroy(){closeRolePort();if(web!=null){web.destroy();web=null;}super.onDestroy();}
 }

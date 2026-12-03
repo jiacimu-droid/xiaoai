@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 
 const here = dirname(fileURLToPath(import.meta.url))
-execFileSync(process.execPath,['--test',resolve(here,'..','wander','archive.test.mjs'),resolve(here,'..','wander','adventure.test.mjs')],{stdio:'inherit'})
+execFileSync(process.execPath,['--test',resolve(here,'..','wander','archive.test.mjs'),resolve(here,'..','wander','adventure.test.mjs'),resolve(here,'..','wander','role-bridge.test.mjs')],{stdio:'inherit'})
 await build({
   entryPoints: [resolve(here, 'src', 'stage.js')],
   bundle: true,

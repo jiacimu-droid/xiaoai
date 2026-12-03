@@ -46,3 +46,30 @@ dependencies {
  }
  android.sourceSets.main.assets.srcDir(webOutputDir)
  tasks.named('preBuild').configure { dependsOn(assembleWebAssets) }
+
+
+// Explicit local self-use packaging. Public workflow output never includes a private pack.
+def wanderSelfUse = providers.gradleProperty("wanderPrivatePackFile").orNull
+if (wanderSelfUse != null) {
+    if (System.getenv("GITHUB_ACTIONS") == "true" || System.getenv("CI")) {
+        throw new GradleException("Private Wander assets must not enter shared CI.")
+    }
+    def pack = file(wanderSelfUse).canonicalFile
+    if (!pack.isFile() || !pack.name.endsWith(".zip") || pack.toPath().startsWith(rootProject.rootDir.canonicalFile.toPath())) {
+        throw new GradleException("Use an existing private ZIP outside the repository.")
+    }
+    def privateAssets = layout.buildDirectory.dir("generated/wanderSelfUseAssets")
+    def stageWanderSelfUse = tasks.register("stageWanderSelfUse") {
+        inputs.file(pack)
+        outputs.dir(privateAssets)
+        doLast {
+            def directory = new File(privateAssets.get().asFile, "wander")
+            directory.mkdirs()
+            java.nio.file.Files.copy(pack.toPath(), new File(directory, "bundled-private.zip").toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            new File(directory, "self-use.marker").setText("local only", "UTF-8")
+        }
+    }
+    android.sourceSets.main.assets.srcDir(privateAssets)
+    tasks.named("preBuild").configure { dependsOn(stageWanderSelfUse) }
+}
