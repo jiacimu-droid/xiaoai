@@ -39,6 +39,15 @@ public final class CompanionPulseService extends Service {
     private static final String PREFS = "companion_perception";
     private static final long PULSE = CompanionPulseClock.PULSE;
     private static long sleep = 120 * CompanionPulseClock.MINUTE, nextShare, revision;
+    // The clock emits a durable-in-process delivery token. Do not lose a pulse
+    // merely because a hidden WebView has not executed evaluateJavascript yet.
+    private static long pulseSequence, pendingPulse, pendingRevision=-1;
+    static long pendingDelivery(String recipient,long version){
+        return acceptsPulse(recipient,version)&&pendingRevision==version?pendingPulse:0;
+    }
+    static void acknowledgePulse(String recipient,long version,long delivery){
+        if(delivery>0&&delivery==pendingDelivery(recipient,version))pendingPulse=0;
+    }
     private static final int ID=724;
     private static final String CHANNEL="xiaoai_perception";
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -163,7 +172,10 @@ public final class CompanionPulseService extends Service {
         boolean ready=listener.ready();
         boolean shareDue=ready&&!pkg.isEmpty()&&t>=nextShare;
         boolean wasAwake=clock.awake(), wasFast=clock.fast();
-        boolean roleDue=ready&&enabled&&clock.poll(t,System.currentTimeMillis());
+        boolean newDue=ready&&enabled&&clock.poll(t,System.currentTimeMillis());
+        if(pendingRevision!=revision){pendingPulse=0;pendingRevision=revision;}
+        if(newDue&&pendingPulse==0)pendingPulse=++pulseSequence;
+        boolean roleDue=ready&&enabled&&pendingPulse!=0;
         if(wasAwake!=clock.awake()||wasFast!=clock.fast()){
             saveClock(this);
             changed();
