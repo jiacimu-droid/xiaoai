@@ -93,6 +93,26 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
     }
     raf=requestAnimationFrame(loop);
   }
+  function takePhoto(frame){
+    if(closed||paused||contextLost||!frame)return null;
+    const t=performance.now(),marked=marker.visible;
+    marker.visible=false;
+    try{
+      return view.capturePhoto(frame,(source,stats)=>{
+        const w=source.width,h=source.height,aspect=16/9;
+        if(w<2||h<2)return null;
+        const sw=Math.min(w,h*aspect),sh=Math.min(h,w/aspect);
+        const output=document.createElement('canvas');
+        output.width=Math.max(1,Math.min(880,Math.floor(sw)));
+        output.height=Math.max(1,Math.round(output.width/aspect));
+        const context=output.getContext('2d',{alpha:false});
+        if(!context)return null;
+        // Copy synchronously, before WebGL clears the displayed drawing buffer.
+        context.drawImage(source,(w-sw)/2,(h-sh)/2,sw,sh,0,0,output.width,output.height);
+        return {url:output.toDataURL('image/jpeg',.84),stats:{...stats,ms:performance.now()-t}};
+      });
+    }finally{marker.visible=marked;}
+  }
   function stop(){cancelAnimationFrame(raf);last=0;}
   function setPaused(value){
     if(closed)return;paused=!!value;stop();
@@ -115,6 +135,6 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command:world.command,snapshot:world.snapshot,orbit:view.orbit,zoom:view.zoom,status:view.status,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    return {command:world.command,snapshot:world.snapshot,orbit:view.orbit,zoom:view.zoom,status:view.status,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }

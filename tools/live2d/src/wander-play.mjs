@@ -5,6 +5,7 @@ import {createLanternWalk} from '../../wander/puzzle.mjs';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from '../../wander/role-bridge.mjs';
 import {createWanderMemory} from '../../wander/street-memory.mjs';
 import {createStreetStory} from '../../wander/street-story.mjs';
+import {photoPlan,photoLayout,photoState,photoFrame,photoRecord,parsePhoto,PHOTO_KEY} from '../../wander/street-photo.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
 async function playLocalStreet(){
 const $=s=>document.querySelector(s),canvas=$('#view'),controls=[...document.querySelectorAll('button')];
@@ -19,6 +20,7 @@ let actor='player',running=false;
 const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
+ const photo=photoPlan(config.layout);
  const nodes=new Map(config.layout.nodes.map(n=>[n.id,n]));
  let loader=new GLTFLoader();
  loader.setPath(base);
@@ -29,7 +31,7 @@ if(config)try{
  function invalidateCompanion(){requestGeneration++;arrival=null;memory.cancelAction();}
  const speech=$('#roleSpeech');
  function roleNotice(message){speech.hidden=false;speech.textContent=message;}
- const runtime=await mountWander({THREE,canvas,loader,manifest:config,
+ const runtime=await mountWander({THREE,canvas,loader,manifest:{...config,layout:photoLayout(config.layout,photo)},
   onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
   onEvent:e=>{
    if(e.type==='arrived'&&e.role==='companion'&&arrival?.node===e.node){
@@ -61,7 +63,7 @@ if(config)try{
    invalidateCompanion();awaiting=true;ask.disabled=true;
    const revision=++requestGeneration, role=select.value, roleName=select.selectedOptions[0].textContent;
    const {view,stage,side}=read(),chapter=side?.index??null;
-   const offered=roleOptions(stage,config.layout.nodes,config.layout.destinations||[],chapter);
+   const offered=roleOptions(stage,config.layout.nodes,config.layout.destinations||[],chapter===4&&!photo?null:chapter);
    const compact=p=>({node:p.node,x:Math.round(p.x*10)/10,z:Math.round(p.z*10)/10});
    try{
     const result=await native.call({type:'choose',role,session,stage,chapter,player:compact(view.player),companion:compact(view.companion),options:offered.map(({id,label})=>({id,label}))});
@@ -115,7 +117,7 @@ if(config)try{
    if(memory.settle({index:next.index,saved,view,role:select.value})){
     remember.hidden=false;remember.textContent='让'+select.selectedOptions[0].textContent+'记住这一页';
    }
-   stopDrive();journal.hidden=false;book.showModal();
+   stopDrive();journal.hidden=false;showBook(false);
   }
   updateHUD();
  };
@@ -125,7 +127,67 @@ if(config)try{
   invalidateCompanion();
   if(!runtime.command('companion',{type:'move',node:side.partnerNode}))roleNotice('同伴现在走不到那个落脚点。');
  };
- journal.onclick=()=>{stopDrive();book.showModal();};
+ const photoAction=$('#photoAction'),photoHelp=$('#photoHelp'),photoRoute=$('#photoRoute');
+ const photoPanel=$('#bookPhoto'),photoImage=$('#photoImage'),showPhoto=$('#showPhoto'),showStory=$('#showStory');
+ let photoUrl=null,album=null,shooting=false;
+ try{album=parsePhoto(localStorage.getItem(PHOTO_KEY));}catch{}
+ function showBook(picture){
+  if(picture&&album){
+   try{
+    if(!photoUrl)photoUrl=URL.createObjectURL(new Blob([Uint8Array.from(atob(album.jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
+    if(photoImage.getAttribute('src')!==photoUrl)photoImage.src=photoUrl;
+   }catch{picture=false;}
+  }
+  const show=!!(picture&&album&&photoUrl);
+  $('#bookStory').hidden=show;photoPanel.hidden=!show;
+  showStory.hidden=!show;showPhoto.hidden=show||!album;
+  book.classList.toggle('photo',show);
+  if(!book.open)book.showModal();
+ }
+ journal.onclick=()=>{stopDrive();showBook(false);};
+ showPhoto.onclick=()=>showBook(true);
+ showStory.onclick=()=>showBook(false);
+ function currentPhoto(){
+  const {view,side}=read();
+  return {view,state:photoState(photo,view,side?.index,runtime.status().loaded)};
+ }
+ photoRoute.onclick=()=>{
+  if(!currentPhoto().state)return;
+  stopDrive();if(actor==='companion')invalidateCompanion();
+  const id=actor==='player'?photo.player.id:photo.partner.id;
+  if(runtime.command(actor,{type:'move',node:id}))showRoutes(false);
+  else roleNotice('现在走不到这个合影位。');
+ };
+ photoHelp.onclick=()=>{
+  const {state}=currentPhoto();
+  if(!state?.player||state.partner)return;
+  stopDrive();invalidateCompanion();
+  if(!runtime.command('companion',{type:'move',node:photo.partner.id}))roleNotice('同伴现在走不到合影位。');
+ };
+ photoAction.onclick=async()=>{
+  if(shooting)return;
+  stopDrive();showRoutes(false);
+  if(!currentPhoto().state?.canShoot)return;
+  shooting=true;photoAction.disabled=true;photoAction.textContent='正在拍摄…';
+  try{
+   // Let the shutter state paint before the single GPU readback.
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   if(document.hidden)return;
+   const {view,state}=currentPhoto();
+   if(!state?.canShoot)return;
+
+   const shot=runtime.takePhoto(photoFrame(view.player,view.companion));
+   const entry=photoRecord(shot?.url);
+   if(!entry)throw Error('没能拍到画面，请等街景加载好再拍。');
+   localStorage.setItem(PHOTO_KEY,JSON.stringify(entry));
+   if(photoUrl){URL.revokeObjectURL(photoUrl);photoUrl=null;}
+   album=entry;
+   if(performance.mark){try{performance.mark('wander-photo-capture',{detail:shot.stats});}catch{}}
+   showBook(true);
+  }catch(e){roleNotice(e?.name==='QuotaExceededError'?'手机暂时没有空间保存合影，已保留上一张。':'这张合影没有保存成功，请稍后重拍。');}
+  finally{shooting=false;photoAction.disabled=false;photoAction.textContent='拍下合影';}
+ };
+
  remember.onclick=async()=>{
   const facts=memory.offer(select.value);
   if(!facts||remember.disabled)return;
@@ -219,12 +281,16 @@ if(config)try{
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
   if(stage!==lastStage){lastStage=stage;try{localStorage.setItem(key,String(stage));}catch{}}
   const part=story.inspect(snap,stage);
-  $('#goal').textContent=part?.label??puzzle.label(stage);
+  const posing=photoState(photo,snap,part?.index,status.loaded);
+  $('#goal').textContent=posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(part?.label??puzzle.label(stage));
+  photoRoute.hidden=!posing;
+  photoAction.hidden=!posing?.canShoot;
+  photoHelp.hidden=!posing?.player||posing.partner;
   action.hidden=!part?.canAct;
   if(!action.hidden)action.textContent=part.verb;
   help.hidden=!part?.needsPartner;
   journal.hidden=part?.index!==4;
-  runtime.mark(nodes.get(part?.node));
+  runtime.mark(posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(part?.node));
   document.body.dataset.chapter=String(part?.index??-1);
   $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';
   document.body.dataset.stage=String(stage);
@@ -236,7 +302,7 @@ if(config)try{
   document.body.dataset.ready=String(status.ready&&status.loaded.length>0);
  }
  const painter=setInterval(updateHUD,250);updateHUD();
- addEventListener('pagehide',()=>{clearInterval(painter);native.close();runtime.dispose();},{once:true});
+ addEventListener('pagehide',()=>{clearInterval(painter);if(photoUrl)URL.revokeObjectURL(photoUrl);native.close();runtime.dispose();},{once:true});
 }catch(e){$('#fault').hidden=false;$('#fault').textContent='加载失败：'+e.message;}
 }
 playLocalStreet();

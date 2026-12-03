@@ -139,6 +139,22 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
   function zoom(delta){if(Number.isFinite(delta))cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}
   function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors)};}
+  function capturePhoto(frame,copy){
+    if(closed||!ready||!frame||typeof copy!=="function")return null;
+    const shot=new THREE.PerspectiveCamera(36,camera.aspect,.10,110);
+    shot.position.set(frame.eye.x,frame.eye.y,frame.eye.z);
+    shot.lookAt(frame.aim.x,frame.aim.y,frame.aim.z);
+    const poses=[...actors.values()].map(a=>[a,a.root.rotation.y]);
+    const stats={};
+    try{
+      // Gaze at the lens only for this captured frame; do not rotate physics actors.
+      for(const [a] of poses)a.root.rotation.y=Math.atan2(frame.eye.x-a.root.position.x,frame.eye.z-a.root.position.z)+a.yawOffset;
+      renderer.render(scene,shot);
+      const r=renderer.info.render;
+      stats.calls=r.calls;stats.triangles=r.triangles;
+      return copy(renderer.domElement,stats);
+    }finally{for(const [a,yaw] of poses)a.root.rotation.y=yaw;}
+  }
   function dispose(){
     if(closed)return;closed=true;ready=false;
     for(const rec of records.values())if(rec.root){scene.remove(rec.root);disposeTree(rec.root);}
@@ -146,5 +162,5 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     for(const a of actors.values()){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.root);scene.remove(a.root);disposeTree(a.root);}
     actors.clear();
   }
-  return {start,frame,orbit,zoom,status,dispose};
+  return {start,frame,orbit,zoom,status,capturePhoto,dispose};
 }

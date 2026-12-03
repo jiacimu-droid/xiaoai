@@ -1,4 +1,5 @@
 import {LETTER} from './street-story.mjs';
+import {PHOTO} from './street-photo.mjs';
 const ACTIONS=new Set(['wait','follow','west','east','gate','street','end']);
 export function roleOptions(stage,nodes,destinations=[],story=null){
  const have=new Set(nodes.map(n=>n.id));const o=[{id:'wait',label:'暂时原地等待'},{id:'follow',label:'跟在玩家旁边'}];
@@ -7,6 +8,7 @@ export function roleOptions(stage,nodes,destinations=[],story=null){
  if(stage===1)add('gate','走到鸟居人行道会合','s12');
  if(stage===2&&story===2){add('end','去街尾前的落脚点，和玩家拼合夹页',LETTER.partnerClue);}
  else if(stage===2&&story===3){add('gate','到鸟居人行道会合，一起写纪念册',LETTER.partnerGates[0]);}
+ else if(stage===2&&story===4&&have.has(PHOTO.player)&&have.has(PHOTO.partner)){add('street','去街灯下的合影位，和玩家合影',PHOTO.partner);add('gate','走到鸟居人行道','s12');}
  else if(stage===2){add('gate','走到鸟居人行道','s12');add('street','走到新街入口',destinations[0]?.id);add('end','走到原景街尾',destinations[1]?.id);}
  return o;
 }

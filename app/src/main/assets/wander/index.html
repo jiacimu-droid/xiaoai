@@ -24,7 +24,7 @@ h1{font-size:14px;margin:0}h1 small{font-size:12px;font-weight:400;color:#c8d7e0
 .routes p{font-size:12px;color:#d3d9e1}.routeButtons,.routeOptions{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
 #gameRole{max-width:7rem}.primary button,#restore{background-color:var(--ink)}.primary button[aria-pressed=true],.primary .chapterControls button{background:var(--gold)}
 #restore{position:absolute;top:var(--top);right:var(--right);z-index:2}.clean #chromeContent{display:none}
-#book{width:min(380px,87vw);border:1px solid #ba9863;border-radius:18px;background:#392f30;color:#fff2d3;padding:18px 21px}#book::backdrop{background:#171823a8}#book h2{font-size:19px;margin:0 0 8px}#book p{margin-bottom:12px}#book button{background:#725433;margin-top:8px}#book small{color:#ddbc87}
+#book{width:min(380px,87vw);border:1px solid #ba9863;border-radius:18px;background:#392f30;color:#fff2d3;padding:18px 21px}#book::backdrop{background:#171823a8}#book h2{font-size:19px;margin:0 0 8px}#book p{margin-bottom:12px}#book button{background:#725433;margin-top:8px}#book small{color:#ddbc87}#book.photo{width:min(580px,92vw);max-height:94dvh;padding:10px 14px}#book .postcard{margin:0;padding:0}#book .postcard img{display:block;width:100%;height:min(48dvh,302px);object-fit:contain;background:#201e23;border-radius:8px;margin:6px 0}#book .postcard figcaption{font-size:12px;color:#eacb9b}.bookNav{display:flex;gap:6px;flex-wrap:wrap}
 @media(max-height:380px){.top{width:min(46vw,340px)}.top p{font-size:12px;margin:3px 0}button,select{padding:6px 10px}}
 @media(orientation:portrait){.top{width:min(72vw,310px)}.quick{flex-direction:column;align-items:flex-end}.routes{top:103px}}
 </style></head>
@@ -37,12 +37,12 @@ h1{font-size:14px;margin:0}h1 small{font-size:12px;font-weight:400;color:#c8d7e0
  <div class="quick"><button id="hideHud" aria-label="隐藏界面">净屏</button><button id="routesToggle" aria-controls="routes" aria-expanded="false">路线</button></div>
  <section class="chip routes" id="routes" aria-label="路线和控制" hidden>
   <p>当前控制角色</p><div class="routeOptions"><button data-role="player" aria-pressed="true">我</button><button data-role="companion" aria-pressed="false">同伴</button></div>
-  <div class="routeButtons"><button data-node="s5">西灯</button><button data-node="n9">东灯</button><button data-node="n7">中央</button><button data-node="n12">鸟居</button></div>
+  <div class="routeButtons"><button id="photoRoute" hidden>街灯合影</button><button data-node="s5">西灯</button><button data-node="n9">东灯</button><button data-node="n7">中央</button><button data-node="n12">鸟居</button></div>
   <div class="routeOptions"><button id="follow">跟随</button><button id="zoomIn" aria-label="放大">＋</button><button id="zoomOut" aria-label="缩小">－</button></div>
   <p>右手拖动街景转视角，双指缩放。</p>
  </section>
- <div class="primary"><div class="chapterControls"><button id="storyAction" hidden></button><button id="storyHelp" hidden>请同伴到位</button><button id="journal" hidden>翻开纪念册</button></div>
+ <div class="primary"><div class="chapterControls"><button id="storyAction" hidden></button><button id="storyHelp" hidden>请同伴到位</button><button id="photoAction" hidden>拍下合影</button><button id="photoHelp" hidden>请同伴去合影位</button><button id="journal" hidden>翻开纪念册</button></div>
  <div><select id="gameRole" aria-label="同行角色" hidden></select><button id="askRole" hidden>让角色决定</button><button id="sprint" aria-pressed="false">跑步</button></div></div>
 </div><button id="restore" hidden>显示界面</button></div>
-<dialog id="book" aria-labelledby="bookTitle"><small>纪念册 · 第 01 页</small><h2 id="bookTitle">第一盏为你留的灯</h2><p>我们在另一头的街灯下找回散落的夹页，又沿着来时的路走回鸟居。</p><p>「以后有谁经过这里，我都想给你留一盏灯。」</p><p id="memoryStatus" role="status" hidden></p><button id="rememberStory" hidden></button> <button id="closeBook">继续散步</button></dialog>
+<dialog id="book" aria-label="纪念册"><section id="bookStory"><small>纪念册 · 第 01 页</small><h2 id="bookTitle">第一盏为你留的灯</h2><p>我们在另一头的街灯下找回散落的夹页，又沿着来时的路走回鸟居。</p><p>「以后有谁经过这里，我都想给你留一盏灯。」</p><p id="memoryStatus" role="status" hidden></p><button id="rememberStory" hidden></button></section><section id="bookPhoto" hidden><small>纪念册 · 第 02 页</small><h2>暮色街灯下</h2><figure class="postcard"><img id="photoImage" alt="两人在暮色街区的实景合影"><figcaption>走到街灯下，一起拍一张留给以后的我们。</figcaption></figure></section><div class="bookNav"><button id="showPhoto" hidden>看合影</button><button id="showStory" hidden>回到第一页</button><button id="closeBook">继续散步</button></div></dialog>
 <script defer src="./play.js"></script></body></html>

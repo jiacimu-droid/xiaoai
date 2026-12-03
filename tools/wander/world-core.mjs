@@ -1,3 +1,18 @@
+// Shared collision samples for free movement and local map links.
+export function createWalkSurface(terrain) {
+  const rectangles=r=>Array.isArray(r)?r.filter(v=>Array.isArray(v)&&v.length===4&&v.every(Number.isFinite)&&v[0]<v[1]&&v[2]<v[3]):[];
+  const walkable=rectangles(terrain?.walkable), obstacles=rectangles(terrain?.obstacles);
+  const radius=.26;
+  const allowed=(x,z)=>walkable.some(([a,b,c,d])=>x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius)&&
+    !obstacles.some(([a,b,c,d])=>x>a-radius&&x<b+radius&&z>c-radius&&z<d+radius);
+  function clearLine(a,b){
+    const steps=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.10));
+    for(let i=1;i<=steps;i++)if(!allowed(a.x+(b.x-a.x)*i/steps,a.z+(b.z-a.z)*i/steps))return false;
+    return true;
+  }
+  return {walkable,allowed,clearLine};
+}
+
 // Wander shared simulation v0.1 — engine-independent, metres, Y-up.
 // Input: exported navigation graph and GLB chunk bounds. No placeholder geometry.
 // The renderer and each app's AI adapter must call this module; not an app entry point.
@@ -37,16 +52,7 @@ export function createWanderWorld(layout) {
   }
   // Free motion only on authored ground footprints; buildings and map borders
   // block the capsule. Discrete substeps prevent tunnelling even off the path graph.
-  const rectangles=r=>Array.isArray(r)?r.filter(v=>Array.isArray(v)&&v.length===4&&v.every(finite)&&v[0]<v[1]&&v[2]<v[3]):[];
-  const walkable=rectangles(layout.terrain?.walkable), obstacles=rectangles(layout.terrain?.obstacles);
-  const radius=.26;
-  const allowed=(x,z)=>walkable.some(([a,b,c,d])=>x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius)&&
-    !obstacles.some(([a,b,c,d])=>x>a-radius&&x<b+radius&&z>c-radius&&z<d+radius);
-  function clearLine(a,b){
-    const steps=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.10));
-    for(let i=1;i<=steps;i++)if(!allowed(a.x+(b.x-a.x)*i/steps,a.z+(b.z-a.z)*i/steps))return false;
-    return true;
-  }
+  const {walkable,allowed,clearLine}=createWalkSurface(layout.terrain);
   function nearestReachable(a){
     let best=null, dist=Infinity;
     for(const n of nodes.values()){const d=distance(a,n);if(d<dist&&clearLine(a,n)){best=n;dist=d;}}
