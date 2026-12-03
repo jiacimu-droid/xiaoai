@@ -61,7 +61,8 @@
     "core/52-patches-1212.js",
     "core/53-patches-1213.js",
     "core/54-patches-1214.js",
-    "core/55-phone-tasks.js"
+    "core/55-phone-tasks.js",
+    "core/56-sleep-plan.js"
   ],
   "js/ayi2.js": [
     "ayi2/01-asset-header.js",
