@@ -418,6 +418,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();resumed=true;CompanionPulseService.restore(this);if(floating!=null)floating.onResume();publishStatus();
+        if(web!=null)web.evaluateJavascript("window.xaRefreshChatOnResume?.()",null);
         // Huawei's permission UI may return before the service binding finishes.
         // Recheck briefly; never treat a settings grant as a real connection.
         statusHandler.removeCallbacks(refreshStatus);
