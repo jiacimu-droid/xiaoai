@@ -86,7 +86,19 @@ function updatePanel() {
     redpacket: '发来了一个红包', transfer: '发来了一笔转账', gift: '发来了一份礼物',
     location: '分享了位置', file: '发来了文件', contact: '分享了一张名片'
   };
-  const body = call ? message?.text : fallback[message?.type] || message?.content;
+  // A reply can contain several bubbles. Use its batch ID, with a same-minute fallback for older messages.
+  let first = index;
+  if (!call && message) {
+    while (first > 0) {
+      const prev = messages[first - 1];
+      if (prev.role !== 'a') break;
+      if (message.replyBatch ? prev.replyBatch !== message.replyBatch : prev.replyBatch || prev.time !== message.time) break;
+      first--;
+    }
+  }
+  const body = call ? message?.text : messages.slice(Math.max(0, first), index + 1)
+    .map(m => fallback[m.type] || (typeof m.content === 'string' ? m.content : ''))
+    .filter(t => t.trim()).join('\n\n');
   const state = {
     key, call,
     name: String(character?.remark || character?.name || '小爱机').slice(0, 120),
