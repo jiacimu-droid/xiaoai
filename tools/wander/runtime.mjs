@@ -49,8 +49,11 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
   const sky=new THREE.Mesh(skyGeometry,skyMaterial);sky.renderOrder=-50;sky.frustumCulled=false;scene.add(sky);
   // Nearby fixtures contribute real warm light. A reusable pair bounds the
   // GPU work regardless of how many street fixtures are installed in the map.
-  const fixtureDefs=Array.isArray(manifest.appearance?.lamps)?manifest.appearance.lamps.slice(0,48).filter(
-    xyz=>Array.isArray(xyz)&&xyz.length===3&&xyz.every(Number.isFinite)):[];
+  const lampPositions=(list,cap)=>Array.isArray(list)?list.slice(0,cap)
+    .filter(xyz=>Array.isArray(xyz)&&xyz.length===3&&xyz.every(Number.isFinite)):[];
+  const streetLamps=lampPositions(manifest.appearance?.lamps,48).map(position=>({position,indoor:false}));
+  const hallLamps=lampPositions(manifest.appearance?.metro?.lights,20).map(position=>({position,indoor:true}));
+  const fixtureDefs=[...streetLamps,...hallLamps];
   const accents=Array.from({length:Math.min(2,fixtureDefs.length)},()=>{
     const light=new THREE.PointLight(0xffa84f,18,6.5,2);
     scene.add(light);
@@ -68,9 +71,14 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
         renderer.shadowMap.needsUpdate=true;
       }
       if(accents.length){
-        const cost=xyz=>(xyz[0]-cellX)**2+(xyz[2]-cellZ)**2;
+        const cost=({position:xyz})=>(xyz[0]-cellX)**2+(xyz[2]-cellZ)**2;
         const nearby=fixtureDefs.slice().sort((a,b)=>cost(a)-cost(b));
-        accents.forEach((lamp,i)=>{lamp.visible=cost(nearby[i])<144;lamp.position.fromArray(nearby[i]);});
+        accents.forEach((lamp,i)=>{
+          const at=nearby[i];lamp.visible=cost(at)<144;
+          lamp.position.fromArray(at.position);
+          lamp.color.setHex(at.indoor?0xffe3bf:0xffa84f);
+          lamp.intensity=at.indoor?35:18;lamp.distance=at.indoor?8.8:6.5;
+        });
       }
     }
   }
@@ -164,7 +172,7 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
   }
   function stop(){cancelAnimationFrame(raf);last=0;}
   function setPaused(value){
-    if(closed)return;paused=!!value;if(paused){photoTask?.abort();view.releaseHands(true);}stop();
+    if(closed)return;paused=!!value;if(paused){photoTask?.abort();view.releaseHands(true);view.inspectSign();}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
@@ -184,6 +192,6 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command:world.command,snapshot:world.snapshot,orbit:view.orbit,zoom:view.zoom,status:view.status,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    return {command:world.command,snapshot:world.snapshot,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,status:view.status,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }

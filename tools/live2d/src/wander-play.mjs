@@ -11,6 +11,7 @@ import {DRINKS,STOP_KEY,stopPlan,stopState,parseStopRecord,redeemStamp} from '..
 import {photoPlan,photoLayout,photoState,photoFrame,photoRecord,parsePhoto,PHOTO_KEY} from '../../wander/street-photo.mjs';
 import {nextStreetPlan,nextStreetOpportunity,nearNextStreet} from '../../wander/next-street.mjs';
 import {handholdStation,handholdState,createHandholdInvitation,HOLD_ALTERNATIVES,WALK_ALTERNATIVES} from '../../wander/handhold.mjs';
+import {STATION_KEY,emptyStation,parseStation,stationPlan,stationState,saveStation} from '../../wander/station.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
 async function playLocalStreet(){
 const $=s=>document.querySelector(s),canvas=$('#view'),controls=[...document.querySelectorAll('button')];
@@ -26,6 +27,7 @@ const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
+ const metro=stationPlan(config);
  const stop=stopPlan(config),mail=mailPlan(config),nextStreet=nextStreetPlan(config);
  const handStations={hold:handholdStation(config),walk:handholdStation(config,"walk")},invitation=createHandholdInvitation();
  const nodes=new Map(config.layout.nodes.map(n=>[n.id,n]));
@@ -186,7 +188,7 @@ if(config)try{
  // Older packs have no extension controls. New destinations are declared
  // by the local map and must refer to nodes verified by the game.
  const ids=new Set(config.layout.nodes.map(n=>n.id));
- const places=new Map();
+ const places=new Map(metro?[[metro.entrance.id,'地铁西口外']]:[]);
  const routeButtons=$('.routeButtons');
  if(Array.isArray(config.layout.destinations)&&routeButtons){
   for(const item of config.layout.destinations.slice(0,4)){
@@ -285,6 +287,7 @@ if(config)try{
   let picture=page==='photo';
   const showReceipt=page==='stop'&&!!stopRecord;
   const showLetter=page==='mail'&&!!mailRecord;
+  const showMetro=page==='station'&&metroRecord.done;
   if(showLetter){
    if(!mailUrl){try{mailUrl=jpegUrl(mailRecord.jpeg);}catch{}}
    if(mailUrl&&mailImage.getAttribute('src')!==mailUrl)mailImage.src=mailUrl;
@@ -297,12 +300,12 @@ if(config)try{
    }catch{picture=false;}
   }
   const show=!!(picture&&album&&photoUrl);
-  $('#bookStory').hidden=show||showReceipt||showLetter;photoPanel.hidden=!show;stopPanel.hidden=!showReceipt;mailPanel.hidden=!showLetter;
+  $('#bookStory').hidden=show||showReceipt||showLetter||showMetro;photoPanel.hidden=!show;stopPanel.hidden=!showReceipt;mailPanel.hidden=!showLetter;metroBook.hidden=!showMetro;showStation.hidden=showMetro||!metroRecord.done;
   if(showReceipt){
    $('#bookMyDrink').textContent=DRINKS[stopRecord.myDrink].title;
    $('#bookFriendDrink').textContent=DRINKS[stopRecord.friendDrink].title;
   }
-  showStory.hidden=!show&&!showReceipt&&!showLetter;showMail.hidden=showLetter||!mailRecord;showPhoto.hidden=show||!album;showStop.hidden=showReceipt||!stopRecord;
+  showStory.hidden=!show&&!showReceipt&&!showLetter&&!showMetro;showMail.hidden=showLetter||!mailRecord;showPhoto.hidden=show||!album;showStop.hidden=showReceipt||!stopRecord;
   book.classList.toggle('photo',show||showLetter);
   if(!book.open)book.showModal();
  }
@@ -421,7 +424,7 @@ if(config)try{
  function applyDrive(){
   let x=analog.x,z=analog.z;for(const [dx,dz] of keys.values()){x+=dx;z+=dz;}
   const active=Math.hypot(x,z)>.01;
-  if(active&&!manual){stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion')invalidateCompanion();}
+  if(active&&!manual){stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion')invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
  }
@@ -469,14 +472,70 @@ if(config)try{
   applyDrive();
  };
  stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=releaseStick;
+ const metroRoute=$('#metroRoute'),metroWalk=$('#metroWalk'),metroHelp=$('#metroHelp'),metroProof=$('#metroProof');
+ const metroBook=$('#bookStation'),showStation=$('#showStation'),metroMessage=$('#metroMessage');
+ let metroRecord=emptyStation,metroIntent=false,metroGlance=null;
+ try{metroRecord=parseStation(localStorage.getItem(STATION_KEY));}catch{}
+ function metroView(p=read()){
+  return stationState(metro,p.view,{chapter:p.side?.index,loaded:runtime.status().loaded,record:metroRecord});
+ }
+ function stopMetroGlance(){
+  if(metroGlance){metroGlance=null;runtime.inspectSign();}
+ }
+ function metroMove(who,dest){
+  if(!dest)return;
+  stopMetroGlance();
+  stopDrive();cancelHands(true);stopIntent=false;mailIntent=false;
+  if(who==='companion')invalidateCompanion();
+  if(!runtime.command(who,{type:'move',node:dest.id})){
+   metroMessage.textContent='这会儿走不到那里。试试先沿路退到空旷处。';metroMessage.hidden=false;return;
+  }
+  metroMessage.hidden=true;showRoutes(false);updateHUD();
+ }
+ metroRoute.onclick=()=>{
+  const state=metroView();if(!state)return;
+  metroIntent=true;invalidateCompanion();runtime.command('companion',{type:'wait'});
+  metroMove('player',metro.entrance);
+ };
+ metroWalk.onclick=()=>{
+  const state=metroView();if(!state||!state.near||state.done)return;
+  metroIntent=true;metroMove('player',state.clues===3?metro.exitPlayer:metro.player);
+ };
+ metroHelp.onclick=()=>{
+  const state=metroView();if(!state||!state.near||state.done)return;
+  metroIntent=true;metroMove('companion',state.clues===3?metro.exitPartner:metro.partner);
+ };
+ metroProof.onclick=()=>{
+  const p=read(),state=metroView(p);
+  if(!state||!state.near)return;
+  if(state.done){showBook('station');return;}
+  const step=state.canFinish?'finish':state.canPlayer?'player':state.canPartner?'partner':null;
+  if(!step)return;
+  if(step!=='finish'&&metroGlance!==step){
+   const at=step==='player'?metro.player:metro.partner;
+   stopDrive();cancelHands(true);
+   if(runtime.inspectSign(at,step==='player'?metro.playerSign:metro.partnerSign)){
+    metroGlance=step;updateHUD();
+   }
+   return;
+  }
+  try{
+   const result=saveStation(localStorage,step,metro,p.view,{chapter:p.side?.index,loaded:runtime.status().loaded,record:metroRecord});
+   if(!result)return;
+   metroRecord=result;metroMessage.hidden=true;stopMetroGlance();
+   if(result.done)showBook('station');
+  }catch{metroMessage.textContent='这次没存住。站位和线索保留着，可以再试一次。';metroMessage.hidden=false;}
+  updateHUD();
+ };
+ showStation.onclick=()=>showBook('station');
  const routes=$('#routes'),toggle=$('#routesToggle');
  function showRoutes(show){routes.hidden=!show;toggle.setAttribute('aria-expanded',String(show));}
- toggle.onclick=()=>{stopDrive();showRoutes(routes.hidden);};
+ toggle.onclick=()=>{stopMetroGlance();stopDrive();showRoutes(routes.hidden);};
  $('#hideHud').onclick=()=>{stopDrive();showRoutes(false);$('#chrome').classList.add('clean');$('#restore').hidden=false;$('#restore').focus();};
  $('#restore').onclick=()=>{$('#chrome').classList.remove('clean');$('#restore').hidden=true;$('#hideHud').focus();};
  for(const b of controls){
   if(b.dataset.role)b.onclick=()=>{cancelHands(true);stopDrive();actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
-  if(b.dataset.node)b.onclick=()=>{stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
+  if(b.dataset.node)b.onclick=()=>{stopMetroGlance();metroIntent=false;stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
  }
  $('#follow').onclick=()=>{stopDrive();invalidateCompanion();runtime.command('companion',{type:'follow'});showRoutes(false);};
  $('#sprint').onclick=()=>{running=!running;$('#sprint').setAttribute('aria-pressed',String(running));for(const role of ['player','companion'])runtime.command(role,{type:running?'run':'walk'});};
@@ -485,7 +544,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;}});
  function updateHUD(){
   if(document.hidden)return;
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
@@ -539,10 +598,26 @@ if(config)try{
     !stopStatus.hasStamp?'先在街灯下留一张合影，就有一枚漫游章。':
     !stopStatus.player?'去贩卖机前的小圈。':!stopStatus.partner?'你到了，等同伴站到旁边。':
     !stopStatus.ready?'都到齐了，等贩卖机加载好。':'都到了，给你们挑两瓶饮品吧。';
+  const ms=stationState(metro,snap,{chapter:part?.index,loaded:status.loaded,record:metroRecord});
+  const metroOn=!!ms&&(ms.near||metroIntent)&&!posing?.player&&!busyHands;
+  metroRoute.hidden=!ms;
+  metroWalk.hidden=!metroOn||!ms.near||ms.done||ms.canPlayer||(ms.clues===3?ms.exitPlayer:!!(ms.clues&1));
+  metroWalk.textContent=ms?.clues===3?'回到自己的出口位':'走到黄色出口牌下';
+  metroHelp.hidden=!metroOn||!ms.near||ms.done||ms.canPartner||(ms.clues===3?ms.exitPartner:!!(ms.clues&2));
+  metroHelp.textContent=ms?.clues===3?'请同伴到另一出口位':'请同伴去看另一块牌';
+  metroProof.hidden=!metroOn||!ms.near||!(ms.canPlayer||ms.canPartner||ms.canFinish||ms.done);
+  if(metroGlance&&(!metroOn||(metroGlance==='player'?!ms.canPlayer:!ms.canPartner)))stopMetroGlance();
+  metroProof.textContent=ms?.done?'翻看西口车票':ms?.canFinish?'收好双人车票':ms?.canPlayer?(metroGlance==='player'?'记下黄色出口牌':'抬头看黄色出口牌'):(metroGlance==='partner'?'记下同伴旁的指示牌':'看看同伴找到的指示牌');
+  const metroGoal=metroGlance==='player'?'出口 A1–6，黄色的那块。':metroGlance==='partner'?'同伴看到的是洗手间的牌。这个方向不是出口。':ms?.done?'你们一起找到了西口。车票已经夹进纪念册。':!ms?.near?'沿街继续走，前面有地铁西口。':
+    !ms.ready?'正加载站厅，沿左边的亮门框往里走。':ms.clues===3?'黄色牌指向出口，同伴排除了另一条岔路。回西口，在门外分别停好。':
+    ms.clues===1?'你找到了出口牌。再请同伴去里面看另一块指示牌。':
+    ms.clues===2?'同伴找到了换乘牌。去黄色出口牌下面，记住方向。':'分头找两块导视牌。先实际走到牌下，再记下它。';
+  const metroMark=metroOn&&!ms.near&&metroIntent?metro.entrance:metroOn&&ms.near&&!ms.done?(ms.clues===3?(ms.exitPlayer?(ms.exitPartner?null:metro.exitPartner):metro.exitPlayer):
+   !(ms.clues&1)?metro.player:metro.partner):null;
   const tripOn=nearNextStreet(nextStreet,snap.player,part?.index);
   const tripGoal=tripOn&&Math.hypot(snap.player.x-nextStreet.landmark.x,snap.player.z-nextStreet.landmark.z)<2.6
     ?'到了灯下路口。想回去时，可以沿来路走回旧街。':'顺着路灯走，前面是第二条街的路口。';
-  $('#goal').textContent=mailOn?mailGoal:stopOn?stopGoal:tripOn?tripGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(part?.label??puzzle.label(stage));
+  $('#goal').textContent=metroOn?metroGoal:mailOn?mailGoal:stopOn?stopGoal:tripOn?tripGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(part?.label??puzzle.label(stage));
   photoRoute.hidden=!posing;
   photoAction.hidden=!posing?.canShoot;
   photoHelp.hidden=!posing?.player||posing.partner;
@@ -550,8 +625,8 @@ if(config)try{
   if(!action.hidden)action.textContent=part.verb;
   help.hidden=!part?.needsPartner;
   journal.hidden=part?.index!==4;
-  runtime.mark(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
-    posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(part?.node));
+  runtime.mark(metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
+    posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(part?.node)));
   document.body.dataset.chapter=String(part?.index??-1);
   $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';
   document.body.dataset.stage=String(stage);

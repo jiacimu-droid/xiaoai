@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createWalkSurface} from './world-core.mjs';
+import {STATION_KEY,parseStation,stationPlan,stationState,saveStation} from './station.mjs';
+const p=(id,x,z=0)=>({id,x,z,y:.25,moving:false,target:null});
+const [entrance,player,partner,exitPlayer,exitPartner]=[p('entrance',1),p('player',8),p('partner',13),p('exitPlayer',4),p('exitPartner',4,1.4)];
+const plan=stationPlan({layout:{nodes:[entrance,player,partner,exitPlayer,exitPartner],chunks:[{id:'hall'}]},appearance:{metro:{entrance:entrance.id,player:player.id,partner:partner.id,exitPlayer:exitPlayer.id,exitPartner:exitPartner.id,chunk:'hall',playerSign:[8,3,0],partnerSign:[13,3,0]}}});
+const chapter=4,entered={chapter,loaded:['hall']},reading={player,companion:partner},exit={player:exitPlayer,companion:exitPartner};
+test('survey permits valid cells without filling holes or overriding obstacles',()=>{
+ const sampled={x:2,z:0,width:3,depth:2,step:.35,cm:[20,21,null,20,21,20]};
+ const surface=createWalkSurface({walkable:[[0,2.5,-1,1]],sampled});
+ assert(surface.allowed(2.28,.12));
+ assert.equal(surface.allowed(2.52,.12),false);
+ assert(Math.abs(surface.heightAt(2.175,.12)-.205)<1e-7);
+ assert(!surface.clearLine({x:2.23,z:.12},{x:2.6,z:.12}));
+ assert(!createWalkSurface({sampled,obstacles:[[2.3,2.4,.05,.2]]}).allowed(2.18,.12));
+});
+test('old pack has no annex; clue cannot arrive from outside or unloaded model',()=>{
+ assert.equal(stationPlan({layout:{nodes:[],chunks:[]}}),null);
+ assert.equal(stationState(plan,reading,{chapter:3,loaded:['hall']}),null);
+ assert.equal(stationState(plan,reading,{chapter,loaded:[]}).canPlayer,false);
+ assert.equal(stationState(plan,{player:entrance,companion:partner},entered).canPlayer,false);
+ assert.equal(stationState(plan,{player:{...player,moving:true},companion:partner},entered).canPlayer,false);
+});
+test('two real stops, distinct exit positions, persistent reward and retry-safe write',()=>{
+ const db=new Map(),storage={setItem:(k,v)=>db.set(k,v)};
+ const one=saveStation(storage,'player',plan,reading,entered);
+ assert.equal(one.clues,1);
+ assert.equal(saveStation(storage,'finish',plan,exit,{...entered,record:one}),null);
+ const both=saveStation(storage,'partner',plan,reading,{...entered,record:one});
+ assert.equal(both.clues,3);
+ assert.equal(saveStation(storage,'finish',plan,{...exit,companion:exitPlayer},{...entered,record:both}),null);
+ assert.throws(()=>saveStation({setItem(){throw Error('quota')}},'finish',plan,exit,{...entered,record:both}),/quota/);
+ assert.deepEqual(parseStation(db.get(STATION_KEY)),both);
+ const done=saveStation(storage,'finish',plan,exit,{...entered,record:both});
+ assert.equal(done.done,true);
+ assert.deepEqual(parseStation(db.get(STATION_KEY)),done);
+ assert.equal(saveStation(storage,'finish',plan,exit,{...entered,record:done}),null);
+ assert.equal(parseStation('{"version":1,"clues":2,"done":true}').done,false);
+});

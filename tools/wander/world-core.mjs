@@ -4,7 +4,24 @@ export function createWalkSurface(terrain) {
   const rectangles=r=>Array.isArray(r)?r.filter(v=>Array.isArray(v)&&v.length===4&&v.every(Number.isFinite)&&v[0]<v[1]&&v[2]<v[3]):[];
   const walkable=rectangles(terrain?.walkable), obstacles=rectangles(terrain?.obstacles);
   const radius=.26;
-  const allowed=(x,z)=>walkable.some(([a,b,c,d])=>x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius)&&
+  // A surveyed indoor annex shares the seamless street coordinate system.
+  // Four adjacent floor/clearance samples are necessary, never bridge a hole.
+  const sample=terrain?.sampled;
+  const surveyed=sample&&[sample.x,sample.z,sample.step].every(Number.isFinite)&&sample.step>=.20&&sample.step<=.55&&
+    [sample.width,sample.depth].every(n=>Number.isInteger(n)&&n>=2&&n<=196)&&sample.width*sample.depth<=14000&&
+    Array.isArray(sample.cm)&&sample.cm.length===sample.width*sample.depth;
+  function sampleHeight(x,z){
+    if(!surveyed||!Number.isFinite(x)||!Number.isFinite(z))return null;
+    const u=(x-sample.x)/sample.step,v=(z-sample.z)/sample.step,i=Math.floor(u),j=Math.floor(v);
+    if(i<0||j<0||i+1>=sample.width||j+1>=sample.depth)return null;
+    const k=j*sample.width+i,d=sample.cm;
+    const a=d[k],b=d[k+1],c=d[k+sample.width],e=d[k+sample.width+1];
+    if(![a,b,c,e].every(y=>Number.isInteger(y)&&Math.abs(y)<=500))return null;
+    if(Math.max(a,b,c,e)-Math.min(a,b,c,e)>15)return null;
+    const p=u-i,q=v-j;
+    return ((1-q)*(a+(b-a)*p)+q*(c+(e-c)*p))/100;
+  }
+  const allowed=(x,z)=>(sampleHeight(x,z)!==null||walkable.some(([a,b,c,d])=>x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius))&&
     !obstacles.some(([a,b,c,d])=>x>a-radius&&x<b+radius&&z>c-radius&&z<d+radius);
   function clearLine(a,b){
     const steps=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.10));
@@ -16,6 +33,8 @@ export function createWalkSurface(terrain) {
     Number.isInteger(d.width)&&Number.isInteger(d.depth)&&d.width>=2&&d.depth>=2&&
     d.width*d.depth<=10000&&Array.isArray(d.cm)&&d.cm.length===d.width*d.depth;
   function heightAt(x,z){
+    const found=sampleHeight(x,z);
+    if(found!==null)return found;
     if(!usable||!Number.isFinite(x)||!Number.isFinite(z))return null;
     const u=(x-d.x)/d.dx,v=(z-d.z)/d.dz,i=Math.floor(u),j=Math.floor(v);
     if(i<0||j<0||i+1>=d.width||j+1>=d.depth)return null;

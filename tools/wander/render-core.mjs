@@ -55,7 +55,11 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     handPhase="idle";handMix=0;handTime=0;handPose.reset();legPose?.clearFrame();
   }
   let closed=false,ready=false,time=0,active=0;
-  let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05;
+  let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05,glance=null;
+  const hall=manifest.appearance?.metro?.chunk;
+  const occlusion=hall&&THREE.Raycaster&&THREE.Vector3?{
+    ray:new THREE.Raycaster(),head:new THREE.Vector3(),line:new THREE.Vector3(),hits:[]
+  }:null;
   const errors=new Map();
   function report(id,error){if(closed)return;errors.set(id,String(error?.message??error));onError({id,error:errors.get(id)});}
   async function loadActor(role,config){
@@ -105,6 +109,15 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
       rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
       flagShadows(rec.root,false);
+      if(rec.id===hall&&occlusion){
+        rec.cameraSolids=[];
+        rec.root.traverse(o=>{
+          if(o.isMesh&&!o.material?.transparent){
+            o.geometry?.computeBoundingSphere?.();rec.cameraSolids.push(o);
+          }
+        });
+        rec.root.updateMatrixWorld(true);
+      }
     }).catch(e=>{
       if(!closed&&records.get(rec.id)===rec){rec.status="failed";rec.retryAt=time+10;report(rec.id,e);}
     }).finally(()=>{active--;if(!closed)pump();});
@@ -199,14 +212,38 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const p=snap.player,h=1.23;
     frameLighting(p);
     if(hasShadows&&(snap.player.moving||snap.companion.moving||activeHands))renderer.shadowMap.needsUpdate=true;
-    const tx=p.x+Math.sin(cameraYaw)*Math.cos(cameraPitch)*cameraDistance;
-    const ty=p.y+h+Math.sin(cameraPitch)*cameraDistance;
-    const tz=p.z+Math.cos(cameraYaw)*Math.cos(cameraPitch)*cameraDistance;
-    const blend=1-Math.exp(-dt*10);
+    const room=hall?records.get(hall):null;
+    const zone=manifest.appearance?.metro?.interior;
+    const indoors=room?.cameraSolids?.length&&Array.isArray(zone)&&zone.length===4&&zone.every(Number.isFinite)&&
+      p.x>zone[0]&&p.x<zone[1]&&p.z>zone[2]&&p.z<zone[3];
+    const pitch=indoors?Math.min(cameraPitch,.36):cameraPitch;
+    const distance=indoors?Math.min(cameraDistance,4.2):cameraDistance;
+    let tx=p.x+Math.sin(cameraYaw)*Math.cos(pitch)*distance;
+    let ty=p.y+h+Math.sin(pitch)*distance;
+    let tz=p.z+Math.cos(cameraYaw)*Math.cos(pitch)*distance;
+    let blend=1-Math.exp(-dt*10);
+    if(indoors){
+      const {head,line,ray,hits}=occlusion;
+      head.set(p.x,p.y+h,p.z);
+      line.set(tx-p.x,ty-head.y,tz-p.z).normalize();
+      ray.set(head,line);ray.near=.12;ray.far=distance;
+      hits.length=0;ray.intersectObjects(room.cameraSolids,false,hits);
+      if(hits.length){
+        const good=Math.max(.27,hits[0].distance-.22);
+        tx=head.x+line.x*good;ty=head.y+line.y*good;tz=head.z+line.z*good;
+        // Don't ease through a nearby wall while the player crosses a doorway.
+        blend=1;
+      }
+    }
     camera.position.x+=(tx-camera.position.x)*blend;
     camera.position.y+=(ty-camera.position.y)*blend;
     camera.position.z+=(tz-camera.position.z)*blend;
     camera.lookAt(p.x,p.y+h,p.z);
+    if(glance&&room?.status==='loaded'){
+      const {eye,sign}=glance;
+      camera.position.set(eye.x,eye.y+1.87,eye.z);
+      camera.lookAt(sign.x,sign.y,sign.z);
+    }
     updateChunks(p);
     for(const e of world.drainEvents())onEvent(e);
     renderer.render(scene,camera);
@@ -237,5 +274,11 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     for(const a of actors.values()){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.root);scene.remove(a.root);disposeTree(a.root);}
     actors.clear();
   }
-  return {start,frame,orbit,zoom,status,capturePhoto,beginHands,releaseHands,dispose};
+  function inspectSign(eye,sign){
+    const point=a=>a&&[a.x,a.y,a.z].every(Number.isFinite);
+    glance=roomReady()&&point(eye)&&point(sign)&&Math.hypot(eye.x-sign.x,eye.z-sign.z)<4?{eye,sign}:null;
+    return !!glance;
+  }
+  const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
+  return {start,frame,orbit,zoom,status,inspectSign,capturePhoto,beginHands,releaseHands,dispose};
 }
