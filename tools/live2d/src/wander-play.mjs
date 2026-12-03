@@ -18,7 +18,8 @@ if(config)try{
   onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
  });
  controls.forEach(b=>b.disabled=false);
- let point=null, pinch=null, cameraYaw=0;
+ let point=null, pinch=null, cameraYaw=-1.02;
+ runtime.orbit(cameraYaw,-.08);
  const points=new Map();
  const separation=()=>Math.hypot(...[...points.values()].slice(0,2).reduce((a,p,i)=>i?[a[0]-p.x,a[1]-p.y]:[p.x,p.y],[]));
  canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,{x:e.clientX,y:e.clientY});point={x:e.clientX,y:e.clientY};pinch=points.size>=2?separation():null});
@@ -28,7 +29,7 @@ if(config)try{
  canvas.addEventListener('wheel',e=>{e.preventDefault();runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
  for(const b of controls){
   if(b.dataset.role)b.onclick=()=>{runtime.command(actor,{type:'drive',x:0,z:0});actor=b.dataset.role;for (const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
-  if(b.dataset.node)b.onclick=()=>runtime.command(actor,{type:'move',node:b.dataset.node});
+  if(b.dataset.node)b.onclick=()=>runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node});
  }
  $('#follow').onclick=()=>runtime.command('companion',{type:'follow'});
  $('#sprint').onclick=()=>{running=!running;$('#sprint').setAttribute('aria-pressed',String(running));for(const role of ['player','companion'])runtime.command(role,{type:running?'run':'walk'});};

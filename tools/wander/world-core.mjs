@@ -57,6 +57,23 @@ export function createWanderWorld(layout) {
     const n=get(layout.spawn[role]);
     actors[role]={node:n.id,x:n.x,y:n.y,z:n.z,yaw:0,route:[],animation:"idle",moving:false,speed:1.65,drive:null,offPath:false};
   }
+  const spacing=walkable.length?.8:0;
+  function occupied(role,x,z){
+    const other=actors[role==="player"?"companion":"player"], me=actors[role];
+    const next=Math.hypot(x-other.x,z-other.z), current=Math.hypot(me.x-other.x,me.z-other.z);
+    return spacing>0&&next<spacing&&next<=current+1e-7;
+  }
+  function reachBeforeOther(role,dest,amount,d){
+    if(!spacing)return amount;
+    const a=actors[role],o=actors[role==="player"?"companion":"player"];
+    const vx=(dest.x-a.x)/d,vz=(dest.z-a.z)/d,dx=a.x-o.x,dz=a.z-o.z;
+    const c=dx*dx+dz*dz-spacing*spacing,b=dx*vx+dz*vz,vv=vx*vx+vz*vz;
+    if(b>=0||vv<1e-9)return amount;
+    if(c<=0)return 0;
+    const discr=b*b-vv*c;
+    if(discr<0)return amount;
+    return Math.max(0,Math.min(amount,(-b-Math.sqrt(discr))/vv-.0001));
+  }
   let mode="follow";
   const events=[];
   function route(role,dest){
@@ -108,8 +125,8 @@ export function createWanderWorld(layout) {
       const count=Math.max(1,Math.ceil(length/.08));
       const dx=a.drive.x*budget/count,dz=a.drive.z*budget/count;
       for(let i=0;i<count;i++){
-        if(dx&&allowed(a.x+dx,a.z)){a.x+=dx;a.moving=true;}
-        if(dz&&allowed(a.x,a.z+dz)){a.z+=dz;a.moving=true;}
+        if(dx&&allowed(a.x+dx,a.z)&&!occupied(role,a.x+dx,a.z)){a.x+=dx;a.moving=true;}
+        if(dz&&allowed(a.x,a.z+dz)&&!occupied(role,a.x,a.z+dz)){a.z+=dz;a.moving=true;}
       }
       if(a.moving)a.yaw=Math.atan2(a.drive.x,a.drive.z);
       let best=null,dist=Infinity;
@@ -121,7 +138,9 @@ export function createWanderWorld(layout) {
     while(a.route.length&&budget>0){
       const dest=get(a.route[0]),d=distance(a,dest);
       if(d>0.000001){
-        const amount=Math.min(d,budget),t=amount/d;
+        const amount=reachBeforeOther(role,dest,Math.min(d,budget),d);
+        if(amount<=.000001)break;
+        const t=amount/d;
         a.yaw=Math.atan2(dest.x-a.x,dest.z-a.z);
         a.x+=(dest.x-a.x)*t;a.y+=(dest.y-a.y)*t;a.z+=(dest.z-a.z)*t;
         budget-=amount;a.moving=true;
@@ -141,9 +160,21 @@ export function createWanderWorld(layout) {
     advance("player",dt);
     if(mode==="follow"){
       // Choose a reachable preceding waypoint rather than crossing walls directly.
-      const goal=p.node;
-      if(distance(p,c)>2.4&&c.route.at(-1)!==goal)route("companion",goal);
-      if(distance(p,c)<1.1)stop("companion");
+      let goal=p.node;
+      if(spacing){
+        // Prefer a place beside the player rather than sending both actors
+        // to the same waypoint. Nearby nodes still use the authored graph.
+        const forwardX=Math.sin(p.yaw),forwardZ=Math.cos(p.yaw);
+        let score=Infinity; goal=null;
+        for(const n of nodes.values()){
+          const dx=n.x-p.x,dz=n.z-p.z,d=Math.hypot(dx,dz);
+          if(d<1.05||d>4.25)continue;
+          const fit=Math.abs(d-2.15)+Math.abs(dx*forwardX+dz*forwardZ)*.55+.04*distance(c,n);
+          if(fit<score){score=fit;goal=n.id;}
+        }
+      }
+      if(goal&&distance(p,c)>2.4&&c.route.at(-1)!==goal&&c.node!==goal)route("companion",goal);
+      if(!spacing&&distance(p,c)<1.1)stop("companion");
     }
     advance("companion",dt);
   }
