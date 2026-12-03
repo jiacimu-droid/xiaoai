@@ -2,6 +2,10 @@
 
 本分支专为 iPhone / iPad 原生 WebView 与 Safari 使用，从 Android main 分支独立维护。保留网页聊天、记忆、角色、睡眠设置、虚拟社交、游戏和站内消息中心；不提供 Android 无障碍、应用锁、真实手机办事、跨应用屏幕共享、系统悬浮窗和 Android 后台常驻服务。
 
+## 在线网页版
+
+GitHub Pages 默认网址为 https://jiacimu-droid.github.io/xiaoai/ 。只有 **Publish XiaoAi iOS Website** 部署成功后才可访问。首次启用如遇权限限制，请在仓库 Settings → Pages → Build and deployment → Source 选择 GitHub Actions。若 github-pages 环境限制分支，将 ios 加入允许部署的分支。后续推送 ios 自动更新网站。Safari 中可通过分享菜单添加到主屏幕。各用户自行配置模型 API；站点本身不提供模型额度。注意备份本地数据，且模型服务须支持 HTTPS 和该网页来源的 CORS。
+
 ## 构建与使用
 
 `node tools/build-web.cjs --preview` 生成 `app/build/web-preview/`。通过 HTTPS 静态站点提供该目录，使用 Safari 打开并添加到主屏幕。也可从本分支 Actions 下载 Web 构建产物。网页产物不属于 IPA。原生 IPA 构建见下节。
