@@ -92,7 +92,7 @@ function updatePanel() {
     while (first > 0) {
       const prev = messages[first - 1];
       if (prev.role !== 'a') break;
-      if (message.replyBatch ? prev.replyBatch !== message.replyBatch : prev.replyBatch || prev.time !== message.time) break;
+      if (message.replyBatch ? prev.replyBatch !== message.replyBatch : !message.time || prev.replyBatch || prev.time !== message.time) break;
       first--;
     }
   }
