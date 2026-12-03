@@ -10,6 +10,7 @@ import {MAIL_KEY,MAIL_NOTE_LIMIT,mailPlan,mailState,parseMail,fileMail} from '..
 import {DRINKS,STOP_KEY,stopPlan,stopState,parseStopRecord,redeemStamp} from '../../wander/street-stop.mjs';
 import {photoPlan,photoLayout,photoState,photoFrame,photoRecord,parsePhoto,PHOTO_KEY} from '../../wander/street-photo.mjs';
 import {nextStreetPlan,nextStreetOpportunity,nearNextStreet} from '../../wander/next-street.mjs';
+import {handholdStation,handholdState,createHandholdInvitation,HOLD_ALTERNATIVES} from '../../wander/handhold.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
 async function playLocalStreet(){
 const $=s=>document.querySelector(s),canvas=$('#view'),controls=[...document.querySelectorAll('button')];
@@ -26,6 +27,7 @@ if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
  const stop=stopPlan(config),mail=mailPlan(config),nextStreet=nextStreetPlan(config);
+ const handStation=handholdStation(config),invitation=createHandholdInvitation();
  const nodes=new Map(config.layout.nodes.map(n=>[n.id,n]));
  let loader=new GLTFLoader();
  loader.setPath(base);
@@ -33,7 +35,7 @@ if(config)try{
  let requestGeneration=0, awaiting=false, arrival=null;
  const session=String(Date.now())+'-'+Math.random().toString(36).slice(2,9);
  const memory=createWanderMemory(session);
- function invalidateCompanion(){requestGeneration++;arrival=null;memory.cancelAction();voice.clear();}
+ function invalidateCompanion(){requestGeneration++;arrival=null;memory.cancelAction();voice.clear();cancelHands(true);}
  const speech=$('#roleSpeech'),listen=$('#listenRole'),voiceStatus=$('#voiceStatus');
  const voice=makeWanderVoice(native,session,({available,playing,status})=>{
   listen.hidden=!available;
@@ -56,6 +58,65 @@ if(config)try{
  const remember=$('#rememberStory'),memoryStatus=$('#memoryStatus');
  const action=$('#storyAction'),help=$('#storyHelp'),journal=$('#journal'),book=$('#book'),vending=$('#vending'),envelope=$('#envelope');
  const read=()=>{const view=runtime.snapshot(),stage=puzzle.step(view);return {view,stage,side:story.inspect(view,stage)};};
+ const handWalk=$('#holdWalk'),handAction=$('#holdAction'),handStatus=$('#handStatus'),consent=$('#holdConsent');
+ let handNote='',localOffer=null;
+ function hands(v,chapter,s=runtime.status()){
+  return handholdState(handStation,v,chapter,s.loaded,s.handRigReady);
+ }
+ function cancelHands(hard=false){
+  invitation.cancel();localOffer=null;handNote='';if(consent.open)consent.close();runtime.releaseHands(hard);
+ }
+ function showHandNote(text){handNote=text;handStatus.hidden=!text;handStatus.textContent=text;}
+ handWalk.onclick=()=>{
+  const {view,side}=read(),s=hands(view,side?.index);
+  if(!s?.nearby||!runtime.status().handRigReady)return;
+  stopDrive();cancelHands(true);mailIntent=false;stopIntent=false;
+  const whose=s.player?'companion':'player';
+  if(whose==='companion')invalidateCompanion();
+  if(!runtime.command(whose,{type:'move',node:handStation[whose].id}))showHandNote('这会儿走不到并排的位置。');
+  showRoutes(false);updateHUD();
+ };
+ function confirmHands(token,mode,role,choice){
+  const {view,side}=read();
+  const outcome=invitation.settle(token,{mode,role,action:choice,ready:!document.hidden&&!!hands(view,side?.index)?.ready});
+  if(outcome==='accept'){
+   if(runtime.beginHands())showHandNote('两人正在靠近手掌…');
+   else showHandNote('这次没能牵到手。');
+  }else if(outcome==='decline')showHandNote(mode==='role'?'同伴这次不想牵手。':'这次先不牵手。');
+  else if(outcome==='invalid')showHandNote('这次没有收到明确回应。');
+  updateHUD();
+  return outcome;
+ }
+ $('#holdAccept').onclick=()=>{const token=localOffer;localOffer=null;consent.close();confirmHands(token,'local','', 'holdhands');};
+ $('#holdDecline').onclick=()=>{const token=localOffer;localOffer=null;consent.close();confirmHands(token,'local','', 'wait');};
+ consent.addEventListener('cancel',()=>{localOffer=null;invitation.cancel();updateHUD();});
+ handAction.onclick=async()=>{
+  const phase=runtime.status().handStatus;
+  if(invitation.pending()||phase==='held'||phase==='aligning'){cancelHands(false);updateHUD();return;}
+  const {view,stage,side}=read();
+  if(!hands(view,side?.index)?.ready||awaiting)return;
+  stopDrive();showRoutes(false);invalidateCompanion();
+  const role=select.value;
+  if(!window.WanderRoleNative||!role){
+   localOffer=invitation.issue('local','');consent.showModal();updateHUD();return;
+  }
+  const token=invitation.issue('role',role),revision=requestGeneration;
+  awaiting=true;ask.disabled=true;
+  showHandNote('在等同伴自己决定…');updateHUD();
+  const compact=p=>({node:p.node,x:Math.round(p.x*100)/100,z:Math.round(p.z*100)/100});
+  try{
+   const result=await native.call({type:'choose',interaction:'handhold',role,session,stage,chapter:side.index,
+     player:compact(view.player),companion:compact(view.companion),options:HOLD_ALTERNATIVES});
+   if(revision!==requestGeneration||role!==select.value)return;
+   const outcome=confirmHands(token,'role',role,result.actionId);
+   if(outcome!=='accept'&&outcome!=='decline')return;
+   const words=typeof result.speech==='string'?result.speech.trim().slice(0,130):'';
+   if(words){roleNotice(select.selectedOptions[0].textContent+'：'+words);voice.offer(role,result.voiceReceipt);}
+  }catch(e){
+   if(revision===requestGeneration&&invitation.pending()==='role'){invitation.cancel();showHandNote(e.message);}
+  }finally{awaiting=false;ask.disabled=!select.options.length;updateHUD();}
+ };
+
  if(window.WanderRoleNative){
   select.hidden=false;ask.hidden=false;ask.disabled=true;
   native.call({type:'roster'}).then(data=>{
@@ -228,7 +289,7 @@ if(config)try{
   book.classList.toggle('photo',show||showLetter);
   if(!book.open)book.showModal();
  }
- journal.onclick=()=>{stopDrive();showBook('story');};
+ journal.onclick=()=>{cancelHands(true);stopDrive();showBook('story');};
  showPhoto.onclick=()=>showBook('photo');
  showStory.onclick=()=>showBook('story');
  showStop.onclick=()=>showBook('stop');
@@ -284,7 +345,7 @@ if(config)try{
  }
  photoRoute.onclick=()=>{
   if(!currentPhoto().state)return;
-  stopIntent=false;mailIntent=false;stopDrive();if(actor==='companion')invalidateCompanion();
+  stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion')invalidateCompanion();
   const id=actor==='player'?photo.player.id:photo.partner.id;
   if(runtime.command(actor,{type:'move',node:id}))showRoutes(false);
   else roleNotice('现在走不到这个合影位。');
@@ -343,7 +404,7 @@ if(config)try{
  function applyDrive(){
   let x=analog.x,z=analog.z;for(const [dx,dz] of keys.values()){x+=dx;z+=dz;}
   const active=Math.hypot(x,z)>.01;
-  if(active&&!manual){stopIntent=false;mailIntent=false;if(actor==='companion')invalidateCompanion();}
+  if(active&&!manual){stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion')invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
  }
@@ -373,7 +434,7 @@ if(config)try{
  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=endCamera;
  canvas.addEventListener('wheel',e=>{e.preventDefault();runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
  stick.onpointerdown=e=>{
-  if(e.button!==0||stickId!==null||book.open||vending.open||envelope.open)return;
+  if(e.button!==0||stickId!==null||book.open||vending.open||envelope.open||consent.open)return;
   const rect=stick.getBoundingClientRect(),radius=Math.max(15,rect.width*.34);
   stickId=e.pointerId;stickOrigin={x:e.clientX,y:e.clientY,radius};
   stick.setPointerCapture(stickId);stick.dataset.active='true';
@@ -397,22 +458,38 @@ if(config)try{
  $('#hideHud').onclick=()=>{stopDrive();showRoutes(false);$('#chrome').classList.add('clean');$('#restore').hidden=false;$('#restore').focus();};
  $('#restore').onclick=()=>{$('#chrome').classList.remove('clean');$('#restore').hidden=true;$('#hideHud').focus();};
  for(const b of controls){
-  if(b.dataset.role)b.onclick=()=>{stopDrive();actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
-  if(b.dataset.node)b.onclick=()=>{stopIntent=false;mailIntent=false;stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
+  if(b.dataset.role)b.onclick=()=>{cancelHands(true);stopDrive();actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
+  if(b.dataset.node)b.onclick=()=>{stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
  }
  $('#follow').onclick=()=>{stopDrive();invalidateCompanion();runtime.command('companion',{type:'follow'});showRoutes(false);};
  $('#sprint').onclick=()=>{running=!running;$('#sprint').setAttribute('aria-pressed',String(running));for(const role of ['player','companion'])runtime.command(role,{type:running?'run':'walk'});};
  $('#zoomIn').onclick=()=>runtime.zoom(-.9);$('#zoomOut').onclick=()=>runtime.zoom(.9);
  const compass={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
- addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!vending.open&&!envelope.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
+ addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){voice.clear();stopDrive();points.clear();point=null;pinch=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;}});
  function updateHUD(){
   if(document.hidden)return;
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
   if(stage!==lastStage){lastStage=stage;try{localStorage.setItem(key,String(stage));}catch{}}
   const part=story.inspect(snap,stage);
+  const hs=hands(snap,part?.index,status),phase=status.handStatus;
+  if(invitation.pending()&&!hs?.ready)cancelHands(true);
+  const busyHands=invitation.pending()||phase==='held'||phase==='aligning';
+  handWalk.hidden=!hs?.nearby||!status.handRigReady||!!busyHands||(hs.player&&hs.companion);
+  handWalk.textContent=hs?.player?'让同伴站到旁边':'到灯下并肩位';
+  handAction.hidden=!hs?.ready&&!busyHands;
+  handAction.disabled=phase==='releasing'||(awaiting&&!busyHands);
+  handAction.textContent=phase==='held'?'松手':busyHands?'取消牵手':'邀请牵手';
+  if(phase==='held')showHandNote('你们正在牵手。');
+  else if(phase==='unreachable')showHandNote('这次站姿没有牵到，可以重新站好。');
+  else if(phase==='idle'&&['你们正在牵手。','两人正在靠近手掌…'].includes(handNote))showHandNote('');
+  handStatus.hidden=!handNote||(!hs?.nearby&&!busyHands);
+  document.body.dataset.hands=phase??'idle';
+  if(phase==='held'&&Number.isFinite(status.handGap)&&Number.isFinite(status.palmGap)){
+   document.body.dataset.wristGap=String(status.handGap);document.body.dataset.palmGap=String(status.palmGap);
+  }else{delete document.body.dataset.wristGap;delete document.body.dataset.palmGap;}
   const posing=photoState(photo,snap,part?.index,status.loaded);
   const stopStatus=stopState(stop,snap,{chapter:part?.index,photo:!!album,record:stopRecord,loaded:status.loaded});
   const mailStatus=mailState(mail,snap,{chapter:part?.index,album,record:mailRecord,loaded:status.loaded});
@@ -443,7 +520,7 @@ if(config)try{
   if(!action.hidden)action.textContent=part.verb;
   help.hidden=!part?.needsPartner;
   journal.hidden=part?.index!==4;
-  runtime.mark(mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
+  runtime.mark(!handWalk.hidden&&hs?.nearby?(hs.player?handStation.companion:handStation.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
     posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(part?.node));
   document.body.dataset.chapter=String(part?.index??-1);
   $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';
@@ -456,7 +533,7 @@ if(config)try{
   document.body.dataset.ready=String(status.ready&&status.loaded.length>0);
  }
  const painter=setInterval(updateHUD,250);updateHUD();
- addEventListener('pagehide',()=>{clearInterval(painter);voice.clear();if(photoUrl)URL.revokeObjectURL(photoUrl);if(mailUrl)URL.revokeObjectURL(mailUrl);native.close();runtime.dispose();},{once:true});
+ addEventListener('pagehide',()=>{clearInterval(painter);cancelHands(true);voice.clear();if(photoUrl)URL.revokeObjectURL(photoUrl);if(mailUrl)URL.revokeObjectURL(mailUrl);native.close();runtime.dispose();},{once:true});
 }catch(e){$('#fault').hidden=false;$('#fault').textContent='加载失败：'+e.message;}
 }
 playLocalStreet();

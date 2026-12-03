@@ -25,10 +25,10 @@ h1{font-size:14px;margin:0}h1 small{font-size:12px;font-weight:400;color:#c8d7e0
 #gameRole{max-width:7rem}.primary button,#restore{background-color:var(--ink)}.primary button[aria-pressed=true],.primary .chapterControls button{background:var(--gold)}
 #restore{position:absolute;top:var(--top);right:var(--right);z-index:2}.clean #chromeContent{display:none}
 #book{width:min(380px,87vw);border:1px solid #ba9863;border-radius:18px;background:#392f30;color:#fff2d3;padding:18px 21px}#book::backdrop{background:#171823a8}#book h2{font-size:19px;margin:0 0 8px}#book p{margin-bottom:12px}#book button{background:#725433;margin-top:8px}#book small{color:#ddbc87}#book.photo{width:min(580px,92vw);max-height:94dvh;padding:10px 14px}#book .postcard{margin:0;padding:0}#book .postcard img{display:block;width:100%;height:min(48dvh,302px);object-fit:contain;background:#201e23;border-radius:8px;margin:6px 0}#book .postcard figcaption{font-size:12px;color:#eacb9b}.bookNav{display:flex;gap:6px;flex-wrap:wrap}
-:is(#vending,#envelope){width:min(475px,92vw);max-height:94dvh;padding:clamp(12px,3dvh,24px);border:1px solid #ceb589;border-radius:10px;background:#f3e7d2;color:#30271c}
-:is(#vending,#envelope)::backdrop{background:#161a258c}:is(#vending,#envelope) h2{font-size:clamp(21px,5dvh,28px);line-height:1.05;margin:5px 0 8px;letter-spacing:.045em}
+:is(#vending,#envelope,#holdConsent){width:min(475px,92vw);max-height:94dvh;padding:clamp(12px,3dvh,24px);border:1px solid #ceb589;border-radius:10px;background:#f3e7d2;color:#30271c}
+:is(#vending,#envelope,#holdConsent)::backdrop{background:#161a258c}:is(#vending,#envelope,#holdConsent) h2{font-size:clamp(21px,5dvh,28px);line-height:1.05;margin:5px 0 8px;letter-spacing:.045em}
 #vending .inventory{display:flex;gap:12px;margin:9px 0}.selection{flex:1;min-width:0}.selection label{font-weight:600}.selection select{width:100%;margin-top:3px}
-#vending select,:is(#vending,#envelope) button{background:#f8efdd;color:#30291f;border-color:#a89779}
+#vending select,:is(#vending,#envelope,#holdConsent) button{background:#f8efdd;color:#30291f;border-color:#a89779}
 :is(#tradeDrinks,#fileEnvelope):is(#vending button,#envelope button){background:#3f4e42;color:#fff8e8}.ticketHeader{letter-spacing:.18em;color:#775e40;font-size:12px}
 #envelope textarea{display:block;width:100%;min-height:54px;margin:6px 0;padding:9px;font:inherit;background:#fff8e9;color:#30271c;border:1px solid #ac946c;border-radius:8px;resize:vertical}
 #envelope label{display:block;font-weight:600;margin-top:10px}
@@ -43,7 +43,7 @@ h1{font-size:14px;margin:0}h1 small{font-size:12px;font-weight:400;color:#c8d7e0
 <div class="hud" id="chrome"><div id="chromeContent">
  <header class="chip top"><h1>与你漫游 <small>· 暮色东京</small></h1>
  <p class="hint" id="goal">加载街区和人物…</p><p id="status">正在读取本地素材</p>
- <p id="roleSpeech" class="roleSpeech" hidden aria-live="polite"></p><div class="listenRow"><button id="listenRole" aria-pressed="false" hidden>听这句</button><span id="voiceStatus" aria-live="polite" hidden></span></div><p id="storyLine" hidden aria-live="polite"></p><p id="fault" hidden role="alert"></p></header>
+ <p id="roleSpeech" class="roleSpeech" hidden aria-live="polite"></p><div class="listenRow"><button id="listenRole" aria-pressed="false" hidden>听这句</button><span id="voiceStatus" aria-live="polite" hidden></span></div><p id="storyLine" hidden aria-live="polite"></p><p id="handStatus" class="hint" hidden role="status"></p><p id="fault" hidden role="alert"></p></header>
  <div class="stick" id="stick" aria-label="自由移动：拖动摇杆，松手停止"><i id="stickThumb"></i><span class="drive-label">自由移动</span></div>
  <div class="quick"><button id="hideHud" aria-label="隐藏界面">净屏</button><button id="routesToggle" aria-controls="routes" aria-expanded="false">路线</button></div>
  <section class="chip routes" id="routes" aria-label="路线和控制" hidden>
@@ -52,7 +52,7 @@ h1{font-size:14px;margin:0}h1 small{font-size:12px;font-weight:400;color:#c8d7e0
   <div class="routeOptions"><button id="follow">跟随</button><button id="zoomIn" aria-label="放大">＋</button><button id="zoomOut" aria-label="缩小">－</button></div>
   <p>右手拖动街景转视角，双指缩放。</p>
  </section>
- <div class="primary"><div class="chapterControls"><button id="storyAction" hidden></button><button id="storyHelp" hidden>请同伴到位</button><button id="photoAction" hidden>拍下合影</button><button id="photoHelp" hidden>请同伴去合影位</button><button id="stopAction" hidden>挑饮品</button><button id="stopHelp" hidden>请同伴到贩卖机旁</button><button id="mailAction" hidden>给未来留封信</button><button id="mailHelp" hidden>请同伴到信箱旁</button><button id="journal" hidden>翻开纪念册</button></div>
+ <div class="primary"><div class="chapterControls"><button id="storyAction" hidden></button><button id="storyHelp" hidden>请同伴到位</button><button id="photoAction" hidden>拍下合影</button><button id="photoHelp" hidden>请同伴去合影位</button><button id="stopAction" hidden>挑饮品</button><button id="stopHelp" hidden>请同伴到贩卖机旁</button><button id="mailAction" hidden>给未来留封信</button><button id="mailHelp" hidden>请同伴到信箱旁</button><button id="holdWalk" hidden>到灯下并肩位</button><button id="holdAction" hidden>邀请牵手</button><button id="journal" hidden>翻开纪念册</button></div>
  <div><select id="gameRole" aria-label="同行角色" hidden></select><button id="askRole" hidden>让角色决定</button><button id="sprint" aria-pressed="false">跑步</button></div></div>
 </div><button id="restore" hidden>显示界面</button></div>
 <dialog id="book" aria-label="纪念册"><section id="bookStory"><small>纪念册 · 第 01 页</small><h2 id="bookTitle">第一盏为你留的灯</h2><p>我们在另一头的街灯下找回散落的夹页，又沿着来时的路走回鸟居。</p><p>「以后有谁经过这里，我都想给你留一盏灯。」</p><p id="memoryStatus" role="status" hidden></p><button id="rememberStory" hidden></button></section><section id="bookPhoto" hidden><small>纪念册 · 第 02 页</small><h2>暮色街灯下</h2><figure class="postcard"><img id="photoImage" alt="两人在暮色街区的实景合影"><figcaption>走到街灯下，一起拍一张留给以后的我们。</figcaption></figure></section><section id="bookStop" hidden><small>纪念册 · 第 03 页</small><h2>街角的小票</h2><dl class="ticketLines"><dt>我拿走</dt><dd id="bookMyDrink"></dd><dt>给同伴留</dt><dd id="bookFriendDrink"></dd></dl><p>一枚漫游章换了两瓶饮品。今晚的散步在这里停了一小会儿。</p></section><section id="bookMail" hidden><small>纪念册 · 第 04 页</small><h2>给未来的我们</h2><figure class="postcard"><img id="mailImage" alt="封存在信中、不随重拍改变的原合照"><figcaption id="bookMailNote"></figcaption></figure></section><div class="bookNav"><button id="showMail" hidden>读给未来的信</button><button id="showPhoto" hidden>看合影</button><button id="showStop" hidden>看街角小票</button><button id="showStory" hidden>回到第一页</button><button id="closeBook">继续散步</button></div></dialog>
@@ -62,4 +62,6 @@ h1{font-size:14px;margin:0}h1 small{font-size:12px;font-weight:400;color:#c8d7e0
 <dialog id="envelope" aria-labelledby="mailTitle"><span class="ticketHeader">暮色东京 · 老屋门前</span><h2 id="mailTitle">给未来的我们</h2><p>把这张合影留在老屋信箱里。只存进游戏的纪念册，不会发给任何人。</p>
 <label for="mailNote">在合影背面写一句（可不写）</label><textarea id="mailNote" rows="2" placeholder="下次路过，我们再拍一张。"></textarea>
 <div class="bookNav"><button id="fileEnvelope">把信留在这里</button><button id="leaveEnvelope">再想想</button></div><p id="mailNotice" role="status" hidden></p></dialog>
+<dialog id="holdConsent" aria-labelledby="holdTitle"><small class="ticketHeader">本地同伴</small><h2 id="holdTitle">要并肩牵一会儿手吗？</h2><p>由你分别操控两个人。走开时会松手。</p>
+<div class="bookNav"><button id="holdAccept">同伴接受</button><button id="holdDecline">暂不牵手</button></div></dialog>
 <script defer src="./play.js"></script></body></html>

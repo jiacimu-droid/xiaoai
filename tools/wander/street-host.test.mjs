@@ -84,3 +84,31 @@ test('voice uses the accepted line, selected original voice, explicit tap and le
  assert.ok(responses.at(-1).result.error,'background invalidates the old line');
  assert.equal(turns,1);
 });
+
+test('explicit handhold is one original role choice; invalid, stale or background invitations never call the model',async()=>{
+ let last,modelTurns=0,choice='wait',defer=false,release;
+ const ctx={
+  APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  DB:{},chars:[{id:'one',name:'A'}],activeApi:()=>({}),buildSys:()=>'role',
+  window:{PhoneNative:{postMessage(raw){last=JSON.parse(raw).result;}}},
+  sendChatRaw:async(cfg,turns)=>{modelTurns++;assert(turns[0].content.includes('可拒绝'));if(defer)await new Promise(r=>{release=r;});return JSON.stringify({actionId:choice,speech:'自然回应'});},
+  AbortController,setTimeout,clearTimeout,
+ };
+ vm.runInNewContext(code,ctx);
+ const options=[{id:'holdhands',label:'愿意牵手'},{id:'wait',label:'暂时不牵手'}];
+ const req={type:'choose',interaction:'handhold',role:'one',session,portId,stage:2,chapter:4,voiceForeground:true,options};
+ const send=async(fields={})=>{last=null;await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...req,...fields}));return last;};
+ for(const fields of [{session:'stale'},{voiceForeground:false},{chapter:3},{interaction:null},{options:[options[0],options[0]]}]){
+  assert.match((await send(fields)).error,/牵手/);
+ }
+ assert.equal(modelTurns,0);
+ assert.equal((await send()).actionId,'wait');
+ choice='holdhands';
+ const accepted=await send();assert.equal(accepted.actionId,'holdhands');
+ assert.equal(accepted.receipt,undefined);
+ assert.equal(modelTurns,2);
+ choice='follow';assert.match((await send()).error,/可用的动作/);
+ defer=true;choice='holdhands';const pending=send();
+ await Promise.resolve();ctx.window.__wanderVoiceLeave(portId);release();
+ assert.match((await pending).error,/已经取消/);
+});
