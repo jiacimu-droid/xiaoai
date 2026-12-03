@@ -1,4 +1,7 @@
 /* ================== 通話狀態機：來電 / 撥號 / 通話中 ================== */
+/* v1222：通話時長改記「接通的牆鐘時間」。以前只靠 setInterval 每秒 +1，
+   螢幕一關、切到背景，計時器就被系統凍住，講了一整晚也只算醒著的那幾分鐘。 */
+var callStartTs=0;
 const CALL_IC={
  hang:'<svg viewBox="0 0 24 24" fill="currentColor"><g transform="translate(12 12) scale(.86) translate(-12 -12)"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.72c0 .4-.22.74-.55.92-.98.55-1.9 1.21-2.75 1.97-.18.18-.43.28-.7.28-.27 0-.52-.11-.7-.28L.29 14.71c-.18-.17-.29-.42-.29-.7 0-.27.11-.52.29-.7C3.34 10.1 7.46 8 12 8s8.66 2.1 11.71 5.31c.18.18.29.43.29.7 0 .27-.11.52-.29.7l-2.4 2.4c-.18.18-.43.28-.7.28-.27 0-.52-.1-.7-.28-.85-.76-1.77-1.42-2.75-1.97-.33-.18-.55-.52-.55-.92V9.72C15.15 9.26 13.6 9 12 9z"/></g></svg>',
  ans:'<svg viewBox="0 0 24 24" fill="currentColor"><g transform="translate(12 12) rotate(45) scale(.92) translate(-12 -12)"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.72c0 .4-.22.74-.55.92-.98.55-1.9 1.21-2.75 1.97-.18.18-.43.28-.7.28-.27 0-.52-.11-.7-.28L.29 14.71c-.18-.17-.29-.42-.29-.7 0-.27.11-.52.29-.7C3.34 10.1 7.46 8 12 8s8.66 2.1 11.71 5.31c.18.18.29.43.29.7 0 .27-.11.52-.29.7l-2.4 2.4c-.18.18-.43.28-.7.28-.27 0-.52-.1-.7-.28-.85-.76-1.77-1.42-2.75-1.97-.33-.18-.55-.52-.55-.92V9.72C15.15 9.26 13.6 9 12 9z"/></g></svg>',
@@ -10,7 +13,15 @@ const CALL_IC={
  min2:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.4" y="3.4" width="12.6" height="12.6" rx="3"/><rect x="10.4" y="10.4" width="11" height="11" rx="2.8" style="fill:var(--ovbg,#000)"/></svg>'
 };
 function callSkinNow(){try{return callSkinOf(callChar||cur);}catch(e){return 'wx';}}
-function fmtDur(n){n=(n>0)?n:0;return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');}
+function fmtDur(n){
+ n=Math.floor((n>0)?n:0);
+ var h=Math.floor(n/3600),m=Math.floor((n%3600)/60),s=n%60;
+ if(h>0)return h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+ return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+/* v1222：一律用牆鐘算時長。螢幕關掉時 setInterval 會被凍住，
+   但「接通的那一刻」記下來，之後不管醒著睡著都能算出真實長度。 */
+function callDurNow(){return callStartTs?Math.max(0,Math.floor((Date.now()-callStartTs)/1000)):0;}
 function callStatusText(){
  if(callPhase==='incoming')return '邀請你語音通話';
  if(callPhase==='outgoing')return '正在等待對方接受邀請…';
@@ -44,6 +55,7 @@ function callRenderActions(){
  el.innerHTML=h;
 }
 function callSetPhase(p){
+ if((p||'idle')==='connected'&&!callStartTs)callStartTs=Date.now();
  callPhase=p||'idle';
  window.XaFloating?.callChanged();
  try{callApplySkin();}catch(e){}
@@ -51,6 +63,7 @@ function callSetPhase(p){
  window.XaLive2D?.syncCall();
 }
 function callTick(){
+ if(callPhase==='connected')callDur=callDurNow();
  callUpdateStatus();
  var hl=document.getElementById('callHangLab');if(hl)hl.textContent=fmtDur(callDur);
  var pt=document.getElementById('callPillT');if(pt&&callPhase==='connected')pt.textContent=fmtDur(callDur);
@@ -60,7 +73,7 @@ function callStartTimer(){
  callTimer=setInterval(function(){
   callTickN++;
   if(callPhase==='outgoing'){if(callTickN>=3)callSetPhase('connected');return;}
-  if(callPhase==='connected'){callDur++;callTick();}
+  if(callPhase==='connected'){callDur=callDurNow();callTick();}
  },1000);
 }
 function callPillOff(){var p=document.getElementById('callPill');if(p)p.style.display='none';}
@@ -75,7 +88,7 @@ function callOpen(c,phase,video=false){
  var av=document.getElementById('callAv');
  if(av)av.innerHTML=(c.avatar?'<img src="'+c.avatar+'">':esc(String(c.name||'?').slice(0,1)));
  var nm=document.getElementById('callName');if(nm)nm.textContent=c.remark||c.name||'TA';
- callChar=c;callLog=[];callBusy=false;callDur=0;callMuteOn=false;callVideoOn=video;
+ callChar=c;callLog=[];callBusy=false;callDur=0;callStartTs=0;callMuteOn=false;callVideoOn=video;
  try{callHist=(typeof buildChatHist==='function')?buildChatHist(c).slice(-6):[];}catch(e){callHist=[];}
  callStopAudio();
  callSetPhase(phase);
@@ -101,7 +114,7 @@ function incomingCall(c){
 }
 function callAnswer(){
  if(callPhase!=='incoming')return;
- callTickN=0;callDur=0;
+ callTickN=0;callDur=0;callStartTs=0;
  callSetPhase('connected');
  callStartTimer();
  callTip('接通了，可以直接打字講給他聽，他會回妳並用聲音念出來');
@@ -152,14 +165,21 @@ function endCall(){
  callStopAudio();callBusy=false;
  var c=callChar||cur;
  var got=(callPhase==='connected');
+ if(got)callDur=callDurNow();/* v1222：掛斷前用牆鐘結算一次，整晚的通話不會再只算到 04:00 */
  callPhase='idle';callCloseOverlay();
  if(c&&c.msgs){
   var t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-  c.msgs.push({role:'u',type:'call',content:got?'通話已結束':'未接通話',time:t});
+  c.msgs.push({role:'u',type:'call',content:got?('通話已結束 · 時長 '+fmtDur(callDur)):'未接通話',time:t});
   try{save();}catch(e){}
   try{if(chatVisible(c))renderMsgs();}catch(e){}
  }
  try{var cb=document.getElementById('callSend');if(cb)cb.classList.remove('off');}catch(e){}
- callChar=null;
+ callChar=null;callStartTs=0;
 }
-
+/* v1222：從背景回來、或螢幕重新亮起時，先把時長按牆鐘補上，
+   免得掛斷前最後看到的那個數字還是舊的 */
+try{
+ document.addEventListener('visibilitychange',function(){
+  if(!document.hidden&&callPhase==='connected'){callDur=callDurNow();callTick();}
+ });
+}catch(e){}
