@@ -1,0 +1,136 @@
+// Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
+// Each load must own its model resources; do not share material/texture instances between loads.
+// The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
+export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},radius=42,maxConcurrent=2,unloadDelay=8}) {
+  if(!THREE||!renderer||!scene||!camera||!loader||!world)throw new Error("Missing renderer dependency");
+  if(!manifest?.actors?.player||!manifest?.actors?.companion)throw new Error("Two character assets are required");
+  const validUrl=url=>typeof url==="string"&&/^[A-Za-z0-9_./-]+\.glb$/i.test(url)&&!url.startsWith("/")&&!url.split("/").some(p=>p===".."||p==="."||p==="");
+  const disposed=new WeakSet();
+  function disposeTree(root){
+    const release=o=>{if(o&&typeof o.dispose==="function"&&!disposed.has(o)){disposed.add(o);o.dispose();}};
+    root.traverse(o=>{
+      release(o.geometry);release(o.skeleton);
+      for(const m of Array.isArray(o.material)?o.material:[o.material]){
+        if(!m)continue;
+        for(const value of Object.values(m))if(value?.isTexture)release(value);
+        release(m);
+      }
+    });
+  }
+  const records=new Map(),actors=new Map();
+  let closed=false,ready=false,time=0,active=0;
+  let cameraYaw=0,cameraPitch=.45,cameraDistance=6.5;
+  const errors=new Map();
+  function report(id,error){if(closed)return;errors.set(id,String(error?.message??error));onError({id,error:errors.get(id)});}
+  async function loadActor(role,config){
+    if(!validUrl(config.url))throw new Error("Invalid character GLB path: "+role);
+    if(!Number.isFinite(config.scale??1)||(config.scale??1)<=0)throw new Error("Invalid character scale");
+    const gltf=await loader.loadAsync(config.url);
+    const root=gltf.scene;
+    if(closed){disposeTree(root);return;}
+    const mixer=new THREE.AnimationMixer(root),actions=new Map();
+    try{
+      for(const state of ["idle","walk","run"]){
+        const name=config.clips?.[state];
+        const clip=gltf.animations.find(c=>c.name===name);
+        if(!clip)throw new Error(role+" missing animation "+state+": "+name);
+        actions.set(state,mixer.clipAction(clip));
+      }
+      root.scale.setScalar(config.scale??1);
+      scene.add(root);
+      actors.set(role,{root,mixer,actions,state:null,yawOffset:config.yawOffset??0});
+    }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
+  }
+  function syncActor(role,pose,dt){
+    const a=actors.get(role);if(!a)return;
+    a.root.position.set(pose.x,pose.y,pose.z);
+    const target=pose.yaw+a.yawOffset;
+    const delta=Math.atan2(Math.sin(target-a.root.rotation.y),Math.cos(target-a.root.rotation.y));
+    a.root.rotation.y+=delta*Math.min(1,dt*12);
+    if(a.state!==pose.animation){
+      const next=a.actions.get(pose.animation)||a.actions.get("idle"),prev=a.actions.get(a.state);
+      next.reset().play();
+      if(prev&&prev!==next)next.crossFadeFrom(prev,.2,false);
+      a.state=pose.animation;
+    }
+    a.mixer.update(dt);
+  }
+  function loadChunk(rec){
+    rec.status="loading";active++;
+    Promise.resolve().then(()=>loader.loadAsync(rec.url)).then(gltf=>{
+      if(closed||records.get(rec.id)!==rec){disposeTree(gltf.scene);return;}
+      rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
+    }).catch(e=>{
+      if(!closed&&records.get(rec.id)===rec){rec.status="failed";rec.retryAt=time+10;report(rec.id,e);}
+    }).finally(()=>{active--;if(!closed)pump();});
+  }
+  function pump(){
+    if(closed)return;
+    for(const rec of records.values()){
+      if(active>=maxConcurrent)break;
+      if(rec.wanted&&(rec.status==="queued"||(rec.status==="failed"&&time>=rec.retryAt)))loadChunk(rec);
+    }
+  }
+  function updateChunks(){
+    const wanted=new Map(world.visibleChunks(radius).map(c=>[c.id,c]));
+    for(const [id,c] of wanted){
+      let rec=records.get(id);
+      if(!rec){
+        if(!validUrl(c.url)){report(id,new Error("Invalid chunk GLB path"));continue;}
+        rec={id,url:c.url,status:"queued",wanted:true,lastWanted:time};records.set(id,rec);
+      }
+      rec.wanted=true;rec.lastWanted=time;
+    }
+    for(const [id,rec] of records){
+      if(wanted.has(id))continue;
+      rec.wanted=false;
+      if(time-rec.lastWanted<unloadDelay)continue;
+      if(rec.root){scene.remove(rec.root);disposeTree(rec.root);}
+      records.delete(id);errors.delete(id);
+    }
+    pump();
+  }
+  async function start(){
+    if(closed)throw new Error("Renderer closed");
+    if(ready)return;
+    if(start.promise)return start.promise;
+    start.promise=(async()=>{
+      const results=await Promise.allSettled(["player","companion"].map(role=>loadActor(role,manifest.actors[role])));
+      if(closed)return;
+      const failed=results.find(r=>r.status==="rejected");
+      if(failed){report("characters",failed.reason);dispose();throw failed.reason;}
+      ready=true;updateChunks();
+    })();
+    return start.promise;
+  }
+  function frame(seconds){
+    if(closed||!ready)return;
+    const dt=Number.isFinite(seconds)?Math.min(Math.max(0,seconds),.1):0;
+    time+=dt;world.tick(dt);
+    const snap=world.snapshot();
+    syncActor("player",snap.player,dt);syncActor("companion",snap.companion,dt);
+    updateChunks();
+    const p=snap.player,h=1.5;
+    const tx=p.x+Math.sin(cameraYaw)*Math.cos(cameraPitch)*cameraDistance;
+    const ty=p.y+h+Math.sin(cameraPitch)*cameraDistance;
+    const tz=p.z+Math.cos(cameraYaw)*Math.cos(cameraPitch)*cameraDistance;
+    const blend=1-Math.exp(-dt*10);
+    camera.position.x+=(tx-camera.position.x)*blend;
+    camera.position.y+=(ty-camera.position.y)*blend;
+    camera.position.z+=(tz-camera.position.z)*blend;
+    camera.lookAt(p.x,p.y+h,p.z);
+    for(const e of world.drainEvents())onEvent(e);
+    renderer.render(scene,camera);
+  }
+  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
+  function zoom(delta){if(Number.isFinite(delta))cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}
+  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors)};}
+  function dispose(){
+    if(closed)return;closed=true;ready=false;
+    for(const rec of records.values())if(rec.root){scene.remove(rec.root);disposeTree(rec.root);}
+    records.clear();
+    for(const a of actors.values()){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.root);scene.remove(a.root);disposeTree(a.root);}
+    actors.clear();
+  }
+  return {start,frame,orbit,zoom,status,dispose};
+}
