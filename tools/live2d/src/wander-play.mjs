@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mountWander} from '../../wander/runtime.mjs';
 import {createLanternWalk} from '../../wander/puzzle.mjs';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from '../../wander/role-bridge.mjs';
+import {makeWanderVoice} from '../../wander/voice-controls.mjs';
 import {createWanderMemory} from '../../wander/street-memory.mjs';
 import {createStreetStory} from '../../wander/street-story.mjs';
 import {photoPlan,photoLayout,photoState,photoFrame,photoRecord,parsePhoto,PHOTO_KEY} from '../../wander/street-photo.mjs';
@@ -28,19 +29,26 @@ if(config)try{
  let requestGeneration=0, awaiting=false, arrival=null;
  const session=String(Date.now())+'-'+Math.random().toString(36).slice(2,9);
  const memory=createWanderMemory(session);
- function invalidateCompanion(){requestGeneration++;arrival=null;memory.cancelAction();}
- const speech=$('#roleSpeech');
+ function invalidateCompanion(){requestGeneration++;arrival=null;memory.cancelAction();voice.clear();}
+ const speech=$('#roleSpeech'),listen=$('#listenRole'),voiceStatus=$('#voiceStatus');
+ const voice=makeWanderVoice(native,session,({available,playing,status})=>{
+  listen.hidden=!available;
+  listen.textContent=playing?'停止语音':'听这句';
+  listen.setAttribute('aria-pressed',String(playing));
+  voiceStatus.hidden=!status;voiceStatus.textContent=status;
+ });
  function roleNotice(message){speech.hidden=false;speech.textContent=message;}
  const runtime=await mountWander({THREE,canvas,loader,manifest:{...config,layout:photoLayout(config.layout,photo)},
   onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
   onEvent:e=>{
    if(e.type==='arrived'&&e.role==='companion'&&arrival?.node===e.node){
     memory.observe(e);
-    roleNotice(arrival.roleName+'已到'+arrival.label.replace(/^(走到|去|到)/,'').split('，')[0]+'。');arrival=null;
+    roleNotice((arrival.words?arrival.roleName+'：'+arrival.words+' · ':'')+arrival.roleName+'已到'+arrival.label.replace(/^(走到|去|到)/,'').split('，')[0]+'。');arrival=null;
    }
   },
  });
  const select=$('#gameRole'),ask=$('#askRole');
+ listen.onclick=()=>voice.toggle(select.value);
  const remember=$('#rememberStory'),memoryStatus=$('#memoryStatus');
  const action=$('#storyAction'),help=$('#storyHelp'),journal=$('#journal'),book=$('#book');
  const read=()=>{const view=runtime.snapshot(),stage=puzzle.step(view);return {view,stage,side:story.inspect(view,stage)};};
@@ -55,7 +63,7 @@ if(config)try{
    if(ask.disabled)roleNotice('还没有可供选择的应用角色。');
   }).catch(e=>roleNotice(e.message));
   select.onchange=()=>{
-   invalidateCompanion();
+   invalidateCompanion();speech.hidden=true;speech.textContent='';
    if(!remember.disabled){memory.clear();remember.hidden=true;memoryStatus.hidden=true;}
   };
   ask.onclick=async()=>{
@@ -72,11 +80,12 @@ if(config)try{
     if(stage!==fresh.stage||chapter!==(fresh.side?.index??null)){roleNotice('机关进度变了，请让角色重选下一步。');return;}
     const accepted=enactRoleChoice(runtime,result,offered);
     if(!accepted){roleNotice('角色的动作没被当前地图接受，没有替他执行。');return;}
+    const words=typeof result.speech==='string'?result.speech.trim().slice(0,130):'';
+    if(words)voice.offer(role,result.voiceReceipt);
     if(accepted.node){
-     arrival={node:accepted.node,label:accepted.label,roleName};
+     arrival={node:accepted.node,label:accepted.label,roleName,words};
      memory.track({chapter,stage,role,node:accepted.node,action:accepted.id,receipt:result.receipt});
     }
-    const words=typeof result.speech==='string'?result.speech.trim().slice(0,130):'';
     roleNotice((words?roleName+'：'+words+' · ':'')+(accepted.node?'已选路线，正在前往':accepted.label));
    }catch(e){if(revision===requestGeneration)roleNotice(e.message);}
    finally{awaiting=false;ask.disabled=!select.options.length;}
@@ -276,7 +285,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){stopDrive();points.clear();point=null;pinch=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){voice.clear();stopDrive();points.clear();point=null;pinch=null;}});
  function updateHUD(){
   if(document.hidden)return;
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
@@ -303,7 +312,7 @@ if(config)try{
   document.body.dataset.ready=String(status.ready&&status.loaded.length>0);
  }
  const painter=setInterval(updateHUD,250);updateHUD();
- addEventListener('pagehide',()=>{clearInterval(painter);if(photoUrl)URL.revokeObjectURL(photoUrl);native.close();runtime.dispose();},{once:true});
+ addEventListener('pagehide',()=>{clearInterval(painter);voice.clear();if(photoUrl)URL.revokeObjectURL(photoUrl);native.close();runtime.dispose();},{once:true});
 }catch(e){$('#fault').hidden=false;$('#fault').textContent='加载失败：'+e.message;}
 }
 playLocalStreet();

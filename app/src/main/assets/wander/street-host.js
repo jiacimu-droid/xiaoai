@@ -16,13 +16,68 @@
  // receives only a bounded choice, not the profile prompt or credentials.
  const clean=(text,n)=>typeof text==='string'?text.trim().slice(0,n):'';
  const storyText='在《与你漫游》中，角色按自己选定的路线抵达鸟居人行道，与玩家一起把「第一盏为你留的灯」写进纪念册。';
- let picking=false,receipt=null,writing=false;
+ let picking=false,receipt=null,writing=false,voiceLine=null,voiceJob=null,voiceTurn=0;
+ const validSession=data=>typeof data.session==='string'&&/^[0-9]{10,16}-[a-z0-9]{1,8}$/.test(data.session)&&
+      typeof data.portId==='string'&&/^[a-f0-9-]{36}$/.test(data.portId);
+ const finishVoice=(job,value)=>{
+  if(voiceJob!==job)return;
+  voiceJob=null;clearTimeout(job.timer);
+  if(job.audio){
+   job.audio.onended=null;job.audio.onerror=null;
+   try{job.audio.pause();job.audio.removeAttribute('src');job.audio.load();}catch{}
+  }
+  if(job.url)URL.revokeObjectURL(job.url);
+  job.finish(value);
+ };
+ const clearVoice=port=>{
+  voiceTurn++;
+  if(voiceLine?.portId===port)voiceLine=null;
+  if(voiceJob?.line.portId===port)finishVoice(voiceJob,{cancelled:true});
+ };
+ window.__wanderVoiceLeave=port=>{if(typeof port==='string'&&/^[a-f0-9-]{36}$/.test(port))clearVoice(port);};
+ const listen=async(line,finish)=>{
+  if(voiceJob){finish({error:'正在准备或播放这句语音。'});return;}
+  const voiceId=clean(line.role.voiceId,90);
+  const eleven=window.XaSpeechInput?.elevenConfig();
+  const mm=eleven?null:DB.get('ttsConfig',null);
+  const voice=voiceId||(eleven?.voice??mm?.voice);
+  if(eleven?(!voice||typeof window.XaSpeechInput?.elevenSpeak!=='function'):
+            (!mm?.key||!mm?.group||typeof minimaxSpeak!=='function')){
+   finish({error:'应用未配置可用语音，字幕还在。'});return;
+  }
+  const job={line,finish,audio:null,url:null,timer:null};
+  voiceJob=job;
+  job.timer=setTimeout(()=>finishVoice(job,{error:'声音没能及时播放，字幕还在。'}),52000);
+  try{
+   const url=eleven?await window.XaSpeechInput.elevenSpeak(line.words,{...eleven,voice}):
+                    await minimaxSpeak(line.words,{...mm,voice});
+   if(voiceJob!==job){if(url)URL.revokeObjectURL(url);return;}
+   if(typeof url!=='string'||!url.startsWith('blob:'))throw Error('invalid audio source');
+   job.url=url;
+   if(!chars.includes(line.role))throw Error('role removed');
+   const audio=job.audio=new Audio(url);
+   audio.onended=()=>finishVoice(job,{played:true});
+   audio.onerror=()=>finishVoice(job,{error:'这句没能播出来，字幕还在。'});
+   await audio.play();
+  }catch{finishVoice(job,{error:'这句没能播出来，字幕还在。'});}
+ };
  window.__wanderRoleTurn=async function(ticket,raw){
   const finish=result=>window.PhoneNative?.postMessage(JSON.stringify({event:'wander_role_result',ticket,result}));
   let data;try{data=JSON.parse(raw);}catch{return;}
   if(!/^[a-f0-9-]{36}$/.test(ticket)||typeof chars==='undefined')return;
   if(data.type==='roster'){finish({roles:chars.filter(r=>r?.id!=null).slice(0,80).map(r=>({id:String(r.id),name:clean(r.remark||r.name,75)||'角色'}))});return;}
   const role=chars.find(r=>r?.id!=null&&String(r.id)===data.role);
+  if(data.type==='listen'||data.type==='stopVoice'){
+   const line=voiceLine;
+   if(!role||!line||line.role!==role||line.portId!==data.portId||line.session!==data.session||
+     line.token!==data.voiceReceipt){finish({error:'已不是当前这句角色发言。'});return;}
+   if(data.type==='stopVoice'){
+    if(voiceJob?.line===line)finishVoice(voiceJob,{cancelled:true});
+    finish({cancelled:true});return;
+   }
+   if(data.voiceForeground!==true){finish({error:'游戏不在前台，字幕还在。'});return;}
+   await listen(line,finish);return;
+  }
   if(data.type==='remember'){
    const proof=receipt;
    if(!role||!proof||data.event!=='first-lantern'||proof.role!==role||proof.token!==data.receipt||
@@ -55,6 +110,8 @@
   const loc=a=>({node:clean(a?.node,45),x:Number.isFinite(a?.x)?a.x:null,z:Number.isFinite(a?.z)?a.z:null});
   const facts={stage:[0,1,2].includes(data.stage)?data.stage:0,chapter:[0,1,2,3,4].includes(data.chapter)?data.chapter:-1,player:loc(data.player),companion:loc(data.companion),options};
   picking=true;
+  if(voiceJob)finishVoice(voiceJob,{cancelled:true});
+  voiceLine=null;const issuedTurn=++voiceTurn;
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),18000);
   try{
@@ -65,9 +122,11 @@
    if(!options.some(o=>o.id===value?.actionId)){finish({error:'角色没有选当前可用的动作'});return;}
    if(!chars.includes(role)){finish({error:'这位角色已不在通讯录里'});return;}
    const result={actionId:value.actionId,speech:clean(value.speech,130)};
-   if(value.actionId==='gate'&&facts.stage===2&&facts.chapter===3&&
-      typeof data.session==='string'&&/^[0-9]{10,16}-[a-z0-9]{1,8}$/.test(data.session)&&
-      typeof data.portId==='string'&&/^[a-f0-9-]{36}$/.test(data.portId)){
+   if(result.speech&&issuedTurn===voiceTurn&&data.voiceForeground===true&&validSession(data)){
+    voiceLine={role,session:data.session,portId:data.portId,token:ticket,words:result.speech};
+    result.voiceReceipt=ticket;
+   }
+   if(value.actionId==='gate'&&facts.stage===2&&facts.chapter===3&&validSession(data)){
     receipt={role,session:data.session,portId:data.portId,token:ticket};
     result.receipt=ticket;
    }

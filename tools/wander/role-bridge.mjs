@@ -28,9 +28,9 @@ export function makeRoleRequests(transport,wait=23000){
   if(typeof p.error==='string'&&p.error)req.reject(new Error(p.error));else req.resolve(p);
  }
  if(transport)transport.onmessage=receive;
- return {call(payload){return new Promise((resolve,reject)=>{
+ return {call(payload,deadline=wait){return new Promise((resolve,reject)=>{
   if(!transport){reject(new Error('当前预览没有应用角色接口'));return;}
-  const id=++serial;const timeout=setTimeout(()=>{pending.delete(id);reject(new Error('角色本轮未回应，未让他执行动作'));},wait);
+  const id=++serial;const timeout=setTimeout(()=>{pending.delete(id);reject(new Error(payload?.type==='listen'?'声音没能及时播放，字幕还在。':'角色本轮未回应，未让他执行动作'));},deadline);
   pending.set(id,{resolve,reject,timeout});
   try{transport.postMessage(JSON.stringify({...payload,id}));}catch(e){pending.delete(id);clearTimeout(timeout);reject(e);}
  });},close(){for(const req of pending.values()){clearTimeout(req.timeout);req.reject(new Error('已离开街区'));}pending.clear();}};

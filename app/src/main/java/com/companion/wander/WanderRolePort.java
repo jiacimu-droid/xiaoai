@@ -16,6 +16,7 @@ public final class WanderRolePort {
     private static final Map<String,Pending> active = new HashMap<>();
     private final Handler timer = new Handler(Looper.getMainLooper());
     private boolean closed;
+    private boolean foreground=true;
     private final String portId=UUID.randomUUID().toString();
     private static final class Pending {
         final WanderRolePort owner; final int id; final Consumer<JSONObject> reply;
@@ -36,16 +37,21 @@ public final class WanderRolePort {
         Pending pending=new Pending(this,id,reply);
         final WebView view=main.get();
         String type=data.optString("type");
-        if(!"roster".equals(type)&&!"choose".equals(type)&&!"remember".equals(type))return;
+        if(!"roster".equals(type)&&!"choose".equals(type)&&!"remember".equals(type)&&!"listen".equals(type)&&!"stopVoice".equals(type))return;
+        if("listen".equals(type)&&!foreground){answer(pending,error("游戏不在前台，字幕还在"));return;}
         if(view==null || active.size()>=4){answer(pending,error("请从小爱机桌面的《与你漫游》入口打开"));return;}
         String ticket=UUID.randomUUID().toString();active.put(ticket,pending);
-        try {data.put("portId",portId);}catch(Exception e){answer(pending,error("游戏会话无效"));return;}
+        try {data.put("portId",portId).put("voiceForeground",foreground);}catch(Exception e){active.remove(ticket);answer(pending,error("游戏会话无效"));return;}
         String request=JSONObject.quote(data.toString()),token=JSONObject.quote(ticket);
         view.post(()->{
             if(closed||main.get()!=view)return;
+            if("listen".equals(type)&&!foreground){
+                answer(active.remove(ticket),error("游戏不在前台，字幕还在"));return;
+            }
             view.evaluateJavascript("window.__wanderRoleTurn?.("+token+","+request+")",null);
         });
-        timer.postDelayed(()->answer(active.remove(ticket),error("角色本轮没有及时回应，未执行动作")),21000);
+        boolean audio="listen".equals(type);
+        timer.postDelayed(()->answer(active.remove(ticket),error(audio?"声音没能及时播放，字幕还在":"角色本轮没有及时回应，未执行动作")),audio?56000:21000);
     }
     public static void receive(JSONObject event){
         JSONObject result=event.optJSONObject("result");
@@ -53,7 +59,20 @@ public final class WanderRolePort {
         if(result==null||ticket.length()!=36)return;
         answer(active.remove(ticket),result);
     }
+    public void setForeground(boolean visible){
+        if(closed||foreground==visible)return;
+        foreground=visible;
+        if(!visible)stopHostVoice();
+    }
+    private void stopHostVoice(){
+        WebView view=main.get();
+        if(view==null)return;
+        String target=JSONObject.quote(portId);
+        view.post(()->{if(main.get()==view)view.evaluateJavascript("window.__wanderVoiceLeave?.("+target+")",null);});
+    }
     public void close(){
+        if(closed)return;
+        stopHostVoice();
         closed=true;
         active.entrySet().removeIf(e->e.getValue().owner==this);
         timer.removeCallbacksAndMessages(null);

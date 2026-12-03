@@ -191,8 +191,8 @@ public final class PrivateWanderActivity extends Activity {
         web.loadUrl(START);
     }
 
-    @Override protected void onPause(){ if(web!=null)web.onPause(); super.onPause(); }
-    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
+    @Override protected void onPause(){ if(rolePort!=null)rolePort.setForeground(false); if(web!=null)web.onPause(); super.onPause(); }
+    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();if(rolePort!=null)rolePort.setForeground(true);}
     @Override public void onBackPressed(){if(web!=null)showPicker();else super.onBackPressed();}
     @Override protected void onDestroy(){closeRolePort();if(web!=null){web.destroy();web=null;}super.onDestroy();}
 }

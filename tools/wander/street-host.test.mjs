@@ -34,3 +34,53 @@ test('real XiaoAi host attributes only its issued receipt, awaits the existing s
  assert.equal(chars[0].memories[0].type,'game');
  assert.equal(turns,1);
 });
+
+test('voice uses the accepted line, selected original voice, explicit tap and lets a scene stop it',async()=>{
+ const chars=[{id:'one',name:'A',voiceId:'own-voice'},{id:'two',name:'B',voiceId:'other-voice'}];
+ const responses=[],released=[],samples=[],created=[];
+ let turns=0,resolveSpeech;
+ const fakeAudio=class {
+  constructor(url){this.url=url;created.push(this);}
+  async play(){this.started=true;}
+  pause(){this.paused=true;}
+  removeAttribute(){} load(){}
+ };
+ const ctx={
+  APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  DB:{},chars,activeApi:()=>({}),buildSys:()=>'role',
+  window:{PhoneNative:{postMessage(raw){responses.push(JSON.parse(raw));}},XaSpeechInput:{
+   elevenConfig:()=>({voice:'global',model:'model'}),
+   elevenSpeak:(words,profile)=>{samples.push({words,voice:profile.voice});return new Promise(r=>{resolveSpeech=r;});},
+  }},
+  sendChatRaw:async()=>{turns++;return '{"actionId":"gate","speech":"一起去鸟居吧"}';},
+  AbortController,setTimeout,clearTimeout,Audio:fakeAudio,URL:{revokeObjectURL(url){released.push(url);}},
+ };
+ vm.runInNewContext(code,ctx);
+ const send=(data,id=ticket)=>ctx.window.__wanderRoleTurn(id,JSON.stringify({role:'one',session,portId,voiceForeground:true,...data}));
+ const choose={type:'choose',stage:2,chapter:3,options:[{id:'gate',label:'去鸟居'}]};
+ await send(choose);
+ const token=responses.at(-1).result.voiceReceipt;
+ assert.equal(token,ticket);
+ assert.equal(samples.length,0);
+ const listen={type:'listen',voiceReceipt:token,text:'伪造文本'};
+ for(const invalid of [{role:'two'},{portId:ticket},{session:'other'},{voiceReceipt:portId},{voiceForeground:false}]){
+  await send({...listen,...invalid});
+  assert.ok(responses.at(-1).result.error);
+ }
+ const pending=send(listen,portId);
+ assert.deepEqual(samples,[{words:'一起去鸟居吧',voice:'own-voice'}]);
+ resolveSpeech('blob:actual');
+ await pending;assert.equal(created[0].started,true);
+ assert.notEqual(responses.at(-1).result.played,true,'playing has not yet completed');
+ created[0].onended();assert.equal(responses.at(-1).result.played,true);
+ const second=send(listen,portId);
+ ctx.window.__wanderVoiceLeave(portId);
+ assert.equal(responses.at(-1).result.cancelled,true);
+ resolveSpeech('blob:late');
+ await second;
+ assert.equal(created.length,1,'late response never starts playback');
+ assert.deepEqual(released,['blob:actual','blob:late']);
+ await send(listen);
+ assert.ok(responses.at(-1).result.error,'background invalidates the old line');
+ assert.equal(turns,1);
+});
