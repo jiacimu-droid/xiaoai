@@ -770,26 +770,3 @@
 @keyframes lvvFly{0%{transform:translateY(0) scale(.7);opacity:0}18%{opacity:1}100%{transform:translateY(-190px) scale(1.5);opacity:0}}
 #live .lvv_tip{position:absolute;left:12px;right:12px;top:52px;z-index:9;background:rgba(12,14,20,.82);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:9px 12px;font-size:11.5px;line-height:1.6;color:#fff;display:none}
 #live .lvv_tip.on{display:block}
-/* ==== 開屏密碼鎖：樣式照本機「他的手機」那套 iOS 鎖屏，不自創 ==== */
-#bootLock{position:absolute;inset:0;z-index:2147483647;display:flex;flex-direction:column;color:#fff;font-family:inherit;-webkit-user-select:none;user-select:none;overflow:hidden;transition:opacity .34s ease}
-#bootLock.off{opacity:0;pointer-events:none}
-#bootLock .bl-wall{position:absolute;inset:0;background:linear-gradient(160deg,#2b1e4f 0%,#6d3b6b 45%,#d06a5a 100%);background-size:cover;background-position:center;background-repeat:no-repeat}
-#bootLock .bl-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.34) 0%,rgba(0,0,0,.08) 38%,rgba(0,0,0,.44) 100%)}
-#bootLock .bl-top{position:relative;z-index:2;padding-top:52px;text-align:center}
-#bootLock .bl-time{font-size:50px;font-weight:200;letter-spacing:1px;line-height:1;text-shadow:0 2px 4px rgba(0,0,0,.35)}
-#bootLock .bl-date{margin-top:9px;font-size:13px;opacity:.92;text-shadow:0 1px 2px rgba(0,0,0,.4)}
-#bootLock .bl-hint{margin-top:28px;font-size:13px;letter-spacing:1px;text-shadow:0 1px 2px rgba(0,0,0,.4)}
-#bootLock .bl-hint.err{color:#ff6b5e;text-shadow:0 1px 2px rgba(0,0,0,.6)}
-#bootLock .bl-dots{display:flex;gap:14px;justify-content:center;margin:13px auto 0}
-#bootLock .bl-dot{width:12px;height:12px;border-radius:50%;border:1.5px solid #fff;box-sizing:border-box;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:background .1s}
-#bootLock .bl-dot.f{background:#fff}
-#bootLock.shake .bl-dots{animation:blShake .42s cubic-bezier(.36,.07,.19,.97) both}
-@keyframes blShake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-15px)}40%,80%{transform:translateX(15px)}}
-#bootLock .bl-pad{position:relative;z-index:2;margin-top:auto;margin-bottom:26px;align-self:center;display:grid;grid-template-columns:repeat(3,74px);gap:16px 26px}
-#bootLock .bl-key{width:74px;height:74px;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.26),rgba(255,255,255,.09));box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 -2px 4px rgba(0,0,0,.16),0 2px 4px rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.14);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .1s}
-#bootLock .bl-key:active{background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(255,255,255,.36))}
-#bootLock .bl-key b{font-size:30px;font-weight:300;line-height:1;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.3)}
-#bootLock .bl-key i{font-style:normal;font-size:9px;letter-spacing:1px;opacity:.7;margin-top:2px;pointer-events:none}
-#bootLock .bl-key.fn{background:none;box-shadow:none;border:0;font-size:13px;letter-spacing:.5px;color:#fff}
-#bootLock .bl-key.fn:active{background:none;opacity:.55}
-
