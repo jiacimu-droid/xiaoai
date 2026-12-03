@@ -1,7 +1,7 @@
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
-export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},radius=42,maxConcurrent=2,unloadDelay=8}) {
+export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
   if(!THREE||!renderer||!scene||!camera||!loader||!world)throw new Error("Missing renderer dependency");
   if(!manifest?.actors?.player||!manifest?.actors?.companion)throw new Error("Two character assets are required");
   const validUrl=url=>typeof url==="string"&&/^[A-Za-z0-9_./-]+\.glb$/i.test(url)&&!url.startsWith("/")&&!url.split("/").some(p=>p===".."||p==="."||p==="");
@@ -16,6 +16,16 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         release(m);
       }
     });
+  }
+  function flagShadows(root, actor){
+    if(!hasShadows)return;
+    root.traverse(node=>{
+      if(!node.isMesh)return;
+      node.receiveShadow=true;
+      const materials=Array.isArray(node.material)?node.material:[node.material];
+      node.castShadow=actor||materials.some(m=>m&&!m.transparent);
+    });
+    renderer.shadowMap.needsUpdate=true;
   }
   const records=new Map(),actors=new Map();
   let closed=false,ready=false,time=0,active=0;
@@ -38,6 +48,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
       root.scale.setScalar(config.scale??1);
       scene.add(root);
+      flagShadows(root,true);
       actors.set(role,{root,mixer,actions,state:null,yawOffset:config.yawOffset??0});
     }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
   }
@@ -60,6 +71,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     Promise.resolve().then(()=>loader.loadAsync(rec.url)).then(gltf=>{
       if(closed||records.get(rec.id)!==rec){disposeTree(gltf.scene);return;}
       rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
+      flagShadows(rec.root,false);
     }).catch(e=>{
       if(!closed&&records.get(rec.id)===rec){rec.status="failed";rec.retryAt=time+10;report(rec.id,e);}
     }).finally(()=>{active--;if(!closed)pump();});
@@ -85,7 +97,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       if(wanted.has(id))continue;
       rec.wanted=false;
       if(time-rec.lastWanted<unloadDelay)continue;
-      if(rec.root){scene.remove(rec.root);disposeTree(rec.root);}
+      if(rec.root){scene.remove(rec.root);disposeTree(rec.root);if(hasShadows)renderer.shadowMap.needsUpdate=true;}
       records.delete(id);errors.delete(id);
     }
     pump();
@@ -111,6 +123,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     syncActor("player",snap.player,dt);syncActor("companion",snap.companion,dt);
     updateChunks();
     const p=snap.player,h=1.5;
+    frameLighting(p);
+    if(hasShadows&&(snap.player.moving||snap.companion.moving))renderer.shadowMap.needsUpdate=true;
     const tx=p.x+Math.sin(cameraYaw)*Math.cos(cameraPitch)*cameraDistance;
     const ty=p.y+h+Math.sin(cameraPitch)*cameraDistance;
     const tz=p.z+Math.cos(cameraYaw)*Math.cos(cameraPitch)*cameraDistance;

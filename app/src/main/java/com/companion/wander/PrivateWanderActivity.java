@@ -117,7 +117,8 @@ public final class PrivateWanderActivity extends Activity {
             }
             JSONArray required=doc.optJSONArray("extensionsRequired");
             if(required!=null) for(int i=0;i<required.length();i++)
-                if(!"KHR_materials_unlit".equals(required.getString(i)))return false;
+                if(!"KHR_materials_unlit".equals(required.getString(i))
+                    &&!"KHR_texture_transform".equals(required.getString(i)))return false;
             return true;
         }
     }
