@@ -230,6 +230,14 @@ public final class MainActivity extends Activity {
                     String id=req.getString("id"); requestId=id; JSONObject command=req.getJSONObject("command");
                     java.util.function.Consumer<JSONObject> respond=r->runOnUiThread(()->{try{reply.postMessage(PhoneService.json("id",id,"result",r).toString());}catch(Exception ignored){}});
                     String action=command.optString("action");
+                    if("reply_hold".equals(action)){
+                        boolean ok=CompanionPulseService.holdReply(this,command.optString("lease"));
+                        respond.accept(PhoneService.result(ok,ok?"回信运行中":"后台服务暂不可用",""));return;
+                    }
+                    if("reply_release".equals(action)){
+                        CompanionPulseService.releaseReply(this,command.optString("lease"));
+                        respond.accept(PhoneService.result(true,"",""));return;
+                    }
                     if("perception_status".equals(action)){perceptionReady=true;respond.accept(CompanionPulseService.status());return;}
                     if("perception_adjust".equals(action)){
                         boolean ok=CompanionPulseService.adjust(this,command);
