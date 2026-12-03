@@ -157,3 +157,28 @@ test('the perception prompt uses private-chat identity and memory without its fo
  assert.match(result,/世界书事实/);
  assert.doesNotMatch(result,/每次回覆|硬性|紅包|只輸出角色會實際說出口/);
 });
+
+test('background message paragraphs are stored as separate bubbles before the conversation is opened',async()=>{
+ const {api,c,setResponse}=run();
+ setResponse(JSON.stringify({thought:'',message:'忙完了没？\n\n歇会儿吧\n晚上想吃什么'}));
+ await api.pulse({role:'a',source:'background',at:1});
+ assert.deepEqual(Array.from(c.msgs,m=>m.content),['忙完了没？','歇会儿吧','晚上想吃什么']);
+ assert.equal(c.unread,3);
+});
+test('an explicit single-bubble preference still applies to proactive messages',async()=>{
+ const {api,c,setResponse}=run();
+ c.replyParts=1;
+ setResponse(JSON.stringify({message:'第一句\n第二句'}));
+ await api.pulse({role:'a',source:'background',at:1});
+ assert.equal(c.msgs.length,1);
+ assert.equal(c.msgs[0].content,'第一句\n第二句');
+});
+test('native background delivery retry does not consume a second model request',async()=>{
+ const {api,c,calls,setResponse}=run();
+ setResponse(JSON.stringify({message:'我来啦'}));
+ const event={role:'a',source:'background',at:1,revision:1,delivery:23};
+ await api.pulse(event);
+ await api.pulse(event);
+ assert.equal(calls.length,1);
+ assert.equal(c.msgs.length,1);
+});
