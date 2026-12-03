@@ -124,10 +124,37 @@ async function library(){
  for(const item of all){const row=document.createElement("div");row.className="lib";const name=document.createElement("span");name.textContent=item.name+" · "+mb(item.size);const open=document.createElement("button");open.textContent="预览";open.onclick=()=>job(async()=>{const data=await dbTask("models","readonly",tx=>tx.objectStore("models").get(item.id));if(!data)throw Error("模型已删除");await showOutput(data.data,data.name)});const del=document.createElement("button");del.textContent="删除";del.onclick=()=>job(async()=>{await dbTask(["models","catalog"],"readwrite",tx=>{tx.objectStore("models").delete(item.id);return tx.objectStore("catalog").delete(item.id)});await library()});row.append(name,open,del);el.append(row)}
 }
 $("save").onclick=()=>job(async()=>{if(!output)return;const id=crypto.randomUUID(),createdAt=Date.now();await dbTask(["models","catalog"],"readwrite",tx=>{tx.objectStore("models").put({id,name:output.name,data:output.data,createdAt});return tx.objectStore("catalog").put({id,name:output.name,size:output.data.byteLength,createdAt})});status("GLB 已保存到当前应用本机模型库。");await library()});
-$("download").onclick=()=>{if(!output)return;const u=URL.createObjectURL(new Blob([output.data],{type:"model/gltf-binary"}));const a=document.createElement("a");a.href=u;a.download=output.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);status("已请求导出。若系统 WebView 未保存文件，请使用本机模型库。")};
+let activeExportSession=null;
+function nativeRequest(bridge,session,action,fields={}){
+ const id=crypto.randomUUID();
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{bridge.onmessage=null;reject(Error("系统导出接口响应超时"))},20000);
+  bridge.onmessage=event=>{let r;try{r=JSON.parse(event.data)}catch{return}if(r.id!==id)return;clearTimeout(timeout);bridge.onmessage=null;if(r.ok)resolve(r);else reject(Error(r.error||"系统导出失败"))};
+  try{bridge.postMessage(JSON.stringify({id,session,action,...fields}))}catch(e){clearTimeout(timeout);bridge.onmessage=null;reject(e)}
+ });
+}
+function base64Chunk(bytes){let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}
+$("download").onclick=()=>job(async signal=>{
+ if(!output)return;
+ const data=output.data,name=output.name,bridge=window.WanderExportNative;
+ if(!bridge){const u=URL.createObjectURL(new Blob([data],{type:"model/gltf-binary"}));const a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);status("系统未提供原生保存接口，已尝试浏览器下载。若没有下载文件，请保留本机模型库。");return}
+ const session=crypto.randomUUID();activeExportSession=session;
+ try{
+  await nativeRequest(bridge,session,"begin",{name,size:data.byteLength});
+  const bytes=new Uint8Array(data),step=96*1024;
+  for(let off=0,seq=0;off<bytes.length;off+=step,seq++){
+   if(signal.aborted)throw new DOMException("已取消","AbortError");
+   await nativeRequest(bridge,session,"chunk",{seq,data:base64Chunk(bytes.subarray(off,off+step))});
+   if(seq%16===0)status("准备系统保存："+mb(Math.min(off+step,bytes.length))+" / "+mb(bytes.length));
+  }
+  if(signal.aborted)throw new DOMException("已取消","AbortError");
+  await nativeRequest(bridge,session,"finish");status("请在 Android 文件选择器中选择保存位置。实际保存结果由系统通知显示。");
+ }catch(e){try{await nativeRequest(bridge,session,"cancel")}catch{}throw e}
+ finally{activeExportSession=null}
+},{cancellable:true});
 function visibility(){if(document.hidden)stopDraw();else startDraw()}
 window.__wanderPause=value=>{paused=!!value;if(paused)stopDraw();else startDraw()};
-function close(){if(disposed)return;disposed=true;operation?.abort();stopDraw();clearPreview();controls?.dispose();observer?.disconnect();renderer?.dispose();document.removeEventListener("visibilitychange",visibility)}
+function close(){if(disposed)return;disposed=true;operation?.abort();if(activeExportSession&&window.WanderExportNative){try{window.WanderExportNative.postMessage(JSON.stringify({id:crypto.randomUUID(),session:activeExportSession,action:'cancel'}))}catch{}}stopDraw();clearPreview();controls?.dispose();observer?.disconnect();renderer?.dispose();document.removeEventListener("visibilitychange",visibility)}
 document.addEventListener("visibilitychange",visibility);window.addEventListener("pagehide",close);
 window.addEventListener("message",e=>{if(e.source===parent&&e.data?.channel==="wander-lab-host"&&e.data.type==="exit"){close()}});
 $("exit").onclick=()=>{close();if(window.parent!==window)parent.postMessage({channel:"wander-lab",type:"exit"},location.origin);else if(window.WanderExit?.close)window.WanderExit.close();else history.back()};

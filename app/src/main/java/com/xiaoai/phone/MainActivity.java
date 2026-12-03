@@ -127,6 +127,7 @@ public final class MainActivity extends Activity {
         else if(townLandscape)setTownLandscape(false);
     }
     private BackupFiles backupFiles;
+    private WanderModelExport wanderExport;
     private Live2DStore live2d;
     private SpeechInput speechInput;
     private static final String STAGE_HOST="live2d.xiaoai.invalid";
@@ -154,6 +155,7 @@ public final class MainActivity extends Activity {
         s.setAllowFileAccess(false); s.setAllowContentAccess(true); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         WebViewAssetLoader loader=new WebViewAssetLoader.Builder().addPathHandler("/assets/",new WebViewAssetLoader.AssetsPathHandler(this)).build();
         backupFiles=new BackupFiles(this);
+        wanderExport=new WanderModelExport(this);
         live2d=new Live2DStore(this);
         speechInput=new SpeechInput(this);
         WebViewAssetLoader.AssetsPathHandler stageAssets=new WebViewAssetLoader.AssetsPathHandler(this);
@@ -213,6 +215,11 @@ public final class MainActivity extends Activity {
         });
         if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
             backupFiles.bind(web,ORIGIN);
+            wanderExport.bind(web,ORIGIN,false,name->{
+                Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,name);
+                startActivityForResult(save,8633);
+            });
             live2d.bind(web);
             speechInput.bind(web,ORIGIN);
             WebViewCompat.addWebMessageListener(web,"PhoneNative",Collections.singleton(ORIGIN),(view,msg,origin,main,reply)->{
@@ -432,7 +439,7 @@ public final class MainActivity extends Activity {
         if(hasFocus&&nightMarketFullscreen)hideNightMarketBars();
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);if(floating!=null)floating.onConfigurationChanged();}
-    @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(live2d!=null&&live2d.onResult(r,c,d))return;if(backupFiles!=null&&backupFiles.onResult(r,c,d))return;if(r==42&&chooser!=null){
+    @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==8633&&wanderExport!=null){wanderExport.complete(c==RESULT_OK&&d!=null?d.getData():null);return;}if(live2d!=null&&live2d.onResult(r,c,d))return;if(backupFiles!=null&&backupFiles.onResult(r,c,d))return;if(r==42&&chooser!=null){
         ValueCallback<Uri[]> callback=chooser;chooser=null;
         Uri[] selected=null;
         if(c==RESULT_OK&&d!=null){
@@ -454,6 +461,7 @@ public final class MainActivity extends Activity {
         statusReply=null;
         if(PhoneService.instance!=null)PhoneService.instance.cancel();
         if(backupFiles!=null)backupFiles.close();
+        if(wanderExport!=null)wanderExport.close();
         if(live2d!=null)live2d.close();
         if(speechInput!=null)speechInput.close();
         if(chooser!=null){chooser.onReceiveValue(null);chooser=null;}
