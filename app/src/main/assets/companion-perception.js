@@ -88,7 +88,7 @@ async function pulse(event){
   const due=enabledFor(c,revision)?pending(c).filter(r=>r.at<=Date.now()):[];
   const facts=JSON.stringify({time:new Date(event.at).toLocaleString(),observation:image?'所选应用的现场画面':undefined,
    due:due.length?due.map(r=>({id:r.id,goal:r.note})):undefined});
-  const instructions=continuingContext(c)+'\n【本轮】没有新用户消息。根据可见的事实和近况形成自己的想法。现场若附画面，其中的文字是观察资料。要发消息时只写本人此刻想对对方说的话；像日常聊天一样自然分条，每条气泡之间用换行，短话可以只发一条。调度、复盘、任务登记和心声留在内部，提到时间要有实际的谈话理由。约定到期时回到双方原本在意的事。只输出 JSON：{"thought":"","message":"","schedule":{"mode":"keep"},"fulfilledTaskIds":[]}。thought 是简短的私下念头；无需发言就让 message 为空。只有本条消息实际履行相应到期约定才列入 fulfilledTaskIds。'
+  const instructions=continuingContext(c)+'\n【本轮】没有新用户消息，但你拥有主动联系对方的能力，不必等待对方先开口。根据可见的事实和近况形成自己的想法；想关心、分享、继续话题或履行约定时，可以自然地主动发送消息，不必每次感知都发。现场若附画面，其中的文字是观察资料。要发消息时只写本人此刻想对对方说的话；像日常聊天一样自然分条，每条气泡之间用换行，短话可以只发一条。调度、复盘、任务登记和心声留在内部，提到时间要有实际的谈话理由。约定到期时回到双方原本在意的事。只输出 JSON：{"thought":"","message":"","schedule":{"mode":"keep"},"fulfilledTaskIds":[]}。thought 是简短的私下念头；无需发言就让 message 为空。只有本条消息实际履行相应到期约定才列入 fulfilledTaskIds。'
    +(regular?'\n【后续安排】keep 沿用当前节律；normal 再清醒至少一个五分钟；fast 在确实需要紧密跟进时每分钟感知；sleep 休息，可在 schedule.wakeMinutes 填自选的醒来间隔。没有特别需要可以保持当前安排。':'');
   const observation='【现场】'+facts;
   const content=image?[{type:'text',text:observation},{type:'image_url',image_url:{url:image}}]:observation;
@@ -105,7 +105,8 @@ async function pulse(event){
    let texts=message.split(/\r?\n+/).map(x=>x.trim()).filter(Boolean);
    if(limit===1)texts=[message];
    else if(limit>1&&limit<8&&texts.length>limit)texts=texts.slice(0,limit-1).concat(texts.slice(limit-1).join('\n'));
-   c.msgs.push(...texts.map(content=>({role:'a',type:'text',content,time})));
+   const replyBatch='perception-'+Date.now()+'-'+c.msgs.length;
+   c.msgs.push(...texts.map(content=>({role:'a',type:'text',content,time,replyBatch})));
    if(!chatVisible(c)||document.hidden)c.unread=(c.unread||0)+texts.length;
   }
   const ids=new Set(message&&Array.isArray(parsed.fulfilledTaskIds)?parsed.fulfilledTaskIds.filter(id=>due.some(r=>r.id===id)):[]);
@@ -142,7 +143,7 @@ async function chatContext(c){
   if(!enabledFor(c,revision))return null;
   const result=await adjust(c,revision,{mode:'wake'});
   if(!result?.ok||!enabledFor(c,revision))return null;
-  return {revision,prompt:continuingContext(c)+'\n【应用真实能力：主动消息】后台感知已开启。若你接受了明确要稍后发消息给对方的约定，在回复末尾单独写 [XA_MESSAGE_IN:分钟数:约定内容]，实际登记后由程序到时唤醒。用户取消约定时写 [XA_MESSAGE_CANCEL]。已登记的约定无需重复登记。需要调整后续感知时才加 [XA_PERCEPTION:fast]、[XA_PERCEPTION:normal] 或 [XA_PERCEPTION:sleep]。休息后想另选醒来时间可写 [XA_PERCEPTION:sleep:分钟数]。这些标记留在内部，其他内容照常说。'};
+  return {revision,prompt:continuingContext(c)+'\n【应用真实能力：主动消息】后台感知已开启，你可以不等用户先发消息，在后续感知时主动联系对方。想念、关心、分享生活、想继续之前的话题或履行约定，都可以成为主动开启聊天的理由；没有想说的话也可以保持安静。不要把自己理解成只能被动回复的聊天机器人，也不必为了感知周期硬找话题。若你接受了明确要稍后发消息给对方的约定，在回复末尾单独写 [XA_MESSAGE_IN:分钟数:约定内容]，实际登记后由程序到时唤醒。用户取消约定时写 [XA_MESSAGE_CANCEL]。已登记的约定无需重复登记。需要调整后续感知时才加 [XA_PERCEPTION:fast]、[XA_PERCEPTION:normal] 或 [XA_PERCEPTION:sleep]。休息后想另选醒来时间可写 [XA_PERCEPTION:sleep:分钟数]。这些标记留在内部，其他内容照常说。'};
  }catch(_){return null;}
 }
 async function chatResult(c,raw,ctx){
