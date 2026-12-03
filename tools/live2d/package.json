@@ -3,11 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "description": "Local-only Live2D stage used by Lulu's native phone UI; no independent AI or TTS",
-  "scripts": { "build": "node build.mjs" },
+  "scripts": {
+    "build": "node build.mjs"
+  },
   "dependencies": {
     "pixi.js": "6.5.10",
     "@pixi/unsafe-eval": "6.5.10",
-    "pixi-live2d-display": "0.4.0"
+    "pixi-live2d-display": "0.4.0",
+    "three": "0.170.0",
+    "fflate": "0.8.2"
   },
-  "devDependencies": { "esbuild": "0.25.12" }
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
 }

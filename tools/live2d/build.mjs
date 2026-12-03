@@ -13,3 +13,6 @@ await build({
   sourcemap: false,
   logLevel: 'info',
 })
+
+// Build the independent offline Wander asset converter into the APK.
+await build({entryPoints:[resolve(here,'src','wander-lab.mjs')],bundle:true,minify:true,format:'iife',target:['chrome100'],outfile:resolve(here,'..','..','app','src','main','assets','wander','lab.js'),sourcemap:false,logLevel:'info'})
