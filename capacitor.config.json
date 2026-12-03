@@ -1,0 +1,14 @@
+{
+  "appId": "com.xiaoai.ios",
+  "appName": "小爱机",
+  "webDir": "app/build/web-preview",
+  "ios": {
+    "contentInset": "automatic",
+    "allowsLinkPreview": false,
+    "preferredContentMode": "mobile"
+  },
+  "server": {
+    "hostname": "localhost",
+    "iosScheme": "capacitor"
+  }
+}

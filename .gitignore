@@ -3,3 +3,9 @@
 local.properties
 .idea/
 *.iml
+
+/node_modules/
+/ios/
+/ios-build-*/
+/dist/ios/
+/package-lock.json

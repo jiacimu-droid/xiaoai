@@ -1,0 +1,17 @@
+{
+  "name": "xiaoai-ios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Native iOS wrapper for XiaoAi",
+  "scripts": {
+    "build:web": "node tools/build-web.cjs --preview",
+    "test": "node tools/build-web.cjs --check && node --test tests/ios-platform.test.cjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "7.4.4",
+    "@capacitor/ios": "7.4.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.4.4"
+  }
+}
