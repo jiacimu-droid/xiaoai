@@ -114,7 +114,7 @@ async function pulse(event){
   if(message){
    if(chatVisible(c))renderMsgs();
    else{try{renderChars();renderContacts();}catch(_){}}
-   if(document.hidden)try{g.xaNotifyPost?.(c.remark||c.name,message,'chat');}catch(_){}
+   try{g.xaNotifyPost?.(c.remark||c.name,message,chatVisible(c)&&!document.hidden?'chat_visible':'chat');}catch(_){}
   }
   if(message&&typeof maybeSummarize==='function')try{maybeSummarize(c);}catch(_){}
   if(image)visionFeedback='视觉感知已完成';
