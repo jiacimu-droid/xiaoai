@@ -33,6 +33,7 @@ function updateInventory(){if(!index)return;const models=index.items.filter(e=>m
 $("search").oninput=renderEntries;
 $("models").onchange=()=>{selection.clear();renderEntries();updateInventory()};
 $("suggest").onclick=()=>{const m=selectedModel();if(!m)return;selection.clear();let size=m.size;for(const e of index.items){if(auxiliaryKind(e.path)&&dir(e.path)===dir(m.path)&&size+e.size<=120*1048576){selection.add(e.key);size+=e.size}}renderEntries();updateInventory()};
+$("file").onchange=()=>{file=null;index=null;selection.clear();$("models").replaceChildren();$("entries").replaceChildren();$("inventory").textContent="请读取新选择的资源目录";setBusy(false)};
 $("scan").onclick=()=>job(async signal=>{
  file=$("file").files[0];if(!file)throw Error("请先选择文件");
  index=null;selection.clear();$("models").replaceChildren();$("entries").replaceChildren();$("inventory").textContent="正在扫描…";
@@ -45,7 +46,7 @@ $("scan").onclick=()=>job(async signal=>{
 },{cancellable:true});
 function disposeObject(obj){if(!obj)return;const seen=new Set();const free=x=>{if(x?.dispose&&!seen.has(x)){seen.add(x);x.dispose()}};obj.traverse(o=>{free(o.geometry);free(o.skeleton);for(const m of Array.isArray(o.material)?o.material:[o.material]){if(!m)continue;for(const t of Object.values(m))if(t?.isTexture)free(t);free(m)}})}
 function clearPreview(){if(root){mixer?.stopAllAction();mixer?.uncacheRoot(root);scene?.remove(root);disposeObject(root)}root=null;mixer=null;clips=[];$("empty").hidden=false}
-function draw(t){if(disposed||paused||document.hidden||!renderer||!root)return;const dt=last?Math.min((t-last)/1000,.1):0;last=t;mixer?.update(dt);controls.update();renderer.render(scene,camera);frame=requestAnimationFrame(draw)}
+function draw(t){if(disposed||paused||document.hidden||!renderer||!root)return;if(last&&t-last<1000/30-1){frame=requestAnimationFrame(draw);return}const dt=last?Math.min((t-last)/1000,.1):0;last=t;mixer?.update(dt);controls.update();renderer.render(scene,camera);frame=requestAnimationFrame(draw)}
 function stopDraw(){cancelAnimationFrame(frame);frame=0;last=0}
 function startDraw(){stopDraw();if(!paused&&!disposed&&!document.hidden&&root)frame=requestAnimationFrame(draw)}
 function initRenderer(){
@@ -115,17 +116,17 @@ $("convert").onclick=()=>job(async signal=>{
  if(!(glb instanceof ArrayBuffer))throw Error("GLB 导出结果无效");if(!disposed&&!signal.aborted)await showOutput(glb,stem(m.path)+".glb");
  }finally{disposeObject(parsed.object);parsed.release()}
 });
-function openDb(){return new Promise((resolve,reject)=>{const req=indexedDB.open("wander-assets-v1",1);req.onupgradeneeded=()=>req.result.createObjectStore("models",{keyPath:"id"});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
-async function dbTask(mode,fn){const db=await openDb();try{return await new Promise((resolve,reject)=>{const tx=db.transaction("models",mode),req=fn(tx.objectStore("models"));tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error||req.error);tx.onabort=()=>reject(tx.error||Error("本机存储事务取消"))})}finally{db.close()}}
+function openDb(){return new Promise((resolve,reject)=>{const req=indexedDB.open("wander-assets-v1",2);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains("models"))db.createObjectStore("models",{keyPath:"id"});const catalog=db.createObjectStore("catalog",{keyPath:"id"});const cursor=req.transaction.objectStore("models").openCursor();cursor.onsuccess=()=>{const c=cursor.result;if(c){const v=c.value;catalog.put({id:v.id,name:v.name,size:v.data.byteLength,createdAt:v.createdAt});c.continue()}}};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error("请先关闭另一个素材工作台"))})}
+async function dbTask(stores,mode,fn){const db=await openDb();try{return await new Promise((resolve,reject)=>{const tx=db.transaction(stores,mode),req=fn(tx);tx.oncomplete=()=>resolve(req?.result);tx.onerror=()=>reject(tx.error||Error("本机存储失败"));tx.onabort=()=>reject(tx.error||Error("本机存储事务取消"))})}finally{db.close()}}
 async function library(){
- const all=await dbTask("readonly",s=>s.getAll());const el=$("library");el.replaceChildren();
+ const all=await dbTask("catalog","readonly",tx=>tx.objectStore("catalog").getAll());const el=$("library");el.replaceChildren();
  if(!all.length){el.textContent="尚未保存模型。";return}
- // Store the binary and metadata locally. Use cursor/index in a later version for large libraries.
- for(const item of all){const row=document.createElement("div");row.className="lib";const name=document.createElement("span");name.textContent=item.name+" · "+mb(item.data.byteLength);const open=document.createElement("button");open.textContent="预览";open.onclick=()=>job(async()=>{const data=await dbTask("readonly",s=>s.get(item.id));if(!data)throw Error("模型已删除");await showOutput(data.data,data.name)});const del=document.createElement("button");del.textContent="删除";del.onclick=()=>job(async()=>{await dbTask("readwrite",s=>s.delete(item.id));await library()});row.append(name,open,del);el.append(row)}
+ for(const item of all){const row=document.createElement("div");row.className="lib";const name=document.createElement("span");name.textContent=item.name+" · "+mb(item.size);const open=document.createElement("button");open.textContent="预览";open.onclick=()=>job(async()=>{const data=await dbTask("models","readonly",tx=>tx.objectStore("models").get(item.id));if(!data)throw Error("模型已删除");await showOutput(data.data,data.name)});const del=document.createElement("button");del.textContent="删除";del.onclick=()=>job(async()=>{await dbTask(["models","catalog"],"readwrite",tx=>{tx.objectStore("models").delete(item.id);return tx.objectStore("catalog").delete(item.id)});await library()});row.append(name,open,del);el.append(row)}
 }
-$("save").onclick=()=>job(async()=>{if(!output)return;const id=crypto.randomUUID();await dbTask("readwrite",s=>s.put({id,name:output.name,data:output.data,createdAt:Date.now()}));status("GLB 已保存到当前应用本机模型库。");await library()});
+$("save").onclick=()=>job(async()=>{if(!output)return;const id=crypto.randomUUID(),createdAt=Date.now();await dbTask(["models","catalog"],"readwrite",tx=>{tx.objectStore("models").put({id,name:output.name,data:output.data,createdAt});return tx.objectStore("catalog").put({id,name:output.name,size:output.data.byteLength,createdAt})});status("GLB 已保存到当前应用本机模型库。");await library()});
 $("download").onclick=()=>{if(!output)return;const u=URL.createObjectURL(new Blob([output.data],{type:"model/gltf-binary"}));const a=document.createElement("a");a.href=u;a.download=output.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);status("已请求导出。若系统 WebView 未保存文件，请使用本机模型库。")};
 function visibility(){if(document.hidden)stopDraw();else startDraw()}
+window.__wanderPause=value=>{paused=!!value;if(paused)stopDraw();else startDraw()};
 function close(){if(disposed)return;disposed=true;operation?.abort();stopDraw();clearPreview();controls?.dispose();observer?.disconnect();renderer?.dispose();document.removeEventListener("visibilitychange",visibility)}
 document.addEventListener("visibilitychange",visibility);window.addEventListener("pagehide",close);
 window.addEventListener("message",e=>{if(e.source===parent&&e.data?.channel==="wander-lab-host"&&e.data.type==="exit"){close()}});
