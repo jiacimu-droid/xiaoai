@@ -36,7 +36,7 @@ public final class WanderRolePort {
         final WebView view=main.get();
         String type=data.optString("type");
         if(!"roster".equals(type)&&!"choose".equals(type))return;
-        if(view==null || active.size()>=4){answer(pending,error("请从小爱机桌面的暮色东京入口打开"));return;}
+        if(view==null || active.size()>=4){answer(pending,error("请从小爱机桌面的《与你漫游》入口打开"));return;}
         String ticket=UUID.randomUUID().toString();active.put(ticket,pending);
         String request=JSONObject.quote(data.toString()),token=JSONObject.quote(ticket);
         view.post(()->{

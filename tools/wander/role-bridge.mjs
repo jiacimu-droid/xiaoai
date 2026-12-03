@@ -1,10 +1,13 @@
+import {LETTER} from './street-story.mjs';
 const ACTIONS=new Set(['wait','follow','west','east','gate','street','end']);
-export function roleOptions(stage,nodes,destinations=[]){
+export function roleOptions(stage,nodes,destinations=[],story=null){
  const have=new Set(nodes.map(n=>n.id));const o=[{id:'wait',label:'暂时原地等待'},{id:'follow',label:'跟在玩家旁边'}];
  function add(id,label,node){if(have.has(node))o.push({id,label,node});}
  if(stage===0){add('west','走到西灯点位','s5');add('east','走到东灯点位','n9');}
  if(stage===1)add('gate','走到鸟居人行道会合','s12');
- if(stage===2){add('gate','走到鸟居人行道','s12');add('street','走到新街入口',destinations[0]?.id);add('end','走到原景街尾',destinations[1]?.id);}
+ if(stage===2&&story===2){add('end','去街尾前的落脚点，和玩家拼合夹页',LETTER.partnerClue);}
+ else if(stage===2&&story===3){add('gate','到鸟居人行道会合，一起写纪念册',LETTER.partnerGates[0]);}
+ else if(stage===2){add('gate','走到鸟居人行道','s12');add('street','走到新街入口',destinations[0]?.id);add('end','走到原景街尾',destinations[1]?.id);}
  return o;
 }
 export function enactRoleChoice(runtime,result,offered){

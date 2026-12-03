@@ -75,6 +75,11 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
   }
   sun.position.set(p.x-11,17,p.z-9);
   frameLighting(p);
+  // A single reusable world-space navigation cue, not a light per objective.
+  const markerGeometry=new THREE.TorusGeometry(.32,.033,8,26);
+  const markerMaterial=new THREE.MeshBasicMaterial({color:0xffc77c,transparent:true,opacity:.82});
+  const marker=new THREE.Mesh(markerGeometry,markerMaterial);
+  marker.rotation.x=-Math.PI/2;marker.visible=false;scene.add(marker);
   const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent,frameLighting,hasShadows:shadows});
   let closed=false,paused=false,raf=0,last=0,contextLost=false;
   function resize(){
@@ -102,7 +107,7 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
     document.removeEventListener("visibilitychange",visibility);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
-    view.dispose();skyGeometry.dispose();skyMaterial.dispose();sun.shadow.dispose();renderer.dispose();
+    view.dispose();markerGeometry.dispose();markerMaterial.dispose();skyGeometry.dispose();skyMaterial.dispose();sun.shadow.dispose();renderer.dispose();
   }
   try{
     resize();observer.observe(canvas);
@@ -110,6 +115,6 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command:world.command,snapshot:world.snapshot,orbit:view.orbit,zoom:view.zoom,status:view.status,setPaused,dispose};
+    return {command:world.command,snapshot:world.snapshot,orbit:view.orbit,zoom:view.zoom,status:view.status,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }

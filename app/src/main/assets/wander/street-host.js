@@ -2,7 +2,7 @@
 (()=>{
  if(typeof APP_INFO_MAP==='undefined'||typeof desktopItems==='undefined'||typeof handleAppClick!=='function')return;
  const key='wander_street';
- APP_INFO_MAP[key]={name:'暮色东京',iconSvg:'🏮'};
+ APP_INFO_MAP[key]={name:'与你漫游',iconSvg:'🏮'};
  if(!desktopItems.some(i=>i.key===key)){desktopItems.push({type:'app',key,span:1});DB.set('desktopItems',desktopItems);}
  renderDesktop();
  const previous=handleAppClick;
@@ -29,13 +29,13 @@
   const options=Array.isArray(data.options)?data.options.slice(0,7).filter(o=>allowed.has(o?.id)).map(o=>({id:o.id,label:clean(o.label,32)})):[];
   if(!options.length){finish({error:'当前没有可用的动作'});return;}
   const loc=a=>({node:clean(a?.node,45),x:Number.isFinite(a?.x)?a.x:null,z:Number.isFinite(a?.z)?a.z:null});
-  const facts={stage:[0,1,2].includes(data.stage)?data.stage:0,player:loc(data.player),companion:loc(data.companion),options};
+  const facts={stage:[0,1,2].includes(data.stage)?data.stage:0,chapter:[0,1,2,3,4].includes(data.chapter)?data.chapter:-1,player:loc(data.player),companion:loc(data.companion),options};
   picking=true;
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),18000);
   try{
    const existing=typeof buildSys==='function'?String(buildSys(role)||''):'';
-   const system=existing+'\n你在实际游戏《与你漫游》中。阶段0两人分开点灯，阶段1会合，阶段2自由探索。从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
+   const system=existing+'\n你在实际游戏《与你漫游》中。阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
    const raw=await sendChatRaw(cfg,[{role:'system',content:system},{role:'user',content:JSON.stringify(facts)}],{auxiliary:true,maxTokens:300,signal:controller.signal});
    const value=JSON.parse(String(raw).trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
    if(!options.some(o=>o.id===value?.actionId)){finish({error:'角色没有选当前可用的动作'});return;}

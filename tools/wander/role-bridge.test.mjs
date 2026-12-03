@@ -20,3 +20,10 @@ test('responses correlate with one request; errors and late replies do not becom
  const next=p.call({type:'roster'});t.onmessage({data:JSON.stringify({id:sent.id,roles:[]})});
  assert.deepEqual((await next).roles,[]);p.close();
 });
+
+test('the real role sees the cooperative stop rather than the occupied player clue spot',()=>{
+ const nodes=['n12','s12','newstreet_0','newstreet_22','newstreet_24'].map(id=>({id}));
+ const options=roleOptions(2,nodes,[{id:'newstreet_0'},{id:'newstreet_24'}],2);
+ assert.equal(options.find(x=>x.id==='end').node,'newstreet_22');
+ assert.equal(roleOptions(2,nodes,[],3).find(x=>x.id==='gate').node,'s12');
+});

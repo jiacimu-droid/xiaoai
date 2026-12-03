@@ -84,7 +84,7 @@ public final class PrivateWanderActivity extends Activity {
         panel.setPadding(pad,pad,pad,pad);
         description = new TextView(this);
         description.setGravity(Gravity.CENTER);
-        description.setText("暮色东京 · 双人街区\n\n资源仅保存在本机，不上传。请导入自己有权使用的街区资源包。");
+        description.setText("与你漫游 · 暮色东京\n\n资源仅保存在本机，不上传。请导入自己有权使用的街区资源包。");
         panel.addView(description);
         play = new Button(this); play.setText("进入街区");
         play.setEnabled(new File(active,"manifest.json").isFile() && !loading);

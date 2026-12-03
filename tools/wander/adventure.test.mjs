@@ -68,3 +68,30 @@ test('a following companion steps off a blocked return route without phasing thr
  assert.equal(w.snapshot().player.target,null);
  assert(separation>=.7998);
 });
+
+import {createStreetStory,LETTER} from './street-story.mjs';
+test('the street letter requires real positions, two people, and deliberate interactions; the ending persists',()=>{
+ const ids=Object.values(LETTER).flat();
+ const nodes=ids.map((id,i)=>N(id,i*4));
+ const pose=id=>{const n=nodes.find(n=>n.id===id);return seen(id,n.x,n.z);};
+ const play=createStreetStory(nodes);
+ const at=(a,b)=>({player:pose(a),companion:pose(b)});
+ const gate=at(LETTER.gate,LETTER.partnerGates[0]);
+ const clue=at(LETTER.playerClue,LETTER.partnerClue);
+ assert.equal(createStreetStory(nodes.slice(1)).inspect(gate,2),null);
+ assert.equal(play.advance(gate,1),null);
+ assert.equal(play.advance(gate,2).index,1);
+ assert.equal(play.advance(gate,2),null);
+ assert.equal(play.advance({...clue,player:{...clue.player,target:LETTER.playerClue}},2),null);
+ assert.equal(play.advance(clue,2).index,2);
+ assert.equal(play.inspect(at(LETTER.playerClue,LETTER.gate),2).needsPartner,true);
+ assert.equal(play.advance({...clue,companion:{...clue.companion,x:80}},2),null);
+ const save=play.serialize(), restored=createStreetStory(nodes,save.progress);
+ assert.equal(restored.advance(clue,2).index,3);
+ assert.equal(restored.advance(at(LETTER.gate,LETTER.playerClue),2),null);
+ assert.equal(restored.advance(gate,2).index,4);
+ assert.equal(restored.advance(gate,2),null);
+ const end=restored.serialize();
+ assert.deepEqual(end,{progress:4});
+ assert.equal(createStreetStory(nodes,end.progress).inspect(clue,2).verb,null);
+});

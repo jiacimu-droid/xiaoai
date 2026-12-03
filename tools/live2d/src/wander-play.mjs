@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mountWander} from '../../wander/runtime.mjs';
 import {createLanternWalk} from '../../wander/puzzle.mjs';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from '../../wander/role-bridge.mjs';
+import {createStreetStory} from '../../wander/street-story.mjs';
 async function playLocalStreet(){
 const $=s=>document.querySelector(s),canvas=$('#view'),controls=[...document.querySelectorAll('button')];
 controls.forEach(b=>b.disabled=true);
@@ -10,9 +11,13 @@ const base=window.location.pathname.startsWith('/assets/wander/')?'/wanderpack/'
 const key='wander-lantern-v1';
 let lastStage=0;try{lastStage=Number(localStorage.getItem(key)||0);}catch{}
 const puzzle=createLanternWalk(lastStage);
+const storyKey='wander-pocket-letter-v1';
+let save={};try{save=JSON.parse(localStorage.getItem(storyKey)||'{}')||{};}catch{}
 let actor='player',running=false;
 const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
 if(config)try{
+ const story=createStreetStory(config.layout.nodes,save.progress);
+ const nodes=new Map(config.layout.nodes.map(n=>[n.id,n]));
  let loader=new GLTFLoader();
  loader.setPath(base);
  const native=makeRoleRequests(window.WanderRoleNative);
@@ -24,11 +29,13 @@ if(config)try{
   onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
   onEvent:e=>{
    if(e.type==='arrived'&&e.role==='companion'&&arrival?.node===e.node){
-    roleNotice(arrival.roleName+'已到'+arrival.label.replace(/^走到/,'')+'。');arrival=null;
+    roleNotice(arrival.roleName+'已到'+arrival.label.replace(/^(走到|去|到)/,'').split('，')[0]+'。');arrival=null;
    }
   },
  });
  const select=$('#gameRole'),ask=$('#askRole');
+ const action=$('#storyAction'),help=$('#storyHelp'),journal=$('#journal'),book=$('#book');
+ const read=()=>{const view=runtime.snapshot(),stage=puzzle.step(view);return {view,stage,side:story.inspect(view,stage)};};
  if(window.WanderRoleNative){
   select.hidden=false;ask.hidden=false;ask.disabled=true;
   native.call({type:'roster'}).then(data=>{
@@ -44,12 +51,14 @@ if(config)try{
    if(awaiting||!select.value)return;
    awaiting=true;ask.disabled=true;arrival=null;
    const revision=++requestGeneration, role=select.value, roleName=select.selectedOptions[0].textContent;
-   const view=runtime.snapshot(),stage=puzzle.step(view),offered=roleOptions(stage,config.layout.nodes,config.layout.destinations||[]);
+   const {view,stage,side}=read(),chapter=side?.index??null;
+   const offered=roleOptions(stage,config.layout.nodes,config.layout.destinations||[],chapter);
    const compact=p=>({node:p.node,x:Math.round(p.x*10)/10,z:Math.round(p.z*10)/10});
    try{
-    const result=await native.call({type:'choose',role,session,stage,player:compact(view.player),companion:compact(view.companion),options:offered.map(({id,label})=>({id,label}))});
+    const result=await native.call({type:'choose',role,session,stage,chapter,player:compact(view.player),companion:compact(view.companion),options:offered.map(({id,label})=>({id,label}))});
     if(revision!==requestGeneration||role!==select.value)return;
-    if(stage!==puzzle.step(runtime.snapshot())){roleNotice('机关进度变了，请让角色重选下一步。');return;}
+    const fresh=read();
+    if(stage!==fresh.stage||chapter!==(fresh.side?.index??null)){roleNotice('机关进度变了，请让角色重选下一步。');return;}
     const accepted=enactRoleChoice(runtime,result,offered);
     if(!accepted){roleNotice('角色的动作没被当前地图接受，没有替他执行。');return;}
     if(accepted.node)arrival={node:accepted.node,label:accepted.label,roleName};
@@ -76,6 +85,30 @@ if(config)try{
   }
  }
  controls.filter(b=>b!==ask).forEach(b=>b.disabled=false);
+ const storyText=[
+  '便签：如果今晚有人找到这页，请沿路走到最后一盏灯下。别一个人来。',
+  '信纸从中间撕开了。另一半就在不远处，可以分头找。',
+  '两张纸合在一起：「以后有谁经过这里，我都想给你留一盏灯。」',
+  '你们在纪念册写下了今晚的经过。街灯还亮着，要不要再走一会儿？',
+ ];
+ action.onclick=()=>{
+  const {view,stage}=read();
+  const next=story.advance(view,stage);
+  if(!next)return;
+  try{localStorage.setItem(storyKey,JSON.stringify(story.serialize()));}
+  catch{roleNotice('这次纪念册写入失败，离开后可能无法保留进度。');}
+  $('#storyLine').hidden=false;$('#storyLine').textContent=storyText[next.index-1];
+  if(next.index===4){journal.hidden=false;book.showModal();}
+  updateHUD();
+ };
+ help.onclick=()=>{
+  const {side}=read();
+  if(!side?.needsPartner)return;
+  requestGeneration++;arrival=null;
+  if(!runtime.command('companion',{type:'move',node:side.partnerNode}))roleNotice('同伴现在走不到那个落脚点。');
+ };
+ journal.onclick=()=>book.showModal();
+ $('#closeBook').onclick=()=>book.close();
  let point=null, pinch=null, cameraYaw=-1.02;
  runtime.orbit(cameraYaw,-.08);
  const points=new Map();
@@ -106,11 +139,18 @@ if(config)try{
   b.onpointerup=b.onpointercancel=e=>{if(held.delete(e.pointerId))applyDrive();};
  }
  addEventListener('blur',()=>{if(held.size){held.clear();applyDrive();}});
- const painter=setInterval(()=>{
+ function updateHUD(){
   if(document.hidden)return;
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
   if(stage!==lastStage){lastStage=stage;try{localStorage.setItem(key,String(stage));}catch{}}
-  $('#goal').textContent=puzzle.label(stage);
+  const part=story.inspect(snap,stage);
+  $('#goal').textContent=part?.label??puzzle.label(stage);
+  action.hidden=!part?.canAct;
+  if(!action.hidden)action.textContent=part.verb;
+  help.hidden=!part?.needsPartner;
+  journal.hidden=part?.index!==4;
+  runtime.mark(nodes.get(part?.node));
+  document.body.dataset.chapter=String(part?.index??-1);
   $('#status').textContent='已载入 '+status.loaded.length+' / '+config.layout.chunks.length+' 片街区 · 拖动旋转，双指缩放';
   document.body.dataset.stage=String(stage);
   const here=places.get(snap.player.node);
@@ -119,7 +159,8 @@ if(config)try{
    document.body.dataset.landmark=snap.player.node;
   }else delete document.body.dataset.landmark;
   document.body.dataset.ready=String(status.ready&&status.loaded.length>0);
- },250);
+ }
+ const painter=setInterval(updateHUD,250);updateHUD();
  addEventListener('pagehide',()=>{clearInterval(painter);native.close();runtime.dispose();},{once:true});
 }catch(e){$('#fault').hidden=false;$('#fault').textContent='加载失败：'+e.message;}
 }
