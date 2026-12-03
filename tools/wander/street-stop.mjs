@@ -1,0 +1,57 @@
+import {createWalkSurface} from './world-core.mjs';
+
+export const STOP_KEY='wander-vending-stamp-v1';
+const ID='vending_stop';
+export const DRINKS=Object.freeze({
+ oolong:Object.freeze({title:'冰乌龙',line:'清清的茶香，走累了喝刚好。'}),
+ peach:Object.freeze({title:'蜜桃汽水',line:'拉环一响，冒出一点桃子香。'}),
+ yuzu:Object.freeze({title:'柚子苏打',line:'柚子皮微苦，气泡很轻。'}),
+});
+const contains=(chunk,p)=>p.x>=chunk.minX&&p.x<=chunk.maxX&&p.z>=chunk.minZ&&p.z<=chunk.maxZ;
+const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+
+export function stopPlan(manifest){
+ const lay=manifest?.layout,stops=manifest?.appearance?.stops;
+ if(!Array.isArray(stops)||!lay)return null;
+ const data=stops.find(s=>s?.id===ID);
+ const chunk=lay.chunks?.find(c=>c.id===ID&&c.url==='models/vending-street.glb');
+ if(!data||!chunk||![data.x,data.z].every(Number.isFinite)||!contains(chunk,data))return null;
+ const player=lay.nodes?.find(n=>n.id===data.playerNode),partner=lay.nodes?.find(n=>n.id===data.partnerNode);
+ if(!player||!partner||gap(player,partner)<1.35||gap(player,partner)>4.5||
+     gap(player,data)>2.6||gap(partner,data)>4.8)return null;
+ const {allowed}=createWalkSurface(lay.terrain);
+ // The model must be on the map, but cannot occupy either participant's mark.
+ if(allowed(data.x,data.z)||!allowed(player.x,player.z)||!allowed(partner.x,partner.z))return null;
+ return {id:ID,player,partner,x:data.x,z:data.z};
+}
+export function stopState(plan,snapshot,{chapter,photo,record,loaded=[]}){
+ if(!plan||chapter!==4||!snapshot?.player||!snapshot.companion)return null;
+ const at=(body,point)=>!body.moving&&body.target===null&&gap(body,point)<.53;
+ const player=at(snapshot.player,plan.player),partner=at(snapshot.companion,plan.partner);
+ const nearby=gap(snapshot.player,plan.player)<3.2;
+ const ready=loaded.includes(ID);
+ return {player,partner,nearby,ready,hasStamp:photo&&!record,spent:!!record,
+         canTrade:player&&partner&&ready&&photo&&!record};
+}
+
+const goodDrink=id=>typeof id==='string'&&Object.hasOwn(DRINKS,id);
+export function parseStopRecord(raw){
+ if(typeof raw!=='string'||raw.length>512)return null;
+ try{
+  const r=JSON.parse(raw);
+  return r?.version===1&&r.location===ID&&goodDrink(r.myDrink)&&goodDrink(r.friendDrink)
+   ? {version:1,location:ID,myDrink:r.myDrink,friendDrink:r.friendDrink}:null;
+ }catch{return null;}
+}
+export function redeemStamp({storage,plan,snapshot,chapter,photo,loaded,myDrink,friendDrink}){
+ const existing=parseStopRecord(storage.getItem(STOP_KEY));
+ if(existing)return {status:'recorded',record:existing};
+ if(!goodDrink(myDrink)||!goodDrink(friendDrink))return {status:'choose'};
+ const state=stopState(plan,snapshot,{chapter,photo,record:existing,loaded});
+ if(!state?.canTrade)return {status:'blocked'};
+ const record={version:1,location:plan.id,myDrink,friendDrink};
+ // No independent currency counter to get out of sync after a storage error.
+ // A durable receipt both grants the drinks and marks this stamp spent.
+ storage.setItem(STOP_KEY,JSON.stringify(record));
+ return {status:'redeemed',record};
+}

@@ -6,6 +6,7 @@ import {roleOptions,enactRoleChoice,makeRoleRequests} from '../../wander/role-br
 import {makeWanderVoice} from '../../wander/voice-controls.mjs';
 import {createWanderMemory} from '../../wander/street-memory.mjs';
 import {createStreetStory} from '../../wander/street-story.mjs';
+import {DRINKS,STOP_KEY,stopPlan,stopState,parseStopRecord,redeemStamp} from '../../wander/street-stop.mjs';
 import {photoPlan,photoLayout,photoState,photoFrame,photoRecord,parsePhoto,PHOTO_KEY} from '../../wander/street-photo.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
 async function playLocalStreet(){
@@ -22,6 +23,7 @@ const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
+ const stop=stopPlan(config);
  const nodes=new Map(config.layout.nodes.map(n=>[n.id,n]));
  let loader=new GLTFLoader();
  loader.setPath(base);
@@ -50,7 +52,7 @@ if(config)try{
  const select=$('#gameRole'),ask=$('#askRole');
  listen.onclick=()=>voice.toggle(select.value);
  const remember=$('#rememberStory'),memoryStatus=$('#memoryStatus');
- const action=$('#storyAction'),help=$('#storyHelp'),journal=$('#journal'),book=$('#book');
+ const action=$('#storyAction'),help=$('#storyHelp'),journal=$('#journal'),book=$('#book'),vending=$('#vending');
  const read=()=>{const view=runtime.snapshot(),stage=puzzle.step(view);return {view,stage,side:story.inspect(view,stage)};};
  if(window.WanderRoleNative){
   select.hidden=false;ask.hidden=false;ask.disabled=true;
@@ -71,13 +73,15 @@ if(config)try{
    invalidateCompanion();awaiting=true;ask.disabled=true;
    const revision=++requestGeneration, role=select.value, roleName=select.selectedOptions[0].textContent;
    const {view,stage,side}=read(),chapter=side?.index??null;
-   const offered=roleOptions(stage,config.layout.nodes,config.layout.destinations||[],chapter===4&&!photo?null:chapter);
+   const byStop=nearStop(view,chapter);
+   const stopTarget=byStop?.player&&byStop.hasStamp&&!byStop.partner?stop.partner.id:null;
+   const offered=roleOptions(stage,config.layout.nodes,config.layout.destinations||[],chapter===4&&!photo&&!stopTarget?null:chapter,stopTarget);
    const compact=p=>({node:p.node,x:Math.round(p.x*10)/10,z:Math.round(p.z*10)/10});
    try{
     const result=await native.call({type:'choose',role,session,stage,chapter,player:compact(view.player),companion:compact(view.companion),options:offered.map(({id,label})=>({id,label}))});
     if(revision!==requestGeneration||role!==select.value)return;
     const fresh=read();
-    if(stage!==fresh.stage||chapter!==(fresh.side?.index??null)){roleNotice('机关进度变了，请让角色重选下一步。');return;}
+    if(stage!==fresh.stage||chapter!==(fresh.side?.index??null)||(stopTarget&&!nearStop(fresh.view,chapter)?.player)){roleNotice('现在的位置或进度变了，请让角色重选下一步。');return;}
     const accepted=enactRoleChoice(runtime,result,offered);
     if(!accepted){roleNotice('角色的动作没被当前地图接受，没有替他执行。');return;}
     const words=typeof result.speech==='string'?result.speech.trim().slice(0,130):'';
@@ -126,7 +130,7 @@ if(config)try{
    if(memory.settle({index:next.index,saved,view,role:select.value})){
     remember.hidden=false;remember.textContent='让'+select.selectedOptions[0].textContent+'记住这一页';
    }
-   stopDrive();journal.hidden=false;showBook(false);
+   stopDrive();journal.hidden=false;showBook('story');
   }
   updateHUD();
  };
@@ -138,9 +142,17 @@ if(config)try{
  };
  const photoAction=$('#photoAction'),photoHelp=$('#photoHelp'),photoRoute=$('#photoRoute');
  const photoPanel=$('#bookPhoto'),photoImage=$('#photoImage'),showPhoto=$('#showPhoto'),showStory=$('#showStory');
- let photoUrl=null,album=null,shooting=false;
+ const stopAction=$('#stopAction'),stopHelp=$('#stopHelp'),stopRoute=$('#stopRoute'),stopPanel=$('#bookStop'),showStop=$('#showStop');
+ const myDrink=$('#myDrink'),friendDrink=$('#friendDrink'),tradeStatus=$('#tradeStatus');
+ let photoUrl=null,album=null,shooting=false,stopIntent=false,stopRecord=null;
  try{album=parsePhoto(localStorage.getItem(PHOTO_KEY));}catch{}
- function showBook(picture){
+ try{stopRecord=parseStopRecord(localStorage.getItem(STOP_KEY));}catch{}
+ function nearStop(view,chapter){
+  return stopState(stop,view,{chapter,photo:!!album,record:stopRecord,loaded:runtime.status().loaded});
+ }
+ function showBook(page){
+  let picture=page==='photo';
+  const showReceipt=page==='stop'&&!!stopRecord;
   if(picture&&album){
    try{
     if(!photoUrl)photoUrl=URL.createObjectURL(new Blob([Uint8Array.from(atob(album.jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
@@ -148,21 +160,71 @@ if(config)try{
    }catch{picture=false;}
   }
   const show=!!(picture&&album&&photoUrl);
-  $('#bookStory').hidden=show;photoPanel.hidden=!show;
-  showStory.hidden=!show;showPhoto.hidden=show||!album;
+  $('#bookStory').hidden=show||showReceipt;photoPanel.hidden=!show;stopPanel.hidden=!showReceipt;
+  if(showReceipt){
+   $('#bookMyDrink').textContent=DRINKS[stopRecord.myDrink].title;
+   $('#bookFriendDrink').textContent=DRINKS[stopRecord.friendDrink].title;
+  }
+  showStory.hidden=!show&&!showReceipt;showPhoto.hidden=show||!album;showStop.hidden=showReceipt||!stopRecord;
   book.classList.toggle('photo',show);
   if(!book.open)book.showModal();
  }
- journal.onclick=()=>{stopDrive();showBook(false);};
- showPhoto.onclick=()=>showBook(true);
- showStory.onclick=()=>showBook(false);
+ journal.onclick=()=>{stopDrive();showBook('story');};
+ showPhoto.onclick=()=>showBook('photo');
+ showStory.onclick=()=>showBook('story');
+ showStop.onclick=()=>showBook('stop');
+ function notes(){
+  $('#myDrinkNote').textContent=DRINKS[myDrink.value]?.line||'';
+  $('#friendDrinkNote').textContent=DRINKS[friendDrink.value]?.line||'';
+ }
+ for(const select of [myDrink,friendDrink]){
+  for(const [id,drink] of Object.entries(DRINKS))select.add(new Option(drink.title,id));
+  select.onchange=notes;
+ }
+ friendDrink.value='peach';notes();
+ function moveToStop(who){
+  stopDrive();stopIntent=true;
+  if(who==='companion')invalidateCompanion();
+  const target=who==='player'?stop.player.id:stop.partner.id;
+  if(runtime.command(who,{type:'move',node:target}))showRoutes(false);
+  else roleNotice('现在走不到贩卖机旁。');
+  updateHUD();
+ }
+ stopRoute.onclick=()=>{
+  const {view,side}=read();if(!nearStop(view,side?.index))return;
+  moveToStop(actor);
+ };
+ stopHelp.onclick=()=>{
+  const {view,side}=read(),status=nearStop(view,side?.index);
+  if(status?.player&&status.hasStamp&&!status.partner)moveToStop('companion');
+ };
+ stopAction.onclick=()=>{
+  stopDrive();showRoutes(false);
+  const {view,side}=read(),status=nearStop(view,side?.index);
+  if(status?.spent&&status.nearby){showBook('stop');return;}
+  if(!status?.canTrade||book.open||shooting||vending.open)return;
+  tradeStatus.hidden=true;
+  vending.showModal();
+ };
+ $('#leaveVending').onclick=()=>vending.close();
+ $('#tradeDrinks').onclick=()=>{
+  if(!vending.open)return;
+  const {view,side}=read();
+  tradeStatus.hidden=false;
+  try{
+   const result=redeemStamp({storage:localStorage,plan:stop,snapshot:view,chapter:side?.index,photo:!!album,
+     loaded:runtime.status().loaded,myDrink:myDrink.value,friendDrink:friendDrink.value});
+   if(!result.record){tradeStatus.textContent=result.status==='choose'?'请先选好两瓶。':'两个人要在贩卖机旁停好，才能兑换。';return;}
+   stopRecord=result.record;stopIntent=false;vending.close();updateHUD();showBook('stop');
+  }catch{tradeStatus.textContent='刚才没存住，漫游章还在。可以再试一次。';}
+ };
  function currentPhoto(){
   const {view,side}=read();
   return {view,state:photoState(photo,view,side?.index,runtime.status().loaded)};
  }
  photoRoute.onclick=()=>{
   if(!currentPhoto().state)return;
-  stopDrive();if(actor==='companion')invalidateCompanion();
+  stopIntent=false;stopDrive();if(actor==='companion')invalidateCompanion();
   const id=actor==='player'?photo.player.id:photo.partner.id;
   if(runtime.command(actor,{type:'move',node:id}))showRoutes(false);
   else roleNotice('现在走不到这个合影位。');
@@ -193,7 +255,7 @@ if(config)try{
    if(photoUrl){URL.revokeObjectURL(photoUrl);photoUrl=null;}
    album=entry;
    if(performance.mark){try{performance.mark('wander-photo-capture',{detail:shot.stats});}catch{}}
-   showBook(true);
+   showBook('photo');
   }catch(e){roleNotice(e?.name==='QuotaExceededError'?'手机暂时没有空间保存合影，已保留上一张。':'这张合影没有保存成功，请稍后重拍。');}
   finally{shooting=false;photoAction.disabled=false;photoAction.textContent='拍下合影';}
  };
@@ -251,7 +313,7 @@ if(config)try{
  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=endCamera;
  canvas.addEventListener('wheel',e=>{e.preventDefault();runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
  stick.onpointerdown=e=>{
-  if(e.button!==0||stickId!==null||book.open)return;
+  if(e.button!==0||stickId!==null||book.open||vending.open)return;
   const rect=stick.getBoundingClientRect(),radius=Math.max(15,rect.width*.34);
   stickId=e.pointerId;stickOrigin={x:e.clientX,y:e.clientY,radius};
   stick.setPointerCapture(stickId);stick.dataset.active='true';
@@ -282,7 +344,7 @@ if(config)try{
  $('#sprint').onclick=()=>{running=!running;$('#sprint').setAttribute('aria-pressed',String(running));for(const role of ['player','companion'])runtime.command(role,{type:running?'run':'walk'});};
  $('#zoomIn').onclick=()=>runtime.zoom(-.9);$('#zoomOut').onclick=()=>runtime.zoom(.9);
  const compass={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
- addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
+ addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!vending.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){voice.clear();stopDrive();points.clear();point=null;pinch=null;}});
@@ -292,7 +354,17 @@ if(config)try{
   if(stage!==lastStage){lastStage=stage;try{localStorage.setItem(key,String(stage));}catch{}}
   const part=story.inspect(snap,stage);
   const posing=photoState(photo,snap,part?.index,status.loaded);
-  $('#goal').textContent=posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(part?.label??puzzle.label(stage));
+  const stopStatus=stopState(stop,snap,{chapter:part?.index,photo:!!album,record:stopRecord,loaded:status.loaded});
+  const stopOn=!!stopStatus&&(stopIntent||stopStatus.nearby)&&!posing?.canShoot&&!posing?.player;
+  stopRoute.hidden=!stopStatus;
+  stopAction.hidden=!stopOn||!(stopStatus?.canTrade||(stopStatus?.spent&&stopStatus.nearby));
+  if(!stopAction.hidden)stopAction.textContent=stopStatus.spent?'看小票':'挑饮品';
+  stopHelp.hidden=!stopOn||!stopStatus?.player||!stopStatus.hasStamp||stopStatus.partner;
+  const stopGoal=!stopStatus?'':stopStatus.spent?'两瓶饮品的小票已经收进纪念册。':
+    !stopStatus.hasStamp?'先在街灯下留一张合影，就有一枚漫游章。':
+    !stopStatus.player?'去贩卖机前的小圈。':!stopStatus.partner?'你到了，等同伴站到旁边。':
+    !stopStatus.ready?'都到齐了，等贩卖机加载好。':'都到了，给你们挑两瓶饮品吧。';
+  $('#goal').textContent=stopOn?stopGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(part?.label??puzzle.label(stage));
   photoRoute.hidden=!posing;
   photoAction.hidden=!posing?.canShoot;
   photoHelp.hidden=!posing?.player||posing.partner;
@@ -300,7 +372,8 @@ if(config)try{
   if(!action.hidden)action.textContent=part.verb;
   help.hidden=!part?.needsPartner;
   journal.hidden=part?.index!==4;
-  runtime.mark(posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(part?.node));
+  runtime.mark(stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
+    posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(part?.node));
   document.body.dataset.chapter=String(part?.index??-1);
   $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';
   document.body.dataset.stage=String(stage);
