@@ -2,6 +2,12 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
+<style>
+/* Keep the actual layout measurable while preventing an unthemed first paint. */
+html[data-xa-starting] body{background:var(--bg,#f2ede8)}
+html[data-xa-starting] #phone{visibility:hidden}
+</style>
+<script>document.documentElement.setAttribute('data-xa-starting','');</script>
 <script src="runtime-log-early.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,interactive-widget=resizes-content">
 <title>小愛機</title>
@@ -17,8 +23,7 @@
   function alive() {
     /* markup 自己就會把桌面撐開，不能拿「看得到桌面」當主程式活著的證據；
        要看的是旗標，以及主程式那一大塊跑完時才會有的函式 */
-    if (window.__APP_READY) return 1;
-    return (typeof window.renderAll === 'function' && typeof window.openChat === 'function') ? 1 : 0;
+    return !document.documentElement.hasAttribute('data-xa-starting');
   }
   function drop() { if (node && node.parentNode) node.parentNode.removeChild(node); node = null; said = ''; }
   function mk() {
@@ -36,7 +41,7 @@
   }
   function soft() {
     if (!node) mk();
-    if (said !== 'soft') { said = 'soft'; node.querySelector('#lgTx').textContent = '頁面還在載入中（整份約 6.7 MB），網路慢的話再等一下就好。'; }
+    if (said !== 'soft') { said = 'soft'; node.querySelector('#lgTx').textContent = '正在恢复桌面美化与本地资料…'; }
   }
   function hard(why) {
     if (!node) mk();
@@ -44,7 +49,7 @@
     said = 'hard';
     try { localStorage.setItem('xaPartialAt', String(Date.now())); } catch (e) { }
     node.querySelector('#lgTx').innerHTML =
-      '這頁只載入了一半，後面的程式還沒進來，所以裡面是空的。（' + why + '）'
+      '桌面尚未完成初始化。（' + why + '）'
       + '<div style="margin-top:12px;display:flex;gap:8px">'
       + '<button id="lgGo" style="flex:1;border:0;border-radius:11px;padding:11px 0;font-size:14px;background:#f6f1e8;color:#2a251f;font-family:inherit">重新載入</button>'
       + '<button id="lgWait" style="flex:1;border:1px solid rgba(246,241,232,.45);border-radius:11px;padding:11px 0;font-size:14px;background:none;color:#f6f1e8;font-family:inherit">再等等</button>'
@@ -62,7 +67,7 @@
     var now = Date.now();
     if (!t0) { t0 = now; return; }
     var dt = now - t0;
-    if (dt > 12000) hard('主程式沒下載完');
+    if (dt > 12000) hard('启动资料恢复超时');
     else if (dt > 2500) soft();
   }, 600);
 })();
