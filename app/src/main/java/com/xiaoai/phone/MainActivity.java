@@ -53,14 +53,14 @@ public final class MainActivity extends Activity {
                 CompanionPulseService.shareFeedback("已获取真实画面");
                 JSONObject event=PhoneService.json("role",role,"source","screen","session",session,
                     "image",frame.optString("image"),"at",System.currentTimeMillis(),
-                    "perceptionDue",perceptionDue,"revision",revision);
+                    "perceptionDue",perceptionDue,"revision",revision,"delivery",perceptionDue?CompanionPulseService.pendingDelivery(role,revision):0);
                 web.evaluateJavascript("window.XaPerception?.pulse("+event.toString()+")",null);
             });
         }
         private void backgroundPulse(String role,long revision){
             if(!CompanionPulseService.acceptsPulse(role,revision))return;
             JSONObject event=PhoneService.json("role",role,"source","background",
-                "at",System.currentTimeMillis(),"revision",revision);
+                "at",System.currentTimeMillis(),"revision",revision,"delivery",CompanionPulseService.pendingDelivery(role,revision));
             web.evaluateJavascript("window.XaPerception?.pulse("+event.toString()+")",null);
         }
         public void changed(){if(web!=null)web.evaluateJavascript("window.XaPerception?.sync()",null);}
@@ -236,6 +236,10 @@ public final class MainActivity extends Activity {
                     }
                     if("reply_release".equals(action)){
                         CompanionPulseService.releaseReply(this,command.optString("lease"));
+                        respond.accept(PhoneService.result(true,"",""));return;
+                    }
+                    if("perception_ack".equals(action)){
+                        CompanionPulseService.acknowledgePulse(command.optString("role"),command.optLong("revision",-1),command.optLong("delivery",0));
                         respond.accept(PhoneService.result(true,"",""));return;
                     }
                     if("perception_status".equals(action)){perceptionReady=true;respond.accept(CompanionPulseService.status());return;}
