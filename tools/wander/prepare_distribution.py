@@ -100,6 +100,24 @@ def validate_pack(source):
             raise ValueError("Map exceeds runtime limits")
         paths = {c["url"] for c in chunks}
         paths.update(manifest["actors"][role]["url"] for role in ("player", "companion"))
+        # Match WanderPackStore.referencedModels: the optional resident roster
+        # is exactly four known local GLBs, not arbitrary extra ZIP entries.
+        appearance = manifest.get("appearance")
+        if isinstance(appearance, dict) and "residents" in appearance:
+            residents = appearance["residents"]
+            expected = {"xiaohua", "xiaoyan", "ximen", "yeyan"}
+            if not isinstance(residents, list) or len(residents) != len(expected):
+                raise ValueError("Invalid resident roster")
+            for resident in residents:
+                if not isinstance(resident, dict):
+                    raise ValueError("Invalid resident entry")
+                resident_id = resident.get("id")
+                url = resident.get("url")
+                if (not isinstance(resident_id, str) or resident_id not in expected
+                        or url != f"models/resident-{resident_id}.glb" or url in paths):
+                    raise ValueError("Invalid resident model identity or path")
+                expected.remove(resident_id)
+                paths.add(url)
         if set(files) != paths | {"manifest.json"} or not all(MODEL.fullmatch(p) for p in paths):
             raise ValueError("Referenced models do not match the pack")
         for path in paths:
