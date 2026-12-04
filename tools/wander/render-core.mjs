@@ -1,5 +1,5 @@
 import {bindParcelGrip} from './parcel-grip.mjs';
-import {buildCompanionLocomotion} from './companion-locomotion.mjs';
+import {selectAvatarGait} from './companion-locomotion.mjs';
 import {makeChaseOcclusion} from './chase-occlusion.mjs';
 import {createShadowCadence} from './shadow-cadence.mjs';
 import {teaDrinks} from './tea-drinks.mjs';
@@ -201,20 +201,18 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(closed){disposeTree(root);return;}
     const mixer=new THREE.AnimationMixer(root),actions=new Map();
     try{
-      // Only the original bundled companion is calibrated to these dimensions.
-      const gait=role==="companion"&&!config.customAvatar&&config.url==="models/companion.glb"&&
-        (config.scale??1)===1?buildCompanionLocomotion(THREE,root):null;
+      const gait=selectAvatarGait(THREE,root,config);
       for(const state of ["idle","walk","run"]){
         const name=config.clips?.[state];
         const clip=gltf.animations.find(c=>c.name===name);
         if(!clip)throw new Error(role+" missing animation "+state+": "+name);
-        if(gait&&state==="walk")actions.set("pairWalk",mixer.clipAction(clip));
+        if(gait&&!config.customAvatar&&state==="walk")actions.set("pairWalk",mixer.clipAction(clip));
         actions.set(state,mixer.clipAction(gait?.[state]??clip));
       }
       root.scale.setScalar(config.scale??1);
       scene.add(root);
       flagShadows(root,true);
-      actors.set(role,{root,role,mixer,actions,grip:bindParcelGrip(THREE,root),state:null,yawOffset:config.yawOffset??0,arms:config.customAvatar?null:bindHoldingArms(root,role),legs:!config.customAvatar&&(legPose||seatMap)?bindWalkingLegs(root,role):null});
+      actors.set(role,{root,role,mixer,actions,calibratedGait:!!gait,grip:bindParcelGrip(THREE,root),state:null,yawOffset:config.yawOffset??0,arms:config.customAvatar?null:bindHoldingArms(root,role),legs:!config.customAvatar&&(legPose||seatMap)?bindWalkingLegs(root,role):null});
     }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
   }
   function syncActor(role,pose,dt,facing,dropGoal=0,seat={kind:"idle",fold:0},paired=false){
@@ -246,7 +244,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const state=paired&&pose.animation==="walk"&&a.actions.has("pairWalk")?"pairWalk":pose.animation;
     if(a.state!==state){
       const next=a.actions.get(state)||a.actions.get("idle"),prev=a.actions.get(a.state);
-      const gaitShift=(state==="walk"||state==="run")&&(a.state==="walk"||a.state==="run")&&a.actions.has("pairWalk");
+      const gaitShift=(state==="walk"||state==="run")&&(a.state==="walk"||a.state==="run")&&a.calibratedGait;
       next.reset().play();
       if(gaitShift&&prev)next.time=(prev.time/prev.getClip().duration)%1*next.getClip().duration;
       if(prev&&prev!==next)next.crossFadeFrom(prev,.2,false);

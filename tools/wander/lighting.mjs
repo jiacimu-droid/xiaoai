@@ -1,8 +1,8 @@
 // Scene colors are sRGB inputs; Three interpolates in linear light during a transition.
 const tones={
- amber:{background:0x9faaca,fog:0xb5abbc,upper:0x596eab,horizon:0xf7baa7,sky:0xbdcff8,ground:0x8b685b,hemi:1.66,key:0xffd5a3,keyI:1.94,rim:0x9fbaff,rimI:.70,exposure:1.1,outsideLamp:0xffa84f,lampI:18},
- evening:{background:0x3b426d,fog:0x464868,upper:0x151c45,horizon:0xa36b79,sky:0xb5c3ff,ground:0x69506b,hemi:1.22,key:0x9db7ff,keyI:.72,rim:0xb7c0ff,rimI:.60,exposure:1.10,outsideLamp:0xffb050,lampI:31},
- daylight:{background:0x9ebad3,fog:0xaebfcf,upper:0x6586bc,horizon:0xe2ede7,sky:0xdde9ff,ground:0x958677,hemi:1.88,key:0xfff0d5,keyI:2.12,rim:0x9fbded,rimI:.50,exposure:1.07,outsideLamp:0xffad5a,lampI:3},
+ amber:{background:0x9faaca,fog:0xb5abbc,upper:0x596eab,horizon:0xf7baa7,sky:0xbdcff8,ground:0x8b685b,hemi:1.66,key:0xffd5a3,keyI:1.94,rim:0x9fbaff,rimI:.70,exposure:1.1,outsideLamp:0xffa84f,lampI:18,stars:.085,cloud:.56,water:.57},
+ evening:{background:0x283557,fog:0x3f4969,upper:0x111d45,horizon:0x635678,sky:0xb5c3ff,ground:0x69506b,hemi:1.22,key:0x9db7ff,keyI:.72,rim:0xb7c0ff,rimI:.60,exposure:1.10,outsideLamp:0xffb050,lampI:31,stars:1,cloud:.40,water:.27},
+ daylight:{background:0x9ebad3,fog:0xaebfcf,upper:0x6586bc,horizon:0xe2ede7,sky:0xdde9ff,ground:0x958677,hemi:1.88,key:0xfff0d5,keyI:2.12,rim:0x9fbded,rimI:.50,exposure:1.07,outsideLamp:0xffad5a,lampI:3,stars:0,cloud:.83,water:.95},
 };
 export const lightNames=Object.freeze(['daylight','amber','evening']);
 export const lightLabels=Object.freeze({daylight:'白昼',amber:'暮色',evening:'夜灯'});

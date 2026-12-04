@@ -5,6 +5,8 @@ import {validateWanderManifest} from "./manifest.mjs";
 import {lightStudy,lightBlend,validLight,advanceLight} from './lighting.mjs';
 import {photoCrop} from "./photo-readback.mjs";
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
+import {createStreetSky} from './street-sky.mjs';
+import {buildRiverWalk,riverLamps} from './river-walk.mjs';
 import {southPlan} from './south-lights.mjs';
 import {arcadePlan,inArcade} from './arcade.mjs';
 
@@ -41,23 +43,16 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(hemi,sun,sun.target,rim);
-  const skyGeometry=new THREE.SphereGeometry(103,32,18);
-  const skyMaterial=new THREE.ShaderMaterial({
-    depthWrite:false,side:THREE.BackSide,fog:false,
-    uniforms:{upper:{value:new THREE.Color(tone.upper)},horizon:{value:new THREE.Color(tone.horizon)}},
-    vertexShader:`varying vec3 vSky; void main(){vSky=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`varying vec3 vSky;uniform vec3 upper;uniform vec3 horizon;
-      void main(){float t=smoothstep(-.12,.65,normalize(vSky).y);gl_FragColor=vec4(mix(horizon,upper,t),1.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-      }`,
-  });
-  const sky=new THREE.Mesh(skyGeometry,skyMaterial);sky.renderOrder=-50;sky.frustumCulled=false;scene.add(sky);
+  const sky=createStreetSky(THREE,tone);
+  scene.add(sky.mesh);
+  const promenade=manifest.layout.riverWalk?buildRiverWalk(THREE):null;
+  if(promenade)scene.add(promenade.group);
   // Nearby fixtures contribute real warm light. A reusable pair bounds the
   // GPU work regardless of how many street fixtures are installed in the map.
   const lampPositions=(list,cap)=>Array.isArray(list)?list.slice(0,cap)
     .filter(xyz=>Array.isArray(xyz)&&xyz.length===3&&xyz.every(Number.isFinite)):[];
   const streetLamps=lampPositions(manifest.appearance?.lamps,48).map(position=>({position,indoor:false}));
+  if(promenade)streetLamps.push(...riverLamps.map(position=>({position,indoor:false})));
   // Reuse the authored bulbs nearest the two actual starting lamp marks.
   // If an older pack does not contain two separate matches, leave its art alone.
   const lampNodes=new Map(manifest.layout.nodes.filter(n=>['s5','n9'].includes(n.id)).map(n=>[n.id,n]));
@@ -86,12 +81,12 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     return light;
   });
   const lightColors=['background','fog','upper','horizon','sky','ground','key','rim','outsideLamp'];
-  const lightNums=['hemi','keyI','rimI','exposure','lampI'];
+  const lightNums=['hemi','keyI','rimI','exposure','lampI','stars','cloud','water'];
   const palette=t=>Object.fromEntries([...lightColors.map(k=>[k,new THREE.Color(t[k])]),...lightNums.map(k=>[k,t[k]])]);
   let activeTone=palette(tone),fromTone=null,nextTone=null,lightElapsed=0;
   const blends=Object.fromEntries(lightColors.map(k=>[k,new THREE.Color()]));
   const targets={
-    background:scene.background,fog:scene.fog.color,upper:skyMaterial.uniforms.upper.value,horizon:skyMaterial.uniforms.horizon.value,
+    background:scene.background,fog:scene.fog.color,upper:sky.uniforms.upper.value,horizon:sky.uniforms.horizon.value,
     sky:hemi.color,ground:hemi.groundColor,key:sun.color,rim:rim.color
   };
   let lastFocus="";
@@ -123,7 +118,12 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(state)parcel??=makeParcelProp(THREE,scene);
     parcel?.set(state);
   }
-  function frameLighting(pose,snapshot,dt){
+  function frameLighting(pose,snapshot,dt=0){
+    sky.uniforms.time.value=(sky.uniforms.time.value+dt)%780;
+    sky.uniforms.stars.value=activeTone.stars;
+    sky.uniforms.cloud.value=activeTone.cloud;
+    sky.uniforms.haze.value.copy(scene.fog.color);
+    promenade?.frame(pose,dt,activeTone.water,scene.fog.color);
     if(parcel)parcel.update(snapshot,view.parcelGrip,dt);
     const inGames=inArcade(arcade,pose),inside=inGames||tea&&insideTeaRoom(tea.interior,pose);
     if(tea||arcade){
@@ -298,7 +298,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     document.removeEventListener("visibilitychange",visibility);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
-    cancelTeaCups();view.dispose();parcel?.dispose();parcel=null;markerGeometry.dispose();markerMaterial.dispose();skyGeometry.dispose();skyMaterial.dispose();sun.shadow.dispose();renderer.dispose();
+    cancelTeaCups();view.dispose();parcel?.dispose();parcel=null;markerGeometry.dispose();markerMaterial.dispose();sky.dispose();promenade?.dispose();sun.shadow.dispose();renderer.dispose();
   }
   try{
     resize();observer.observe(canvas);

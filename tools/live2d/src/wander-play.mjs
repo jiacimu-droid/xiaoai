@@ -11,6 +11,7 @@ import {mountWander} from '../../wander/runtime.mjs';
 import {createLanternWalk} from '../../wander/puzzle.mjs';
 import {firstWalk,mountFirstWalkHud} from '../../wander/first-walk.mjs';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from '../../wander/role-bridge.mjs';
+import {riverLayout} from '../../wander/river-walk.mjs';
 import {roamLandmarks,roamOptions,roamReplyFits,enactRoamChoice} from '../../wander/free-roam.mjs';
 import {makeWanderVoice} from '../../wander/voice-controls.mjs';
 import {mountActivityBoard} from '../../wander/activity-board.mjs';
@@ -44,7 +45,7 @@ const storyKey='wander-pocket-letter-v1';
 let save={};try{save=JSON.parse(localStorage.getItem(storyKey)||'{}')||{};}catch{}
 let actor='player',running=false,lighting='amber';
 try{lighting=savedLight(localStorage.getItem(lightKey));}catch{}
-const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
+const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).then(m=>({...m,layout:riverLayout(m.layout)})).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
@@ -700,7 +701,7 @@ if(config)try{
  const places=new Map(metro?[[metro.entrance.id,'地铁西口外']]:[]);
  const routeButtons=$('.routeButtons');
  if(Array.isArray(config.layout.destinations)&&routeButtons){
-  for(const item of config.layout.destinations.slice(0,4)){
+  for(const item of config.layout.destinations.slice(0,config.layout.riverWalk?5:4)){
    if(!item||typeof item.label!=='string'||item.label.trim().length===0||item.label.length>12||!ids.has(item.id)||places.has(item.id))continue;
    places.set(item.id,item.label.trim());
    const b=document.createElement('button');
