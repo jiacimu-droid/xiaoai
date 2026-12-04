@@ -15,6 +15,7 @@
  // The primary app owns role data and provider configuration. The game
  // receives only a bounded choice, not the profile prompt or credentials.
  const clean=(text,n)=>typeof text==='string'?text.trim().slice(0,n):'';
+ const southText='在《与你漫游》的南街灯町，角色站在接线台，亲自和玩家一道接通三盏路灯。游戏纪念册已保存这段共同经历。';
  const storyText='在《与你漫游》中，角色按自己选定的路线抵达鸟居人行道，与玩家一起把「第一盏为你留的灯」写进纪念册。';
  let picking=false,receipt=null,writing=false,voiceLine=null,voiceJob=null,voiceTurn=0;
  const validSession=data=>typeof data.session==='string'&&/^[0-9]{10,16}-[a-z0-9]{1,8}$/.test(data.session)&&
@@ -80,16 +81,16 @@
   }
   if(data.type==='remember'){
    const proof=receipt;
-   if(!role||!proof||data.event!=='first-lantern'||proof.role!==role||proof.token!==data.receipt||
+   if(!role||!proof||data.event!==proof.event||proof.event==='south-lights'&&data.voiceForeground!==true||proof.role!==role||proof.token!==data.receipt||
       proof.session!==data.session||proof.portId!==data.portId){finish({error:'没有这位角色的同游回执'});return;}
    if(writing){finish({error:'这页正在保存'});return;}
    writing=true;
    let added=null;
    try{
     memEnsure(role);
-    const id='wander-first-lantern';
+    const id='wander-'+proof.event;
     if(!role.memories.some(m=>m?.id===id)){
-     added={id,text:storyText,type:'game',at:Date.now()};
+     added={id,text:proof.event==='south-lights'?southText:storyText,type:'game',at:Date.now()};
      role.memories.push(added);
     }
     if(!await DB.set('chars',chars,true))throw Error('memory write failed');
@@ -106,15 +107,16 @@
   if(!role||!cfg){finish({error:'所选角色或现有模型未配置'});return;}
   const walkInvite=data.interaction==='handwalk',handInvite=walkInvite||data.interaction==='handhold';
   const handChoice=walkInvite?'walkhands':'holdhands';
-  const station=data.interaction==='station',tea=data.interaction==='tea',east=data.interaction==='east',arcade=data.interaction==='arcade';
+  const station=data.interaction==='station',tea=data.interaction==='tea',east=data.interaction==='east',arcade=data.interaction==='arcade',south=data.interaction==='southlights';
   const teaSeat=tea&&data.teaPhase==='seat',teaCup=tea&&data.teaPhase==='cup',teaChoice=teaCup?'teacup':teaSeat?'teaseat':'teavisit';
   if(!handInvite&&Array.isArray(data.options)&&data.options.some(o=>['holdhands','walkhands'].includes(o?.id))){finish({error:'牵手需要玩家当面邀请'});return;}
   if(!tea&&Array.isArray(data.options)&&data.options.some(o=>['teavisit','teaseat','teacup'].includes(o?.id))){finish({error:'茶间来访需要玩家当面邀请'});return;}
   if(!east&&Array.isArray(data.options)&&data.options.some(o=>o?.id==='eastread')){finish({error:'需要当面邀请去东广场'});return;}
   if(!arcade&&Array.isArray(data.options)&&data.options.some(o=>/^arc[0-2]$/.test(o?.id??''))){finish({error:'需要当面邀请玩街机'});return;}
+  if(!south&&Array.isArray(data.options)&&data.options.some(o=>/^south[0-2]$/.test(o?.id??''))){finish({error:'需要在南街当面邀请接线'});return;}
   const icons=['月亮','银杏','水波','星星','石桥','风铃'];
   const game=arcade?data.arcade:null;
-  const allowed=new Set(arcade?['wait','arc0','arc1','arc2']:handInvite?[handChoice,'wait']:tea?['wait',teaChoice]:east?['wait','eastread']:['wait','follow','west','east','gate','street','end']);
+  const allowed=new Set(south?['wait','south0','south1','south2']:arcade?['wait','arc0','arc1','arc2']:handInvite?[handChoice,'wait']:tea?['wait',teaChoice]:east?['wait','eastread']:['wait','follow','west','east','gate','street','end']);
   let options=Array.isArray(data.options)?data.options.slice(0,7).filter(o=>allowed.has(o?.id)).map(o=>({id:o.id,label:clean(o.label,32)})):[];
   if(handInvite&&(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
       data.options?.length!==2||new Set(options.map(o=>o.id)).size!==2)){finish({error:'这次牵手邀请已不合适'});return;}
@@ -125,6 +127,20 @@
       !['wait','follow','street'].every(id=>ids.has(id))){finish({error:'这次站内路线已不合适'});return;}
    const label=data.stationPhase==='inspect'?'去闸机旁的导视下看路牌':'去西口外的同伴位，会合';
    options=[{id:'wait',label:'先在这里等一会儿'},{id:'follow',label:'先跟着玩家走'},{id:'street',label}];
+  }
+  const power=south?data.south:null,order=[1,0,2],circuitLabels=['A 接三号灯','B 接一号灯','C 接二号灯'];
+  if(south){
+   const ids=new Set(options.map(o=>o.id));
+   const at=(p,node,x)=>p?.node===node&&[p.x,p.z].every(Number.isFinite)&&Math.hypot(p.x-x,p.z-65.08)<=.36;
+   if(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
+      data.options?.length!==4||!['wait','south0','south1','south2'].every(x=>ids.has(x))||
+      !at(data.player,'south_view_a',145.09)||!at(data.companion,'south_view_b',143.48)||
+      !Number.isInteger(power?.step)||power.step<1||power.step>3||
+      !Number.isInteger(power.selected)||power.selected<0||power.selected>2||
+      power.mask!==order.slice(0,power.step-1).reduce((n,k)=>n|1<<k,0)){
+     finish({error:'当前南街接线台或灯序已失效'});return;
+   }
+   options=[{id:'wait',label:'这次先不接'},...circuitLabels.map((label,i)=>({id:'south'+i,label}))];
   }
   if(arcade){
    const ids=new Set(options.map(o=>o.id)),validRow=v=>Array.isArray(v)&&v.length===3&&new Set(v).size===3&&v.every(x=>Number.isInteger(x)&&x>=0&&x<icons.length);
@@ -178,6 +194,10 @@
    facts.interaction='你和玩家站在两台真实街机前。两台本轮各显示三枚图案，找相同图案；你操作右台，也可先不按。不要声称已经按下或赢了。';
    facts.arcade={round:game.round,player:game.left.map(k=>icons[k]),companion:game.right.map(k=>icons[k]),playerPressed:game.selected===null?null:icons[game.left[game.selected]]};
   }
+  if(south){
+   facts.interaction='你和玩家站在南街真实灯墙前。玩家操作选灯台，你操作接线台。配电牌写着二号、一号、三号的顺序。可以先不接，不要说还未执行的接线已经发生。';
+   facts.south={step:power.step,desiredLamp:order[power.step-1]+1,playerSelected:power.selected+1,wiring:circuitLabels};
+  }
   if(east)facts.interaction='玩家在真实东广场问你要不要去看另一块街牌。可以拒绝，只有真的到牌前才读，别提前说出记号。';
   if(tea)facts.interaction=teaCup?'在游戏里的西边茶间，你们已经各自坐在茶桌两侧。玩家问你要不要也端起茶杯喝一口。可以不喝；愿意则等游戏执行，才算一起喝过。':teaSeat?'两个人已经各自在西边茶间停好。玩家问你要不要在茶桌旁坐一会儿。可以不坐；同意后也要走到坐垫旁，真实坐下才算完成。':'玩家已在西边茶间相框旁停好，问你要不要进来。可以留在现在的位置，或亲自走进茶间，到茶桌另一侧。';
   picking=true;
@@ -190,14 +210,16 @@
    const handInstruction=handInvite?'这是一次可拒绝的牵手邀请。请按自己的意愿在 '+handChoice+' 与 wait 中选择。只有游戏确认手部接触并确实执行后才算成功。':'';
    const stationInstruction=station?'这是玩家在站里当面问的一次选择。只选给出的 wait、follow、street；不要假称已读到路牌或已会合。':'';
    const arcadeInstruction=arcade?'只选 wait 或你右台上的 arc0、arc1、arc2，等待游戏实际执行。':'';
+   const southInstruction=south?'只选 wait 或接线台上的 south0、south1、south2，等游戏执行。':'';
    const eastInstruction=east?'这是可拒绝的东广场邀请，只能选择 wait 或 eastread。':'';
    const teaInstruction=tea?'这是玩家明确问的一次茶间邀请。只选 wait 或 '+teaChoice+'，允许拒绝。不要假称已经到达、坐下、喝过茶或挂好相片。':'';
-   const system=existing+'\n你在实际游戏《与你漫游》中。阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。'+handInstruction+stationInstruction+teaInstruction+eastInstruction+arcadeInstruction+'仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
+   const system=existing+'\n你在实际游戏《与你漫游》中。阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。'+handInstruction+stationInstruction+teaInstruction+eastInstruction+arcadeInstruction+southInstruction+'仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
    const raw=await sendChatRaw(cfg,[{role:'system',content:system},{role:'user',content:JSON.stringify(facts)}],{auxiliary:true,maxTokens:300,signal:controller.signal});
    const value=JSON.parse(String(raw).trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
    if(!options.some(o=>o.id===value?.actionId)){finish({error:'角色没有选当前可用的动作'});return;}
    if(!chars.includes(role)){finish({error:'这位角色已不在通讯录里'});return;}
    if(station&&issuedTurn!==voiceTurn){finish({error:'这次站内选择已取消'});return;}
+   if(south&&issuedTurn!==voiceTurn){finish({error:'这次南街接线已取消'});return;}
    if(arcade&&issuedTurn!==voiceTurn){finish({error:'这次街机选择已取消'});return;}
    if(east&&issuedTurn!==voiceTurn){finish({error:'这次东广场选择已取消'});return;}
    if(tea&&issuedTurn!==voiceTurn){finish({error:'这次茶间选择已取消'});return;}
@@ -208,7 +230,10 @@
     result.voiceReceipt=ticket;
    }
    if(value.actionId==='gate'&&facts.stage===2&&facts.chapter===3&&validSession(data)){
-    receipt={role,session:data.session,portId:data.portId,token:ticket};
+    receipt={role,session:data.session,portId:data.portId,token:ticket,event:'first-lantern'};
+    result.receipt=ticket;
+   }else if(south&&power.step===3&&power.selected===2&&value.actionId==='south0'){
+    receipt={role,session:data.session,portId:data.portId,token:ticket,event:'south-lights'};
     result.receipt=ticket;
    }
    finish(result);

@@ -4,6 +4,7 @@ import {validateWanderManifest} from "./manifest.mjs";
 import {lightStudy,lightBlend,validLight,advanceLight} from './lighting.mjs';
 import {photoCrop} from "./photo-readback.mjs";
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
+import {southPlan} from './south-lights.mjs';
 import {arcadePlan,inArcade} from './arcade.mjs';
 
 // Host supplies a configured GLTFLoader with its resource base and optional KTX2/Meshopt decoders.
@@ -60,7 +61,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   const teaLamps=lampPositions(manifest.appearance?.teaRoom?.lights,2).map(position=>({position,indoor:true,tea:true}));
   const eastLamps=lampPositions(manifest.appearance?.eastSquare?.lights,8).map(position=>({position,indoor:false}));
   const arcadeLamps=lampPositions(manifest.appearance?.arcade?.lights,3).map((position,i)=>({position,indoor:true,arcade:true,color:i?0x8de1c0:0xffb274}));
-  const fixtureDefs=[...streetLamps,...hallLamps,...teaLamps,...eastLamps,...arcadeLamps];
+  const south=southPlan(manifest);
+  const southLamps=(south?.lamps??[]).map((position,i)=>({position,indoor:true,south:true,bit:1<<i,color:0xffb76c}));
+  let southMask=0;
+  const fixtureDefs=[...streetLamps,...hallLamps,...teaLamps,...eastLamps,...arcadeLamps,...southLamps];
   const accents=Array.from({length:Math.min(2,fixtureDefs.length)},()=>{
     const light=new THREE.PointLight(0xffa84f,18,6.5,2);
     scene.add(light);
@@ -117,13 +121,13 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       }
       if(accents.length){
         const cost=({position:xyz})=>(xyz[0]-cellX)**2+(xyz[2]-cellZ)**2;
-        const nearby=fixtureDefs.slice().sort((a,b)=>cost(a)-cost(b));
+        const nearby=fixtureDefs.filter(a=>!a.south||a.bit&southMask).sort((a,b)=>cost(a)-cost(b));
         accents.forEach((lamp,i)=>{
-          const at=nearby[i];lamp.visible=cost(at)<144;
+          const at=nearby[i];lamp.visible=!!at&&cost(at)<144;if(!at)return;
           lamp.position.fromArray(at.position);
           lamp.userData.indoor=at.indoor;
           if(at.indoor)lamp.color.setHex(at.color??0xffe3bf);else lamp.color.copy(activeTone.outsideLamp);
-          lamp.intensity=at.arcade?17:at.tea?22:at.indoor?35:activeTone.lampI;lamp.distance=at.arcade?5.05:at.tea?5.2:at.indoor?8.8:6.5;
+          lamp.intensity=at.south?8:at.arcade?17:at.tea?22:at.indoor?35:activeTone.lampI;lamp.distance=at.south?4.1:at.arcade?5.05:at.tea?5.2:at.indoor?8.8:6.5;
         });
       }
     }
@@ -146,6 +150,11 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     onEvent(e);
   };
   const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,hasShadows:shadows});
+  function southLights(value){
+    const mask=Number.isInteger(value)?value&7:0;
+    if(mask===southMask)return;
+    southMask=mask;lastFocus="";view.setSouthMask(mask);
+  }
   function leaveTeaSeats(hard=false){
     if(!hard&&view.returnTeaCups()){
       afterCup={move:null};return true;
@@ -252,7 +261,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   function stop(){cancelAnimationFrame(raf);last=0;}
   function setPaused(value){
-    if(closed)return;paused=!!value;if(paused){photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.leaveTeaFocus();leaveTeaSeats(true);}stop();
+    if(closed)return;paused=!!value;if(paused){photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
@@ -272,6 +281,6 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:view.status,selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    return {command,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:view.status,selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }

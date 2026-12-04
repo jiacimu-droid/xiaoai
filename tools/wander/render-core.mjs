@@ -8,6 +8,7 @@ import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {bindTeaSeatPose} from './tea-seat-pose.mjs';
 import {eastPlan,eastParked,eastPairLens} from './east-square.mjs';
 import {arcadePlan,inArcade,arcadeParked} from './arcade.mjs';
+import {SOUTH_FIXTURES,southPlan,southParked} from './south-lights.mjs';
 import {createArcadeDisplay} from './arcade-display.mjs';
 import {bindTeaCup,teaCupDuration,teaCupObjects} from './tea-cup-pose.mjs';
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
@@ -81,6 +82,24 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return arcadeDisplay.pick(camera,side==='left'?0:1,(clientX-s.left)*2/s.width-1,1-(clientY-s.top)*2/s.height);
   }
   const arcade=arcadePlan(manifest),arcadeDisplay=arcade&&THREE.CanvasTexture?createArcadeDisplay(THREE,scene,arcade):null;
+  const south=southPlan(manifest);
+  let southMask=0,southFocus=false;
+  const southMeshes=()=>records.get(south?.chunk)?.southMeshes;
+  const southNames=()=>Object.keys(southMeshes()??{});
+  function setSouthMask(value){
+    const next=Number.isInteger(value)?value&7:0;southMask=next;
+    const rec=records.get(south?.chunk);if(!rec?.southMeshes||rec.southPaint===next)return;
+    rec.southPaint=next;
+    for(let i=0;i<3;i++){
+      const m=rec.southMeshes[SOUTH_FIXTURES[i+2]]?.material;
+      if(m?.emissive){m.emissive.setHex(0xffb76c);m.emissiveIntensity=next&1<<i?2.50:.06;}
+    }
+  }
+  function lookSouth(on){
+    const snap=world.snapshot();
+    southFocus=!!on&&!!south&&southNames().length===5&&southParked(snap.player,south.left)&&southParked(snap.companion,south.right);
+    return southFocus;
+  }
   const east=eastPlan(manifest);let eastFocus=null,pairedEast=false,eastFramingSuppressed=false;
   const eastNames=()=>Object.keys(records.get(east?.chunk)?.eastBoards??{});
   function inspectEast(role){
@@ -220,6 +239,20 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
       rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
       flagShadows(rec.root,false);
+      if(rec.id===south?.chunk&&south.lamps.length===3&&south.panels.length===2){
+        rec.root.updateMatrixWorld(true);rec.southMeshes={};
+        SOUTH_FIXTURES.forEach((name,i)=>{
+          const obj=rec.root.getObjectByName(name), anchor=i<2?south.panels[i]:south.lamps[i-2];
+          if(!obj?.isMesh||Array.isArray(obj.material))return;
+          const v=obj.getWorldPosition(new THREE.Vector3());
+          if(Math.hypot(v.x-anchor[0],v.y-anchor[1],v.z-anchor[2])>.25)return;
+          // The glTF glass material is intentionally shared. Give each
+          // fixture a private copy and let chunk disposal release it.
+          if(i>=2) obj.material=obj.material.clone();
+          rec.southMeshes[name]=obj;
+        });
+        setSouthMask(southMask);
+      }
       if(rec.id===east?.chunk){
         rec.root.updateMatrixWorld(true);rec.eastBoards={};
         for(const b of Object.values(east.boards)){
@@ -439,14 +472,21 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       readingActor=actors.get(arcadeFocus==='left'?'player':'companion')?.root;
       renderedArcadeFocus=arcadeFocus;
     }
+    if(southFocus&&lookSouth(true)){
+      // Fixed wall-facing near view; no change to the movement axes.
+      const x=(south.left.x+south.right.x)/2;
+      camera.position.set(x+1.14,2.38,south.left.z-3.42);
+      camera.lookAt(x,1.63,south.left.z+.88);
+      readingActor=null;
+    }
     if(!readingActor)renderer.render(scene,camera);
     else{
       const visible=readingActor.visible;readingActor.visible=false;
       try{renderer.render(scene,camera);}finally{readingActor.visible=visible;}
     }
   }
-  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){teaFocus=null;eastFocus=null;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
-  function zoom(delta){if(Number.isFinite(delta)){teaFocus=null;eastFocus=null;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}}
+  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){teaFocus=null;eastFocus=null;southFocus=false;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
+  function zoom(delta){if(Number.isFinite(delta)){teaFocus=null;eastFocus=null;southFocus=false;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}}
   function inspectTeaFrame(){
     if(teaFocus){teaFocus=null;return false;}
     const actor=world.snapshot().player,r=tea&&records.get(tea.chunk);
@@ -456,7 +496,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     teaFocus=pos;return true;
   }
   function leaveTeaFocus(){teaFocus=null;}
-  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
+  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     const shot=new THREE.PerspectiveCamera(photoLens(camera.aspect),camera.aspect,.10,110);
@@ -506,5 +546,5 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return !!glance;
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
-  return {start,frame,orbit,zoom,status,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,orbit,zoom,status,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }
