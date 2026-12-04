@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {HOME_KEY,HOME,readHome,inHome,homeAction,homeLayout} from './home-room.mjs';
+import {HOME_KEY,HOME,readHome,inHome,homeAction,homeLayout,homeStationTicket,placeHomeTicket} from './home-room.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
 import {buildHomeRoom} from './home-room-scene.mjs';
+import {STATION_KEY,saveStation} from "./station.mjs";
 
 function plan(){
  const x=-51.25,z=7,width=51,depth=145,step=.25;
@@ -66,4 +67,57 @@ test('the light is attached to a real desk fixture, with roof cutaway only while
  home.set(false);home.frame({player:HOME.points.lamp});assert.equal(light.intensity,0);
  home.frame({player:HOME.points.porch});assert.equal(shade.visible,true);
  home.dispose();assert.equal(root.children.length,0);
+});
+
+test('only a real west-exit completion grants the same transferable ticket',()=>{
+ const p=HOME.points,park=q=>({...q,moving:false,target:null});
+ const view={player:park(p.lamp),companion:park(p.porch)},values=new Map();
+ const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};
+ const place=displayed=>placeHomeTicket({storage,view,chapter:4,ready:true,displayed});
+ assert.equal(place(true),null);
+ values.set(STATION_KEY,'{"version":1,"clues":3,"done":false}');
+ assert.equal(place(true),null);
+ values.set(STATION_KEY,'{"version":1,"clues":2,"done":true}');
+ assert.equal(place(true),null);
+ const nodes={chunk:'station',player:{x:0,y:0,z:0},partner:{x:4,y:0,z:0},exitPlayer:{x:0,y:0,z:4},exitPartner:{x:4,y:0,z:4},entrance:{x:2,y:0,z:4}};
+ const play={chapter:4,loaded:['station'],record:null};
+ const advance=(step,player,companion)=>play.record=saveStation(storage,step,nodes,{player:park(player),companion:park(companion)},play);
+ advance('player',nodes.player,nodes.partner);advance('partner',nodes.player,nodes.partner);
+ assert.equal(place(true),null);
+ advance('finish',nodes.exitPlayer,nodes.exitPartner);
+ const original=values.get(STATION_KEY);
+ assert.deepEqual(homeStationTicket(storage,readHome(null)),{earned:true,displayed:false});
+ assert.equal(placeHomeTicket({storage,view:{...view,player:park(p.porch)},chapter:4,ready:true,displayed:true}),null);
+ assert.equal(placeHomeTicket({storage,view:{...view,player:{...park(p.lamp),moving:true}},chapter:4,ready:true,displayed:true}),null);
+ assert.equal(placeHomeTicket({storage,view,chapter:3,ready:true,displayed:true}),null);
+ assert.equal(placeHomeTicket({storage,view,chapter:4,ready:false,displayed:true}),null);
+ const losingStorage={getItem:storage.getItem,setItem(){throw Error('quota');}};
+ assert.throws(()=>placeHomeTicket({storage:losingStorage,view,chapter:4,ready:true,displayed:true}),/quota/);
+ assert.equal(values.has(HOME_KEY),false);
+ assert.equal(place(true).stationTicket,'desk');
+ assert.equal(place(true),null);
+ assert.equal(homeAction({storage,view,chapter:4,ready:true}).record.stationTicket,'desk');
+ assert.deepEqual(homeStationTicket(storage,readHome(values.get(HOME_KEY))),{earned:true,displayed:true});
+ assert.throws(()=>placeHomeTicket({storage:losingStorage,view,chapter:4,ready:true,displayed:false}),/quota/);
+ assert.equal(readHome(values.get(HOME_KEY)).stationTicket,'desk');
+ assert.deepEqual(place(false),{version:1,lit:true,shared:false});
+ assert.equal(place(false),null);
+ assert.equal(values.get(STATION_KEY),original);
+ values.delete(STATION_KEY);
+ assert.deepEqual(homeStationTicket(storage,{stationTicket:'desk'}),{earned:false,displayed:false});
+});
+
+test('one displayed 3-D ticket fits completely on the actual desktop, separate from lamp',()=>{
+ const house=buildHomeRoom(T),t=HOME.ticket,group=house.group.getObjectByName('WestExitTicket');
+ assert.equal(group.visible,false);
+ assert.equal(house.group.children.filter(o=>o.getObjectByName('WestExitTicket')).length,1);
+ house.setTicket(true);house.group.updateMatrixWorld(true);
+ const bounds=new T.Box3().setFromObject(group);
+ const [x0,x1,z0,z1]=HOME.desk;
+ assert.ok(bounds.min.x>x0&&bounds.max.x<x1&&bounds.min.z>z0&&bounds.max.z<z1);
+ assert.ok(Math.abs(bounds.min.y-HOME.floor-.786)<.001);
+ assert.ok(bounds.max.y-bounds.min.y>.21);
+ assert.ok(bounds.min.x>HOME.points.lamp.x+.25);
+ assert.equal(group.visible,true);
+ house.setTicket(false);assert.equal(group.visible,false);house.dispose();
 });

@@ -4,6 +4,7 @@ export function buildHomeRoom(T){
  const h=HOME,w=h.west,e=h.east,s=h.south,n=h.north,y=h.floor,midX=(w+e)/2,midZ=(s+n)/2;
  const group=new T.Group(),roof=new T.Group(),body=new T.Group();
  group.name='RiverReadingRoom';roof.name='HutRoof';body.name='HutInterior';group.add(body,roof);
+ const ticketGroup=new T.Group();ticketGroup.name='WestExitTicket';ticketGroup.visible=false;body.add(ticketGroup);
  const resources=[],mats=[],batches=new Map();
  const mat=(color,extra={})=>{const m=new T.MeshStandardMaterial({color,roughness:.80,...extra});mats.push(m);return m;};
  const oak=mat(0x9c724e),oakDark=mat(0x5a4332),oakDust=mat(0xb18a63),oakHoney=mat(0xc29b70);
@@ -128,6 +129,22 @@ export function buildHomeRoom(T){
  part(oakDark,lx,lampY+.14,lz,.28,.034,.28,{g:cylinder});
  part(ink,lx+.25,y+.798,dz0+.083,.095,.025,.099);
  part(sage,lx+.25,y+.816,dz0+.083,.049,.018,.056);
+ // Actual keepsake on the right side of the same oak desk. Its two punched
+ // route marks echo the yellow exit and green wayfinding clues.
+ const t=h.ticket,tx=t.x,tz=t.z,ty=t.y,tw=t.width,td=t.depth;
+ part(oakDark,tx,ty+.012,tz,tw,.024,td,{parent:ticketGroup});
+ part(oakDark,tx,ty+.073,tz+.041,tw-.06,.10,.12,{parent:ticketGroup});
+ const face=new T.Group();
+ face.position.set(tx,ty+.156,tz+.028);face.rotation.x=-.88;ticketGroup.add(face);
+ const ticketPart=(m,x,z,sx,sz,py,sy=.006)=>part(m,x,py,z,sx,sy,sz,{parent:face});
+ ticketPart(oakDark,0,0,tw-.012,td,.0,.026);
+ ticketPart(paper,0,0,tw-.05,td-.038,.017);
+ ticketPart(sage,-.055,-.054,.205,.027,.022);
+ ticketPart(ink,-.05,.008,.16,.013,.022);
+ ticketPart(ink,-.074,.04,.115,.012,.022);
+ ticketPart(copper,.100,.031,.017,.108,.022);
+ ticketPart(indigo,.131,-.033,.034,.035,.022);
+ ticketPart(clay,.131,.034,.031,.032,.022);
  // A sheltered exterior placard acts as a landmark from the approach.
  part(oakDark,w-.111,y+1.91,h.doorSouth-.35,.042,.28,.43);
  part(paper,w-.138,y+1.91,h.doorSouth-.35,.015,.223,.37);
@@ -143,6 +160,7 @@ export function buildHomeRoom(T){
  const light=new T.PointLight(0xffd393,0,4.7,2);light.position.set(lx-.06,lampY+1e-2,lz-.17);light.visible=false;group.add(light);
  let lit=false;
  return {group,set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
+  setTicket(displayed){ticketGroup.visible=displayed===true;},
   frame(view){
    const p=view.player,near=p.x>-59&&p.x<-29&&p.z>-.6&&p.z<24;
    group.visible=near;const inside=inHome(p,.07);roof.visible=!inside;

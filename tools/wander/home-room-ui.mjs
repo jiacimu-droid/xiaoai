@@ -1,15 +1,20 @@
-import {HOME,HOME_KEY,inHome,homeAction,readHome} from './home-room.mjs';
+import {HOME,HOME_KEY,inHome,homeAction,readHome,homeStationTicket,placeHomeTicket} from './home-room.mjs';
 
-export function mountHomeRoom(doc,{runtime,walk,pause,notice}){
+export function mountHomeRoom(doc,{runtime,walk,pause,notice,storage=localStorage}){
  const make=(id,text,where)=>{
   const b=doc.createElement('button');b.type='button';b.id=id;b.textContent=text;b.hidden=true;where.append(b);return b;
  };
  const routes=doc.querySelector('.routeButtons'),actions=doc.querySelector('.chapterControls');
  const route=make('homeRoute','河畔小屋',routes),lamp=make('homeLamp','给小屋开灯',actions),
-  invite=make('homeInvite','请同伴进小屋',actions),leave=make('homeLeave','走回步道',actions);
- let record=readHome(null),frame=null,active=false,aim=null,hint=null;
- try{record=readHome(localStorage.getItem(HOME_KEY));}catch{}
- runtime.setHomeLamp(record.lit);
+  invite=make('homeInvite','请同伴进小屋',actions),leave=make('homeLeave','走回步道',actions),
+  ticketButton=make('homeStationTicket','把车票放上书桌',actions);
+ let record=readHome(null),ticket={earned:false,displayed:false},frame=null,active=false,aim=null,hint=null;
+ function syncTicket(){
+  try{ticket=homeStationTicket(storage,record);}catch{ticket={earned:false,displayed:false};}
+  runtime.setHomeTicket(ticket.displayed);
+ }
+ try{record=readHome(storage.getItem(HOME_KEY));}catch{}
+ runtime.setHomeLamp(record.lit);syncTicket();
  const p=HOME.points;
  const at=(person,point)=>person?.target===null&&!person.moving&&Math.hypot(person.x-point.x,person.z-point.z)<.55;
  function show(){
@@ -19,6 +24,9 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice}){
   const porch=!!person&&Math.hypot(person.x-p.branch.x,person.z-p.branch.z)<2.6;
   route.hidden=!ready;lamp.hidden=!can||!inside;
   lamp.disabled=!!(person?.moving||person?.target);lamp.textContent=!switchHere?'去台灯边':record.lit?'关掉台灯':'点亮台灯';
+  ticketButton.hidden=!can||!inside||!ticket.earned;
+  ticketButton.disabled=lamp.disabled;
+  ticketButton.textContent=!switchHere?'到书桌旁看车票':ticket.displayed?'把车票收回纪念册':'把车票放上书桌';
   invite.hidden=!can||!inside||otherIn;
   invite.disabled=!!(other?.moving||other?.target);
   leave.hidden=!can||!(inside||porch&&otherIn);
@@ -28,7 +36,7 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice}){
   else{
    if(inside||inside===false&&at(person,p.branch))active=false;
    aim=inside?!switchHere?p.lamp:null:active?p.threshold:null;
-   hint=inside?(record.shared?'这间小屋留着你们一起亮过的灯。':
+   hint=inside?(ticket.displayed?'西口见的双人车票留在书桌上。':record.shared?'这间小屋留着你们一起亮过的灯。':
        otherIn?'两个人都到了。台灯在书桌旁。':'可以在这里歇歇，也可以请同伴进小屋。'):
        active?'沿步道走过门廊，进亮木门的小屋。':porch?'木门后是河畔小屋。书桌旁有一盏台灯。':null;
   }
@@ -49,12 +57,22 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice}){
   if(!at(frame.view.player,p.lamp)){go('player',p.lamp);return;}
   // Recheck world state at commit time, not the last drawings on screen.
   try{
-   const result=homeAction({storage:localStorage,view:runtime.snapshot(),chapter:frame.chapter,ready:runtime.status().homeReady});
+   const result=homeAction({storage,view:runtime.snapshot(),chapter:frame.chapter,ready:runtime.status().homeReady});
    if(!result)return;
    record=result.record;runtime.setHomeLamp(record.lit);
    notice(result.firstShared?(record.lit?'你们一起点亮了小屋的灯。':'你们离开前，替小屋关好了灯。'):
      record.lit?'台灯亮了，下次回来也还记得。':'台灯关了。下次回来还是这样。');
   }catch{notice('这次没存住，灯没有改变。');}
+  show();
+ };
+ ticketButton.onclick=()=>{
+  if(ticketButton.hidden||ticketButton.disabled||!frame?.visible||doc.hidden)return;
+  if(!at(frame.view.player,p.lamp)){go('player',p.lamp);return;}
+  try{
+   const next=placeHomeTicket({storage,view:runtime.snapshot(),chapter:frame.chapter,
+    ready:runtime.status().homeReady,displayed:!ticket.displayed});
+   if(next){record=next;syncTicket();runtime.showHomeTicket(ticket.displayed);notice(ticket.displayed?'西口见的双人车票摆在书桌上了。':'车票收回纪念册了，随时可以再带回来。');}
+  }catch{notice('这次没存住，车票留在原处。');}
   show();
  };
  invite.onclick=()=>{if(!invite.hidden&&!invite.disabled&&!doc.hidden)go('companion',p.companion);};
@@ -68,5 +86,6 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice}){
   frame=next;
   if(active&&next.view?.player?.target!==p.player.id&&!inHome(next.view?.player))active=false;
   show();
- },shared:()=>record.shared,pause(){active=false;show();},marker:()=>aim,goal:()=>hint};
+ },shared:()=>record.shared,ticketOnDesk:()=>ticket.displayed,stationCompleted(){syncTicket();show();},
+  pause(){active=false;show();},marker:()=>aim,goal:()=>hint};
 }

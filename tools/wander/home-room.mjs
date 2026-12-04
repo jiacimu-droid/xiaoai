@@ -1,4 +1,5 @@
 import {createWalkSurface} from './world-core.mjs';
+import {parseStation,STATION_KEY} from './station.mjs';
 
 // An original small riverside reading room, not an interior taken from one
 // of the sealed Anime Tokyo exterior meshes. All dimensions are in metres.
@@ -9,6 +10,7 @@ export const HOME=Object.freeze({
   landing:[-45.62,-43.13,9.55,11.27],
   desk:[-42.46,-39.49,12.06,12.57],
   seat:[-40.28,-39.34,8.48,9.37],
+  ticket:Object.freeze({x:-40.88,y:.836,z:12.31,width:.37,depth:.24}),
   points:Object.freeze({
     branch:Object.freeze({id:'river_hut_branch',x:-45.98,y:.05,z:10.41}),
     bypass:Object.freeze({id:'river_hut_bypass',x:-45.02,y:.05,z:12.46}),
@@ -25,7 +27,8 @@ export function readHome(raw){
  if(typeof raw!=='string'||raw.length>180)return blank;
  try{
   const d=JSON.parse(raw);
-  return d?.version===1&&typeof d.lit==='boolean'&&typeof d.shared==='boolean'?{version:1,lit:d.lit,shared:d.shared}:blank;
+  if(d?.version!==1||typeof d.lit!=='boolean'||typeof d.shared!=='boolean')return blank;
+  return {version:1,lit:d.lit,shared:d.shared,...(d.stationTicket==='desk'?{stationTicket:'desk'}:{})};
  }catch{return blank;}
 }
 export function inHome(p,clearance=.18){
@@ -38,8 +41,24 @@ export function homeAction({storage,view,chapter,ready}){
  if(chapter!==4||ready!==true||!inHome(view?.player)||!near(view.player,HOME.points.lamp))
   return null;
  const old=readHome(storage.getItem(HOME_KEY)),sharedHere=inHome(view.companion)&&view.companion.target===null&&!view.companion.moving;
- const version={version:1,lit:!old.lit,shared:old.shared||sharedHere};
+ const version={...old,lit:!old.lit,shared:old.shared||sharedHere};
  storage.setItem(HOME_KEY,JSON.stringify(version));return {record:version,firstShared:!old.shared&&sharedHere};
+}
+// One ticket, already earned at the west-exit reunion. The station record
+// never changes when its physical display moves between the book and desk.
+export function homeStationTicket(storage,record){
+ const earned=parseStation(storage.getItem(STATION_KEY)).done;
+ return {earned,displayed:earned&&record?.stationTicket==='desk'};
+}
+export function placeHomeTicket({storage,view,chapter,ready,displayed}){
+ if(chapter!==4||ready!==true||typeof displayed!=='boolean'||!inHome(view?.player)||!near(view.player,HOME.points.lamp))return null;
+ const old=readHome(storage.getItem(HOME_KEY)),ticket=homeStationTicket(storage,old);
+ if(!ticket.earned||ticket.displayed===displayed)return null;
+ const record={...old};
+ if(displayed)record.stationTicket='desk';
+ else delete record.stationTicket;
+ storage.setItem(HOME_KEY,JSON.stringify(record));
+ return record;
 }
 export function homeLayout(layout){
  if(layout?.riverHome||!layout?.riverWalk)return layout;

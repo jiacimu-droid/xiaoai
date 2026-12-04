@@ -957,6 +957,11 @@ if(config)try{
   const showReceipt=page==='stop'&&!!stopRecord;
   const showLetter=page==='mail'&&!!mailRecord;
   const showMetro=page==='station'&&metroRecord.done;
+  if(showMetro&&ticketNote){
+   ticketNote.textContent=!houseUI?'一张双人车票留在这里。下次也在西口见。':houseUI.ticketOnDesk()?
+    '双人车票放在河畔小屋的书桌上。':'双人车票在纪念册里，可以带去河畔小屋摆在书桌上。';
+   carryTicket.hidden=!houseUI;carryTicket.textContent=houseUI?.ticketOnDesk()?'去小屋看车票':'把车票带去小屋';
+  }
   if(showLetter){
    if(!mailUrl){try{mailUrl=jpegUrl(mailRecord.jpeg);}catch{}}
    if(mailUrl&&mailImage.getAttribute('src')!==mailUrl)mailImage.src=mailUrl;
@@ -1239,9 +1244,17 @@ if(config)try{
    const result=saveStation(localStorage,step,metro,p.view,{chapter:p.side?.index,loaded:runtime.status().loaded,record:metroRecord});
    if(!result)return;
    metroRecord=result;metroMessage.hidden=true;stopMetroGlance();
-   if(result.done)showBook('station');
+   if(result.done){houseUI?.stationCompleted();showBook('station');}
   }catch{metroMessage.textContent='这次没存住。站位和线索保留着，可以再试一次。';metroMessage.hidden=false;}
   updateHUD();
+ };
+ const ticketNote=metroBook.querySelector('p:last-of-type'),carryTicket=document.createElement('button');
+ carryTicket.type='button';carryTicket.hidden=true;carryTicket.id='carryStationTicket';metroBook.append(carryTicket);
+ carryTicket.onclick=()=>{
+  if(carryTicket.hidden||!metroRecord.done||document.hidden)return;
+  const route=document.getElementById('homeRoute');
+  if(!route||route.hidden||route.disabled)return;
+  book.close();updateHUD();route.click();
  };
  showStation.onclick=()=>showBook('station');
  const lightButton=$('#lightProfile');
@@ -1260,7 +1273,7 @@ if(config)try{
   runtime,notice:roleNotice,
   pause(){parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();},
   walk(role,id){
-   stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);
+   stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);metroIntent=false;
    if(role==='companion')invalidateCompanion();return runtime.command(role,{type:'move',node:id});
   },
  }):null;
