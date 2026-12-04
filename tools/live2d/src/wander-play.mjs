@@ -1,3 +1,5 @@
+import {orienteerPlan,orienteerLayout} from '../../wander/south-orienteer.mjs';
+import {mountOrienteer} from '../../wander/south-orienteer-ui.mjs';
 import {relayPlan} from '../../wander/parcel-relay.mjs';
 import {mountParcelRelay} from '../../wander/parcel-ui.mjs';
 import * as THREE from 'three';
@@ -49,7 +51,8 @@ if(config)try{
  let loader=new GLTFLoader();
  loader.setPath(base);
  const native=makeRoleRequests(window.WanderRoleNative);
- let southUI=null,parcelUI=null;
+ let southUI=null,parcelUI=null,orienteerUI=null;
+ const course=orienteerPlan(config);
  let requestGeneration=0, awaiting=false, arrival=null, stationPending=null,teaPending=null,teaManualFallback=false;
  let seatOffer=null,seatTravel=null,seatLine=null,seatManual=false;
  let eastPending=null,eastIntent=false,eastFallback=false,eastRecord=parseEast(null);
@@ -78,7 +81,7 @@ if(config)try{
  const checkpointKey='wander-standing-checkpoint-v1';
  let savedCheckpoint=null,lastCheckpoint='',lastCheckpointProbe=0;
  try{lastCheckpoint=localStorage.getItem(checkpointKey)||'';savedCheckpoint=JSON.parse(lastCheckpoint||'null');}catch{}
- const runtime=await mountWander({THREE,canvas,loader,lightProfile:lighting,lanternStage:lastStage,arcadeUnlocked:eastRecord.done,savedCheckpoint,manifest:{...config,layout:photoLayout(config.layout,photo)},
+ const runtime=await mountWander({THREE,canvas,loader,lightProfile:lighting,lanternStage:lastStage,arcadeUnlocked:eastRecord.done,savedCheckpoint,manifest:{...config,layout:orienteerLayout(photoLayout(config.layout,photo),course)},
   onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
   onEvent:e=>{
    if(e.type==='tea-cups'){finishCupPlay(e);return;}
@@ -1150,16 +1153,16 @@ if(config)try{
  showLight();
  const routes=$('#routes'),toggle=$('#routesToggle');
  function showRoutes(show){routes.hidden=!show;toggle.setAttribute('aria-expanded',String(show));}
- toggle.onclick=()=>{stopMetroGlance();stopDrive();showRoutes(routes.hidden);};
+ toggle.onclick=()=>{orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(routes.hidden);};
  const activityBoard=mountActivityBoard(document,{menu:explore,read(){
   const {side}=read(),status=runtime.status();
-  const available=Object.fromEntries(['photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute','parcelRoute'].map(id=>{
+  const available=Object.fromEntries(['photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute','parcelRoute','orientRoute'].map(id=>{
    const button=document.getElementById(id);
    return [id,!!button&&(!button.hidden||id==='southRoute'&&!!southUI||id==='mailRoute'&&!!mail)&&!button.disabled];
   }));
   return {ready:status.ready&&status.loaded.length>0,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
    earned:{photo:!!album,tea:!!teaBook.last,metro:metroRecord.done,east:eastRecord.done,arcade:arcadeSaved.plays>0,
-    south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done()}};
+    south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done(),orient:!!orienteerUI?.done()}};
  },pickMain(){
   const target=[guideMove,guideLocal,action].find(b=>!b.hidden&&!b.disabled);
   (target??toggle).focus();
@@ -1168,9 +1171,10 @@ if(config)try{
   if(!control||control.hidden||control.disabled)return;
   if(actor!=='player')document.querySelector('[data-role="player"]').click();
   if(id!=='parcelRoute')parcelUI?.pause();
+  if(id!=='orientRoute')orienteerUI?.pause();
   control.click();
  }});
- explore.onclick=()=>{stopMetroGlance();stopDrive();showRoutes(false);activityBoard.open();};
+ explore.onclick=()=>{orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);activityBoard.open();};
  $('#hideHud').onclick=()=>{stopDrive();showRoutes(false);$('#chrome').classList.add('clean');runtime.mark(null);$('#restore').hidden=false;$('#restore').focus();};
  $('#restore').onclick=()=>{$('#chrome').classList.remove('clean');$('#restore').hidden=true;$('#hideHud').focus();updateHUD();};
  for(const b of controls){
@@ -1184,7 +1188,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
  southUI=mountSouthStreet({plan:southPlan(config),runtime,read,unlocked:()=>eastRecord.done,select,native,session,voice,roleNotice,
   beforeWalk(){stopDrive();cancelHands(true);runtime.inspectEast();stopMetroGlance();},
   hideRoutes:()=>showRoutes(false),openBook(){showBook('story');}});
@@ -1193,6 +1197,16 @@ if(config)try{
   if(who==='companion')invalidateCompanion();else runtime.command('companion',{type:'wait'});
   return runtime.command(who,{type:'move',node:id});
  }});
+ orienteerUI=mountOrienteer({doc:document,plan:course,runtime,read,notice:roleNotice,
+  unlocked:()=>!!southUI?.hasSaved(),hideRoutes:()=>{parcelUI?.pause();showRoutes(false);},
+  hold(){stopDrive();invalidateCompanion();runtime.command('player',{type:'wait'});runtime.command('companion',{type:'wait'});},
+  lead(role){
+   document.querySelector('[data-role="'+role+'"]').click();
+   const towardsStreet=2.82,delta=Math.atan2(Math.sin(towardsStreet-cameraYaw),Math.cos(towardsStreet-cameraYaw));
+   cameraYaw=towardsStreet;runtime.orbit(delta,0);
+  },
+  walk(role,id){stopDrive();return runtime.command(role,{type:'move',node:id});}
+ });
  function updateHUD(){
   if(document.hidden)return;
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
@@ -1436,7 +1450,11 @@ if(config)try{
   journal.hidden=part?.index!==4;
   parcelUI?.refresh(!sitting&&!arcadeOn&&!southUI?.isOpen()&&!status.vendingFocus,{view:snap,chapter:part?.index,loaded:status.loaded});
   if(parcelUI?.goal())$('#goal').textContent=parcelUI.goal();
-  runtime.mark(sitting||$('#chrome').classList.contains('clean')?null:arcadeOn?(av?null:!ag.playerAt?arcade.player:!ag.partnerAt?arcade.companion:null):parcelUI?.marker()??teaMark??eastMark??metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
+  orienteerUI?.refresh(!sitting&&!arcadeOn&&!southUI?.isOpen()&&!status.vendingFocus&&!book.open,
+    {view:snap,chapter:part?.index,loaded:status.loaded,selection:actor,yaw:cameraYaw});
+  runtime.followCourseCompanion(!!orienteerUI?.active()&&actor==='companion');
+  if(orienteerUI?.goal())$('#goal').textContent=orienteerUI.goal();
+  runtime.mark(sitting||$('#chrome').classList.contains('clean')?null:arcadeOn?(av?null:!ag.playerAt?arcade.player:!ag.partnerAt?arcade.companion:null):orienteerUI?.marker()??parcelUI?.marker()??teaMark??eastMark??metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
     posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(guideState?.node??part?.node)));
   document.body.dataset.chapter=String(part?.index??-1);
   $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';

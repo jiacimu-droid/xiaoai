@@ -381,6 +381,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     })();
     return start.promise;
   }
+  let courseFollow=false;
+  function followCourseCompanion(value){courseFollow=value===true;}
   function frame(seconds){
     if(closed||!ready)return;
     const dt=Number.isFinite(seconds)?Math.min(Math.max(0,seconds),.1):0;
@@ -436,7 +438,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         }
       }
     }
-    const p=snap.player,h=1.23-seat.fold*.47;
+    const p=courseFollow?snap.companion:snap.player,h=1.23-seat.fold*.47;
     frameLighting(p);
     if(shadowCadence?.(dt,{
       changing:snap.player.moving||snap.companion.moving||movingCups||
@@ -639,7 +641,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return !!glance;
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
-  return {start,frame,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,followCourseCompanion,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }
 
 
