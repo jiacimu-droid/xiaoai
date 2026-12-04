@@ -1,5 +1,6 @@
 import {BEDROOM as B,BEDROOM_KEY,atBedroom,inBedroom,readBedroom,changeBedroom} from './home-bedroom.mjs';
 import {HOME,inHome} from './home-room.mjs';
+import {decorSpot,saveDecor} from './bedroom-decor.mjs';
 
 export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
  if(!runtime.status().bedroomReady)return null;
@@ -8,10 +9,17 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
  };
  const enter=make('bedroomEnter','从客厅走进卧室'),rest=make('bedroomPlayer','去自己的床边'),
   other=make('bedroomCompanion','请同伴到另一张床边'),
-  cabinet=make('bedroomFurniture','到床头柜边'),back=make('bedroomBack','回客厅');
+  cabinet=make('bedroomFurniture','到床头柜边'),ornament=make('bedroomOrnament','去床头柜摆花瓶'),back=make('bedroomBack','回客厅');
+ ornament.onclick=()=>{
+  if(ornament.hidden||ornament.disabled||doc.hidden||!frame?.visible)return;
+  const v=runtime.snapshot(),spot=decorSpot(record.cabinet);
+  if(!atBedroom(v.player,spot,.30)){if(!walk('player',spot.id))notice('床边有点挤，先让一下。');return;}
+  if(!runtime.beginDecor())notice('抽屉前需要留一点空，等同伴让开再试。');
+ };
  const memory=doc.createElement('p');doc.querySelector('#bookStory').prepend(memory);
  let frame=null,record=readBedroom(null),pending=0,denied=0,goal=null,marker=null;
  try{record=readBedroom(storage.getItem(BEDROOM_KEY));}catch{}
+ runtime.setBedroom(record);
  function diary(){memory.hidden=record.rested!==3;memory.textContent='河畔的家：我们在这里各自的床上休息过。';}
  diary();
  function act(role){
@@ -52,15 +60,26 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
   doc.body.dataset.bedroomRest=String(s.resting);
   enter.hidden=!active||inside||!lounge;
   enter.disabled=!!v.player.target||v.player.moving;
-  rest.hidden=other.hidden=cabinet.hidden=back.hidden=!active||!inside;
-  if(!active){pending=0;return;}
+  rest.hidden=other.hidden=cabinet.hidden=ornament.hidden=back.hidden=!active||!inside;
+  if(!active){pending=0;if(s.decoration)runtime.cancelDecor();return;}
   if(!inside)return;
   const here=atBedroom(v.player,B.points.player),there=atBedroom(v.companion,B.points.companion);
   rest.disabled=!s.restBusy.player&&(v.player.moving||!!v.player.target);
   rest.textContent=s.restBusy.player?'从床上起来':here?'在自己的床上躺一会儿':'走到自己的床边';
   other.disabled=v.companion.moving||!!v.companion.target;
   other.textContent=s.restBusy.companion?'请同伴起来':there?'请同伴在另一张床上休息':'请同伴走到另一张床边';
-  cabinet.disabled=!!v.player.target||v.player.moving||s.restBusy.player;
+  cabinet.disabled=!!s.decoration||!!v.player.target||v.player.moving||s.restBusy.player;
+  ornament.disabled=cabinet.disabled;
+  const spot=decorSpot(record.cabinet);
+  ornament.textContent=s.decoration?'正在整理花瓶…':atBedroom(v.player,spot,.30)?
+    (record.ornament?'把青瓷花瓶收回抽屉':'取出青瓷花瓶摆上柜面'):'去床头柜摆花瓶';
+  if(s.decoration?.receipt){
+   try{
+    const result=saveDecor(storage,s.decoration.receipt,v,!doc.hidden&&active);
+    if(result){record=result;runtime.setBedroom(record);notice(record.ornament?'青瓷花瓶摆好了，下次回来还在。':'青瓷花瓶收回抽屉了。');}
+    else runtime.cancelDecor();
+   }catch{runtime.cancelDecor();notice('这次没存住，花瓶回到刚才的位置。');}
+  }
   cabinet.textContent=atBedroom(v.player,B.points.furnish)?'把床头柜搬到'+(record.cabinet==='south'?'另一张床旁':'靠窗床旁'):'到床头柜边';
   const bits=s.resting&pending&~denied;
   if(bits)try{
@@ -68,7 +87,8 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
   }catch{denied|=bits;notice('这次休息没有存进纪念册。');}
   goal=s.resting===3?'你们在自己的床上休息。起身后可以回客厅或出门。':
    s.resting?'可以在这里休息一会儿。推摇杆会先起身。':'这里是你们的卧室。两张床各有自己的位置，床头柜可以挪。';
-  if(v.player.target===B.points.furnish.id)marker=B.points.furnish;
+  if(v.player.target===spot.id)marker=spot;
+  else if(v.player.target===B.points.furnish.id)marker=B.points.furnish;
   return inside;
  },goal:()=>goal,marker:()=>marker};
 }

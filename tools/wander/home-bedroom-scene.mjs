@@ -1,5 +1,6 @@
 import {BEDROOM as B,inBedroom} from './home-bedroom.mjs';
 import {inHome} from './home-room.mjs';
+import {cabinetCenter,drawerPose} from './bedroom-decor.mjs';
 
 export function buildBedroom(T){
  const group=new T.Group(),roof=new T.Group(),cabinet=new T.Group();
@@ -54,10 +55,26 @@ export function buildBedroom(T){
  for(const z of [9.94,10.96])part(thread,-37.42,y+.014,z,1.81,.005,.034);
  for(const x of [-38.27,-36.57])part(thread,x,y+.015,10.45,.038,.006,1.12);
  // A real chest with a drawer and a little paper lamp; one object, two legal positions.
- part(walnut,0,.31,0,.51,.45,.44,cabinet);part(oak,0,.552,0,.57,.065,.48,cabinet);
+ part(walnut,0,.208,0,.51,.24,.44,cabinet);part(oak,0,.552,0,.57,.065,.48,cabinet);
  for(const x of [-.194,.194])for(const z of [-.18,.18])part(walnut,x,.085,z,.08,.12,.083,cabinet);
- part(larch,-.254,.41,0,.021,.16,.36,cabinet);part(larch,-.254,.23,0,.021,.16,.36,cabinet);
- for(const h of [.23,.41])part(brass,-.276,h,0,.033,.030,.11,cabinet);
+ for(const z of [-.20,.20])part(walnut,.005,.432,z,.53,.16,.036,cabinet);
+ part(walnut,.239,.433,0,.035,.164,.372,cabinet);
+ part(larch,-.254,.23,0,.021,.16,.36,cabinet);part(brass,-.276,.23,0,.033,.030,.11,cabinet);
+ const drawer=new T.Group();drawer.name='MovingWoodenDrawer';cabinet.add(drawer);
+ part(larch,-.254,.420,0,.021,.154,.362,drawer);
+ part(brass,-.276,.417,0,.033,.030,.11,drawer);
+ part(oak,-.082,.343,0,.335,.022,.34,drawer);
+ for(const z of [-.16,.16])part(larch,-.082,.376,z,.335,.057,.016,drawer);
+ part(larch,.078,.376,0,.017,.057,.34,drawer);
+ const vase=new T.Group();vase.name='CeladonKeepsake';cabinet.add(vase);
+ const ceramic=mat(0x7da190,{roughness:.31,metalness:.04}),lip=mat(0xd6c39e,{roughness:.44});
+ const pot=new T.LatheGeometry([[.027,0],[.036,.012],[.045,.042],[.043,.068],[.033,.084],
+  [.021,.095],[.023,.106],[.015,.108],[.014,.098],[.022,.088],[.030,.068],[.028,.036],[0,.020]]
+  .map(([r,h])=>new T.Vector2(r,h)),20);
+ part(ceramic,0,0,0,1,1,1,vase,pot);
+ part(lip,0,.014,0,.063,.010,.063,vase,soft);
+ for(const [x,z] of [[-.018,.016],[.021,-.014],[-.027,-.010]])
+  part(white,x,.059,z,.012,.010,.012,vase,soft);
  part(walnut,0,.607,0,.20,.035,.18,cabinet);part(paper,0,.746,0,.23,.25,.22,cabinet,soft);
  for(const z of [-.098,.098])part(walnut,0,.748,z,.012,.26,.011,cabinet);
  // Batch repeated wood, floorboards and paper without changing geometry.
@@ -78,11 +95,16 @@ export function buildBedroom(T){
   }
  }
  const glow=new T.PointLight(0xffcb91,.7,2.25,2);glow.position.set(-.07,.82,0);cabinet.add(glow);
- function set(slot){const area=B.slots[slot];if(area)cabinet.position.set((area[0]+area[1])/2,0,(area[2]+area[3])/2);}
+ function set(slot){const c=cabinetCenter(slot);if(c)cabinet.position.set(c[0],0,c[1]);}
  set('south');
- return {group,set,frame(player){
+ return {group,set,frame(player,ornament=false,run=null){
+  const p=drawerPose(ornament,run);
+  drawer.position.x=-p.pull;vase.position.set(p.x,p.y,p.z);
   group.visible=player.x>-57&&player.x<-27&&player.z>-1&&player.z<27;
   roof.visible=!(inBedroom(player,.02)||inHome(player,.02));
   glow.visible=group.visible&&inBedroom(player,.02);
- },dispose(){group.removeFromParent();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();mats.forEach(m=>m.dispose());}};
+ },lens(camera){
+  const {x,z}=cabinet.position;camera.position.set(x-.90,1.08,z+.51);
+  camera.lookAt(x-.096,.57,z+.053);
+ },dispose(){group.removeFromParent();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
 }

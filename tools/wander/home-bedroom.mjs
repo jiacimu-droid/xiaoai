@@ -39,7 +39,7 @@ export function readBedroom(raw){
  if(typeof raw==='string'&&raw.length<160){try{
   const v=JSON.parse(raw);
   if(v?.version===1&&validSlot(v.cabinet)&&Number.isInteger(v.rested)&&v.rested>=0&&v.rested<=3)
-   return {version:1,cabinet:v.cabinet,rested:v.rested};
+   return {version:1,cabinet:v.cabinet,rested:v.rested,...(v.ornament===true?{ornament:true}:{})};
  }catch{}}
  return defaults;
 }
