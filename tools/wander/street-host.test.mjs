@@ -361,3 +361,35 @@ test('shared Wander API pick keeps provider credentials in the host and gives ea
  assert.ok((await send({...chat,speaker:'companion',role:'one'})).error);
  assert.equal(calls.length,3);
 });
+
+test('native-backed home meal uses a fixed offer and original role, and rejects stale foreground replies',async()=>{
+ const chars=[{id:'cook',name:'Partner',memories:[]}];
+ let result,answer={actionId:'homeMeal',speech:'我也想吃半份。'},resolve,hold=false,calls=0,last;
+ const ctx={APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},DB:{},chars,
+  window:{PhoneNative:{postMessage(raw){result=JSON.parse(raw).result;}}},
+  buildSys:r=>{assert.equal(r,chars[0]);return 'CURRENT PERSON';},activeApi:()=>({}),
+  sendChatRaw:async(_cfg,msgs)=>{calls++;last=msgs;
+   if(hold)await new Promise(r=>{resolve=r;});
+   return JSON.stringify(answer);},
+  AbortController,setTimeout,clearTimeout};
+ vm.runInNewContext(code,ctx);
+ const req={type:'choose',interaction:'homeMeal',role:'cook',session,portId,voiceForeground:true,
+  stage:2,chapter:4,mealChoice:'salmon',player:{node:'home_meal_you',x:-42.05,z:11.75},
+  companion:{node:'river_hut_guest',x:-40.44,z:10.39},
+  options:[{id:'wait',label:'untrusted label'},{id:'homeMeal',label:'untrusted label'}]};
+ const send=async patch=>{await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...req,...patch}));return result;};
+ for(const invalid of [
+  {mealChoice:'invalid'},{voiceForeground:false},{chapter:3},{role:'missing'},
+  {player:{node:'other',x:-42.05,z:11.75}},
+  {companion:{node:'far',x:71,z:71}}, {interaction:'roam'}
+ ])assert.ok((await send(invalid)).error,JSON.stringify(invalid));
+ assert.equal(calls,0);
+ assert.equal((await send({})).actionId,'homeMeal');
+ assert.match(last[0].content,/CURRENT PERSON/);assert.match(last[1].content,/三文鱼饭团/);
+ assert.doesNotMatch(last[1].content,/untrusted label/);assert.equal(chars[0].memories.length,0);
+ answer={actionId:'wait',speech:'这次不吃。'};
+ assert.equal((await send({})).actionId,'wait');
+ hold=true;const late=send({});assert.equal(typeof resolve,'function');
+ ctx.window.__wanderVoiceLeave(portId);resolve();
+ assert.match((await late).error,/取消/);assert.equal(calls,3);
+});

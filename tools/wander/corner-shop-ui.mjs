@@ -15,7 +15,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,storage=loc
  const journal=doc.createElement('p');doc.querySelector('#bookStory').prepend(journal);
  let record=readShop(null),frame=null,focus=false,guide=null,goal=null;
  try{record=readShop(storage.getItem(SHOP_KEY));}catch{}
- function paint(){runtime.setCornerShop(record);journal.hidden=record.stage!=='home';journal.textContent=journal.hidden?'':'带回家的第一份便利店小食：'+SHOP_ITEMS[record.choice]+'，放在河畔小屋的书桌上。';}
+ function paint(){runtime.setCornerShop(record);journal.hidden=!['home','plated','eaten'].includes(record.stage);journal.textContent=journal.hidden?'':'带回家的第一份便利店小食：'+SHOP_ITEMS[record.choice]+'，带回了河畔小屋。';}
  paint();
  const go=(role,n)=>{if(!walk(role,n.id)){notice('前面有点挤，挪一步再试。');return false;}return true;};
  function advance(action,choice){
@@ -78,5 +78,5 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,storage=loc
    goal=s.home?'把买来的小食放到桌上吧。':'把背包里的饭团带回小屋。';
    guide=s.home?null:SHOP.points.home;
   }else if(s.inside)goal='饭团已经带回家。你们还可以在店里逛一逛。';
- },pause(){focus=false;},done:()=>record.stage==='home',goal:()=>goal,marker:()=>guide};
+ },sync(next){record=next;paint();},pause(){focus=false;},done:()=>['home','plated','eaten'].includes(record.stage),goal:()=>goal,marker:()=>guide};
 }

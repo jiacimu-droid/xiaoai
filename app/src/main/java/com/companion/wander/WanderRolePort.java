@@ -40,12 +40,13 @@ public final class WanderRolePort {
         if(!"roster".equals(type)&&!"choose".equals(type)&&!"remember".equals(type)&&!"listen".equals(type)&&!"stopVoice".equals(type)
            &&!"gameChat".equals(type)&&!"gameModels".equals(type)&&!"setGameModel".equals(type))return;
         final String interaction=data.optString("interaction");
+        final boolean mealChoice="choose".equals(type)&&"homeMeal".equals(interaction);
         final boolean teaChoice="choose".equals(type)&&"tea".equals(interaction);
         final boolean eastChoice="choose".equals(type)&&"east".equals(interaction);
         final boolean arcadeChoice="choose".equals(type)&&"arcade".equals(interaction);
         final boolean southChoice="choose".equals(type)&&"southlights".equals(interaction);
-        final boolean foregroundOnly=teaChoice||eastChoice||arcadeChoice||southChoice||"listen".equals(type)||"gameChat".equals(type)||"gameModels".equals(type)||"setGameModel".equals(type);
-        final String paused=teaChoice?"游戏不在前台，茶间邀请已取消":eastChoice?"游戏不在前台，东广场邀请已取消":arcadeChoice?"游戏不在前台，街机选择已取消":southChoice?"游戏不在前台，南街接线已取消":"游戏不在前台，字幕还在";
+        final boolean foregroundOnly=mealChoice||teaChoice||eastChoice||arcadeChoice||southChoice||"listen".equals(type)||"gameChat".equals(type)||"gameModels".equals(type)||"setGameModel".equals(type);
+        final String paused=mealChoice?"游戏不在前台，小屋吃饭邀请已取消":teaChoice?"游戏不在前台，茶间邀请已取消":eastChoice?"游戏不在前台，东广场邀请已取消":arcadeChoice?"游戏不在前台，街机选择已取消":southChoice?"游戏不在前台，南街接线已取消":"游戏不在前台，字幕还在";
         if(foregroundOnly&&!foreground){answer(pending,error(paused));return;}
         if(view==null || active.size()>=4){answer(pending,error("请从小爱机桌面的《与你漫游》入口打开"));return;}
         String ticket=UUID.randomUUID().toString();active.put(ticket,pending);

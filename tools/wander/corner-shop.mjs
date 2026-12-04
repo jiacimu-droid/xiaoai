@@ -27,6 +27,9 @@ export function readShop(raw){
   const v=JSON.parse(raw);
   if(v?.version===1&&((v.choice===null&&v.stage==='empty')||
     good(v.choice)&&['selected','bag','home'].includes(v.stage)))return {version:1,choice:v.choice,stage:v.stage};
+  if(v?.version===1&&good(v.choice)&&Number.isInteger(v.bites)&&v.bites>=0&&v.bites<=3&&
+    v.stage===(v.bites===3?'eaten':'plated')&&typeof v.shared==='boolean'&&(!v.shared||v.bites===3))
+   return {version:1,choice:v.choice,stage:v.stage,bites:v.bites,shared:v.shared};
  }catch{}
  return empty;
 }

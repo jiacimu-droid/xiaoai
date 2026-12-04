@@ -167,12 +167,14 @@
   const walkInvite=data.interaction==='handwalk',handInvite=walkInvite||data.interaction==='handhold';
   const handChoice=walkInvite?'walkhands':'holdhands';
   const station=data.interaction==='station',tea=data.interaction==='tea',east=data.interaction==='east',arcade=data.interaction==='arcade',south=data.interaction==='southlights';
-  const roam=data.interaction==='roam';
+  const roam=data.interaction==='roam',meal=data.interaction==='homeMeal';
+  const food=data.mealChoice==='kelp'?'昆布饭团':data.mealChoice==='salmon'?'三文鱼饭团':null;
   const teaSeat=tea&&data.teaPhase==='seat',teaTaste=tea&&data.teaPhase==='tasting';
   const teaCup=tea&&(teaTaste||data.teaPhase==='cup'),teaChoice=teaCup?'teacup':teaSeat?'teaseat':'teavisit';
   const teaNames={hojicha:'焙茶',matcha:'抹茶',blossom:'花果茶'};
   const teaOrders=Object.keys(teaNames).map(id=>'tea_'+id);
   const playerTea=typeof data.playerTea==='string'&&Object.hasOwn(teaNames,data.playerTea)?teaNames[data.playerTea]:null;
+  if(!meal&&Array.isArray(data.options)&&data.options.some(o=>o?.id==='homeMeal')){finish({error:'需要在小屋当面邀请吃饭'});return;}
   if(!handInvite&&Array.isArray(data.options)&&data.options.some(o=>['holdhands','walkhands'].includes(o?.id))){finish({error:'牵手需要玩家当面邀请'});return;}
   if(!tea&&Array.isArray(data.options)&&data.options.some(o=>['teavisit','teaseat','teacup',...teaOrders].includes(o?.id))){finish({error:'茶间来访需要玩家当面邀请'});return;}
   if(!east&&Array.isArray(data.options)&&data.options.some(o=>o?.id==='eastread')){finish({error:'需要当面邀请去东广场'});return;}
@@ -180,10 +182,22 @@
   if(!south&&Array.isArray(data.options)&&data.options.some(o=>/^south[0-2]$/.test(o?.id??''))){finish({error:'需要在南街当面邀请接线'});return;}
   const icons=['月亮','银杏','水波','星星','石桥','风铃'];
   const game=arcade?data.arcade:null;
-  const allowed=new Set(roam?['wait','follow','roam0','roam1','roam2']:south?['wait','south0','south1','south2']:arcade?['wait','arc0','arc1','arc2']:handInvite?[handChoice,'wait']:tea?['wait',...(teaTaste?teaOrders:[teaChoice])]:east?['wait','eastread']:['wait','follow','west','east','gate','street','end']);
+  const allowed=new Set(meal?['wait','homeMeal']:roam?['wait','follow','roam0','roam1','roam2']:south?['wait','south0','south1','south2']:arcade?['wait','arc0','arc1','arc2']:handInvite?[handChoice,'wait']:tea?['wait',...(teaTaste?teaOrders:[teaChoice])]:east?['wait','eastread']:['wait','follow','west','east','gate','street','end']);
   let options=Array.isArray(data.options)?data.options.slice(0,7).filter(o=>allowed.has(o?.id)).map(o=>({id:o.id,label:clean(o.label,32)})):[];
   if(handInvite&&(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
       data.options?.length!==2||new Set(options.map(o=>o.id)).size!==2)){finish({error:'这次牵手邀请已不合适'});return;}
+  if(meal){
+   const valid=p=>typeof p?.node==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(p.node)&&
+    [p.x,p.z].every(n=>Number.isFinite(n)&&Math.abs(n)<=500);
+   const ids=new Set(options.map(o=>o.id)),p=data.player,c=data.companion;
+   if(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||!food||
+      !valid(p)||p.node!=='home_meal_you'||Math.hypot(p.x+42.05,p.z-11.75)>.36||
+      !valid(c)||Math.hypot(c.x+39.95,c.z-11.75)>34.4||
+      data.options?.length!==2||options.length!==2||!ids.has('wait')||!ids.has('homeMeal')){
+    finish({error:'这次小屋吃饭邀请已不合适'});return;
+   }
+   options=[{id:'wait',label:'这次先不吃，把那半份留在桌上'},{id:'homeMeal',label:'去河畔小屋餐碟旁，吃我那半份饭团'}];
+  }
   if(roam){
    const ids=new Set(options.map(o=>o.id));
    const validPosition=p=>typeof p?.node==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(p.node)&&
@@ -267,6 +281,7 @@
   const loc=a=>({node:clean(a?.node,45),x:Number.isFinite(a?.x)?a.x:null,z:Number.isFinite(a?.z)?a.z:null});
   const facts={stage:[0,1,2].includes(data.stage)?data.stage:0,chapter:[0,1,2,3,4].includes(data.chapter)?data.chapter:-1,player:loc(data.player),companion:loc(data.companion),options};
   if(handInvite)facts.interaction=walkInvite?'玩家本人邀请你牵着手沿平路慢走一小段。没有经过同意不会开始，走开或松手会停下。':'玩家本人在灯下向你邀请原地牵手，可以答应，也可以暂不牵手。';
+  if(meal)facts.interaction='玩家在河畔小屋实际买回并分好了'+food+'，人已站在自己的餐碟旁。另一半在木桌另一边。你可以不吃；同意也要确实走到并取食，不提前说吃过。';
   if(roam)facts.interaction='玩家邀请你自由逛一段。地点都来自当前地图可走的路线，里程是从你所在处算起的步行距离。';
   if(station)facts.interaction=data.stationPhase==='inspect'
    ?'在实际站厅里，玩家问你要不要去看闸机旁的另一块导视。你也可以等或跟随；游戏会在你真正到达后才让玩家读牌。'
@@ -296,12 +311,14 @@
    const eastInstruction=east?'这是可拒绝的东广场邀请，只能选择 wait 或 eastread。':'';
    const teaInstruction=teaTaste?'玩家只选了自己的茶。根据你本人此刻的口味和心情，从当前可选动作里选你的茶或拒绝。用将要做的口吻，不要假称已经端杯或喝过。':
     tea?'这是玩家明确问的一次茶间邀请。只选 wait 或 '+teaChoice+'，允许拒绝。不要假称已经到达、坐下、喝过茶或挂好相片。':'';
-   const storyGuide=roam?'':'阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。';
-   const system=existing+'\n你在实际游戏《与你漫游》中。'+storyGuide+'从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。'+roamInstruction+handInstruction+stationInstruction+teaInstruction+eastInstruction+arcadeInstruction+southInstruction+'仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
+   const mealInstruction=meal?'玩家明确邀请你吃自己的那半份。只选 wait 或 homeMeal；角色本人决定要不要吃，实际走到之后游戏才执行。':'';
+   const storyGuide=roam||meal?'':'阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。';
+   const system=existing+'\n你在实际游戏《与你漫游》中。'+storyGuide+'从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。'+roamInstruction+handInstruction+stationInstruction+teaInstruction+eastInstruction+arcadeInstruction+southInstruction+mealInstruction+'仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
    const raw=await sendChatRaw(cfg,[{role:'system',content:system},{role:'user',content:JSON.stringify(facts)}],{auxiliary:true,maxTokens:300,signal:controller.signal});
    const value=JSON.parse(String(raw).trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
    if(!options.some(o=>o.id===value?.actionId)){finish({error:'角色没有选当前可用的动作'});return;}
    if(!chars.includes(role)){finish({error:'这位角色已不在通讯录里'});return;}
+   if(meal&&issuedTurn!==voiceTurn){finish({error:'这次小屋吃饭邀请已取消'});return;}
    if(roam&&issuedTurn!==voiceTurn){finish({error:'这次自由探索已取消'});return;}
    if(station&&issuedTurn!==voiceTurn){finish({error:'这次站内选择已取消'});return;}
    if(south&&issuedTurn!==voiceTurn){finish({error:'这次南街接线已取消'});return;}
