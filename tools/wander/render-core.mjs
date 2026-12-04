@@ -1,3 +1,4 @@
+import {createShadowCadence} from './shadow-cadence.mjs';
 import {teaDrinks} from './tea-drinks.mjs';
 import {stopPlan} from './street-stop.mjs';
 import {vendingItems} from './vending-items.mjs';
@@ -52,6 +53,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     renderer.shadowMap.needsUpdate=true;
   }
   const records=new Map(),actors=new Map();
+  const shadowCadence=hasShadows?createShadowCadence():null;
   const chunkBounds=new Map(manifest.layout.chunks.map(c=>[c.id,c]));
   const stations={hold:handholdStation(manifest),walk:handholdStation(manifest,"walk")};
   const handPose=(stations.hold||stations.walk)?createHandPose(THREE):null;
@@ -399,12 +401,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(cupRun&&seat.kind!=="seated")cancelTeaCups();
     syncActor("player",snap.player,dt,activeHands?station.yaw:null,sink,seat);
     syncActor("companion",snap.companion,dt,activeHands?station.yaw:null,sink,seat);
+    const movingCups=!!cupRun;
     if(cupRun){
       const back=cupRun.direction;
       const t=cupRun.seconds+=dt*(back?2.8*back:1);
       if(!cupRun.layers.every(a=>a.at(t)))finishTeaCups(false);
       else if(t>=teaCupDuration||(back===-1&&t<=0))finishTeaCups(!back);
-      if(hasShadows)renderer.shadowMap.needsUpdate=true;
     }
     if(activeHands){
       const player=actors.get("player"),companion=actors.get("companion");
@@ -433,7 +435,11 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     const p=snap.player,h=1.23-seat.fold*.47;
     frameLighting(p);
-    if(hasShadows&&(snap.player.moving||snap.companion.moving||activeHands||seat.kind==="lowering"||seat.kind==="rising"))renderer.shadowMap.needsUpdate=true;
+    if(shadowCadence?.(dt,{
+      changing:snap.player.moving||snap.companion.moving||movingCups||
+        activeHands&&handPhase!=="held"||seat.kind==="lowering"||seat.kind==="rising",
+      urgent:renderer.shadowMap.needsUpdate,
+    }))renderer.shadowMap.needsUpdate=true;
     const inTea=tea&&insideTeaRoom(tea.interior,p);
     const inGames=arcade&&inArcade(arcade,p),arcadeRecord=records.get(arcade?.chunk);
     arcadeDisplay?.present(arcadeRecord?.status==='loaded',world.arcadeIsOpen?.());
@@ -589,6 +595,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         }
         photoContact.show(locations,meshes);
       }
+      if(hasShadows)renderer.shadowMap.needsUpdate=true;
       renderer.render(scene,shot);
       const r=renderer.info.render;
       stats.calls=r.calls;stats.triangles=r.triangles;
@@ -597,6 +604,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       photoContact?.hide();
       for(const [a,yaw] of poses)a.root.rotation.y=yaw;
       for(const reset of restore)reset();
+      if(hasShadows)renderer.shadowMap.needsUpdate=true;
     }
   }
   function dispose(){
@@ -615,3 +623,4 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
   return {start,frame,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }
+
