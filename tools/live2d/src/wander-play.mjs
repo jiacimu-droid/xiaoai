@@ -11,6 +11,7 @@ import {mountWander} from '../../wander/runtime.mjs';
 import {createLanternWalk} from '../../wander/puzzle.mjs';
 import {firstWalk,mountFirstWalkHud} from '../../wander/first-walk.mjs';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from '../../wander/role-bridge.mjs';
+import {roamLandmarks,roamOptions,roamReplyFits,enactRoamChoice} from '../../wander/free-roam.mjs';
 import {makeWanderVoice} from '../../wander/voice-controls.mjs';
 import {mountActivityBoard} from '../../wander/activity-board.mjs';
 import {createWanderMemory} from '../../wander/street-memory.mjs';
@@ -51,6 +52,7 @@ if(config)try{
  const stop=stopPlan(config),mail=mailPlan(config),nextStreet=nextStreetPlan(config),east=eastPlan(config),arcade=arcadePlan(config);
  const handStations={hold:handholdStation(config),walk:handholdStation(config,"walk")},invitation=createHandholdInvitation();
  const nodes=new Map(config.layout.nodes.map(n=>[n.id,n]));
+ const roamPlaces=roamLandmarks(config);
  let loader=new GLTFLoader();
  loader.setPath(base);
  const native=makeRoleRequests(window.WanderRoleNative);
@@ -58,6 +60,7 @@ if(config)try{
  const storefront=tofuPlan(config),parcelPlan=relayPlan(config);
  const course=orienteerPlan(config);
  let requestGeneration=0, awaiting=false, arrival=null, stationPending=null,teaPending=null,teaManualFallback=false;
+ let roamTurn=null;
  let seatOffer=null,seatTravel=null,seatLine=null,seatManual=false;
  let eastPending=null,eastIntent=false,eastFallback=false,eastRecord=parseEast(null);
  try{eastRecord=parseEast(localStorage.getItem(EAST_KEY));}catch{}
@@ -69,7 +72,7 @@ if(config)try{
  const session=String(Date.now())+'-'+Math.random().toString(36).slice(2,9);
  const memory=createWanderMemory(session);
  function invalidateCompanion(){
-  southUI?.interrupt();parcelUI?.interrupt();requestGeneration++;teaPending=null;stationPending=null;clearSeatPrep();cupInvite=null;cupPlay=null;runtime.cancelTeaCups();
+  clearRoam();southUI?.interrupt();parcelUI?.interrupt();requestGeneration++;teaPending=null;stationPending=null;clearSeatPrep();cupInvite=null;cupPlay=null;runtime.cancelTeaCups();
   eastPending=null;runtime.inspectEast();dropArcade();
   if((arrival?.tea||arrival?.east)&&runtime.snapshot().companion.target===arrival.node)runtime.command('companion',{type:'wait'});
   arrival=null;memory.cancelAction();voice.clear();cancelHands(true);
@@ -86,9 +89,17 @@ if(config)try{
  let savedCheckpoint=null,lastCheckpoint='',lastCheckpointProbe=0;
  try{lastCheckpoint=localStorage.getItem(checkpointKey)||'';savedCheckpoint=JSON.parse(lastCheckpoint||'null');}catch{}
  const runtime=await mountWander({THREE,canvas,loader,lightProfile:lighting,lanternStage:lastStage,arcadeUnlocked:eastRecord.done,savedCheckpoint,manifest:{...config,layout:relayLayout(orienteerLayout(photoLayout(config.layout,photo),course),parcelPlan)},
-  onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
+  onError:({id,error})=>{if(id==='webgl'&&roamTurn)clearRoam();$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
   onEvent:e=>{
    if(e.type==='tea-cups'){finishCupPlay(e);return;}
+   if(e.type==='arrived'&&e.role==='companion'&&roamTurn?.node===e.node){
+    const turn=roamTurn;roamTurn=null;stopRoam.hidden=true;
+    if(turn.role===select.value&&!document.hidden){
+     if(turn.words)voice.offer(turn.role,turn.voiceReceipt);
+     roleNotice(turn.name+'到了'+turn.place+'。'+(turn.words?' '+turn.name+'：'+turn.words:''));
+    }
+    return;
+   }
    if(e.type==='arrived'&&e.role==='companion'&&arrival?.node===e.node){
     const line=arrival;arrival=null;
     if(line.east){
@@ -113,7 +124,58 @@ if(config)try{
    }
   },
  });
- const select=$('#gameRole'),ask=$('#askRole');
+ const select=$('#gameRole'),ask=$('#askRole'),freeRoam=$('#freeRoam'),stopRoam=$('#stopFreeRoam');
+ function clearRoam(){
+  if(!roamTurn)return;
+  const snap=runtime.snapshot();
+  if((roamTurn.node&&snap.companion.target===roamTurn.node)||
+     (roamTurn.follow&&snap.companionMode==='follow'))runtime.command('companion',{type:'halt'});
+  roamTurn=null;stopRoam.hidden=true;
+ }
+ function canRoam(status){
+  return actor==='player'&&status.ready&&status.loaded.length>0&&status.teaSeat.kind==='idle'&&
+   ['idle','unreachable',undefined].includes(status.handStatus)&&!seatTravel&&!arcadeGame&&!document.hidden;
+ }
+ stopRoam.onclick=()=>{
+  if(!roamTurn)return;
+  invalidateCompanion();roleNotice('已结束这一段自由探索。');updateHUD();
+ };
+ freeRoam.onclick=async()=>{
+  if(!select.value||awaiting||roamTurn||!canRoam(runtime.status()))return;
+  const {view,stage,side}=read();
+  if(view.companion.moving||view.companion.target)return;
+  const offered=roamOptions(roamPlaces,runtime.routeMeters);
+  invalidateCompanion();stopDrive();showRoutes(false);
+  const turn={role:select.value,name:select.selectedOptions[0].textContent};
+  roamTurn=turn;stopRoam.hidden=false;awaiting=true;
+  roleNotice('在等'+turn.name+'决定接下来怎么逛…');updateHUD();
+  const at=({node,x,z})=>({node,x,z});
+  try{
+   const result=await native.call({type:'choose',interaction:'roam',role:turn.role,session,
+    stage,chapter:side?.index??null,voiceForeground:true,player:at(view.player),companion:at(view.companion),
+    options:offered.map(({id,label})=>({id,label}))});
+   if(roamTurn!==turn||turn.role!==select.value||document.hidden)return;
+   if(!canRoam(runtime.status())||!roamReplyFits(view.companion,runtime.snapshot().companion)){
+    clearRoam();roleNotice('同伴的位置已经变了，可以重新问。');return;
+   }
+   const choice=enactRoamChoice(runtime,offered,result.actionId);
+   if(!choice){clearRoam();roleNotice('这次没走上选中的路线，可以重新问。');return;}
+   const words=typeof result.speech==='string'?result.speech.trim().slice(0,130):'';
+   if(choice.node){
+    Object.assign(turn,{node:choice.node,place:choice.place,words,voiceReceipt:result.voiceReceipt,
+     lastProgress:performance.now(),position:view.companion});
+    roleNotice(turn.name+'正沿街走向'+choice.place+'。');
+   }else{
+    if(choice.id==='follow')turn.follow=true;
+    else clearRoam();
+    if(words)voice.offer(turn.role,result.voiceReceipt);
+    roleNotice((turn.follow?turn.name+'选了跟你一起走。':turn.name+'想先在这里歇一会儿。')+
+     (words?' '+turn.name+'：'+words:''));
+   }
+  }catch(error){
+   if(roamTurn===turn){clearRoam();roleNotice(error.message);}
+  }finally{awaiting=false;updateHUD();}
+ };
  listen.onclick=()=>voice.toggle(select.value);
  const remember=$('#rememberStory'),memoryStatus=$('#memoryStatus');
  const action=$('#storyAction'),help=$('#storyHelp'),journal=$('#journal'),book=$('#book'),vending=$('#vending'),envelope=$('#envelope');
@@ -1185,7 +1247,7 @@ if(config)try{
  $('#hideHud').onclick=()=>{stopDrive();showRoutes(false);$('#chrome').classList.add('clean');runtime.mark(null);$('#restore').hidden=false;$('#restore').focus();};
  $('#restore').onclick=()=>{$('#chrome').classList.remove('clean');$('#restore').hidden=true;$('#hideHud').focus();updateHUD();};
  for(const b of controls){
-  if(b.dataset.role)b.onclick=()=>{cancelHands(true);stopDrive();actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
+  if(b.dataset.role)b.onclick=()=>{cancelHands(true);stopDrive();if(b.dataset.role==='companion'&&roamTurn)invalidateCompanion();actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
   if(b.dataset.node)b.onclick=()=>{stopMetroGlance();metroIntent=false;stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
  }
  $('#follow').onclick=()=>{stopDrive();invalidateCompanion();runtime.command('companion',{type:'follow'});showRoutes(false);};
@@ -1195,7 +1257,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
  southUI=mountSouthStreet({plan:southPlan(config),runtime,read,unlocked:()=>eastRecord.done,select,native,session,voice,roleNotice,
   beforeWalk(){stopDrive();cancelHands(true);runtime.inspectEast();stopMetroGlance();},
   hideRoutes:()=>showRoutes(false),openBook(){showBook('story');}});
@@ -1233,6 +1295,20 @@ if(config)try{
  function updateHUD(){
   if(document.hidden)return;
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
+  if(roamTurn?.node){
+   const turn=roamTurn,body=snap.companion,now=performance.now();
+   if(body.target!==turn.node){
+    roamTurn=null;stopRoam.hidden=true;roleNotice(turn.name+'的这段探索已经中断。');
+   }else if(Math.hypot(body.x-turn.position.x,body.y-turn.position.y,body.z-turn.position.z)>.08){
+    turn.position=body;turn.lastProgress=now;
+   }else if(now-turn.lastProgress>4000){
+    clearRoam();roleNotice(turn.name+'在路上被挡住，已经停下。');
+   }
+  }else if(roamTurn?.follow&&snap.companionMode!=='follow'){
+   roamTurn=null;stopRoam.hidden=true;
+  }
+  freeRoam.hidden=!select.value;
+  freeRoam.disabled=!canRoam(status)||awaiting||!!roamTurn||snap.companion.moving||!!snap.companion.target;
   if(stage!==lastStage){lastStage=stage;runtime.firstLanterns(stage);try{localStorage.setItem(key,String(stage));}catch{}}
   const part=story.inspect(snap,stage);
   guideState=firstStep({view:snap,stage,side:part});

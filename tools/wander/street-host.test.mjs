@@ -280,3 +280,40 @@ test('real arcade role gets both visible rows, cannot press a missing key, and r
  action='arc9';assert.match((await send()).error,/当前可用/);
  action='wait';assert.equal((await send()).actionId,'wait');
 });
+
+test('free roaming asks the original role once, validates the listed routes and rejects a background reply',async()=>{
+ let answer,calls=0,selected='roam0',finishTurn;
+ const ctx={
+  APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  DB:{},chars:[{id:'one',name:'A'}],activeApi:()=>({}),buildSys:()=>'existing character',
+  window:{PhoneNative:{postMessage(raw){answer=JSON.parse(raw).result;}}},
+  sendChatRaw:async(_cfg,messages)=>{
+   calls++;
+   assert.match(messages[0].content,/existing character.*[\s\S]*自由|existing character.*[\s\S]*由你自己决定/);
+   const facts=JSON.parse(messages[1].content);
+   assert.equal(facts.options[2].label,'走到鸟居（约12米）');
+   assert.equal(facts.companion.node,'s7');
+   if(finishTurn===null)await new Promise(resolve=>{finishTurn=resolve;});
+   return JSON.stringify({actionId:selected,speech:'我去那边看看。'});
+  },
+  AbortController,setTimeout,clearTimeout,
+ };
+ vm.runInNewContext(code,ctx);
+ const options=[{id:'wait',label:'歇一会儿'},{id:'follow',label:'同行'},{id:'roam0',label:'走到鸟居（约12米）'}];
+ const data={type:'choose',interaction:'roam',role:'one',session,portId,stage:0,voiceForeground:true,
+  player:{node:'n7',x:0,z:-2},companion:{node:'s7',x:0,z:2},options};
+ const send=async changes=>{answer=null;await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...data,...changes}));return answer;};
+ for(const invalid of [{voiceForeground:false},{options:[...options,options[2]]},{options:options.slice(1)},
+  {player:{node:'n7',x:600,z:0}},{interaction:'station'}]){
+  assert.ok((await send(invalid)).error);
+ }
+ assert.equal(calls,0);
+ const result=await send();
+ assert.equal(result.actionId,'roam0');assert.equal(result.voiceReceipt,ticket);assert.equal(result.receipt,undefined);
+ selected='roam1';
+ assert.match((await send()).error,/可用的动作/);
+ selected='roam0';finishTurn=null;
+ const pending=send();ctx.window.__wanderVoiceLeave(portId);finishTurn();
+ assert.match((await pending).error,/已取消/);
+ assert.equal(calls,3);
+});

@@ -244,7 +244,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     pairState={kind:step.kind,seconds:step.seconds??0,remaining:step.remaining??0};
     for(const [role,a] of Object.entries(actors)){
       if(step.poses){
-        Object.assign(a,step.poses[role]);a.offPath=true;
+        Object.assign(a,step.poses[role]);a.offPath=true;a.gaitRate=1;
         let closest,near=Infinity;
         for(const n of nodes.values()){
           const d=distance(a,n);if(d<near){closest=n;near=d;}
@@ -295,19 +295,37 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     return {kind:seated.direction<0?"rising":seated.phase===1?"seated":"lowering",fold:f};
   }
   const events=[];
-  function route(role,dest){
-    const a=actors[role];if(!a)throw new Error("Invalid actor");
+  function planRoute(role,dest,requireClear=false){
+    const a=actors[role],target=nodes.get(dest);
+    if(!a||!target)return null;
     // Finish the current edge before changing course; never cut through geometry.
     const mid=a.route.length&&distance(a,get(a.node))>0.00001;
     const entry=a.offPath?nearestReachable(a):null;
-    if(a.offPath&&!entry)return false;
+    if(a.offPath&&!entry)return null;
     const base=entry?.id??(mid?a.route[0]:a.node);
-    const other=otherActor(role);
-    const p=(parked(other)?path(base,dest,keepClear(other)):null)??path(base,dest);
-    if(p===null)return false;
+    const other=otherActor(role),avoid=keepClear(other);
+    if(requireClear&&spacing&&Math.hypot(target.x-other.x,target.z-other.z)<spacing)return null;
+    if(requireClear&&parked(other)&&(mid||entry)&&avoid(a,get(base)))return null;
+    const clear=parked(other)?path(base,dest,avoid):path(base,dest);
+    const p=clear??(requireClear?null:path(base,dest));
+    return p===null?null:mid||entry?[base,...p]:p;
+  }
+  function routeMeters(role,dest){
+    const plan=planRoute(role,dest,true);
+    if(plan===null)return null;
+    let previous=actors[role],meters=0;
+    for(const id of plan){
+      const next=get(id);meters+=distance(previous,next);previous=next;
+    }
+    return meters;
+  }
+  function route(role,dest,requireClear=false){
+    const plan=planRoute(role,dest,requireClear);
+    if(plan===null)return false;
+    const a=actors[role];
     a.drive=null;a.yieldTarget=null;a.lastDetour="";
     a.offPath=false;
-    a.route=mid||entry?[base,...p]:p;
+    a.route=plan;
     return true;
   }
   function stop(role){
@@ -346,24 +364,32 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     if(cmd.type==="move"){
       if(!nodes.has(cmd.node))return false;
       stopPairWalk();
-      const ok=route(role,cmd.node);
+      const ok=route(role,cmd.node,cmd.requireClear===true);
       if(ok&&role==="companion")mode="independent";
       return ok;
     }
     if(cmd.type==="follow"&&role==="companion"){stopPairWalk();mode="follow";return true;}
+    if(cmd.type==="halt"&&role==="companion"){
+      stopPairWalk();
+      const a=actors.companion;
+      a.route=[];a.drive=null;a.yieldTarget=null;a.moving=false;a.animation="idle";
+      a.offPath=distance(a,get(a.node))>.00001;mode="wait";
+      return true;
+    }
     if(cmd.type==="wait"){stopPairWalk();stop(role);if(role==="companion")mode="wait";return true;}
     if(cmd.type==="run"||cmd.type==="walk"){stopPairWalk();actors[role].speed=cmd.type==="run"?3.1:1.65;return true;}
     return false;
   }
   function advance(role,dt){
     const a=actors[role];let budget=a.speed*dt;
-    a.moving=false;a.blockedByActor=false;
+    a.moving=false;a.blockedByActor=false;a.gaitRate=1;
     if(a.yieldTarget){
       const dx=a.yieldTarget.x-a.x,dz=a.yieldTarget.z-a.z,d=Math.hypot(dx,dz);
       if(d<.05){a.yieldTarget=null;a.drive=null;}
       else{const speed=Math.min(1,d/Math.max(.001,budget));a.drive={x:dx/d*speed,z:dz/d*speed};}
     }
     if(a.drive){
+      const startX=a.x,startZ=a.z;
       const length=Math.hypot(a.drive.x,a.drive.z)*budget;
       const count=Math.max(1,Math.ceil(length/.08));
       const dx=a.drive.x*budget/count,dz=a.drive.z*budget/count;
@@ -372,6 +398,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
         if(dz&&allowed(a.x,a.z+dz)){if(!occupied(role,a.x,a.z+dz)){a.z+=dz;a.moving=true;}else a.blockedByActor=true;}
       }
       if(a.moving){
+        a.gaitRate=Math.min(1,Math.hypot(a.x-startX,a.z-startZ)/budget);
         a.yaw=Math.atan2(a.drive.x,a.drive.z);
         const surveyedY=heightAt(a.x,a.z);
         if(surveyedY!==null)a.y=surveyedY;
@@ -479,7 +506,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     return checkpointMemo={version:1,origin,mode:mode==="follow"?"follow":"wait",player:item("player",best.p),companion:item("companion",best.c)};
   }
   function snapshot(){
-    const copy=a=>({node:a.node,x:a.x,y:a.y,z:a.z,yaw:a.yaw,animation:a.animation,moving:a.moving,target:a.route.at(-1)??null});
+    const copy=a=>({node:a.node,x:a.x,y:a.y,z:a.z,yaw:a.yaw,animation:a.animation,gaitRate:a.gaitRate??1,moving:a.moving,target:a.route.at(-1)??null});
     return {player:copy(actors.player),companion:copy(actors.companion),companionMode:mode};
   }
   function visibleChunksFrom(focus,radius=40){
@@ -489,5 +516,5 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
-  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,tick,snapshot,checkpoint,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,pairStatus:()=>({...pairState})};
+  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,tick,snapshot,checkpoint,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,pairStatus:()=>({...pairState})};
 }
