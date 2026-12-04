@@ -1,6 +1,7 @@
 import {NIGHT_MAP_TITLE} from './resident-stories.mjs';
 
 const outings=[
+ ['lostRoute','地铁西厅 · 雨伞招领','进站厅小间，两人分工，把挂牌对应的雨伞放回原格。','实物归位 · 纪念册','lost'],
  ['swatchRoute','试拍续篇 · 茶间样片','跟同伴进西边茶间，对比两边的实景灯光，只拍衣料细节。','实际拍下的服装样片 · 纪念册','swatch'],
  ['cornerShopRoute','暖灯便利店','挑一份饭团带回河畔小屋；首张体验券免费，之后可在双人街机赢取。','可回访的便利店 · 小屋共餐','cornerShop'],
  ['theatreRoute','河畔纸船剧场','各站一块踏板，同时站稳，让拉门打开，纸船渡河。','合力渡河 · 纪念册','theatre'],

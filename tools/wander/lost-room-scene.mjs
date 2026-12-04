@@ -1,0 +1,138 @@
+import {insideLost,LOST,LOST_ORDER} from './lost-room.mjs';
+
+// Models for an original alcove on the surveyed hall tile, not a claim that
+// either the stock station or a nearby facade already had this room.
+export function buildLostRoom(T,scene){
+ const room=new T.Group(),owned=[],materials=[];
+ room.name='WestGateRainUmbrellaRoom';scene.add(room);room.visible=false;
+ const {floor:f,west:x,east:X,front:z,back:Z,left:d,right:D,wall:t}=LOST;
+ const mat=(color,other={})=>{const m=new T.MeshStandardMaterial({color,roughness:.74,...other});materials.push(m);return m;};
+ const walnut=mat(0x5b4540),edged=mat(0xa5754c),dark=mat(0x27343b),paper=mat(0xf0d8ac),
+  glass=mat(0xa9ced1,{opacity:.26,transparent:true,depthWrite:false}),blue=mat(0x346773,{side:T.DoubleSide}),
+  brass=mat(0xc19257,{metalness:.24}),black=mat(0x28232b),moss=mat(0x49604d,{side:T.DoubleSide}),
+  amber=mat(0xa56a4b,{side:T.DoubleSide}),notice=mat(0xd9bb7e),white=mat(0xffe1a6,{emissive:0x574020,emissiveIntensity:.25});
+ const boxGeo=new T.BoxGeometry(1,1,1), cyl=new T.CylinderGeometry(.5,.5,1,12);
+ owned.push(boxGeo,cyl);
+ const add=(to,geo,m,x,y,z,w,h,l)=>{
+  const mesh=new T.Mesh(geo,m);mesh.scale.set(w,h,l);mesh.position.set(x,y,z);to.add(mesh);return mesh;
+ };
+ const box=(to,m,x,y,z,w,h,l)=>add(to,boxGeo,m,x,y,z,w,h,l);
+ const screen=(cx,cz,width,depth)=>{
+  box(room,walnut,cx,f+.37,cz,width,.74,depth);
+  box(room,edged,cx,f+.74,cz,width,.05,depth);
+  box(room,glass,cx,f+.97,cz,width*.97,.43,depth*.67);
+  box(room,edged,cx,f+1.194,cz,width,.04,depth);
+ };
+ screen(x+t/2,(z+Z)/2,t,Z-z);screen(X-t/2,(z+Z)/2,t,Z-z);
+ screen((x+X)/2,Z-t/2,X-x,t);screen((x+d)/2,z+t/2,d-x,t);screen((D+X)/2,z+t/2,X-D,t);
+ for(const dock of [d-.052,D+.052]){
+  box(room,edged,dock,f+.795,z+.063,.106,1.59,.13);
+  box(room,white,dock,f+1.59,z+.04,.117,.16,.13);
+ }
+ box(room,dark,(d+D)/2,f+1.86,z+.06,1.78,.22,.075);
+ for(const [i,w] of [.21,.39,.16,.29,.23].entries())box(room,notice,140.21+i*.237,f+1.853,z+.018,w*.66,.021,.008);
+ // Cabinet open side faces the existing hall. Keep the front of the shelf
+ // clear of the actual actor marks and the cabinet within its own collider.
+ box(room,walnut,140.85,.98,22.113,3.87,1.37,.104);
+ box(room,edged,140.85,1.70,21.98,3.88,.055,.44);
+ box(room,edged,140.85,.50,21.98,3.88,.092,.44);
+ const gate=box(room,glass,140.85,1.10,21.748,3.84,1.19,.037);
+ const doorRim=box(room,edged,140.85,.52,21.742,3.84,.056,.062);
+ for(const edge of [138.95,140.23,141.42,142.73])
+  box(room,edged,edge,1.05,21.981,.070,1.20,.44);
+ function line(to,m,points,diameter=.007){
+  const geom=new T.TubeGeometry(new T.CatmullRomCurve3(points.map(([x,y,z])=>new T.Vector3(x,y,z))),16,diameter,6,false);
+  owned.push(geom);const n=new T.Mesh(geom,m);to.add(n);return n;
+ }
+ function sign(to,i,scale=1){
+  const g=new T.Group();g.scale.setScalar(scale);to.add(g);
+  if(i===0)for(const y of [-.057,.006,.069])line(g,brass,[[-.11,y,0],[-.054,y+.020,0],[0,y-.018,0],[.057,y+.014,0],[.11,y,0]]);
+  if(i===1)line(g,brass,[[.065,.085,0],[-.019,.082,0],[-.085,.017,0],[-.053,-.067,0],[.046,-.08,0],[.09,-.038,0],[-.012,-.022,0],[-.027,.036,0],[.065,.085,0]]);
+  if(i===2){
+   line(g,brass,[[0,-.095,0],[.002,-.015,0],[-.11,.029,0],[-.117,.071,0],[-.062,.093,0],[.002,.083,0],[.064,.099,0],[.12,.067,0],[.113,.025,0],[.002,-.015,0]]);
+   line(g,brass,[[-.068,.063,0],[.002,-.011,0],[.069,.060,0]],.004);
+  }
+  return g;
+ }
+ for(let i=0;i<3;i++){
+  const at=LOST.shelves[i],plaque=new T.Group();plaque.position.set(at,1.81,21.76);room.add(plaque);
+  box(plaque,dark,0,0,.037,.43,.27,.052);sign(plaque,i);
+  box(room,dark,at,.75,22.03,.71,.47,.042);
+  box(room,brass,at,1.38,21.87,.24,.035,.072);
+ }
+ const pedal=box(room,brass,141.86,f+.025,20.82,.46,.024,.35);
+ box(room,dark,141.86,f+.012,20.82,.51,.024,.40);
+ const pad=box(room,mat(0xc5a37e),139.63,f+.012,20.84,.52,.026,.30);
+ pad.receiveShadow=true;
+ const tray=box(room,walnut,140.82,.715,21.53,.98,.062,.33);
+ const under=box(room,edged,140.82,.668,21.61,1.01,.075,.34);
+ for(const a of [140.41,141.24]){
+  const brace=box(room,walnut,a,.56,21.627,.086,.31,.080);brace.rotation.x=.58;
+ }
+ const umbrellas=LOST_ORDER.map((slot,i)=>{
+  const g=new T.Group();room.add(g);g.name='Umbrella_'+i;
+  add(g,cyl,brass,0,.329,0,.025,.72,.025);
+  const folds=new T.LatheGeometry([
+   new T.Vector2(.009,.04),new T.Vector2(.031,.16),new T.Vector2(.054,.39),new T.Vector2(.042,.56),new T.Vector2(.026,.60),
+  ],16);owned.push(folds);
+  add(g,folds,[blue,moss,amber][i],0,0,0,1,1,1);
+  for(let k=0;k<8;k++){
+   const a=k*Math.PI/4;
+   const angle=y=>a+(y-.06)*1.05;
+   const levels=[[.045,.012],[.23,.038],[.43,.055],[.57,.036]];
+   line(g,edged,levels.map(([y,r])=>[Math.sin(angle(y))*r,y,Math.cos(angle(y))*r]),.0019);
+  }
+  line(g,black,[[0,.64,0],[0,.755,0],[.032,.801,0],[.092,.791,0],[.11,.745,0],[.106,.712,0]],.014);
+  const tag=new T.Group();tag.position.set(-.05,.585,0);g.add(tag);tag.rotation.y=Math.PI;
+  box(tag,paper,0,0,.007,.153,.153,.014);sign(tag,slot,.53).position.z=.017;
+  return g;
+ });
+ // Repeated opaque cabinetry shares meshes by finish. Do not batch moving
+ // doors, flags or glass: their transforms and transparent order are live.
+ const fixed=new Map(),batches=[],live=new Set([gate,doorRim,pedal,tray,under]);
+ for(const o of room.children){
+  if(o.geometry!==boxGeo||o.material.transparent||live.has(o))continue;
+  if(!fixed.has(o.material))fixed.set(o.material,[]);
+  fixed.get(o.material).push(o);
+ }
+ for(const [m,parts] of fixed){
+  if(parts.length<2)continue;
+  const batch=new T.InstancedMesh(boxGeo,m,parts.length);
+  for(const [i,part] of parts.entries()){
+   part.updateMatrix();batch.setMatrixAt(i,part.matrix);room.remove(part);
+  }
+  batch.receiveShadow=parts.some(p=>p.receiveShadow);
+  batch.instanceMatrix.needsUpdate=true;room.add(batch);batches.push(batch);
+ }
+ function frame(p,h,ready){
+  room.visible=!!ready&&p.x>135.2&&p.x<146.2&&p.z>16.7&&p.z<24.8;
+  if(!room.visible)return;
+  gate.scale.y=h.open?.34:1;gate.position.y=h.open?1.771:1.10;
+  const shake=Math.sin(h.rattle*59)*h.rattle*.106;
+  gate.position.x=doorRim.position.x=140.85+shake;
+  doorRim.position.y=h.open?1.555:.52;
+  pedal.position.y=f+(h.open?.011:.031);
+  const u=h.ratio*h.ratio*(3-2*h.ratio),current=h.count;
+  tray.visible=under.visible=current<3;
+  for(let i=0;i<umbrellas.length;i++){
+   const o=umbrellas[i],slot=LOST_ORDER[i],dest=LOST.shelves[slot];
+   o.visible=i<=current;
+   if(i<current){o.position.set(dest,.577,21.968);o.rotation.set(0,0,.025);continue;}
+   if(i===current){
+    const progress=h.slot===slot?u:0;
+    const lateral=Math.min(1,progress/.66),inset=Math.max(0,(progress-.66)/.34);
+    o.position.set(141.135+(dest-141.135)*lateral,.820+(.577-.820)*progress+.14*Math.sin(Math.PI*progress),21.519+.449*inset);
+    o.rotation.set(0,0,1.52*(1-lateral)+.025*lateral);
+   }
+  }
+ }
+ return {frame,lens(camera,view,s){
+  if(!insideLost(view.player)||!s.inspected)return false;
+  if(s.open){
+   camera.position.set(140.83,1.91,19.31);camera.lookAt(140.83,1.37,21.92);
+  }else{
+   camera.position.set(140.42,1.67,20.49);camera.lookAt(140.60,.845,21.59);
+  }
+  return true;
+ },dispose(){room.removeFromParent();for(const b of batches)b.dispose();for(const g of owned)g.dispose();for(const m of materials)m.dispose();}};
+}

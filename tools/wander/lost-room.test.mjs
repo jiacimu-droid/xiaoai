@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from '../live2d/node_modules/three/build/three.module.js';
+import {LOST,LOST_ORDER,LOST_KEY,lostLayout,insideLost,lostAt,readLost,createLostRoom,saveLost} from './lost-room.mjs';
+import {buildLostRoom} from './lost-room-scene.mjs';
+
+const p=LOST.points,park=n=>({...n,node:n.id,target:null,moving:false});
+const pair={player:park(p.player),companion:park(p.companion)};
+const alone={...pair,companion:park(p.exitCompanion)};
+const store=()=>{
+ const m=new Map();
+ return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};
+};
+test('only the measured hall with verified walkable floor gets the additive wood enclosure',()=>{
+ const x=138,z=17,step=.25,width=50,depth=46;
+ const sample={x,z,step,width,depth,cm:Array(width*depth).fill(31)};
+ const layout={nodes:[
+  {id:LOST.anchors.west,x:138.125,y:.31,z:18.075},
+  {id:LOST.anchors.street,x:140.575,y:.31,z:18.075},
+  {id:LOST.anchors.east,x:143.025,y:.31,z:18.075}
+ ],edges:[],chunks:[{id:'metro_hall',url:'models/metro-hall.glb'}],terrain:{walkable:[[138,144,17,23]],sampled:sample}};
+ const config={layout,appearance:{metro:{chunk:'metro_hall'}}};
+ const made=lostLayout(config);
+ assert.ok(made.layout.lostRoom);
+ assert.equal(made.layout.nodes.length,9);
+ assert.equal(made.layout.edges.length,8);
+ assert.equal(lostLayout(made),made);
+ const changed={...config,layout:{...layout,terrain:{...layout.terrain,sampled:{...sample,cm:Array(width*depth).fill(60)}}}};
+ assert.equal(lostLayout(changed),changed);
+});
+test('valid two-body positions and inspection are required before the cabinet accepts the right mark',()=>{
+ const a=createLostRoom();
+ assert(insideLost(pair.player));assert.equal(lostAt(pair),3);assert.equal(lostAt(alone),1);
+ assert.equal(a.room('return',2,pair,true),false);
+ assert.equal(a.room('inspect',null,pair,false),false);
+ assert.ok(a.room('inspect',null,alone,true));
+ assert.equal(a.room('lever',null,alone,true),false);
+ assert.ok(a.room('lever',null,pair,true));
+ assert.equal(a.room('return',0,pair,true),'wrong');assert.equal(a.status().slot,null);
+ assert.ok(a.room('return',2,pair,true));
+ for(let i=0;i<8;i++)a.tick(pair,true,.10);
+ assert.equal(a.status().receipt,null);
+ a.tick({...pair,companion:{...pair.companion,target:p.door.id}},true,.05);
+ assert.equal(a.status().slot,null);assert.equal(a.status().open,false);
+});
+test('only the renderer-completed transaction advances, denied writes and repeated callbacks preserve prior work',()=>{
+ const a=createLostRoom(),s=store();
+ for(let i=0;i<3;i++){
+  assert(a.room('inspect',null,pair,true));assert(a.room('lever',null,pair,true));assert(a.room('return',LOST_ORDER[i],pair,true));
+  for(let j=0;j<16;j++)a.tick(pair,true,.10);
+  const receipt=a.status().receipt;
+  assert(receipt?.rendered);
+  assert.equal(saveLost(s,receipt,alone,true),null);
+  assert.throws(()=>saveLost({...s,setItem(){throw Error('quota');}},receipt,pair,true),/quota/);
+  assert.equal(readLost(s.getItem(LOST_KEY)),i);
+  assert.equal(saveLost(s,receipt,pair,true),i+1);
+  assert.equal(saveLost(s,receipt,pair,true),null);
+  assert(a.set(readLost(s.getItem(LOST_KEY))));
+ }
+ assert.equal(a.room('inspect',null,pair,true),false);
+ assert.equal(readLost('{"version":1,"returned":4}'),null);
+ const bad={getItem:()=>'{broken',setItem(){assert.fail('invalid save overwritten')}};
+ assert.equal(saveLost(bad,{id:1,from:0,slot:2,rendered:true},pair,true),null);
+});
+test('the same physical umbrella stays on the correct hook and the room cannot show unloaded',()=>{
+ const scene=new T.Scene(),props=buildLostRoom(T,scene),room=scene.children[0],umbrella=room.getObjectByName('Umbrella_0');
+ const a=createLostRoom();props.frame(pair.player,a.status(),false);assert(!room.visible);
+ props.frame(pair.player,a.status(),true);assert(room.visible&&umbrella.visible);
+ assert.equal(room.getObjectByName('Umbrella_1').visible,false);
+ a.room('inspect',null,pair,true);a.room('lever',null,pair,true);a.room('return',2,pair,true);
+ for(let j=0;j<16;j++)a.tick(pair,true,.1);
+ props.frame(pair.player,a.status(),true);const p1=umbrella.position.clone();
+ a.set(1);props.frame(pair.player,a.status(),true);
+ assert.ok(p1.distanceTo(umbrella.position)<1e-7);
+ assert.equal(p1.x,LOST.shelves[2]);assert(room.getObjectByName('Umbrella_1').visible);
+ props.dispose();assert.equal(scene.children.length,0);
+});
