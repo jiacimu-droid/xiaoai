@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from '../live2d/node_modules/three/build/three.module.js';
+import {SHOP,readShop,changeShop,inShop} from './corner-shop.mjs';
+import {buildCornerShop} from './corner-shop-scene.mjs';
+const z=SHOP.points;
+const park=p=>({...p,target:null,moving:false});
+const view=(p,c=z.guest)=>({player:park(p),companion:park(c)});
+test('the shop only locks the display selection at the actual shelf and spends the in-game voucher once at the till',()=>{
+ let raw=null;
+ const storage={getItem:()=>raw,setItem:(k,v)=>{raw=v;}};
+ const act=(op,where,partner,loaded=['new_street_surface'])=>changeShop(storage,{action:op,choice:'kelp',view:view(where,partner),chapter:4,ready:true,loaded});
+ assert(!act('select',z.porch));assert(!act('select',z.aisle,z.guest,[]));
+ assert.equal(act('select',z.aisle).stage,'selected');
+ assert(!act('buy',z.till,z.porch));assert(!act('buy',z.aisle));
+ assert.equal(act('buy',z.till).stage,'bag');assert(!act('buy',z.till));
+ assert(!act('keep',z.till));assert.equal(act('keep',z.home).stage,'home');assert.equal(readShop(raw).choice,'kelp');
+ assert(!act('keep',z.home));
+});
+test('failure neither moves the physical shop item nor spends a token',()=>{
+ let raw='{"version":1,"choice":"salmon","stage":"selected"}';
+ const ctx={action:'buy',view:view(z.till),chapter:4,ready:true,loaded:['new_street_surface']};
+ const storage={getItem:()=>raw,setItem:()=>{throw Error('denied');}};
+ assert.throws(()=>changeShop(storage,ctx),/denied/);assert.equal(readShop(raw).stage,'selected');
+ const art=buildCornerShop(T);art.set(readShop(raw));art.frame(z.aisle);
+ assert(!art.homeSnack.visible);assert(inShop(z.aisle));assert(!inShop(z.porch));
+ art.set({version:1,choice:'salmon',stage:'home'});art.frame(z.home);
+ assert(art.homeSnack.visible);
+ assert.equal(art.homeSnack.children.filter(x=>x.visible).length,1);art.dispose();
+});

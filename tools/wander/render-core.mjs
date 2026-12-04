@@ -1,3 +1,4 @@
+import {SHOP,inShop} from './corner-shop.mjs';
 import {BEDROOM,inBedroom} from './home-bedroom.mjs';
 import {fitBedroomAvatar,poseBedroomRest} from './home-bed-pose.mjs';
 import {createUniformColors} from './uniform-colors.mjs';
@@ -491,8 +492,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const indoors=room?.cameraSolids?.length&&(eastDoor||Array.isArray(zone)&&zone.length===4&&zone.every(Number.isFinite)&&
       p.x>zone[0]&&p.x<zone[1]&&p.z>zone[2]&&p.z<zone[3]);
     const bedroom=manifest.layout.bedroom&&inBedroom(p,-.035);
-    const hut=manifest.layout.riverHome&&inHome(p,.07)||bedroom;
-    const hutBox=bedroom?BEDROOM:HOME;
+    const shop=manifest.layout.cornerShop&&inShop(p,-.035);
+    const hut=manifest.layout.riverHome&&inHome(p,.07)||bedroom||shop;
+    const hutBox=shop?SHOP:bedroom?BEDROOM:HOME;
     const pitch=hut?Math.min(cameraPitch,.26):indoors?Math.min(cameraPitch,inTea?.29:.36):cameraPitch;
     const distance=hut?Math.min(cameraDistance,2.38):indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
     let tx=p.x+Math.sin(cameraYaw)*Math.cos(pitch)*distance;
@@ -532,7 +534,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       tx=clamp(tx,hutBox.west+.20,hutBox.east-.20);
       tz=clamp(tz,hutBox.south+.20,hutBox.north-.20);
       ty=clamp(ty,1.43,HOME.ceiling-.24);
-      if(!(bedroom?inBedroom:inHome)({x:camera.position.x,z:camera.position.z,y:HOME.floor},.19))blend=1;
+      if(!(shop?inShop:bedroom?inBedroom:inHome)({x:camera.position.x,z:camera.position.z,y:HOME.floor},.19))blend=1;
     }else if(manifest.layout.riverHome&&p.x<HOME.west+.07&&p.x>HOME.west-3.1&&
       p.z>HOME.doorSouth-.36&&p.z<HOME.doorNorth+.36){
       // Do not ease through the bookcase wall when exiting the actual door.

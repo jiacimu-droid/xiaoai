@@ -1,6 +1,7 @@
 import {NIGHT_MAP_TITLE} from './resident-stories.mjs';
 
 const outings=[
+ ['cornerShopRoute','暖灯便利店','真的走进店挑一个饭团，再带回河畔小屋。','放在书桌的第一份小食','cornerShop'],
  ['theatreRoute','河畔纸船剧场','各站一块踏板，同时站稳，让拉门打开，纸船渡河。','合力渡河 · 纪念册','theatre'],
  ['nightMapRoute',NIGHT_MAP_TITLE,'替小花问清镜头、器材和出镜范围，再回老街定下试拍方案。','试拍备忘 · 纪念册','nightMap'],
  ['platesRoute','小花丢掉的灯牌','去老街听小花说，和伙伴各找一块灯牌，再一起回到她身边。','灯牌装回木牌 · 纪念册','plates'],

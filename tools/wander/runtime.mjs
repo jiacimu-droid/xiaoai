@@ -1,3 +1,5 @@
+import {inShop} from './corner-shop.mjs';
+import {buildCornerShop} from './corner-shop-scene.mjs';
 import {BEDROOM,BEDROOM_KEY,atBedroom,cabinFurnitureBlocks,createBedroomRest,inBedroom,readBedroom} from './home-bedroom.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
 import {createRiverTheatre,theatreMask} from './river-theatre.mjs';
@@ -63,6 +65,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   const readingRoom=manifest.layout.riverHome?buildHomeRoom(THREE,manifest.layout.bedroom):null;
   if(readingRoom)scene.add(readingRoom.group);
   const bedroomScene=manifest.layout.bedroom?buildBedroom(THREE):null;
+  const cornerShop=manifest.layout.cornerShop?buildCornerShop(THREE):null;
+  if(cornerShop)scene.add(cornerShop.group,cornerShop.homeSnack);
   if(bedroomScene){scene.add(bedroomScene.group);bedroomScene.set(bedroom.cabinet);}
   function setBedroom(record){
     if(!bedroomScene||!Object.hasOwn(BEDROOM.slots,record?.cabinet))return false;
@@ -153,14 +157,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     sky.uniforms.cloud.value=activeTone.cloud;
     sky.uniforms.haze.value.copy(scene.fog.color);
     promenade?.frame(pose,dt,activeTone.water,scene.fog.color);
-    readingRoom?.frame({player:pose});bedroomScene?.frame(pose);
+    readingRoom?.frame({player:pose});bedroomScene?.frame(pose);cornerShop?.frame(pose);
     streetPlates?.frame(pose,dt);
     if(theatreScene){
       if(snapshot)theatre.tick(snapshot,elapsed);
       theatreScene.frame(pose,theatre.status(),dt);
     }
     if(parcel)parcel.update(snapshot,view.parcelGrip,dt);
-    const inGames=inArcade(arcade,pose),inside=inGames||tea&&insideTeaRoom(tea.interior,pose)||readingRoom&&inHome(pose)||bedroomScene&&inBedroom(pose);
+    const inGames=inArcade(arcade,pose),inside=inGames||tea&&insideTeaRoom(tea.interior,pose)||readingRoom&&inHome(pose)||bedroomScene&&inBedroom(pose)||cornerShop&&inShop(pose);
     if(tea||arcade){
       hemi.intensity=activeTone.hemi*(inGames?.77:inside?.84:1);
       sun.intensity=activeTone.keyI*(inGames?.15:inside?.22:1);
@@ -368,7 +372,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     document.removeEventListener("visibilitychange",visibility);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
-    cancelTeaCups();view.dispose();parcel?.dispose();parcel=null;markerGeometry.dispose();markerMaterial.dispose();sky.dispose();promenade?.dispose();theatreScene?.dispose();readingRoom?.dispose();bedroomScene?.dispose();residents?.dispose();streetPlates?.dispose();sun.shadow.dispose();renderer.dispose();
+    cancelTeaCups();view.dispose();parcel?.dispose();parcel=null;markerGeometry.dispose();markerMaterial.dispose();sky.dispose();promenade?.dispose();theatreScene?.dispose();readingRoom?.dispose();bedroomScene?.dispose();cornerShop?.dispose();residents?.dispose();streetPlates?.dispose();sun.shadow.dispose();renderer.dispose();
   }
   try{
     resize();observer.observe(canvas);
@@ -376,7 +380,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command,setUniformColor:view.setUniformColor,routeMeters:world.routeMeters,followCourseCompanion:view.followCourseCompanion,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit(...q){theatreLens=false;view.orbit(...q);},zoom(...q){theatreLens=false;view.zoom(...q);},inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),theatre:theatre.status(),homeReady:!!readingRoom,bedroomReady:!!bedroomScene,resting:rest.complete(),restBusy:{player:rest.busy("player"),companion:rest.busy("companion")},residents:residents?.loaded()??[]}),armTheatre(on){theatreLens=on===true;theatre.arm(on);},setStreetPlates:state=>streetPlates?.set(state),setBedroom,bedroomToggle,setHomeLamp:on=>readingRoom?.set(on),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    return {command,setUniformColor:view.setUniformColor,routeMeters:world.routeMeters,followCourseCompanion:view.followCourseCompanion,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit(...q){theatreLens=false;view.orbit(...q);},zoom(...q){theatreLens=false;view.zoom(...q);},inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),theatre:theatre.status(),homeReady:!!readingRoom,bedroomReady:!!bedroomScene,cornerShopReady:!!cornerShop,resting:rest.complete(),restBusy:{player:rest.busy("player"),companion:rest.busy("companion")},residents:residents?.loaded()??[]}),armTheatre(on){theatreLens=on===true;theatre.arm(on);},setStreetPlates:state=>streetPlates?.set(state),setBedroom,setCornerShop:record=>cornerShop?.set(record),bedroomToggle,setHomeLamp:on=>readingRoom?.set(on),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }
 
