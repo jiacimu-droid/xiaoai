@@ -148,7 +148,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   let theatreLens=false;
   const theatre=createRiverTheatre(),theatreScene=readingRoom?buildRiverTheatre(THREE,readingRoom.group):null;
-  const residents=stageResidents({THREE,scene,loader,plan:manifest.residentPlan});
+  const residents=stageResidents({THREE,scene,loader,plan:manifest.residentPlan,terrain:manifest.layout.terrain});
   const streetPlates=makePlateProps(THREE,scene,manifest.streetErrand);
   let residentProbe=1,residentChunks=[];
   // Nearby fixtures contribute real warm light. A reusable pair bounds the
@@ -500,14 +500,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   function stop(){cancelAnimationFrame(raf);last=0;}
   function setPaused(value){
-    if(closed)return;paused=!!value;if(paused){stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
+    if(closed)return;paused=!!value;if(paused){residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
   function lost(e){
     e.preventDefault();
     if(closed||contextLost)return;
-    contextLost=recovering=true;stop();stopRecord();stopRehearsal(true);
+    contextLost=recovering=true;stop();residents?.stopAttention();stopRecord();stopRehearsal(true);
     cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();
     clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);
     view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);
@@ -536,7 +536,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command,beginRehearsal,stopRehearsal,canSaveRehearsal,setRehearsalMode(mode){rehearsalPlan=mode;},
+    return {command,greetResident(id){
+      return !closed&&!paused&&!recovering&&!contextLost&&!document.hidden&&
+        (residents?.greet(id,world.snapshot().player)??false);
+    },beginRehearsal,stopRehearsal,canSaveRehearsal,setRehearsalMode(mode){rehearsalPlan=mode;},
     acceptRehearsal(receipt){
       if(!canSaveRehearsal(receipt))return false;
       const accepted=rehearsal.ack(receipt,world.snapshot(),true);

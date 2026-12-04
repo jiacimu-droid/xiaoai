@@ -1,3 +1,4 @@
+import {makeResidentGaze} from './resident-gaze.mjs';
 import {createWalkSurface} from './world-core.mjs';
 
 const cast=Object.freeze({
@@ -57,14 +58,15 @@ function disposeModel(root){
  for(const t of textures){t.dispose();t.source?.data?.close?.();}
  for(const m of materials)m.dispose();
 }
-export function stageResidents({THREE,scene,loader,plan}){
+export function stageResidents({THREE,scene,loader,plan,terrain}){
  if(!plan?.length)return null;
+ const surface=terrain?createWalkSurface(terrain):null;
  let time=0,closed=false,inFlight=0;
- const all=plan.map(r=>({r,root:null,mixer:null,pending:false,desired:false,seen:0,retryAt:0}));
+ const all=plan.map(r=>({r,root:null,mixer:null,gaze:null,pending:false,desired:false,seen:0,retryAt:0}));
  const group=new THREE.Group();group.name='TownResidents';scene.add(group);
  function drop(slot){
   if(!slot.root)return;
-  slot.mixer.stopAllAction();slot.mixer.uncacheRoot(slot.root);disposeModel(slot.root);
+  slot.gaze?.stop();slot.gaze=null;slot.mixer.stopAllAction();slot.mixer.uncacheRoot(slot.root);disposeModel(slot.root);
   slot.root=null;slot.mixer=null;
  }
  function load(slot){
@@ -82,9 +84,10 @@ export function stageResidents({THREE,scene,loader,plan}){
    group.add(body);
    const mixer=new THREE.AnimationMixer(body);mixer.clipAction(idle).play();
    mixer.setTime((all.indexOf(slot)*.63)%idle.duration);
-   slot.root=body;slot.mixer=mixer;
+   slot.root=body;slot.mixer=mixer;slot.gaze=makeResidentGaze({THREE,body,site:slot.r,surface});
   }).catch(()=>{slot.retryAt=time+18;}).finally(()=>{slot.pending=false;inFlight--;});
  }
+ const visible=()=>all.filter(s=>s.desired&&s.root?.visible).map(s=>s.r.id);
  return {
   update(player,loaded,dt){
    if(closed)return;
@@ -96,12 +99,19 @@ export function stageResidents({THREE,scene,loader,plan}){
     if(s.desired)s.seen=time;
     if(s.root){
      s.root.visible=s.desired;
-     if(s.desired)s.mixer.update(elapsed);
-     else if(time-s.seen>7)drop(s);
+     if(s.desired){
+      s.gaze?.beforeIdle();s.mixer.update(elapsed);s.gaze?.afterIdle(player,elapsed);
+     }else s.gaze?.stop();
+     if(!s.desired&&time-s.seen>7)drop(s);
     }else if(s.desired&&!s.pending&&time>=s.retryAt&&inFlight<1)load(s);
    }
   },
-  loaded:()=>all.filter(s=>s.desired&&s.root?.visible).map(s=>s.r.id),
+  loaded:visible,
+  greet(id,player){
+   if(closed||nearbyResident(plan,player,visible())?.id!==id)return false;
+   return all.find(s=>s.r.id===id)?.gaze?.greet(player)??false;
+  },
+  stopAttention(){for(const s of all)s.gaze?.stop();},
   dispose(){closed=true;for(const s of all)drop(s);group.removeFromParent();},
  };
 }

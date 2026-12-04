@@ -153,7 +153,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   // Render the first greeting before marking the introduction as heard.
   const intro=residentConversation(record,person.id,storyAvailable()).intro;
   try{save(person,'hello');}catch{}
-  render(person,intro);dialog.showModal();
+  render(person,intro);runtime.greetResident?.(person.id);dialog.showModal();
  }
  greet.onclick=()=>{const person=nearby();if(person)open(person);};
 
