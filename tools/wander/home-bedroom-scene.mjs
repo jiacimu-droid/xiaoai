@@ -1,6 +1,7 @@
 import {BEDROOM as B,inBedroom} from './home-bedroom.mjs';
 import {inHome} from './home-room.mjs';
 import {cabinetCenter,drawerPose} from './bedroom-decor.mjs';
+import {WINDOW,curtainShape,windowLight} from './bedroom-window.mjs';
 
 export function buildBedroom(T){
  const group=new T.Group(),roof=new T.Group(),cabinet=new T.Group();
@@ -9,7 +10,9 @@ export function buildBedroom(T){
  const mat=(color,e={})=>{const m=new T.MeshStandardMaterial({color,roughness:.82,...e});mats.push(m);return m;};
  const oak=mat(0x9a7354),walnut=mat(0x5a4135),larch=mat(0xc9a48d),white=mat(0xe4d8c6),
   indigo=mat(0x3f6373),sage=mat(0x7e9480),thread=mat(0xd5c4a0),rust=mat(0x9d5a50),
-  roofColor=mat(0x48595c),screen=mat(0xe2cca9,{emissive:0xcd994c,emissiveIntensity:.13}),
+  roofColor=mat(0x48595c),fabric=mat(0xe6d5bb,{side:T.DoubleSide,emissive:0x675039,emissiveIntensity:.10}),
+  pane=mat(0xb0cdde,{transparent:true,opacity:.12,depthWrite:false,roughness:.29,side:T.DoubleSide}),
+  cord=mat(0xa27854),
   brass=mat(0xbc995d),leaf=mat(0x638b63),wool=mat(0x7a6a5e),paper=mat(0xf1d9af,{emissive:0xffcf8c,emissiveIntensity:.12});
  const paints=[oak,larch,mat(0xb69677)];
  function part(m,x,y,z,sx,sy,sz,parent=group,geometry=box){
@@ -32,7 +35,41 @@ export function buildBedroom(T){
  rectangle(white,e-t,e,s,n,y,.94);
  rectangle(white,e-t,e,s,n,2.07,ceiling);
  rectangle(white,e-t,e,s,s+.72,.94,2.07);rectangle(white,e-t,e,n-.72,n,.94,2.07);
- part(screen,e-t*.56,1.51,mz,.057,1.135,n-s-1.44);
+ const windowGroup=new T.Group();windowGroup.name='EastBedroomWindow';group.add(windowGroup);
+ const paneMesh=part(pane,e-t*.29,1.505,mz,.011,1.108,WINDOW.right-WINDOW.left,windowGroup);
+ paneMesh.name='TransparentBedroomPane';
+ part(brass,e-.125,2.081,mz,.032,.026,WINDOW.right-WINDOW.left+.07,windowGroup);
+ const panels=[],segments=36;
+ for(const side of [1,-1]){
+  const geo=new T.BufferGeometry(),points=new Float32Array((segments+1)*2*3),indices=[];
+  for(let i=0;i<segments;i++){const j=i*2;indices.push(j,j+2,j+1,j+1,j+2,j+3);}
+  const attr=new T.BufferAttribute(points,3);attr.setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('position',attr);geo.setIndex(indices);
+  const mesh=new T.Mesh(geo,fabric);mesh.name=side===1?'LinenCurtainLeft':'LinenCurtainRight';
+  mesh.frustumCulled=false;windowGroup.add(mesh);
+  const pull=part(cord,e-.185,1.49,mz,.036,.135,.034,windowGroup,soft);
+  panels.push({side,geo,attr,pull});
+ }
+ const beam=new T.SpotLight(0xffe9c5,0,3.55,.67,.73,1.65);beam.name='BedroomWindowLight';
+ beam.position.set(e-.17,1.73,mz);beam.target.position.set(e-3.25,.12,mz-.20);
+ windowGroup.add(beam,beam.target);
+ let lastOpening=-1;
+ function windowFrame(opening,keyI,keyColor,inside){
+  if(opening!==lastOpening){
+   for(const {side,geo,attr,pull} of panels){
+    for(let i=0;i<=segments;i++)for(let j=0;j<2;j++)attr.setXYZ(i*2+j,...curtainShape(opening,side,i/segments,j));
+    attr.needsUpdate=true;geo.computeVertexNormals();
+    const tip=curtainShape(opening,side,1,.47);
+    pull.position.set(tip[0]-.018,tip[1],tip[2]-side*.033);
+   }
+   lastOpening=opening;
+  }
+  const lighting=windowLight(opening,keyI);
+  pane.opacity=lighting.glassOpacity;
+  beam.visible=inside;beam.intensity=inside?lighting.strength:0;
+  if(keyColor?.isColor){beam.color.copy(keyColor);fabric.emissive.copy(keyColor).multiplyScalar(.19);}
+ }
+
  for(let i=0;i<9;i++)part(walnut,e-t-.012,1.51,s+.72+i*(n-s-1.44)/8,.063,1.16,.025);
  for(const hy of [.94,1.32,1.70,2.08])part(walnut,e-t-.012,hy,mz,.063,.033,n-s-1.40);
  for(const z of [s+.06,n-.06])for(const x of [w+.06,e-.06])part(walnut,x,1.25,z,.16,2.50,.16);
@@ -97,14 +134,18 @@ export function buildBedroom(T){
  const glow=new T.PointLight(0xffcb91,.7,2.25,2);glow.position.set(-.07,.82,0);cabinet.add(glow);
  function set(slot){const c=cabinetCenter(slot);if(c)cabinet.position.set(c[0],0,c[1]);}
  set('south');
- return {group,set,frame(player,ornament=false,run=null){
+ return {group,set,frame(player,ornament=false,run=null,opening=0,tone={}){
   const p=drawerPose(ornament,run);
   drawer.position.x=-p.pull;vase.position.set(p.x,p.y,p.z);
   group.visible=player.x>-57&&player.x<-27&&player.z>-1&&player.z<27;
   roof.visible=!(inBedroom(player,.02)||inHome(player,.02));
   glow.visible=group.visible&&inBedroom(player,.02);
+  windowFrame(opening,tone.keyI,tone.key,glow.visible);
  },lens(camera){
   const {x,z}=cabinet.position;camera.position.set(x-.90,1.08,z+.51);
   camera.lookAt(x-.096,.57,z+.053);
- },dispose(){group.removeFromParent();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
+ },windowLens(camera){
+  camera.position.set(WINDOW.east-1.16,1.57,WINDOW.middle-.36);
+  camera.lookAt(WINDOW.east,1.48,WINDOW.middle);
+ },dispose(){group.removeFromParent();for(const p of panels)p.geo.dispose();beam.dispose();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
 }
