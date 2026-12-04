@@ -47,7 +47,10 @@ export function parseStopRecord(raw){
   if(version===1)return {version,location,myDrink,friendDrink};
   if(version===2&&Number.isInteger(r.picked)&&r.picked>=0&&r.picked<=3){
    const receipt={version,location,myDrink,friendDrink,picked:r.picked};
-   if(r.table===true&&r.picked===3)receipt.table=true;
+   if(r.picked===3){
+    if(r.table===true)receipt.table=true; // compatibility with old saved trays
+    else if(r.display==='cabinet')receipt.display='cabinet';
+   }
    return receipt;
   }
   return null;
@@ -82,15 +85,31 @@ export function collectDrink({storage,plan,snapshot,chapter,loaded,pickupReady,r
  return {status:'picked',record:next};
 }
 
-export function setDrinksOnTable({storage,plan,view,chapter,loaded,tableReady,place}){
+export function drinkDisplay(receipt){
+ if(receipt?.version!==2||receipt.picked!==3)return null;
+ return receipt.table===true?'table':receipt.display==='cabinet'?'cabinet':null;
+}
+
+export function setDrinksDisplay({storage,plan,view,chapter,loaded,ready,slot}){
  const receipt=parseStopRecord(storage.getItem(STOP_KEY));
- if(!tableReady||receipt?.version!==2||receipt.picked!==3||typeof place!=='boolean')
+ if(!Array.isArray(ready)||!ready.includes('table')||receipt?.version!==2||receipt.picked!==3||
+    ![null,'table','cabinet'].includes(slot)||(slot!==null&&!ready.includes(slot)))
    return {status:'blocked',record:receipt};
  const state=teaRoomState(plan,view,{chapter,loaded});
  if(!state?.player||!state.indoors||!state.ready)return {status:'blocked',record:receipt};
- if(Boolean(receipt.table)===place)return {status:'unchanged',record:receipt};
+ const previous=drinkDisplay(receipt);
+ if(previous===slot)return {status:'unchanged',record:receipt};
+ // Reuse the paid inventory receipt. There is no second tray in the world,
+ // no refill and no local change until the single write has succeeded.
  const next={...receipt};
- if(place)next.table=true;else delete next.table;
+ delete next.table;delete next.display;
+ if(slot==='table')next.table=true;
+ else if(slot==='cabinet')next.display='cabinet';
  storage.setItem(STOP_KEY,JSON.stringify(next));
- return {status:place?'placed':'packed',record:next};
+ return {status:slot?(previous?'moved':'placed'):'packed',record:next};
+}
+
+export function setDrinksOnTable({tableReady,place,...context}){
+ if(typeof place!=='boolean')return {status:'blocked',record:parseStopRecord(context.storage.getItem(STOP_KEY))};
+ return setDrinksDisplay({...context,ready:tableReady?['table']:[],slot:place?'table':null});
 }

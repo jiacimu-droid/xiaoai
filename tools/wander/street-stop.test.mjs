@@ -129,7 +129,7 @@ test('a placement moves the same two collected drinks, requires the real table a
  assert.equal(setDrinksOnTable({...base,place:false}).status,'unchanged');
 });
 
-test('the tea tray requires five real coplanar surface hits and uses the same two drink geometries',async()=>{
+test('the tea tray requires a flat physical surface and uses the same two drink geometries',async()=>{
  const T=await import('../live2d/node_modules/three/build/three.module.js');
  const {teaDrinks}=await import('./tea-drinks.mjs');
  const root=new T.Group();
@@ -138,7 +138,30 @@ test('the tea tray requires five real coplanar surface hits and uses the same tw
  const plan={chunk:'tea_room',player:{x:-44.65,z:-2.39}};
  wood.position.y-=.20;assert.equal(teaDrinks(T,root,plan),null);wood.position.y+=.20;
  const actual=teaDrinks(T,root,plan);assert.ok(actual);assert.equal(actual.visible,false);
+ assert.deepEqual(actual.slots,['table']);
  actual.set({version:2,picked:3,table:true,myDrink:'yuzu',friendDrink:'peach'});assert.equal(actual.visible,true);
- assert.equal(root.getObjectByName('WanderDrinksTray').children.filter(o=>o.isGroup).length,2);
+ assert.equal(root.getObjectByName('WanderDrinksTray').children.filter(o=>/^WanderTray(Player|Partner)$/.test(o.name)).length,2);
  actual.set({version:2,picked:1,table:true,myDrink:'yuzu',friendDrink:'peach'});assert.equal(actual.visible,false);
+});
+
+
+
+test('a cabinet and table move the original purchased inventory in one reversible write',async()=>{
+ const {drinkDisplay,setDrinksDisplay}=await import('./street-stop.mjs');
+ const storage=store(),original={version:2,location:'vending_stop',myDrink:'yuzu',friendDrink:'peach',picked:3};
+ storage.setItem(STOP_KEY,JSON.stringify({...original,table:true}));const base={storage,plan:{chunk:'tea_room',interior:[0,5,0,5],
+  player:{x:1,z:2},partner:{x:4,z:4}},view:snapshot,chapter:4,loaded:['tea_room'],ready:['table','cabinet']};
+ assert.equal(drinkDisplay(parseStopRecord(storage.getItem(STOP_KEY))),'table');
+ assert.equal(setDrinksDisplay({...base,slot:'cabinet',ready:['table']}).status,'blocked');
+ assert.equal(setDrinksDisplay({...base,slot:'untrusted'}).status,'blocked');
+ assert.equal(setDrinksDisplay({...base,slot:'cabinet',view:{...snapshot,player:{...snapshot.player,moving:true}}}).status,'blocked');
+ const broken={getItem:storage.getItem,setItem(){throw Error('locked');}};
+ assert.throws(()=>setDrinksDisplay({...base,storage:broken,slot:'cabinet'}),/locked/);
+ assert.equal(drinkDisplay(parseStopRecord(storage.getItem(STOP_KEY))),'table');
+ assert.deepEqual(setDrinksDisplay({...base,slot:'cabinet'}),{status:'moved',record:{...original,display:'cabinet'}});
+ assert.equal(drinkDisplay(parseStopRecord(storage.getItem(STOP_KEY))),'cabinet');
+ assert.equal(redeemStamp({...ready,storage,pickup:true}).record.display,'cabinet');
+ assert.deepEqual(setDrinksDisplay({...base,slot:null}),{status:'packed',record:original});
+ assert.equal(drinkDisplay(parseStopRecord(storage.getItem(STOP_KEY))),null);
+ assert.equal(drinkDisplay(parseStopRecord(JSON.stringify({...original,picked:1,display:'cabinet'}))),null);
 });
