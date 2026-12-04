@@ -1,4 +1,5 @@
 const outings=[
+ ['parcelRoute','街角接力送包','从老屋取蓝布包，在路口交接，再把它送到贩卖机旁。','送件回执 · 可再玩','parcel'],
  ['photoRoute','街灯合影','在街灯下各站一边，拍一张真正的双人合影。','照片 · 漫游章','photo'],
  ['teaRoute','西边茶间','坐在同一张木桌旁，选两杯茶，试不同的搭配。','双人茶谱','tea'],
  ['metroRoute','地铁西口','分开认路，再到西口汇合。','双人车票','metro'],
@@ -76,3 +77,4 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo}){
   dialog.showModal();
  }};
 }
+
