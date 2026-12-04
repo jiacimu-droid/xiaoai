@@ -1,5 +1,6 @@
 import {createWalkSurface} from './world-core.mjs';
 
+export const STOP_ROLES=Object.freeze(['player','companion']);
 export const STOP_KEY='wander-vending-stamp-v1';
 const ID='vending_stop';
 export const DRINKS=Object.freeze({
@@ -30,7 +31,8 @@ export function stopState(plan,snapshot,{chapter,photo,record,loaded=[]}){
  const player=at(snapshot.player,plan.player),partner=at(snapshot.companion,plan.partner);
  const nearby=gap(snapshot.player,plan.player)<3.2;
  const ready=loaded.includes(ID);
- return {player,partner,nearby,ready,hasStamp:photo&&!record,spent:!!record,
+ const waiting=record?.version===2&&record.picked!==3;
+ return {player,partner,nearby,ready,waiting,canPick:!!(waiting&&player&&ready),hasStamp:photo&&!record,spent:!!record,
          canTrade:player&&partner&&ready&&photo&&!record};
 }
 
@@ -39,19 +41,39 @@ export function parseStopRecord(raw){
  if(typeof raw!=='string'||raw.length>512)return null;
  try{
   const r=JSON.parse(raw);
-  return r?.version===1&&r.location===ID&&goodDrink(r.myDrink)&&goodDrink(r.friendDrink)
-   ? {version:1,location:ID,myDrink:r.myDrink,friendDrink:r.friendDrink}:null;
+  if(r?.location!==ID||!goodDrink(r.myDrink)||!goodDrink(r.friendDrink))return null;
+  const {version,location,myDrink,friendDrink}=r;
+  if(version===1)return {version,location,myDrink,friendDrink};
+  if(version===2&&Number.isInteger(r.picked)&&r.picked>=0&&r.picked<=3)
+   return {version,location,myDrink,friendDrink,picked:r.picked};
+  return null;
  }catch{return null;}
 }
-export function redeemStamp({storage,plan,snapshot,chapter,photo,loaded,myDrink,friendDrink}){
+export function redeemStamp({storage,plan,snapshot,chapter,photo,loaded,myDrink,friendDrink,pickup=false}){
  const existing=parseStopRecord(storage.getItem(STOP_KEY));
  if(existing)return {status:'recorded',record:existing};
  if(!goodDrink(myDrink)||!goodDrink(friendDrink))return {status:'choose'};
  const state=stopState(plan,snapshot,{chapter,photo,record:existing,loaded});
  if(!state?.canTrade)return {status:'blocked'};
- const record={version:1,location:plan.id,myDrink,friendDrink};
+ const payload={location:plan.id,myDrink,friendDrink};
+ const record=pickup?{version:2,...payload,picked:0}:{version:1,...payload};
  // No independent currency counter to get out of sync after a storage error.
  // A durable receipt both grants the drinks and marks this stamp spent.
  storage.setItem(STOP_KEY,JSON.stringify(record));
  return {status:'redeemed',record};
+}
+
+// The same receipt tracks the used stamp, staged items and who each one is
+// reserved for. A retry can never issue a new receipt or duplicate a drink.
+export function collectDrink({storage,plan,snapshot,chapter,loaded,pickupReady,role}){
+ const record=parseStopRecord(storage.getItem(STOP_KEY));
+ const i=STOP_ROLES.indexOf(role);
+ if(i<0||record?.version!==2)return {status:'blocked',record};
+ const bit=1<<i;
+ if(record.picked&bit)return {status:'recorded',record};
+ if(!pickupReady||!stopState(plan,snapshot,{chapter,record,loaded})?.canPick)
+  return {status:'blocked',record};
+ const next={...record,picked:record.picked|bit};
+ storage.setItem(STOP_KEY,JSON.stringify(next));
+ return {status:'picked',record:next};
 }

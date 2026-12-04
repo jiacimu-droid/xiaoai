@@ -52,3 +52,57 @@ test('storage failure cannot take the stamp or make a receipt appear',()=>{
  const offer=roleOptions(2,manifest.layout.nodes,[],4,plan.partner.id);
  assert.equal(offer.find(x=>x.id==='street').node,plan.partner.id);
 });
+
+test('the actual pickup path survives partial collection, cannot reissue the stamp, and never silently converts a v1 receipt',async()=>{
+ const {collectDrink}=await import('./street-stop.mjs');
+ const storage=store(),context={...ready,storage,pickupReady:true};
+ const legacy=redeemStamp({...context,pickup:false});
+ assert.equal(collectDrink({...context,role:'player'}).status,'blocked');
+ assert.equal(redeemStamp({...context,pickup:true}).record.version,1);
+ assert.deepEqual(parseStopRecord(storage.getItem(STOP_KEY)),legacy.record);
+ const fresh=store();
+ const pending=redeemStamp({...context,storage:fresh,pickup:true}).record;
+ assert.equal(pending.picked,0);
+ assert.equal(collectDrink({...context,storage:fresh,pickupReady:false,role:'player'}).status,'blocked');
+ assert.equal(collectDrink({...context,storage:fresh,role:'player',loaded:[]}).status,'blocked');
+ assert.equal(collectDrink({...context,storage:fresh,role:'player',snapshot:{...snapshot,player:{...snapshot.player,moving:true}}}).status,'blocked');
+ assert.equal(collectDrink({...context,storage:fresh,role:'buyer'}).status,'blocked');
+ const first=collectDrink({...context,storage:fresh,role:'player'});
+ assert.equal(first.record.picked,1);
+ assert.equal(collectDrink({...context,storage:fresh,role:'player'}).status,'recorded');
+ assert.equal(redeemStamp({...context,storage:fresh,pickup:true}).record.picked,1);
+ const broken={getItem:fresh.getItem,setItem(){throw Error('no space');}};
+ assert.throws(()=>collectDrink({...context,storage:broken,role:'companion'}),/no space/);
+ assert.equal(parseStopRecord(fresh.getItem(STOP_KEY)).picked,1);
+ assert.equal(collectDrink({...context,storage:fresh,role:'companion',photo:false}).record.picked,3);
+ assert.equal(parseStopRecord(fresh.getItem(STOP_KEY).replace('"picked":3','"picked":4')),null);
+});
+
+test('two separate cans appear on the calibrated cabinet, only targetable once staged, never on an unknown model',async()=>{
+ const T=await import('../live2d/node_modules/three/build/three.module.js'),{vendingItems}=await import('./vending-items.mjs');
+ const root=new T.Group(),machine=new T.Group();machine.name='Box580';root.add(machine);
+ const glass=new T.Mesh(new T.BoxGeometry(.636,.1842,.0734),new T.MeshBasicMaterial());
+ glass.material.name='Street_M_plastic_seethrough';glass.position.set(57.6686,.86535,10.2237);machine.add(glass);
+ root.updateMatrixWorld(true);
+ const stop={x:57.75,z:10.02};
+ assert.equal(vendingItems(T,root,{...stop,x:stop.x+1}),null);
+ let cabinet=vendingItems(T,root,stop);assert.ok(cabinet);
+ const r={version:2,location:'vending_stop',myDrink:'yuzu',friendDrink:'peach',picked:0};
+ cabinet.set(r);assert.equal(cabinet.count(),2);
+ cabinet.frame(.2);assert.equal(cabinet.picks(),0);
+ cabinet.frame(.22);assert.equal(cabinet.picks(),1);
+ cabinet.frame(.35);assert.equal(cabinet.picks(),3);
+ const camera=new T.PerspectiveCamera(45,568/320,.1,90);cabinet.aim(camera);
+ camera.updateMatrixWorld(true);root.updateMatrixWorld(true);
+ const rect={left:0,right:568,width:568,top:0,bottom:320,height:320};
+ const [pocket]=root.children.filter(o=>o.name==='WanderVendingPickup');
+ const [left,right]=pocket.children.filter(o=>o.isGroup);
+ const ui=group=>{const pt=group.getWorldPosition(new T.Vector3());pt.y+=.069;pt.project(camera);return [(1+pt.x)*284,(1-pt.y)*160];};
+ assert.equal(cabinet.pick(camera,rect,...ui(left)),'player');
+ assert.equal(cabinet.pick(camera,rect,...ui(right)),'companion');
+ assert.equal(cabinet.pick(camera,rect,0,0),null);
+ cabinet.set({...r,picked:1});assert.equal(cabinet.count(),1);
+ assert.equal(cabinet.pick(camera,rect,...ui(left)),null);
+ cabinet.set({...r,picked:3});assert.equal(cabinet.count(),0);
+ assert.equal(pocket.getObjectByName('WanderPickupLip').visible,false);
+});

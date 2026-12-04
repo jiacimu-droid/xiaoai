@@ -1,3 +1,5 @@
+import {stopPlan} from './street-stop.mjs';
+import {vendingItems} from './vending-items.mjs';
 import {handholdStation,handholdState} from './handhold.mjs';
 import {bindHoldingArms,createHandPose} from './hand-pose.mjs';
 import {bindWalkingLegs,createLegPose} from './leg-pose.mjs';
@@ -74,6 +76,20 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     handPhase="idle";handMix=0;handTime=0;handPose.reset();legPose?.clearFrame();
   }
   let closed=false,ready=false,time=0,active=0;
+  const vending=stopPlan(manifest);
+  let vendingOrder=null,vendingFocus=false,vendingFramed=false;
+  const getVending=()=>records.get(vending?.id)?.vending;
+  const vendingAt=(p)=>vending&&p&&!p.moving&&p.target===null&&Math.hypot(p.x-vending.player.x,p.z-vending.player.z)<.53;
+  function setVending(order){vendingOrder=order;getVending()?.set(order);}
+  function inspectVending(on){
+    vendingFocus=!!(on&&vendingOrder?.version===2&&vendingOrder.picked!==3&&getVending()&&vendingAt(world.snapshot().player));
+    vendingFramed=false;
+    return vendingFocus;
+  }
+  function pickVending(clientX,clientY){
+    if(!vendingFramed||!vendingFocus||!vendingAt(world.snapshot().player))return null;
+    return getVending()?.pick(camera,renderer.domElement.getBoundingClientRect(),clientX,clientY)??null;
+  }
   let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05,glance=null,seatLens=null;
   const hall=manifest.appearance?.metro?.chunk;
   let pairedArcade=false,arcadeFramingSuppressed=false,arcadeFocus=null,renderedArcadeFocus=null;
@@ -252,6 +268,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
       rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
       flagShadows(rec.root,false);
+      if(rec.id===vending?.id){
+        rec.vending=vendingItems(THREE,rec.root,vending);
+        rec.vending?.set(vendingOrder);
+      }
       if(rec.id===south?.chunk&&south.lamps.length===3&&south.panels.length===2){
         rec.root.updateMatrixWorld(true);rec.southMeshes={};
         SOUTH_FIXTURES.forEach((name,i)=>{
@@ -503,6 +523,13 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       camera.lookAt(x,1.63,south.left.z+.88);
       readingActor=null;
     }
+    const vend=getVending();
+    vend?.frame(dt);
+    vendingFramed=false;
+    if(vendingFocus){
+      if(!vend||!vendingAt(snap.player))inspectVending(false);
+      else{vend.aim(camera);readingActor=actors.get('player')?.root;vendingFramed=true;}
+    }
     if(!readingActor)renderer.render(scene,camera);
     else{
       const visible=readingActor.visible;readingActor.visible=false;
@@ -520,7 +547,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     teaFocus=pos;return true;
   }
   function leaveTeaFocus(){teaFocus=null;}
-  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
+  function status(){return {ready,closed,vendingReady:!!getVending(),vendingFocus,vendingCount:getVending()?.count()??0,vendingPicks:getVending()?.picks()??0,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     const shot=new THREE.PerspectiveCamera(photoLens(camera.aspect),camera.aspect,.10,110);
@@ -570,5 +597,5 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return !!glance;
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
-  return {start,frame,orbit,zoom,status,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,orbit,zoom,status,setVending,inspectVending,pickVending,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }

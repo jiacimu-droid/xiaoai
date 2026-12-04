@@ -8,7 +8,7 @@ import {makeWanderVoice} from '../../wander/voice-controls.mjs';
 import {createWanderMemory} from '../../wander/street-memory.mjs';
 import {createStreetStory} from '../../wander/street-story.mjs';
 import {MAIL_KEY,MAIL_NOTE_LIMIT,mailPlan,mailState,parseMail,fileMail} from '../../wander/street-mail.mjs';
-import {DRINKS,STOP_KEY,stopPlan,stopState,parseStopRecord,redeemStamp} from '../../wander/street-stop.mjs';
+import {DRINKS,STOP_KEY,stopPlan,stopState,parseStopRecord,redeemStamp,collectDrink,STOP_ROLES} from '../../wander/street-stop.mjs';
 import {photoPlan,photoLayout,photoState,photoFrame,photoRecord,parsePhoto,PHOTO_KEY} from '../../wander/street-photo.mjs';
 import {nextStreetPlan,nextStreetOpportunity,nearNextStreet} from '../../wander/next-street.mjs';
 import {handholdStation,handholdState,createHandholdInvitation,HOLD_ALTERNATIVES,WALK_ALTERNATIVES} from '../../wander/handhold.mjs';
@@ -761,6 +761,60 @@ if(config)try{
   }catch{teaMessage.hidden=false;teaMessage.textContent='这次没有存住，原相框和纪念册的照片都没改。';}
  };
  try{stopRecord=parseStopRecord(localStorage.getItem(STOP_KEY));}catch{}
+ runtime.setVending(stopRecord);
+ const pickup=document.createElement('section');
+ pickup.id='drinkPickup';pickup.hidden=true;pickup.setAttribute('aria-label','贩卖机取货口');
+ pickup.innerHTML='<p role="status"></p><div><button type="button"></button><button type="button"></button><button type="button">稍后回来</button></div>';
+ const pickupMessage=pickup.querySelector('p');
+ const [takeMine,takeFriend,leavePickup]=pickup.querySelectorAll('button');
+ const pickupStyle=document.createElement('style');
+ pickupStyle.textContent=`
+ #drinkPickup {position:fixed;z-index:10;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:94vw;width:max-content;padding:6px 9px;border-radius:13px;background:#232924ec;color:#fff3dc;text-align:center}
+ #drinkPickup p{margin:1px 0 5px;font-size:13px} #drinkPickup div{display:flex;gap:5px;justify-content:center;flex-wrap:wrap}
+ #drinkPickup button{padding:5px 9px;min-height:38px;background:#383e36;border-color:#cbae7e;color:#fff3dc}
+ body[data-vending-focus="true"] .hud{visibility:hidden}
+ `;
+ document.head.append(pickupStyle);document.body.append(pickup);
+ let pickupTap=null;
+ function focusPickup(on){
+  pickupTap=null;
+  if(!on)runtime.inspectVending(false);
+  else{stopMetroGlance();stopDrive();cancelHands(true);runtime.inspectVending(true);}
+  updatePickup(runtime.status());
+ }
+ function updatePickup({vendingFocus,vendingCount,vendingPicks}){
+  const focus=!!vendingFocus;
+  document.body.dataset.vendingFocus=String(focus);
+  document.body.dataset.vendingCount=String(vendingCount);
+  pickup.hidden=!focus;
+  if(!focus)return;
+  for(const [i,button] of [takeMine,takeFriend].entries()){
+   button.hidden=!!(stopRecord.picked&(1<<i));
+   button.disabled=!(vendingPicks&(1<<i));
+   button.textContent=(i?'替同伴留':'收好')+DRINKS[i?stopRecord.friendDrink:stopRecord.myDrink].title;
+  }
+ }
+ function takeDrink(role){
+  if(document.hidden||!runtime.status().vendingFocus)return;
+  const {view,side}=read(),v=runtime.status();
+  try{
+   const result=collectDrink({storage:localStorage,plan:stop,snapshot:view,chapter:side?.index,loaded:v.loaded,
+    pickupReady:!!(v.vendingPicks&(1<<STOP_ROLES.indexOf(role))),role});
+   if(result.status!=='picked')return;
+   stopRecord=result.record;runtime.setVending(stopRecord);
+   if(stopRecord.picked===3){focusPickup(false);stopIntent=false;showBook('stop');}
+   else pickupMessage.textContent='还剩一罐。走开也会留着。';
+  }catch{pickupMessage.textContent='刚才没存住，饮品还在。可以再拿一次。';}
+  updateHUD();
+ }
+ takeMine.onclick=()=>takeDrink('player');takeFriend.onclick=()=>takeDrink('companion');
+ leavePickup.onclick=()=>focusPickup(false);
+ addEventListener('keydown',event=>{if(event.key==='Escape'&&runtime.status().vendingFocus)focusPickup(false);});
+ function openPickup(){
+  pickupMessage.textContent='点取货口里的饮品，或用下方按钮收好。';
+  focusPickup(true);
+ }
+
  function nearStop(view,chapter){
   return stopState(stop,view,{chapter,photo:!!album,record:stopRecord,loaded:runtime.status().loaded});
  }
@@ -789,6 +843,13 @@ if(config)try{
   if(showReceipt){
    $('#bookMyDrink').textContent=DRINKS[stopRecord.myDrink].title;
    $('#bookFriendDrink').textContent=DRINKS[stopRecord.friendDrink].title;
+   if(stopRecord.version===2){
+    $('#bookMyDrink').closest('dl').nextElementSibling.textContent=stopRecord.picked===3?'两罐都已取出。留给同伴的还没打开。':'还有饮品没取。在贩卖机前可以回来拿，不用再花漫游章。';
+    for(const [i,id] of ['bookMyDrink','bookFriendDrink'].entries()){
+     const line=$('#'+id);
+     if(!(stopRecord.picked&(1<<i))){line.textContent+=' · 待领取';}
+    }
+   }
   }
   showStory.hidden=!show&&!showReceipt&&!showLetter&&!showMetro;showMail.hidden=showLetter||!mailRecord;showPhoto.hidden=show||!album;showStop.hidden=showReceipt||!stopRecord;
   book.classList.toggle('photo',show||showLetter);
@@ -827,9 +888,15 @@ if(config)try{
  stopAction.onclick=()=>{
   stopDrive();showRoutes(false);
   const {view,side}=read(),status=nearStop(view,side?.index);
+  if(status?.waiting&&status.nearby&&runtime.status().vendingReady){
+   if(status.canPick)openPickup();else moveToStop('player');
+   return;
+  }
   if(status?.spent&&status.nearby){showBook('stop');return;}
   if(!status?.canTrade||book.open||shooting||vending.open||envelope.open)return;
   tradeStatus.hidden=true;
+  $('#vendingTitle').textContent='两份街角饮品';
+  $('#vendingTitle').nextElementSibling.textContent='合影得到的漫游章，可以给你们各换一份。';
   vending.showModal();
  };
  $('#leaveVending').onclick=()=>vending.close();
@@ -839,9 +906,12 @@ if(config)try{
   tradeStatus.hidden=false;
   try{
    const result=redeemStamp({storage:localStorage,plan:stop,snapshot:view,chapter:side?.index,photo:!!album,
-     loaded:runtime.status().loaded,myDrink:myDrink.value,friendDrink:friendDrink.value});
+     loaded:runtime.status().loaded,myDrink:myDrink.value,friendDrink:friendDrink.value,pickup:runtime.status().vendingReady});
    if(!result.record){tradeStatus.textContent=result.status==='choose'?'请先选好两瓶。':'两个人要在贩卖机旁停好，才能兑换。';return;}
-   stopRecord=result.record;stopIntent=false;vending.close();updateHUD();showBook('stop');
+   stopRecord=result.record;stopIntent=false;vending.close();runtime.setVending(stopRecord);
+   if(stopRecord.version===2&&stopRecord.picked!==3)openPickup();
+   else showBook('stop');
+   updateHUD();
   }catch{tradeStatus.textContent='刚才没存住，漫游章还在。可以再试一次。';}
  };
  function currentPhoto(){
@@ -923,6 +993,11 @@ if(config)try{
  // during movement, and a third finger can pinch without commandeering the stick.
  let cabinetTap=null;
  canvas.onpointerdown=e=>{
+  if(runtime.status().vendingFocus){
+   if(e.isPrimary&&e.button===0){pickupTap={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);}
+   else pickupTap=null;
+   return;
+  }
   if(e.button!==0)return;
   canvas.setPointerCapture(e.pointerId);
   const side=runtime.arcadeFocused(),view=side?currentArcade():null;
@@ -932,6 +1007,10 @@ if(config)try{
   pinch=separation();
  };
  canvas.onpointermove=e=>{
+  if(runtime.status().vendingFocus){
+   if(pickupTap&&Math.hypot(e.clientX-pickupTap.x,e.clientY-pickupTap.y)>9)pickupTap=null;
+   return;
+  }
   if(!points.has(e.pointerId))return;
   if(cabinetTap){
    if(Math.hypot(e.clientX-cabinetTap.x,e.clientY-cabinetTap.y)<=9)return;
@@ -944,14 +1023,22 @@ if(config)try{
  };
  const endCamera=e=>{if(!points.delete(e.pointerId))return;point=points.size===1?points.values().next().value:null;pinch=separation();};
  canvas.onpointerup=e=>{
+  if(runtime.status().vendingFocus){
+   const tap=pickupTap;pickupTap=null;
+   if(tap?.id===e.pointerId&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=9){
+    const role=runtime.pickVending(e.clientX,e.clientY);
+    if(role)takeDrink(role);
+   }
+   return;
+  }
   const tap=cabinetTap;cabinetTap=null;endCamera(e);
   if(!tap||arcadeGame!==tap.game||tap.id!==e.pointerId||Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>9||
      (tap.side==='right'&&!arcadeLocal))return;
   const key=runtime.pickArcade(tap.side,e.clientX,e.clientY);
   if(key!==null)pressArcade(tap.side,key,tap.turn);
  };
- canvas.onpointercancel=canvas.onlostpointercapture=e=>{cabinetTap=null;endCamera(e);};
- canvas.addEventListener('wheel',e=>{e.preventDefault();runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{cabinetTap=null;pickupTap=null;endCamera(e);};
+ canvas.addEventListener('wheel',e=>{e.preventDefault();if(!runtime.status().vendingFocus)runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
  stick.onpointerdown=e=>{
   if(e.button!==0||stickId!==null||book.open||vending.open||envelope.open||consent.open)return;
   const rect=stick.getBoundingClientRect(),radius=Math.max(15,rect.width*.34);
@@ -1050,10 +1137,10 @@ if(config)try{
  $('#sprint').onclick=()=>{running=!running;$('#sprint').setAttribute('aria-pressed',String(running));for(const role of ['player','companion'])runtime.command(role,{type:running?'run':'walk'});};
  $('#zoomIn').onclick=()=>runtime.zoom(-.9);$('#zoomOut').onclick=()=>runtime.zoom(.9);
  const compass={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
- addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
+ addEventListener('keydown',e=>{if(compass[e.key]&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){if(tasting.menu.open)tasting.menu.close();if(stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
  southUI=mountSouthStreet({plan:southPlan(config),runtime,read,unlocked:()=>eastRecord.done,select,native,session,voice,roleNotice,
   beforeWalk(){stopDrive();cancelHands(true);runtime.inspectEast();stopMetroGlance();},
   hideRoutes:()=>showRoutes(false),openBook(){showBook('story');}});
@@ -1114,9 +1201,10 @@ if(config)try{
    !mailStatus.partner?'在信箱前等同伴到旁边。':!mailStatus.ready?'等门前街景载入。':'都到了，把这张合影留给未来的你们。';
   stopRoute.hidden=!stopStatus;
   stopAction.hidden=!stopOn||!(stopStatus?.canTrade||(stopStatus?.spent&&stopStatus.nearby));
-  if(!stopAction.hidden)stopAction.textContent=stopStatus.spent?'看小票':'挑饮品';
+  updatePickup(status);
+  if(!stopAction.hidden)stopAction.textContent=stopStatus.waiting&&status.vendingReady?'去取饮品':stopStatus.spent?'看小票':'挑饮品';
   stopHelp.hidden=!stopOn||!stopStatus?.player||!stopStatus.hasStamp||stopStatus.partner;
-  const stopGoal=!stopStatus?'':stopStatus.spent?'两瓶饮品的小票已经收进纪念册。':
+  const stopGoal=!stopStatus?'':stopStatus.waiting?'饮品在贩卖机取货口，走开也会留着。':stopStatus.spent?'两瓶饮品的小票已经收进纪念册。':
     !stopStatus.hasStamp?'先在街灯下留一张合影，就有一枚漫游章。':
     !stopStatus.player?'去贩卖机前的小圈。':!stopStatus.partner?'你到了，等同伴站到旁边。':
     !stopStatus.ready?'都到齐了，等贩卖机加载好。':'都到了，给你们挑两瓶饮品吧。';
