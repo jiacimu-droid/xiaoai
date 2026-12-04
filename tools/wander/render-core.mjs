@@ -41,6 +41,7 @@ function chunkDistance2(bounds,point){
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
 import {RECORD,inRecordShop} from './record-shop.mjs';
+import {lockPackScenery} from './static-scenery.mjs';
 
 export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},frameTheatre=()=>false,bedroomRest=null,homeMeal=null,roomCamera=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
   if(!THREE||!renderer||!scene||!camera||!loader||!world)throw new Error("Missing renderer dependency");
@@ -360,6 +361,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
       rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
       flagShadows(rec.root,false);
+      lockPackScenery(rec.id,rec.url,gltf);
       if(rec.id===vending?.id){
         rec.vending=vendingItems(THREE,rec.root,vending);
         rec.vending?.set(vendingOrder);

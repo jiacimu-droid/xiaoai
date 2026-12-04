@@ -1,3 +1,4 @@
+import {lockSceneryMatrices} from './static-scenery.mjs';
 import {buildRecordShop} from './record-shop-scene.mjs';
 import {createRecordAudio} from './record-audio.mjs';
 import {inRecordShop,knownRecord,recordReady} from './record-shop.mjs';
@@ -74,7 +75,12 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   const sky=createStreetSky(THREE,tone);
   scene.add(sky.mesh);
   const promenade=manifest.layout.riverWalk?buildRiverWalk(THREE):null;
-  if(promenade)scene.add(promenade.group);
+  if(promenade){
+    scene.add(promenade.group);
+    // Water animates in its shader; the bridge, lights' meshes and ground
+    // remain fixed. Visibility and material changes still work normally.
+    lockSceneryMatrices(promenade.group);
+  }
   const readingRoom=manifest.layout.riverHome?buildHomeRoom(THREE,manifest.layout.bedroom):null;
   if(readingRoom)scene.add(readingRoom.group);
   const homeMeal=manifest.layout.homeMeal?buildHomeMeal(THREE):null;
