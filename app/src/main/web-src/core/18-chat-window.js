@@ -12,6 +12,8 @@ if(!isFinite(idx)||idx<0||idx>=chars.length){
 }
 var c=chars[idx];
 cur=c;
+xaHistoryEnd=null;
+xaRenderedChat=null;
 try{c.unread=0}catch(e){}
 try{save()}catch(e){}
 try{renderChars();renderContacts()}catch(e){}
@@ -47,6 +49,32 @@ function setTimeDisplayMode(mode){
 }
 
 let xaRenderedChat=null;
+// Keep the data/model history intact; only the DOM is paginated.
+const XA_CHAT_PAGE_SIZE=80;
+let xaHistoryEnd=null;
+const xaParsedLegacyText=new WeakMap();
+function xaChatPageBounds(count,end){
+ const stop=end===null?count:Math.min(count,Math.max(0,end));
+ return {start:Math.max(0,stop-XA_CHAT_PAGE_SIZE),end:stop};
+}
+function xaChatHistoryPage(direction){
+ if(!cur||!cur.msgs)return;
+ const count=cur.msgs.length, page=xaChatPageBounds(count,xaHistoryEnd);
+ if(direction==='older'){
+  if(!page.start)return;
+  xaHistoryEnd=page.start;
+ }else if(direction==='newer'){
+  if(page.end>=count)return;
+  const next=Math.min(count,page.end+XA_CHAT_PAGE_SIZE);
+  xaHistoryEnd=next===count?null:next;
+ }else if(direction==='latest')xaHistoryEnd=null;
+ else return;
+ renderMsgs(direction);
+}
+function xaOpenChatFile(idx){
+ const m=cur&&cur.msgs&&cur.msgs[idx];
+ if(m&&m.type==='file'&&m.content)downloadOrOpenFile(m.content.name,m.content.data);
+}
 function xaRefreshChatOnResume(){
  if(document.hidden||typeof cur==='undefined'||!cur||!document.getElementById('chat')?.classList.contains('on'))return;
  const msgs=cur.msgs||[], last=msgs[msgs.length-1];
@@ -55,10 +83,17 @@ function xaRefreshChatOnResume(){
  if(stale)renderMsgs();
 }
 window.xaRefreshChatOnResume=xaRefreshChatOnResume;
-function renderMsgs(){
+function renderMsgs(position){
 try{respNeed();}catch(e){}
 try{setTimeout(cmpQQSync,120);}catch(e){}
 const M=document.getElementById('msgs');if(!cur.msgs)cur.msgs=[];
+if(!M)return;
+const sameChat=!!xaRenderedChat&&xaRenderedChat.c===cur;
+const previousTop=M.scrollTop;
+const wasAtBottom=M.scrollHeight-M.clientHeight-previousTop<80;
+const incomingLast=cur.msgs[cur.msgs.length-1];
+const sentNewMessage=sameChat&&cur.msgs.length>xaRenderedChat.count&&incomingLast!==xaRenderedChat.last&&incomingLast&&incomingLast.role==='u';
+if(!sameChat||sentNewMessage)xaHistoryEnd=null;
 /* 機主在好友抽屜點了「語音不發」之後：舊的語音條一律降回文字，
    也不准這段就地轉換再把 [語音] 文字還魂成語音條（v1197 的漏網之魚就是它） */
 const __vOff=(function(){try{return DB.get('voiceFreq','normal')==='off'}catch(e){return false}})();
@@ -67,11 +102,14 @@ try{
  let _ch=false;const _o=[];
  cur.msgs.forEach(m=>{
   if(!__vOff&&m&&m.type==='text'&&m.role!=='u'&&m.content){/* v1214：原本寫成 _vOff（沒這個變數），整段就地轉換直接被 ReferenceError 吞掉 */
+   // A plain legacy bubble need not be reparsed on every DOM refresh.
+   if(xaParsedLegacyText.get(m)===m.content){_o.push(m);return;}
    const pp=parseReply(m.content);
    if(pp.length>1||(pp[0]&&pp[0].type!=='text')){
     pp.forEach((x,xi)=>_o.push({replyBatch:m.replyBatch,role:'a',type:x.type,content:x.content,time:m.time,quote:m.quote,tr:m.tr,think:xi===0?m.think:undefined,thinkOpen:xi===0?m.thinkOpen:undefined}));/* v1214：拆成多條時想法掛在第一條，不再憑空消失 */
     _ch=true;return;
    }
+   xaParsedLegacyText.set(m,m.content);
   }
   _o.push(m);
  });
@@ -83,7 +121,13 @@ const defaultTime = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2
 let lastRenderedCenterTime = '';
 const timeMode = cur.timeDisplay || 'center';
 
-M.innerHTML=cur.msgs.map((m,i)=>{
+const page=xaChatPageBounds(cur.msgs.length,xaHistoryEnd);
+if(page.end===cur.msgs.length)xaHistoryEnd=null;
+const historyButton=(direction,label)=>`<button type="button" class="btn ghost" style="width:auto;max-width:100%;font-size:12px" onclick="xaChatHistoryPage('${direction}')">${label}</button>`;
+const olderHtml=page.start>0?`<div style="display:flex;justify-content:center;padding:8px 0">${historyButton('older','查看更早消息')}</div>`:'';
+const newerHtml=page.end<cur.msgs.length?`<div style="display:flex;justify-content:center;flex-wrap:wrap;gap:8px;padding:8px 0">${historyButton('newer','查看较新消息')}${historyButton('latest','返回最新消息')}</div>`:'';
+M.innerHTML=olderHtml+cur.msgs.slice(page.start,page.end).map((m,offset)=>{
+const i=page.start+offset;
 const msgTime = m.time || defaultTime;
 if(__vOff&&m&&m.role!=='u'){
  if(m.type==='voice'){m={role:'a',type:'text',content:m.content,time:m.time,quote:m.quote,tr:m.tr,think:m.think,thinkOpen:m.thinkOpen};}
@@ -114,10 +158,10 @@ else if(m.type==='task'){
 }
 else if(m.type==='sticker'){
   const s=stickers.find(x=>x.name===m.content);
-  inner=s?`<div class="bub stk"><img src="${s.url}"></div>`:`<div class="bub">[表情:${m.content}]</div>`;
+  inner=s?`<div class="bub stk"><img loading="lazy" decoding="async" src="${s.url}"></div>`:`<div class="bub">[表情:${m.content}]</div>`;
 }
 else if(m.type==='image'){
-  inner=`<div class="card-img"><img src="${m.content}"></div>`;
+  inner=`<div class="card-img"><img loading="lazy" decoding="async" src="${m.content}"></div>`;
 }
 else if(m.type==='voice'){
   const dur = Math.min(60, Math.max(2, Math.round((m.content||'').length * 0.4)));
@@ -168,7 +212,7 @@ else if(m.type==='location'){
   inner='<div class="bub loc-bub" onclick="openLocPreview(' + i + ')"><div class="card-loc"><div class="loc-map"><div class="loc-park"></div><div class="loc-pulse"></div><span class="loc-pin">📍</span></div><div class="loc-info"><div class="loc-t">' + esc(m.content.title) + '</div><div class="loc-d">' + esc(m.content.desc) + '</div><div class="loc-go">查看 ›</div></div></div></div>';
 }
 else if(m.type==='file'){
-  inner=`<div class="card-file" onclick="downloadOrOpenFile('${jesc(m.content.name)}','${m.content.data||''}')">
+  inner=`<div class="card-file" onclick="xaOpenChatFile(${i})">
     <div class="f-icon">${getFileIcon(m.content.ext||'')}</div>
     <div>
       <div class="f-name">${esc(m.content.name)}</div>
@@ -211,12 +255,14 @@ return`${centerTimeHtml}<div class="m ${m.role}" data-idx="${i}" oncontextmenu="
   <div class="mav${__af}" ${avClick}>${av}</div>
   <div class="m-body">${inner}${sideTimeHtml}${readStatusHtml}</div>
 </div>`;
-}).join('');
+}).join('')+newerHtml;
 try{cxScan(M);}catch(e){}
-if(cur._typing){
+if(cur._typing&&page.end===cur.msgs.length){
  M.insertAdjacentHTML('beforeend','<div class="m a"><div class="mav'+afClassOf('a')+'">'+(cur.avatar?`<img src="${cur.avatar}">`:(cur.name||'?').slice(0,1))+'</div><div class="bub typing-bub"><i></i><i></i><i></i></div></div>');
 }
-M.scrollTop=M.scrollHeight;
+if(position==='newer'&&xaHistoryEnd!==null)M.scrollTop=0;
+else if(position==='older'||position==='latest'||!sameChat||sentNewMessage||(xaHistoryEnd===null&&wasAtBottom))M.scrollTop=M.scrollHeight;
+else M.scrollTop=previousTop;
 xaRenderedChat={c:cur,count:cur.msgs.length,last:cur.msgs[cur.msgs.length-1],typing:!!cur._typing};
 }
 
