@@ -1,3 +1,4 @@
+import {RELAY_CHOICES} from '../../wander/parcel-invite.mjs';
 import {orienteerPlan,orienteerLayout} from '../../wander/south-orienteer.mjs';
 import {mountOrienteer} from '../../wander/south-orienteer-ui.mjs';
 import {relayPlan} from '../../wander/parcel-relay.mjs';
@@ -65,7 +66,7 @@ if(config)try{
  const session=String(Date.now())+'-'+Math.random().toString(36).slice(2,9);
  const memory=createWanderMemory(session);
  function invalidateCompanion(){
-  southUI?.interrupt();requestGeneration++;teaPending=null;stationPending=null;clearSeatPrep();cupInvite=null;cupPlay=null;runtime.cancelTeaCups();
+  southUI?.interrupt();parcelUI?.interrupt();requestGeneration++;teaPending=null;stationPending=null;clearSeatPrep();cupInvite=null;cupPlay=null;runtime.cancelTeaCups();
   eastPending=null;runtime.inspectEast();dropArcade();
   if((arrival?.tea||arrival?.east)&&runtime.snapshot().companion.target===arrival.node)runtime.command('companion',{type:'wait'});
   arrival=null;memory.cancelAction();voice.clear();cancelHands(true);
@@ -1007,7 +1008,7 @@ if(config)try{
  function applyDrive(){
   let x=analog.x,z=analog.z;for(const [dx,dz] of keys.values()){x+=dx;z+=dz;}
   const active=Math.hypot(x,z)>.01;
-  if(active&&!manual){stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
+  if(active&&!manual){parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
  }
@@ -1188,11 +1189,23 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
  southUI=mountSouthStreet({plan:southPlan(config),runtime,read,unlocked:()=>eastRecord.done,select,native,session,voice,roleNotice,
   beforeWalk(){stopDrive();cancelHands(true);runtime.inspectEast();stopMetroGlance();},
   hideRoutes:()=>showRoutes(false),openBook(){showBook('story');}});
- parcelUI=mountParcelRelay({doc:document,plan:relayPlan(config),runtime,read,hideRoutes:()=>showRoutes(false),notice:roleNotice,walk(who,id){
+ parcelUI=mountParcelRelay({doc:document,plan:relayPlan(config),runtime,read,hideRoutes:()=>showRoutes(false),notice:roleNotice,
+  roleChoice:window.WanderRoleNative?{
+   role:()=>select.value||null,
+   async choose(role,view){
+    const {stage,side}=read();
+    if(awaiting||document.hidden||role!==select.value||stage!==2||side?.index!==4)throw Error('本轮已取消');
+    const position=p=>({node:p.node,x:Math.round(p.x*100)/100,z:Math.round(p.z*100)/100});
+    awaiting=true;
+    try{return await native.call({type:'choose',role,session,stage,chapter:side.index,voiceForeground:true,
+     player:position(view.player),companion:position(view.companion),options:RELAY_CHOICES});}
+    finally{awaiting=false;}
+   }
+  }:null,walk(who,id){
   stopDrive();cancelHands(true);stopMetroGlance();runtime.leaveTeaFocus?.();focusPickup(false);
   if(who==='companion')invalidateCompanion();else runtime.command('companion',{type:'wait'});
   return runtime.command(who,{type:'move',node:id});
