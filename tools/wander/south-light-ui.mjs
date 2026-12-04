@@ -189,5 +189,6 @@ export function mountSouthStreet({plan,runtime,read,unlocked,select,native,sessi
   wires.forEach((b,i)=>{b.hidden=!manual;b.disabled=s.done||s.left===null||s.right!==null||!!s.message;b.setAttribute('aria-pressed',String(s.right===i));});
  }
  writeMemo();
- return {refresh,interrupt(){close(true);manual=false;earnedRole=null;writeMemo();},isOpen:()=>open};
+ return {refresh,interrupt(){close(true);manual=false;earnedRole=null;writeMemo();},isOpen:()=>open,hasSaved:()=>saved.mask===7};
 }
+

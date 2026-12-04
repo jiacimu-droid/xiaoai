@@ -5,6 +5,7 @@ import {createLanternWalk} from '../../wander/puzzle.mjs';
 import {firstWalk,mountFirstWalkHud} from '../../wander/first-walk.mjs';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from '../../wander/role-bridge.mjs';
 import {makeWanderVoice} from '../../wander/voice-controls.mjs';
+import {mountActivityBoard} from '../../wander/activity-board.mjs';
 import {createWanderMemory} from '../../wander/street-memory.mjs';
 import {createStreetStory} from '../../wander/street-story.mjs';
 import {MAIL_KEY,MAIL_NOTE_LIMIT,mailPlan,mailState,parseMail,fileMail} from '../../wander/street-mail.mjs';
@@ -1148,7 +1149,25 @@ if(config)try{
  const routes=$('#routes'),toggle=$('#routesToggle');
  function showRoutes(show){routes.hidden=!show;toggle.setAttribute('aria-expanded',String(show));}
  toggle.onclick=()=>{stopMetroGlance();stopDrive();showRoutes(routes.hidden);};
- explore.onclick=()=>{stopDrive();showRoutes(true);};
+ const activityBoard=mountActivityBoard(document,{menu:explore,read(){
+  const {side}=read(),status=runtime.status();
+  const available=Object.fromEntries(['photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute'].map(id=>{
+   const button=document.getElementById(id);
+   return [id,!!button&&(!button.hidden||id==='southRoute'&&!!southUI||id==='mailRoute'&&!!mail)&&!button.disabled];
+  }));
+  return {ready:status.ready&&status.loaded.length>0,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
+   earned:{photo:!!album,tea:!!teaBook.last,metro:metroRecord.done,east:eastRecord.done,arcade:arcadeSaved.plays>0,
+    south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord}};
+ },pickMain(){
+  const target=[guideMove,guideLocal,action].find(b=>!b.hidden&&!b.disabled);
+  (target??toggle).focus();
+ },goTo(id){
+  const control=document.getElementById(id);
+  if(!control||control.hidden||control.disabled)return;
+  if(actor!=='player')document.querySelector('[data-role="player"]').click();
+  control.click();
+ }});
+ explore.onclick=()=>{stopMetroGlance();stopDrive();showRoutes(false);activityBoard.open();};
  $('#hideHud').onclick=()=>{stopDrive();showRoutes(false);$('#chrome').classList.add('clean');runtime.mark(null);$('#restore').hidden=false;$('#restore').focus();};
  $('#restore').onclick=()=>{$('#chrome').classList.remove('clean');$('#restore').hidden=true;$('#hideHud').focus();updateHUD();};
  for(const b of controls){
@@ -1159,7 +1178,7 @@ if(config)try{
  $('#sprint').onclick=()=>{running=!running;$('#sprint').setAttribute('aria-pressed',String(running));for(const role of ['player','companion'])runtime.command(role,{type:running?'run':'walk'});};
  $('#zoomIn').onclick=()=>runtime.zoom(-.9);$('#zoomOut').onclick=()=>runtime.zoom(.9);
  const compass={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
- addEventListener('keydown',e=>{if(compass[e.key]&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
+ addEventListener('keydown',e=>{if(compass[e.key]&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
@@ -1399,7 +1418,7 @@ if(config)try{
   document.body.dataset.teaFocus=String(!!status.teaFocus);
   const teaMark=teaOn&&ts.indoors&&!ts.player?tea.player:teaOn&&ts.indoors&&!ts.partner?tea.partner:null;
   $('#goal').textContent=teaOn?teaGoal:arcadeOn?arcadeGoal:eastOn?eastGoal:metroOn?metroGoal:mailOn?mailGoal:stopOn?stopGoal:tripOn?tripGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(guideState?.hint??part?.label??puzzle.label(stage));
-  explore.hidden=part?.index!==4||teaOn||arcadeOn||eastOn||metroOn||mailOn||stopOn||tripOn||!!posing?.player;
+  explore.hidden=!status.ready||!status.loaded.length||!!arcadeGame||!!southUI?.isOpen();
   photoRoute.hidden=!posing;
   photoAction.hidden=!posing?.canShoot;
   photoHelp.hidden=!posing?.player||posing.partner;
@@ -1439,3 +1458,4 @@ if(config)try{
 }catch(e){$('#fault').hidden=false;$('#fault').textContent='加载失败：'+e.message;}
 }
 playLocalStreet();
+

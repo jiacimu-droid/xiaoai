@@ -1,0 +1,78 @@
+const outings=[
+ ['photoRoute','街灯合影','在街灯下各站一边，拍一张真正的双人合影。','照片 · 漫游章','photo'],
+ ['teaRoute','西边茶间','坐在同一张木桌旁，选两杯茶，试不同的搭配。','双人茶谱','tea'],
+ ['metroRoute','地铁西口','分开认路，再到西口汇合。','双人车票','metro'],
+ ['eastRoute','东广场街牌','分头查看两块街牌，把看到的记号拼起来。','明信片','east'],
+ ['arcadeRoute','双人街机','对着两台街机，找出都有的图案，连通三组灯。','纪念票 · 最佳成绩','arcade','east'],
+ ['southRoute','南街灯町','一个人选灯，另一个人看线路，合力点亮灯墙。','南街纪念页','south','east'],
+ ['stopRoute','街角贩卖机','用合影的漫游章换两罐饮品，可以带到茶间。','两罐饮品','stop','photo'],
+ ['mailRoute','老屋信箱','选一张合影、写一句话，封存给未来的你们。','一封可回看的信','mail','photo'],
+];
+export function activityChoices({chapter,available={},earned={}}){
+ if(chapter!==4)return [];
+ return outings.filter(([route])=>available[route]===true).map(([route,title,hint,reward,key,need])=>{
+  const locked=need&&!earned[need], unlock=need==='photo'?'photoRoute':'eastRoute';
+  const status=locked?(need==='photo'?'先拍一张街灯合影':'先完成东广场街牌'):
+   earned[key]?(key==='arcade'?'已留票 · 可以再玩':'已有记录'):'可以出发';
+  return {route,title,hint,reward,status,go:locked?(available[unlock]?unlock:null):route,
+   button:locked?(need==='photo'?'先去合影':'先找街牌'):'走过去'};
+ });
+}
+
+export function mountActivityBoard(doc,{menu,read,pickMain,goTo}){
+ const make=(tag,text,parent)=>{
+  const node=doc.createElement(tag);
+  if(text)node.textContent=text;
+  parent?.append(node);return node;
+ };
+ const css=make('style',`
+ #activityBoard{box-sizing:border-box;width:min(650px,93vw);max-height:90dvh;margin:auto;padding:12px 14px;overflow:auto;border:1px solid #9d8156;border-radius:12px;color:#fff1d6;background:#261f22}
+ #activityBoard::backdrop{background:#101321b5}
+ #activityBoard header{display:flex;gap:8px;justify-content:space-between;align-items:center;position:sticky;top:-12px;background:#261f22;padding:5px 0 8px;z-index:1}
+ #activityBoard h2,#activityBoard h3,#activityBoard p{margin:0}
+ #activityBoard h2{font-size:18px}
+ #activityBoard h3{font-size:14px}
+ #activityBoard p{font-size:12px;color:#eadac3;margin:4px 0}
+ #activityBoard small{display:block;color:#eec899;font-size:11px;margin-bottom:3px}
+ #activityBoard .boardList{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:7px}
+ #activityBoard article{min-width:0;border:1px solid #665141;border-radius:8px;padding:8px;background:#392e30}
+ #activityBoard button{min-height:36px}
+ #activityBoard article button{background:#ecbf80;color:#2e231d;font-weight:650}
+ `,doc.head);
+ const dialog=make('dialog',null,doc.body);dialog.id='activityBoard';
+ dialog.setAttribute('aria-labelledby','boardTitle');
+ const head=make('header',null,dialog);
+ make('h2','今天去哪玩',head).id='boardTitle';
+ const dismiss=make('button','返回街景',head);dismiss.autofocus=true;dismiss.onclick=()=>dialog.close();
+ const info=make('p',null,dialog),list=make('section',null,dialog);list.className='boardList';
+ function card({title,hint,status,reward,button,go}){
+  const row=make('article',null,list);
+  make('small',status,row);
+  make('h3',title,row);
+  make('p',hint,row);
+  if(reward)make('small',reward,row);
+  if(go){const link=make('button',button,row);link.onclick=()=>{
+   dialog.close();
+   if(go==='main')pickMain();else goTo(go);
+  };}
+ }
+ menu.textContent='玩什么';
+ doc.getElementById('routesToggle').textContent='路线';
+ menu.setAttribute('aria-haspopup','dialog');
+ menu.setAttribute('aria-controls','activityBoard');
+ doc.querySelector('.quick').append(menu);
+ return {dialog,open(){
+  if(dialog.open)return;
+  const state=read();list.replaceChildren();
+  if(!state.ready)return;
+  if(state.chapter!==4&&state.main){
+   info.textContent='第一章过后解锁更多漫游活动；你也可以先自由走走。';
+   card({title:'第一盏为你留的灯',hint:state.hint||'从两盏街灯开始，和同伴一起找回散落的信纸。',status:'故事进行中',reward:'开启纪念册',go:'main',button:'查看当前步骤'});
+  }else{
+   const choices=activityChoices(state);
+   info.textContent=choices.length?'选一件想做的事。人物会沿街走过去，不会传送。':'这版街区暂无其他活动，可以先自由探索。';
+   for(const item of choices)card(item);
+  }
+  dialog.showModal();
+ }};
+}
