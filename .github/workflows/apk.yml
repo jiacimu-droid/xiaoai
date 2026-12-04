@@ -89,6 +89,11 @@ jobs:
           npm install --prefix tools/live2d --ignore-scripts --no-audit --no-fund --no-package-lock
           npm run build --prefix tools/live2d
           test -s app/src/main/assets/live2d/renderer.js
+      - name: Prepare authorized Wander built-in assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/wander/prepare_distribution.py | tee -a "$GITHUB_STEP_SUMMARY"
       - run: gradle --no-daemon --stacktrace :app:assembleDebug
       - name: Verify and stage APK
         run: |
@@ -97,6 +102,8 @@ jobs:
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/35.0.0"
           apk=apk-artifacts/XiaoAi.apk
+          set -o pipefail
+          python3 tools/wander/prepare_distribution.py --verify-apk "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
           python3 - "$apk" <<'PY'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as z:
