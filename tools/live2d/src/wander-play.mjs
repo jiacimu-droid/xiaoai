@@ -1225,7 +1225,7 @@ if(config)try{
   walk(role,id){stopDrive();return runtime.command(role,{type:'move',node:id});}
  });
  tofuUI=mountTofuPostcard({doc:document,plan:storefront,runtime,read,notice:roleNotice,
-  unlocked:()=>!!southUI?.hasSaved(),hideRoutes:()=>{orienteerUI?.pause();parcelUI?.pause();showRoutes(false);},
+  unlocked:()=>eastRecord.done&&!!southUI?.hasSaved(),hideRoutes:()=>{orienteerUI?.pause();parcelUI?.pause();showRoutes(false);},
   walk(role,id){stopDrive();stopMetroGlance();cancelHands(true);if(role==='player')runtime.command('companion',{type:'wait'});else invalidateCompanion();return runtime.command(role,{type:'move',node:id});}
  });
  function updateHUD(){

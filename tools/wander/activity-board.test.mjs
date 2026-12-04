@@ -29,3 +29,14 @@ test('records unlock routes independently and replay never awards a receipt',()=
  assert.equal(lookup(after,'stopRoute').go,'stopRoute');
  assert.equal(lookup(after,'mailRoute').status,'已有记录');
 });
+test('the tofu outing guides a fresh post-story save to East Square before the locked South route',()=>{
+ const destinations={...available,tofuRoute:true};
+ const item=(earned,override=destinations)=>lookup(activityChoices({chapter:4,available:override,earned}),'tofuRoute');
+ assert.equal(item({}).go,'eastRoute');
+ assert.equal(item({south:true}).go,'eastRoute');
+ assert.match(item({}).status,/东广场.*南街/);
+ assert.equal(item({east:true}).go,'southRoute');
+ assert.equal(item({east:true,south:true}).go,'tofuRoute');
+ assert.equal(item({},{...destinations,eastRoute:false}).go,null);
+ assert.equal(item({},{...destinations,tofuRoute:false}),undefined);
+});

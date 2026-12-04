@@ -14,11 +14,16 @@ const outings=[
 export function activityChoices({chapter,available={},earned={}}){
  if(chapter!==4)return [];
  return outings.filter(([route])=>available[route]===true).map(([route,title,hint,reward,key,need])=>{
-  const locked=need&&!earned[need], unlock=need==='photo'?'photoRoute':need==='south'?'southRoute':'eastRoute';
-  const status=locked?(need==='photo'?'先拍一张街灯合影':need==='south'?'先一起点亮南街灯墙':'先完成东广场街牌'):
+  const locked=need&&(!earned[need]||need==='south'&&!earned.east);
+  // South itself is locked until the east-square outing is complete.
+  // Don't point a newly arrived player at a hidden South route.
+  const first=need==='south'&&!earned.east?'east':need;
+  const unlock=first==='photo'?'photoRoute':first==='south'?'southRoute':'eastRoute';
+  const status=locked?(first==='photo'?'先拍一张街灯合影':first==='south'?'先一起点亮南街灯墙':
+   need==='south'?'先找东广场街牌，再点亮南街灯墙':'先完成东广场街牌'):
    earned[key]?(key==='arcade'?'已留票 · 可以再玩':key==='orient'?'已有成绩 · 可以再跑':'已有记录'):'可以出发';
   return {route,title,hint,reward,status,go:locked?(available[unlock]?unlock:null):route,
-   button:locked?(need==='photo'?'先去合影':need==='south'?'先去灯町':'先找街牌'):'走过去'};
+   button:locked?(first==='photo'?'先去合影':first==='south'?'先去灯町':'先找街牌'):'走过去'};
  });
 }
 
