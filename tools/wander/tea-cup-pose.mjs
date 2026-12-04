@@ -1,5 +1,6 @@
 // Closed-form wrist overlay for the two calibrated seated characters.
 // Measured against the two standalone porcelain meshes and the real low table.
+import {TEAS,teaPair} from './tea-tasting.mjs';
 export const teaCupDuration = 4.2;
 const calibration = {
  player: {name:'Tea_cup',arm:1,originalX:-44.64,shoulder:[-45.2787,.8579,-1.3214],place:[-44.869,.692,-1.323],wrist:[-44.973,.737,-1.347],sip:[-45.217,.900,-1.468]},
@@ -24,8 +25,22 @@ export function teaCupObjects(T,scene,seats) {
  return Object.fromEntries(Object.entries(objects).map(([role,o])=>{
   const c=calibration[role],at=new T.Vector3(...c.place);
   o.position.copy(o.parent.worldToLocal(at.clone()));o.updateWorldMatrix(false,true);
-  return [role,{o,at,basePosition:o.position.clone(),baseRotation:o.quaternion.clone()}];
+  // The rim is at .072 and inner radius is .037 here in the authored bowl.
+  // The surface is part of the cup, not HUD color, and follows its pose.
+  const surface=new T.Mesh(new T.CircleGeometry(.0355,24),new T.MeshStandardMaterial({roughness:.43,metalness:0}));
+  surface.name='WanderTeaSurface';surface.rotation.x=-Math.PI/2;surface.position.y=.059;surface.visible=false;
+  o.add(surface);
+  return [role,{o,at,surface,basePosition:o.position.clone(),baseRotation:o.quaternion.clone()}];
  }));
+}
+export function colorTeaCups(cups,recipe){
+ const pair=teaPair(recipe);
+ for(const role of ['player','companion']){
+  const plate=cups?.[role]?.surface;
+  if(!plate)continue;
+  const id=pair?.[role];plate.visible=!!id;
+  if(id)plate.material.color.setHex(TEAS[id].color);
+ }
 }
 export function bindTeaCup(T,actor,cup) {
  const c=calibration[actor?.role],arm=c&&actor.arms?.[c.arm];

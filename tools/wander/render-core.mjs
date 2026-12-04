@@ -10,7 +10,7 @@ import {eastPlan,eastParked,eastPairLens} from './east-square.mjs';
 import {arcadePlan,inArcade,arcadeParked} from './arcade.mjs';
 import {SOUTH_FIXTURES,southPlan,southParked} from './south-lights.mjs';
 import {createArcadeDisplay} from './arcade-display.mjs';
-import {bindTeaCup,teaCupDuration,teaCupObjects} from './tea-cup-pose.mjs';
+import {bindTeaCup,teaCupDuration,teaCupObjects,colorTeaCups} from './tea-cup-pose.mjs';
 // Squared planar distance to the actual chunk footprint. Prefer the ground
 // at the player's feet over a distant backdrop already in the camera radius.
 function chunkDistance2(bounds,point){
@@ -126,21 +126,26 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   function beginTeaSeats(){
     return !!(canSeat()&&records.get(tea.chunk)?.status==="loaded"&&handPhase==="idle"&&world.beginTeaSeats?.());
   }
-  let teaCups=null,cupRun=null,cupSerial=0;
+  let teaCups=null,cupRun=null,cupSerial=0,tableTasting=null;
   const canCup=()=>world.teaSeatStatus?.().kind==="seated"&&!!teaCups&&
     ["player","companion"].every(role=>actors.get(role)?.seatAtRest);
   function finishTeaCups(completed){
     if(!cupRun)return;
     const {layers,id,shared}=cupRun;cupRun=null;
+    colorTeaCups(teaCups,tableTasting);
     for(const a of layers)a.reset();
     if(hasShadows)renderer.shadowMap.needsUpdate=true;
     onEvent({type:"tea-cups",id,completed,shared});
   }
-  function beginTeaCups(shared){
+  function setTableTasting(recipe){
+    tableTasting=recipe;if(!cupRun)colorTeaCups(teaCups,recipe);
+  }
+  function beginTeaCups(shared,tasting=null){
     if(closed||cupRun||!canCup())return null;
     const roles=shared?["player","companion"]:["player"];
     const layers=roles.map(role=>bindTeaCup(THREE,actors.get(role),teaCups[role]));
     if(layers.some(l=>!l))return null;
+    colorTeaCups(teaCups,tasting??tableTasting);
     cupRun={layers,id:++cupSerial,seconds:0,shared};return cupSerial;
   }
   function cancelTeaCups(){finishTeaCups(false);}
@@ -280,6 +285,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         rec.root.updateMatrixWorld(true);
         if(rec.id===tea?.chunk){
           teaCups=teaCupObjects(THREE,rec.root,manifest.layout.teaSeats);
+          colorTeaCups(teaCups,tableTasting);
           const frame=rec.root.getObjectByName(tea.frame);
           if(frame?.isMesh&&!Array.isArray(frame.material)){rec.teaFrame=frame;applyTeaPicture(rec);}
         }
@@ -564,5 +570,5 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return !!glance;
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
-  return {start,frame,orbit,zoom,status,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,orbit,zoom,status,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }
