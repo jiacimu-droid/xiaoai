@@ -106,9 +106,10 @@
   if(!role||!cfg){finish({error:'所选角色或现有模型未配置'});return;}
   const walkInvite=data.interaction==='handwalk',handInvite=walkInvite||data.interaction==='handhold';
   const handChoice=walkInvite?'walkhands':'holdhands';
-  const station=data.interaction==='station';
+  const station=data.interaction==='station',tea=data.interaction==='tea';
   if(!handInvite&&Array.isArray(data.options)&&data.options.some(o=>['holdhands','walkhands'].includes(o?.id))){finish({error:'牵手需要玩家当面邀请'});return;}
-  const allowed=new Set(handInvite?[handChoice,'wait']:['wait','follow','west','east','gate','street','end']);
+  if(!tea&&Array.isArray(data.options)&&data.options.some(o=>o?.id==='teavisit')){finish({error:'茶间来访需要玩家当面邀请'});return;}
+  const allowed=new Set(handInvite?[handChoice,'wait']:tea?['wait','teavisit']:['wait','follow','west','east','gate','street','end']);
   let options=Array.isArray(data.options)?data.options.slice(0,7).filter(o=>allowed.has(o?.id)).map(o=>({id:o.id,label:clean(o.label,32)})):[];
   if(handInvite&&(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
       data.options?.length!==2||new Set(options.map(o=>o.id)).size!==2)){finish({error:'这次牵手邀请已不合适'});return;}
@@ -120,6 +121,16 @@
    const label=data.stationPhase==='inspect'?'去闸机旁的导视下看路牌':'去西口外的同伴位，会合';
    options=[{id:'wait',label:'先在这里等一会儿'},{id:'follow',label:'先跟着玩家走'},{id:'street',label}];
   }
+  if(tea){
+   const ids=new Set(options.map(o=>o.id)),position=p=>typeof p?.node==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(p.node)&&
+    [p.x,p.z].every(v=>Number.isFinite(v)&&Math.abs(v)<=500);
+   if(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
+      data.teaPhase!=='visit'||data.options?.length!==2||options.length!==2||ids.size!==2||
+      !ids.has('wait')||!ids.has('teavisit')||!position(data.player)||!position(data.companion)){
+    finish({error:'这次茶间邀请或位置已不合适'});return;
+   }
+   options=[{id:'wait',label:'先留在现在的位置'},{id:'teavisit',label:'走进茶间，到茶桌另一侧'}];
+  }
   if(!options.length){finish({error:'当前没有可用的动作'});return;}
   const loc=a=>({node:clean(a?.node,45),x:Number.isFinite(a?.x)?a.x:null,z:Number.isFinite(a?.z)?a.z:null});
   const facts={stage:[0,1,2].includes(data.stage)?data.stage:0,chapter:[0,1,2,3,4].includes(data.chapter)?data.chapter:-1,player:loc(data.player),companion:loc(data.companion),options};
@@ -127,6 +138,7 @@
   if(station)facts.interaction=data.stationPhase==='inspect'
    ?'在实际站厅里，玩家问你要不要去看闸机旁的另一块导视。你也可以等或跟随；游戏会在你真正到达后才让玩家读牌。'
    :'两处导视已经看过，玩家问你要不要去西口外会合。你也可以等或跟随；只有实际到达另一个站位才算会合。';
+  if(tea)facts.interaction='玩家已在西边茶间相框旁停好，问你要不要进来。可以留在现在的位置，或亲自走进茶间，到茶桌另一侧。';
   picking=true;
   if(voiceJob)finishVoice(voiceJob,{cancelled:true});
   voiceLine=null;const issuedTurn=++voiceTurn;
@@ -136,12 +148,14 @@
    const existing=typeof buildSys==='function'?String(buildSys(role)||''):'';
    const handInstruction=handInvite?'这是一次可拒绝的牵手邀请。请按自己的意愿在 '+handChoice+' 与 wait 中选择。只有游戏确认手部接触并确实执行后才算成功。':'';
    const stationInstruction=station?'这是玩家在站里当面问的一次选择。只选给出的 wait、follow、street；不要假称已读到路牌或已会合。':'';
-   const system=existing+'\n你在实际游戏《与你漫游》中。阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。'+handInstruction+stationInstruction+'仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
+   const teaInstruction=tea?'这是玩家明确问的一次茶间邀请。只选 wait 或 teavisit，允许不来。不要假称已经到达、坐下或挂好相片。':'';
+   const system=existing+'\n你在实际游戏《与你漫游》中。阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。'+handInstruction+stationInstruction+teaInstruction+'仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
    const raw=await sendChatRaw(cfg,[{role:'system',content:system},{role:'user',content:JSON.stringify(facts)}],{auxiliary:true,maxTokens:300,signal:controller.signal});
    const value=JSON.parse(String(raw).trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
    if(!options.some(o=>o.id===value?.actionId)){finish({error:'角色没有选当前可用的动作'});return;}
    if(!chars.includes(role)){finish({error:'这位角色已不在通讯录里'});return;}
    if(station&&issuedTurn!==voiceTurn){finish({error:'这次站内选择已取消'});return;}
+   if(tea&&issuedTurn!==voiceTurn){finish({error:'这次茶间选择已取消'});return;}
    if(handInvite&&issuedTurn!==voiceTurn){finish({error:'这次牵手邀请已经取消'});return;}
    const result={actionId:value.actionId,speech:clean(value.speech,130)};
    if(result.speech&&issuedTurn===voiceTurn&&data.voiceForeground===true&&validSession(data)){

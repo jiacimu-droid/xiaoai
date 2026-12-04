@@ -15,6 +15,7 @@ import {STATION_KEY,emptyStation,parseStation,stationPlan,stationState,saveStati
 import {stationOpportunity,stationChoices,stationReplyFits} from '../../wander/station-role.mjs';
 import {lightKey,lightLabels,nextLight,savedLight} from '../../wander/lighting.mjs';
 import {TEA_ROOM_KEY,teaRoomPlan,teaRoomState,insideTeaRoom,parseTeaPhoto,installTeaPhoto} from '../../wander/tea-room.mjs';
+import {teaPlayerReady,teaInvitation,teaChoices,teaReplyMatches,enactTeaChoice,confirmTeaArrival} from '../../wander/tea-role.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
 async function playLocalStreet(){
 const $=s=>document.querySelector(s),canvas=$('#view'),controls=[...document.querySelectorAll('button')];
@@ -38,10 +39,14 @@ if(config)try{
  let loader=new GLTFLoader();
  loader.setPath(base);
  const native=makeRoleRequests(window.WanderRoleNative);
- let requestGeneration=0, awaiting=false, arrival=null, stationPending=null;
+ let requestGeneration=0, awaiting=false, arrival=null, stationPending=null,teaPending=null,teaManualFallback=false;
  const session=String(Date.now())+'-'+Math.random().toString(36).slice(2,9);
  const memory=createWanderMemory(session);
- function invalidateCompanion(){requestGeneration++;arrival=null;stationPending=null;memory.cancelAction();voice.clear();cancelHands(true);}
+ function invalidateCompanion(){
+  requestGeneration++;teaPending=null;stationPending=null;
+  if(arrival?.tea&&runtime.snapshot().companion.target===arrival.node)runtime.command('companion',{type:'wait'});
+  arrival=null;memory.cancelAction();voice.clear();cancelHands(true);
+ }
  const speech=$('#roleSpeech'),listen=$('#listenRole'),voiceStatus=$('#voiceStatus');
  const voice=makeWanderVoice(native,session,({available,playing,status})=>{
   listen.hidden=!available;
@@ -54,9 +59,18 @@ if(config)try{
   onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
   onEvent:e=>{
    if(e.type==='arrived'&&e.role==='companion'&&arrival?.node===e.node){
+    const line=arrival;arrival=null;
+    if(line.tea){
+     const {view,side}=read();
+     if(line.role===select.value&&confirmTeaArrival(tea,view,teaContext(side?.index),e)){
+      if(line.words)voice.offer(line.role,line.voiceReceipt);
+      roleNotice(line.roleName+'已经走到茶桌另一侧。'+(line.words?' '+line.roleName+'：'+line.words:''));
+     }
+     return;
+    }
     memory.observe(e);
-    if(arrival.station&&arrival.words)voice.offer(arrival.role,arrival.voiceReceipt);
-    roleNotice((arrival.words?arrival.roleName+'：'+arrival.words+' · ':'')+arrival.roleName+'已到'+arrival.label.replace(/^(走到|去|到)/,'').split('，')[0]+'。');arrival=null;
+    if(line.station&&line.words)voice.offer(line.role,line.voiceReceipt);
+    roleNotice((line.words?line.roleName+'：'+line.words+' · ':'')+line.roleName+'已到'+line.label.replace(/^(走到|去|到)/,'').split('，')[0]+'。');
    }
   },
  });
@@ -65,6 +79,35 @@ if(config)try{
  const remember=$('#rememberStory'),memoryStatus=$('#memoryStatus');
  const action=$('#storyAction'),help=$('#storyHelp'),journal=$('#journal'),book=$('#book'),vending=$('#vending'),envelope=$('#envelope');
  const read=()=>{const view=runtime.snapshot(),stage=puzzle.step(view);return {view,stage,side:story.inspect(view,stage)};};
+ const teaContext=chapter=>({chapter,loaded:runtime.status().loaded,visible:!document.hidden});
+ async function askTea(offer,view,stage,chapter){
+  invalidateCompanion();awaiting=true;ask.disabled=true;
+  const revision=requestGeneration,role=select.value,roleName=select.selectedOptions[0].textContent;
+  teaPending=offer;teaManualFallback=false;
+  const compact=p=>({node:p.node,x:Math.round(p.x*100)/100,z:Math.round(p.z*100)/100});
+  roleNotice('在等同伴自己决定要不要来…');
+  try{
+   const result=await native.call({type:'choose',role,session,stage,chapter,voiceForeground:true,
+    interaction:'tea',teaPhase:'visit',player:compact(view.player),companion:compact(view.companion),
+    options:teaChoices(offer).map(({id,label})=>({id,label}))});
+   if(revision!==requestGeneration||role!==select.value)return;
+   const fresh=read();
+   if(fresh.stage!==stage||!teaReplyMatches(offer,tea,fresh.view,teaContext(fresh.side?.index))){
+    roleNotice('茶间情况变了，没执行之前的邀请。');return;
+   }
+   const accepted=enactTeaChoice(runtime,offer,result);
+   if(!accepted){roleNotice('当前地图没有接受这个行动。');return;}
+   const words=typeof result.speech==='string'?result.speech.trim().slice(0,130):'';
+   if(accepted.node){
+    arrival={node:accepted.node,role,roleName,words,voiceReceipt:result.voiceReceipt,tea:true};
+    roleNotice(roleName+'决定过来，正在往茶间走。');
+   }else{
+    if(words)voice.offer(role,result.voiceReceipt);
+    roleNotice(words?roleName+'：'+words:roleName+'先在原处等一会儿。');
+   }
+  }catch(e){if(revision===requestGeneration){teaManualFallback=true;roleNotice(e.message);}}
+  finally{awaiting=false;if(teaPending===offer)teaPending=null;ask.disabled=!select.options.length;updateHUD();}
+ }
  const handWalk=$('#holdWalk'),handAction=$('#holdAction'),strollWalk=$('#strollWalk'),strollAction=$('#strollAction'),
    handStatus=$('#handStatus'),consent=$('#holdConsent');
  let handNote='',localOffer=null,pendingIntent=null,lastOutcome=null;
@@ -152,12 +195,19 @@ if(config)try{
    if(ask.disabled)roleNotice('还没有可供选择的应用角色。');
   }).catch(e=>roleNotice(e.message));
   select.onchange=()=>{
-   invalidateCompanion();speech.hidden=true;speech.textContent='';
+   invalidateCompanion();teaManualFallback=false;speech.hidden=true;speech.textContent='';
    if(!remember.disabled){memory.clear();remember.hidden=true;memoryStatus.hidden=true;}
   };
   ask.onclick=async()=>{
    if(awaiting||!select.value)return;
    const {view,stage,side}=read(),chapter=side?.index??null;
+   const ctx=teaContext(chapter),localTea=teaRoomState(tea,view,ctx);
+   if(stage===2&&localTea?.indoors){
+    const offer=teaInvitation(tea,view,ctx);
+    if(!offer){roleNotice(!localTea.ready?'等茶间加载好再问。':!localTea.player?'先在相框旁停好，再邀请同伴。':
+     localTea.partner?'同伴已在茶桌旁，不用再邀请。':'同伴正在走，等这段结束再问。');return;}
+    await askTea(offer,view,stage,chapter);return;
+   }
    const metroHere=stage===2?metroView({view,side}):null;
    const metroOffer=stationOpportunity(metro,view,metroHere);
    if(metroHere?.near&&!metroOffer){
@@ -493,7 +543,7 @@ if(config)try{
  function applyDrive(){
   let x=analog.x,z=analog.z;for(const [dx,dz] of keys.values()){x+=dx;z+=dz;}
   const active=Math.hypot(x,z)>.01;
-  if(active&&!manual){stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion')invalidateCompanion();}
+  if(active&&!manual){stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea)invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
  }
@@ -622,7 +672,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){if(stationPending)invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(stationPending||teaPending||arrival?.tea)invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;}});
  function updateHUD(){
   if(document.hidden)return;
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
@@ -699,10 +749,17 @@ if(config)try{
   const tripGoal=tripOn&&Math.hypot(snap.player.x-nextStreet.landmark.x,snap.player.z-nextStreet.landmark.z)<2.6
     ?'到了灯下路口。想回去时，可以沿来路走回旧街。':'顺着路灯走，前面是第二条街的路口。';
   const ts=teaRoomState(tea,snap,{chapter:part?.index,loaded:status.loaded,album});
+  if((teaPending&&!teaReplyMatches(teaPending,tea,snap,teaContext(part?.index)))||
+     (arrival?.tea&&!teaPlayerReady(tea,snap,teaContext(part?.index)))){
+   invalidateCompanion();roleNotice('茶间情况变了，已收回之前的邀请。');
+  }
+  ask.textContent=ts?.indoors?'问同伴要不要来':'让角色决定';
   const teaOn=!!ts?.near&&!busyHands;
   teaRoute.hidden=!ts;
   if(!teaOn)teaMessage.hidden=true;
-  teaHelp.hidden=!teaOn||!ts?.player||ts.partner;
+  if(!ts?.indoors)teaManualFallback=false;
+  teaHelp.hidden=!teaOn||!ts?.player||ts.partner||!!select.value&&!teaManualFallback;
+  teaHelp.textContent=teaManualFallback?'手动指路（不调用模型）':'请同伴到茶桌另一侧';
   teaSet.hidden=!teaOn||!ts?.canFrame||!status.teaFrameReady||teaRecord?.jpeg===album?.jpeg;
   teaSet.textContent=teaRecord?'换上这次的合影':'把合影放进相框';
   teaLook.hidden=!teaOn||!ts?.player||!status.teaPhotoVisible;

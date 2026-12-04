@@ -157,3 +157,37 @@ test('station choices reuse the original actor, keep scene facts fixed, and expi
  const pending=send();await Promise.resolve();ctx.window.__wanderVoiceLeave(portId);finishModel();
  assert.match((await pending).error,/已取消/);assert.equal(turns,4);
 });
+
+test('tea choice is an explicit foreground invitation with fixed facts and no memory or extra model',async()=>{
+ const chars=[{id:'one',name:'A'},{id:'two',name:'B'}];
+ let last,facts,turns=0,selected='wait',resolve;
+ const ctx={APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  window:{PhoneNative:{postMessage(raw){last=JSON.parse(raw).result;}}},DB:{},chars,
+  activeApi:()=>({}),buildSys:r=>'original '+r.name+'.',
+  sendChatRaw:async(_cfg,m)=>{turns++;assert.match(m[0].content,/original A/);
+   facts=JSON.parse(m[1].content);if(selected==='defer')await new Promise(r=>{resolve=r;});
+   return JSON.stringify({actionId:selected==='defer'?'teavisit':selected,speech:'等我走过来'});
+  },
+  AbortController,setTimeout,clearTimeout,
+ };
+ vm.runInNewContext(code,ctx);
+ const options=[{id:'wait',label:'注入文字'},{id:'teavisit',label:'注入文字'}];
+ const request={type:'choose',interaction:'tea',teaPhase:'visit',stage:2,chapter:4,voiceForeground:true,
+  role:'one',session,portId,options,player:{node:'tea_player',x:-44,z:-2},companion:{node:'porch',x:-43,z:7}};
+ const send=async patch=>{await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...request,...patch}));return last;};
+ for(const bad of [{interaction:''},{teaPhase:'unknown'},{stage:0},{chapter:3},{voiceForeground:false},{session:'x'}, {player:{node:'h',x:501,z:0}},{options:[options[0],options[0]]}]){
+  assert.match((await send(bad)).error,/茶间/);
+ }
+ assert.equal(turns,0);
+ assert.equal((await send()).actionId,'wait');
+ assert.match(facts.interaction,/相框旁/);
+ assert.ok(facts.options.every(x=>!x.label.includes('注入文字')));
+ assert.equal(last.receipt,undefined);
+ selected='teavisit';
+ assert.equal((await send()).actionId,'teavisit');assert.equal(last.voiceReceipt,ticket);
+ selected='street';assert.match((await send()).error,/可用的动作/);
+ selected='defer';
+ const hold=send();await Promise.resolve();ctx.window.__wanderVoiceLeave(portId);resolve();
+ assert.match((await hold).error,/取消/);
+ assert.equal(turns,4);
+});

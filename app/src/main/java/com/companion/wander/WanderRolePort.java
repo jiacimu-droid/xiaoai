@@ -38,15 +38,17 @@ public final class WanderRolePort {
         final WebView view=main.get();
         String type=data.optString("type");
         if(!"roster".equals(type)&&!"choose".equals(type)&&!"remember".equals(type)&&!"listen".equals(type)&&!"stopVoice".equals(type))return;
-        if("listen".equals(type)&&!foreground){answer(pending,error("游戏不在前台，字幕还在"));return;}
+        final boolean teaChoice="choose".equals(type)&&"tea".equals(data.optString("interaction"));
+        final boolean foregroundOnly=teaChoice||"listen".equals(type);
+        if(foregroundOnly&&!foreground){answer(pending,error(teaChoice?"游戏不在前台，茶间邀请已取消":"游戏不在前台，字幕还在"));return;}
         if(view==null || active.size()>=4){answer(pending,error("请从小爱机桌面的《与你漫游》入口打开"));return;}
         String ticket=UUID.randomUUID().toString();active.put(ticket,pending);
         try {data.put("portId",portId).put("voiceForeground",foreground);}catch(Exception e){active.remove(ticket);answer(pending,error("游戏会话无效"));return;}
         String request=JSONObject.quote(data.toString()),token=JSONObject.quote(ticket);
         view.post(()->{
             if(closed||main.get()!=view)return;
-            if("listen".equals(type)&&!foreground){
-                answer(active.remove(ticket),error("游戏不在前台，字幕还在"));return;
+            if(foregroundOnly&&!foreground){
+                answer(active.remove(ticket),error(teaChoice?"游戏不在前台，茶间邀请已取消":"游戏不在前台，字幕还在"));return;
             }
             view.evaluateJavascript("window.__wanderRoleTurn?.("+token+","+request+")",null);
         });
