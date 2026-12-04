@@ -83,7 +83,8 @@ function xaRefreshChatOnResume(){
  if(stale)renderMsgs();
 }
 window.xaRefreshChatOnResume=xaRefreshChatOnResume;
-function renderMsgs(position){
+function renderMsgs(){
+const position=arguments[0];
 try{respNeed();}catch(e){}
 try{setTimeout(cmpQQSync,120);}catch(e){}
 const M=document.getElementById('msgs');if(!cur.msgs)cur.msgs=[];
