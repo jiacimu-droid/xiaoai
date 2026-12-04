@@ -31,7 +31,7 @@ function chunkDistance2(bounds,point){
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
-export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
+export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},frameTheatre=()=>false,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
   if(!THREE||!renderer||!scene||!camera||!loader||!world)throw new Error("Missing renderer dependency");
   if(!manifest?.actors?.player||!manifest?.actors?.companion)throw new Error("Two character assets are required");
   const validUrl=url=>typeof url==="string"&&/^[A-Za-z0-9_./-]+\.glb$/i.test(url)&&!url.startsWith("/")&&!url.split("/").some(p=>p===".."||p==="."||p==="");
@@ -459,7 +459,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
     }
     const p=courseFollow?snap.companion:snap.player,h=1.23-seat.fold*.47;
-    frameLighting(p,snap,dt);
+    frameLighting(p,snap,dt,seconds);
     if(shadowCadence?.(dt,{
       changing:snap.player.moving||snap.companion.moving||movingCups||
         activeHands&&handPhase!=="held"||seat.kind==="lowering"||seat.kind==="rising",
@@ -613,6 +613,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         readingActor=actors.get('player')?.root;
       }
     }
+    if(frameTheatre(camera,snap))readingActor=null;
     if(!readingActor)renderer.render(scene,camera);
     else{
       const visible=readingActor.visible;readingActor.visible=false;
