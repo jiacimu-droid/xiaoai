@@ -73,7 +73,11 @@ export function relayAction({storage,plan,view,chapter,loaded,expected,again=fal
 export function relayProp(plan,record,chapter,loaded=[]){
  if(!plan||chapter!==4)return null;
  const role=CARRY[record.step];
- if(role)return {role};
+ if(role){
+  const id=record.step===1?0:1;
+  const source=loaded.includes(id===0?'courtyard_mail':'new_street_surface')?plan.props[id]:null;
+  return source?{role,source}:{role};
+ }
  const id=record.step===0?0:record.step===2?1:2;
  if(!loaded.includes(id===0?'courtyard_mail':id===1?'new_street_surface':'vending_stop'))return null;
  const pos=plan.props[id];

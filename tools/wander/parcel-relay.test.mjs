@@ -56,3 +56,8 @@ test('the handoff clears the shared lane before the eastern actor walks',()=>{
  assert.equal(back.next,'player');assert.equal(back.point,player);assert.equal(back.can,false);
  assert.equal(relayState(plan,record,{player:park(player),companion:park(companion)},ready).can,true);
 });
+test('the departure rack stays on the original ground while the parcel is carried',()=>{
+ assert.deepEqual(relayProp(plan,{step:1},4,['courtyard_mail']),{role:'player',source:props[0]});
+ assert.deepEqual(relayProp(plan,{step:3},4,['new_street_surface']),{role:'companion',source:props[1]});
+ assert.deepEqual(relayProp(plan,{step:3},4,['courtyard_mail']),{role:'companion'});
+});

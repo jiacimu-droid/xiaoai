@@ -123,8 +123,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(state)parcel??=makeParcelProp(THREE,scene);
     parcel?.set(state);
   }
-  function frameLighting(pose){
-    if(parcel)parcel.update(world.snapshot());
+  function frameLighting(pose,snapshot,dt){
+    if(parcel)parcel.update(snapshot,view.parcelGrip,dt);
     const inGames=inArcade(arcade,pose),inside=inGames||tea&&insideTeaRoom(tea.interior,pose);
     if(tea||arcade){
       hemi.intensity=activeTone.hemi*(inGames?.77:inside?.84:1);
