@@ -6,3 +6,11 @@ export function photoCrop(width,height){
  if(w<2||h<2)return null;
  return {x:Math.floor((width-w)/2),y:Math.floor((height-h)/2),w,h};
 }
+
+// When an incoming canvas is narrower than 16:9, the crop takes less of
+// its height. Widen the exposure lens so the saved frame keeps headroom.
+export function photoLens(aspect){
+ const base=36, landscape=16/9;
+ if(!Number.isFinite(aspect)||aspect<=0||aspect>=landscape)return base;
+ return Math.atan(Math.tan(base*Math.PI/360)*landscape/aspect)*360/Math.PI;
+}

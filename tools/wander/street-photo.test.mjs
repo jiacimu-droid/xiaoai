@@ -24,6 +24,7 @@ test('a fixed shot frame has a distinct camera and safe, bounded local photo rec
  const f=photoFrame(plan.player,plan.partner);
  assert.ok(f.eye.x>f.aim.x+3);
  assert.equal(photoFrame(plan.player,plan.player),null);
+ assert.equal(photoFrame({x:2,y:NaN,z:6},plan.partner),null);
  const record=photoRecord('data:image/jpeg;base64,/9j/AA==');
  assert.deepEqual(parsePhoto(JSON.stringify(record)),record);
  for(const bad of ['data:text/html;base64,/9j/a','data:image/jpeg;base64,xyz','data:image/jpeg;base64,/9j/'+('a'.repeat(300000))])

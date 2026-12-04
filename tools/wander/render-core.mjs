@@ -1,6 +1,9 @@
 import {handholdStation,handholdState} from './handhold.mjs';
 import {bindHoldingArms,createHandPose} from './hand-pose.mjs';
 import {bindWalkingLegs,createLegPose} from './leg-pose.mjs';
+import {relaxForPhoto} from './photo-relax.mjs';
+import {photoLens} from './photo-readback.mjs';
+import {createPhotoContact} from './photo-contact.mjs';
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
@@ -61,6 +64,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     ray:new THREE.Raycaster(),head:new THREE.Vector3(),line:new THREE.Vector3(),hits:[]
   }:null;
   const errors=new Map();
+  let photoContact=null;
   function report(id,error){if(closed)return;errors.set(id,String(error?.message??error));onError({id,error:errors.get(id)});}
   async function loadActor(role,config){
     if(!validUrl(config.url))throw new Error("Invalid character GLB path: "+role);
@@ -79,7 +83,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       root.scale.setScalar(config.scale??1);
       scene.add(root);
       flagShadows(root,true);
-      actors.set(role,{root,mixer,actions,state:null,yawOffset:config.yawOffset??0,arms:handPose?bindHoldingArms(root,role):null,legs:legPose?bindWalkingLegs(root,role):null});
+      actors.set(role,{root,mixer,actions,state:null,yawOffset:config.yawOffset??0,arms:bindHoldingArms(root,role),legs:legPose?bindWalkingLegs(root,role):null});
     }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
   }
   function syncActor(role,pose,dt,facing,dropGoal=0){
@@ -137,7 +141,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       let rec=records.get(id);
       if(!rec){
         if(!validUrl(c.url)){report(id,new Error("Invalid chunk GLB path"));continue;}
-        rec={id,url:c.url,status:"queued",wanted:true,lastWanted:time};records.set(id,rec);
+        rec={id,url:c.url,chunk:c,status:"queued",wanted:true,lastWanted:time};records.set(id,rec);
       }
       rec.wanted=true;rec.lastWanted=time;
     }
@@ -253,24 +257,43 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
-    const shot=new THREE.PerspectiveCamera(36,camera.aspect,.10,110);
+    const shot=new THREE.PerspectiveCamera(photoLens(camera.aspect),camera.aspect,.10,110);
     shot.position.set(frame.eye.x,frame.eye.y,frame.eye.z);
     shot.lookAt(frame.aim.x,frame.aim.y,frame.aim.z);
     const poses=[...actors.values()].map(a=>[a,a.root.rotation.y]);
+    const restore=[];
     const stats={};
     try{
       // Gaze at the lens only for this captured frame; do not rotate physics actors.
-      if(handPhase!=="held"&&handPhase!=="walking")for(const [a] of poses)a.root.rotation.y=Math.atan2(frame.eye.x-a.root.position.x,frame.eye.z-a.root.position.z)+a.yawOffset;
+      if(handPhase==="idle")for(const [a] of poses){
+        a.root.rotation.y=Math.atan2(frame.eye.x-a.root.position.x,frame.eye.z-a.root.position.z)+a.yawOffset;
+        restore.push(relaxForPhoto(THREE,a));
+      }
+      if(!hasShadows&&THREE.InstancedMesh&&THREE.Raycaster){
+        photoContact??=createPhotoContact(THREE,scene);
+        const meshes=[];
+        const locations=poses.map(([a])=>a.root.position);
+        for(const r of records.values()){
+          if(r.status!=="loaded"||!r.root||!r.chunk||!locations.some(p=>
+            p.x>=r.chunk.minX-.32&&p.x<=r.chunk.maxX+.32&&p.z>=r.chunk.minZ-.32&&p.z<=r.chunk.maxZ+.32))continue;
+          r.root.traverseVisible(o=>{if(o.isMesh)meshes.push(o);});
+        }
+        photoContact.show(locations,meshes);
+      }
       renderer.render(scene,shot);
       const r=renderer.info.render;
       stats.calls=r.calls;stats.triangles=r.triangles;
       return copy(renderer.domElement,stats);
-    }finally{for(const [a,yaw] of poses)a.root.rotation.y=yaw;}
+    }finally{
+      photoContact?.hide();
+      for(const [a,yaw] of poses)a.root.rotation.y=yaw;
+      for(const reset of restore)reset();
+    }
   }
   function dispose(){
     if(closed)return;releaseHands(true);closed=true;ready=false;
     for(const rec of records.values())if(rec.root){scene.remove(rec.root);disposeTree(rec.root);}
-    records.clear();
+    records.clear();photoContact?.dispose();photoContact=null;
     for(const a of actors.values()){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.root);scene.remove(a.root);disposeTree(a.root);}
     actors.clear();
   }

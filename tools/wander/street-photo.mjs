@@ -36,12 +36,13 @@ export function photoLayout(layout,plan=photoPlan(layout)){
  return extra.length?{...layout,edges:[...layout.edges,...extra]}:layout;
 }
 export function photoFrame(p,q){
+ if(!p||!q||![p.x,p.y,p.z,q.x,q.y,q.z].every(Number.isFinite))return null;
  const x=(p.x+q.x)/2,z=(p.z+q.z)/2,y=(p.y+q.y)/2;
  // Look towards the long street, perpendicular to the two standing marks.
  const dx=p.z-q.z,dz=q.x-p.x,length=Math.hypot(dx,dz);
  if(!Number.isFinite(length)||length<.8)return null;
- const direction=dx>=0?1:-1, forward=3.5, lateral=2.55;
- return {eye:{x:x+direction*(forward*dx-lateral*dz)/length,y:y+1.54,z:z+direction*(forward*dz+lateral*dx)/length},aim:{x,y:y+1.05,z}};
+ const direction=dx>=0?1:-1, forward=3.55, lateral=1.75;
+ return {eye:{x:x+direction*(forward*dx-lateral*dz)/length,y:y+1.38,z:z+direction*(forward*dz+lateral*dx)/length},aim:{x,y:y+.87,z}};
 }
 export function photoRecord(url){
  if(typeof url!=='string'||url.length>MAX_JPEG)return null;

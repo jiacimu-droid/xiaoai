@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {photoCrop} from './photo-readback.mjs';
+import {photoCrop,photoLens} from './photo-readback.mjs';
 import {createWanderWorld} from './world-core.mjs';
 
 test('crop keeps a centered 16:9 landscape without stretching',()=>{
@@ -21,4 +21,12 @@ test('camera streaming avoids far companion chunks without disabling pathfinding
  assert.equal(w.command('companion',{type:'move',node:'middle'}),true);
  for(let i=0;i<400;i++)w.tick(.1);
  assert.equal(w.snapshot().companion.node,'middle');
+});
+
+test('narrow and wide WebViews preserve the vertical field of view of the saved landscape crop',()=>{
+ const tangent=angle=>Math.tan(angle*Math.PI/360);
+ for(const aspect of [.5,1,4/3,16/9,20/9]){
+  const croppedTangent=tangent(photoLens(aspect))*Math.min(1,aspect/(16/9));
+  assert.ok(Math.abs(croppedTangent-tangent(36))<1e-9);
+ }
 });
