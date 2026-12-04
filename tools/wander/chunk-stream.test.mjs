@@ -63,3 +63,27 @@ test('after the player moves, a pending obsolete decode does not install or bloc
   assert.ok(view.status().loaded.includes('newTile'));
   view.dispose();
 });
+
+test('a view interruption freezes routes in place and discards prior arrival receipts',()=>{
+ const {world}=fixture([chunk('street',0,0)]);
+ assert.ok(world.command('player',{type:'move',node:'end'}));
+ assert.ok(world.command('companion',{type:'follow'}));
+ for(let i=0;i<10;i++)world.tick(.1);
+ const stopped=world.snapshot();
+ assert.ok(stopped.player.x>0&&stopped.player.target==='end');
+ world.interruptMotion();
+ for(let i=0;i<30;i++)world.tick(.1);
+ const after=world.snapshot();
+ for(const role of ['player','companion']){
+  assert.equal(after[role].x,stopped[role].x);
+  assert.equal(after[role].target,null);
+  assert.equal(after[role].moving,false);
+ }
+ assert.equal(after.companionMode,'wait');
+ assert.deepEqual(world.drainEvents(),[]);
+ assert.ok(world.command('player',{type:'move',node:'end'}));
+ for(let i=0;i<650;i++)world.tick(.1);
+ assert.equal(world.snapshot().player.node,'end');
+ world.interruptMotion();
+ assert.deepEqual(world.drainEvents(),[],'stale arrivals must not resume as fresh successes');
+});

@@ -83,6 +83,7 @@ if(config)try{
  const course=orienteerPlan(config);
  let requestGeneration=0, awaiting=false, arrival=null, stationPending=null,teaPending=null,teaManualFallback=false;
  let roamTurn=null,meetupUI=null,mealUI=null;
+ let viewState='ready',handleViewState=null;
  let seatOffer=null,seatTravel=null,seatLine=null,seatManual=false;
  let eastPending=null,eastIntent=false,eastFallback=false,eastRecord=parseEast(null);
  try{eastRecord=parseEast(localStorage.getItem(EAST_KEY));}catch{}
@@ -111,7 +112,8 @@ if(config)try{
  let savedCheckpoint=null,lastCheckpoint='',lastCheckpointProbe=0;
  try{lastCheckpoint=localStorage.getItem(checkpointKey)||'';savedCheckpoint=JSON.parse(lastCheckpoint||'null');}catch{}
  const runtime=await mountWander({THREE,canvas,loader,lightProfile:lighting,lanternStage:lastStage,arcadeUnlocked:eastRecord.done,savedCheckpoint,manifest:{...config,layout:relayLayout(orienteerLayout(photoLayout(config.layout,photo),course),parcelPlan)},
-  onError:({id,error})=>{if(id==='webgl'&&roamTurn)clearRoam();$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
+  onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
+  onViewState:state=>{viewState=state;handleViewState?.(state);},
   onEvent:e=>{
    if(e.type==='tea-cups'){finishCupPlay(e);return;}
    if(e.type==='arrived'&&e.role==='companion'&&roamTurn?.node===e.node){
@@ -155,7 +157,7 @@ if(config)try{
   roamTurn=null;stopRoam.hidden=true;
  }
  function canRoam(status){
-  return actor==='player'&&status.ready&&status.loaded.length>0&&status.teaSeat.kind==='idle'&&
+  return viewState==='ready'&&actor==='player'&&status.ready&&status.loaded.length>0&&status.teaSeat.kind==='idle'&&
    ['idle','unreachable',undefined].includes(status.handStatus)&&!seatTravel&&!arcadeGame&&!document.hidden;
  }
  stopRoam.onclick=()=>{
@@ -1325,7 +1327,7 @@ if(config)try{
  talkPartner.hidden=true;$('#follow').parentElement.prepend(talkPartner);
  function canTalkToPartner(role){
   const {player,companion}=runtime.snapshot();
-  return !document.hidden&&select.value===role&&!!role&&!runtime.status().vendingFocus&&
+  return viewState==='ready'&&!document.hidden&&select.value===role&&!!role&&!runtime.status().vendingFocus&&
    Math.hypot(player.x-companion.x,player.y-companion.y,player.z-companion.z)<5.0;
  }
  talkPartner.onclick=()=>{
@@ -1494,7 +1496,7 @@ if(config)try{
  $('#sprint').onclick=()=>{running=!running;$('#sprint').setAttribute('aria-pressed',String(running));for(const role of ['player','companion'])runtime.command(role,{type:running?'run':'walk'});};
  $('#zoomIn').onclick=()=>runtime.zoom(-.9);$('#zoomOut').onclick=()=>runtime.zoom(.9);
  const compass={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
- addEventListener('keydown',e=>{if(compass[e.key]&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!placement.open&&!residentUI?.dialog.open&&!conversations?.isOpen&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
+ addEventListener('keydown',e=>{if(compass[e.key]&&!e.repeat&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!placement.open&&!residentUI?.dialog.open&&!conversations?.isOpen&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){mealUI?.cancel();meetupUI?.cancel();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();conversations?.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
@@ -1533,7 +1535,7 @@ if(config)try{
   walk(role,id){stopDrive();stopMetroGlance();cancelHands(true);if(role==='player')runtime.command('companion',{type:'wait'});else invalidateCompanion();return runtime.command(role,{type:'move',node:id});}
  });
  function updateHUD(){
-  if(document.hidden)return;
+  if(document.hidden||viewState!=='ready')return;
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
   if(roamTurn?.node){
    const turn=roamTurn,body=snap.companion,now=performance.now();
@@ -1833,7 +1835,7 @@ if(config)try{
   saveStandingCheckpoint(status);
  }
  function saveStandingCheckpoint(status=runtime.status(),force=false){
-  if(!status.ready||!status.loaded.length||
+  if(viewState!=='ready'||!status.ready||!status.loaded.length||
     !['idle','unreachable',undefined].includes(status.handStatus)||
     status.teaSeat?.kind&&status.teaSeat.kind!=='idle'||status.teaCupBusy)return;
   const now=performance.now();
@@ -1845,6 +1847,35 @@ if(config)try{
    if(serialized!==lastCheckpoint){localStorage.setItem(checkpointKey,serialized);lastCheckpoint=serialized;}
   }catch{/* Storage denial leaves the previous valid checkpoint intact. */}
  }
+ // Keep the normal HUD exactly as-is. The transient status is available
+ // even in cinema mode and does not overwrite real GLB/asset failures.
+ const recovery=document.createElement('dialog');
+ recovery.id='wanderRenderRecovery';recovery.setAttribute('aria-label','三维画面恢复');
+ recovery.textContent='三维画面暂时中断，正在恢复。人物已停下，已有进度保留。若一直不恢复，可退出游戏再进入。';
+ document.body.append(recovery);
+ recovery.addEventListener('cancel',e=>e.preventDefault());
+ function blockWhileLost(e){
+  if(viewState==='ready')return;
+  e.preventDefault();e.stopImmediatePropagation();
+ }
+ for(const type of ['keydown','click','pointerdown','wheel']){
+  document.addEventListener(type,blockWhileLost,{capture:true,passive:false});
+ }
+ handleViewState=state=>{
+  if(state==='lost'){
+   document.body.dataset.ready='false';
+   invalidateCompanion();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();
+   orienteerUI?.pause();lostUI?.pause();swatchUI?.pause();conversations?.close();
+   stopMetroGlance();focusPickup(false);stopDrive();
+   points.clear();point=null;pinch=null;cabinetTap=null;
+   for(const dialog of document.querySelectorAll('dialog[open]'))if(dialog!==recovery)dialog.close();
+   if(!recovery.open)recovery.showModal();
+  }else{
+   if(recovery.open)recovery.close();
+   updateHUD();
+  }
+ };
+ if(viewState!=='ready')handleViewState(viewState);
  const painter=setInterval(updateHUD,250);updateHUD();
  addEventListener('pagehide',()=>{clearInterval(painter);saveStandingCheckpoint(runtime.status(),true);cancelHands(true);voice.clear();if(photoUrl)URL.revokeObjectURL(photoUrl);if(mailUrl)URL.revokeObjectURL(mailUrl);if(teaUrl)URL.revokeObjectURL(teaUrl);native.close();runtime.dispose();},{once:true});
 }catch(e){$('#fault').hidden=false;$('#fault').textContent='加载失败：'+e.message;}

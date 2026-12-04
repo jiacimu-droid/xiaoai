@@ -299,10 +299,12 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     const a=actors[role],target=nodes.get(dest);
     if(!a||!target)return null;
     // Finish the current edge before changing course; never cut through geometry.
-    const mid=a.route.length&&distance(a,get(a.node))>0.00001;
+    const mid=(a.route.length||!walkable.length)&&distance(a,get(a.node))>0.00001;
     const entry=a.offPath?nearestReachable(a):null;
     if(a.offPath&&!entry)return null;
-    const base=entry?.id??(mid?a.route[0]:a.node);
+    // Graph-only legacy maps can backtrack to the last visited node after
+    // losing a route, without inventing a free-motion shortcut.
+    const base=entry?.id??(mid?(a.route[0]??a.node):a.node);
     const other=otherActor(role),avoid=keepClear(other);
     if(requireClear&&spacing&&Math.hypot(target.x-other.x,target.z-other.z)<spacing)return null;
     if(requireClear&&parked(other)&&(mid||entry)&&avoid(a,get(base)))return null;
@@ -505,6 +507,19 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     const item=(role,n)=>({node:n.id,x:n.x,y:n.y,z:n.z,yaw:actors[role].yaw});
     return checkpointMemo={version:1,origin,mode:mode==="follow"?"follow":"wait",player:item("player",best.p),companion:item("companion",best.c)};
   }
+  // GPU interruption must not finish the current waypoint offscreen or
+  // replay an arrival that the player never saw.
+  function interruptMotion(){
+    stopPairWalk();
+    mode="wait";
+    for(const role of roles){
+      const a=actors[role];
+      a.route=[];a.drive=null;a.yieldTarget=null;a.moving=false;a.animation="idle";
+      a.blockedByActor=false;a.lastDetour="";a.gaitRate=1;
+      a.offPath=walkable.length>0&&distance(a,get(a.node))>.00001;
+    }
+    events.length=0;
+  }
   function snapshot(){
     const copy=a=>({node:a.node,x:a.x,y:a.y,z:a.z,yaw:a.yaw,animation:a.animation,gaitRate:a.gaitRate??1,moving:a.moving,target:a.route.at(-1)??null});
     return {player:copy(actors.player),companion:copy(actors.companion),companionMode:mode};
@@ -516,5 +531,5 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
-  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,tick,snapshot,checkpoint,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,pairStatus:()=>({...pairState})};
+  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,tick,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,pairStatus:()=>({...pairState})};
 }

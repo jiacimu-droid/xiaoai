@@ -27,7 +27,7 @@ import {arcadePlan,inArcade} from './arcade.mjs';
 
 // Host supplies a configured GLTFLoader with its resource base and optional KTX2/Meshopt decoders.
 // All model and decoder files must be packaged locally; no credentials or remote model calls here.
-export async function mountWander({THREE,canvas,loader,manifest,lightProfile='amber',lanternStage=0,arcadeUnlocked=false,savedCheckpoint=null,onError=()=>{},onEvent=()=>{}}){
+export async function mountWander({THREE,canvas,loader,manifest,lightProfile='amber',lanternStage=0,arcadeUnlocked=false,savedCheckpoint=null,onError=()=>{},onEvent=()=>{},onViewState=()=>{}}){
   validateWanderManifest(manifest);
   const tone=lightStudy(lightProfile),tea=teaRoomPlan(manifest),arcade=arcadePlan(manifest);
   const rest=createBedroomRest(),restCommands={};
@@ -237,6 +237,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   let afterCup=null;
   const routeNodes=new Set(manifest.layout.nodes.map(n=>n.id));
   const forwardEvent=e=>{
+    if(recovering||renderer.getContext().isContextLost())return;
     if(e.type==="tea-cups"&&afterCup){
       const move=afterCup.move;afterCup=null;
       if(move)world.command(move.role,move.cmd);
@@ -287,6 +288,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     return view.beginHomeMeal(record,mask);
   }
   function command(role,cmd){
+    if(recovering||contextLost)return false;
     if(cmd&&(['move','follow','halt'].includes(cmd.type)||
        cmd.type==='drive'&&Math.hypot(cmd.x,cmd.z)>.01)){
       view.swatchPreview(null);
@@ -318,14 +320,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     }
     return world.command(role,cmd);
   }
-  let closed=false,paused=false,raf=0,last=0,contextLost=false;
+  let closed=false,paused=false,raf=0,last=0,contextLost=false,recovering=false;
   let photoTask=null,fastPhoto=true;
   function resize(){
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
     camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);
   }
   function loop(t){
-    if(closed||paused||contextLost)return;
+    if(closed||paused||contextLost||renderer.getContext().isContextLost())return;
     // Do not queue new GPU draws in front of the photograph's readback.
     // DOM/UI still paints, and we do not fast-forward physics afterwards.
     if(photoTask?.pendingGPU){last=t;raf=requestAnimationFrame(loop);return;}
@@ -338,6 +340,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         residents.update(world.snapshot().player,residentChunks,dt);
       }
       decorFrame=curtainFrame=null;view.frame(dt);
+      if(recovering&&!renderer.getContext().isContextLost()&&view.status().ready){
+        recovering=false;
+        onViewState('ready');
+      }
       if((decorFrame!==null||curtainFrame!==null)&&!contextLost&&!renderer.getContext().isContextLost()){
         if(decorFrame!==null)decor.draw(decorFrame);
         if(curtainFrame!==null)curtain.draw(curtainFrame);
@@ -352,7 +358,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     raf=requestAnimationFrame(loop);
   }
   function takePhoto(frame){
-    if(closed||paused||contextLost||!frame||photoTask)return null;
+    if(closed||paused||recovering||contextLost||!frame||photoTask)return null;
     const t=performance.now(),marked=marker.visible;
     const task=new AbortController();
     photoTask=task;marker.visible=false;
@@ -421,8 +427,24 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
-  function lost(e){e.preventDefault();contextLost=true;cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectEast();leaveTeaSeats(true);stop();onError({id:"webgl",error:"WebGL context lost; waiting for restore"});}
-  function restored(){contextLost=false;if(!closed&&!paused){stop();raf=requestAnimationFrame(loop);}}
+  function lost(e){
+    e.preventDefault();
+    if(closed||contextLost)return;
+    contextLost=recovering=true;stop();
+    cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();
+    clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);
+    view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);
+    view.followCourseCompanion(false);world.interruptMotion();
+    onViewState('lost');
+  }
+  function restored(){
+    if(closed||!contextLost)return;
+    contextLost=false;
+    // Three.js has re-created its device resources. A restored event is not
+    // a drawn frame. Leave controls shut until the first render has returned.
+    renderer.shadowMap.needsUpdate=true;
+    if(!paused){stop();raf=requestAnimationFrame(loop);}
+  }
   const observer=new ResizeObserver(resize);
   function dispose(){
     if(closed)return;closed=true;photoTask?.abort();stop();observer.disconnect();
@@ -447,7 +469,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       const keep=curtainLens;
       if(!setBedroom(record))return false;
       if(keep){curtainLens=true;curtainUntil=performance.now()+1600;}return true;
-    },lostAction,lostCount:n=>{lostLens=false;return lostRoom.set(n);},swatchPreview:view.swatchPreview,captureSwatch(side){return takePhoto(view.swatchFrame(side));},setUniformColor:view.setUniformColor,routeMeters:world.routeMeters,followCourseCompanion:view.followCourseCompanion,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit(...q){theatreLens=lostLens=decorLens=curtainLens=false;view.orbit(...q);},zoom(...q){theatreLens=lostLens=decorLens=curtainLens=false;view.zoom(...q);},inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),theatre:theatre.status(),lostRoom:!!lostScene,lostReady,lostState:lostRoom.status(),homeReady:!!readingRoom,mealReady:!!homeMeal,bedroomReady:!!bedroomScene,decoration:decor.status(),curtain:curtain.state(),cornerShopReady:!!cornerShop,resting:rest.complete(),restBusy:{player:rest.busy("player"),companion:rest.busy("companion")},residents:residents?.loaded()??[]}),armTheatre(on){theatreLens=on===true;theatre.arm(on);},setStreetPlates:state=>streetPlates?.set(state),setBedroom,beginHomeMeal,cancelHomeMeal:view.cancelHomeMeal,setHomeMeal:r=>homeMeal?.set(r),setCornerShop:record=>cornerShop?.set(record),bedroomToggle,setHomeLamp:on=>readingRoom?.set(on),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    },lostAction,lostCount:n=>{lostLens=false;return lostRoom.set(n);},swatchPreview:view.swatchPreview,captureSwatch(side){return takePhoto(view.swatchFrame(side));},setUniformColor:view.setUniformColor,routeMeters:world.routeMeters,followCourseCompanion:view.followCourseCompanion,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit(...q){theatreLens=lostLens=decorLens=curtainLens=false;view.orbit(...q);},zoom(...q){theatreLens=lostLens=decorLens=curtainLens=false;view.zoom(...q);},inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),recovering,theatre:theatre.status(),lostRoom:!!lostScene,lostReady,lostState:lostRoom.status(),homeReady:!!readingRoom,mealReady:!!homeMeal,bedroomReady:!!bedroomScene,decoration:decor.status(),curtain:curtain.state(),cornerShopReady:!!cornerShop,resting:rest.complete(),restBusy:{player:rest.busy("player"),companion:rest.busy("companion")},residents:residents?.loaded()??[]}),armTheatre(on){theatreLens=on===true;theatre.arm(on);},setStreetPlates:state=>streetPlates?.set(state),setBedroom,beginHomeMeal,cancelHomeMeal:view.cancelHomeMeal,setHomeMeal:r=>homeMeal?.set(r),setCornerShop:record=>cornerShop?.set(record),bedroomToggle,setHomeLamp:on=>readingRoom?.set(on),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }
 
