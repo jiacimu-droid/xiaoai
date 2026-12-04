@@ -60,3 +60,10 @@ export function eastPartnerArrived(plan,view,context,event){
  return !!(s?.ready&&s.nearSquare&&event?.type==='arrived'&&event.role==='companion'&&event.node===p.id&&
   a?.node===p.id&&a.target===null&&near(a,p,.035));
 }
+
+export function eastPairLens(a,b){
+ const gap=dist(a,b);if(!Number.isFinite(gap)||gap<1.8||gap>5.6)return null;
+ const x=(a.x+b.x)/2,y=(a.y+b.y)/2,z=(a.z+b.z)/2;
+ // A true side angle keeps separate world positions separate in projection.
+ return {eye:[x-(b.z-a.z)/gap*4.55,y+2.24,z+(b.x-a.x)/gap*4.55],aim:[x,y+.96,z]};
+}

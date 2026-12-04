@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {eastInvite,eastPartnerArrived,eastPlan,eastReplyMatches,eastState,parseEast,saveEast} from './east-square.mjs';
+import {eastInvite,eastPartnerArrived,eastPairLens,eastPlan,eastReplyMatches,eastState,parseEast,saveEast} from './east-square.mjs';
 const p=(id,x,z)=>({id,x,y:.17,z});
 const points=[p('doorland',154,24),p('moon',167,39),p('leaf',170,42)];
 const make=()=>({layout:{chunks:[{id:'east'}],nodes:points},appearance:{eastSquare:{chunk:'east',entrance:'doorland',player:'moon',companion:'leaf',boards:{player:[167.7,1.10,39],companion:[170.7,1.09,42]}}}});
@@ -44,4 +44,12 @@ test('true last animation frame has arrived, while moving toward the marks does 
  assert.equal(eastPartnerArrived(plan,{...there,companion:{...there.companion,x:170.06}},ctx,event),false);
  assert.equal(eastPartnerArrived(plan,there,ctx,{...event,node:'doorland'}),false);
  assert.equal(eastPartnerArrived(plan,there,{...ctx,boardNames:[]},event),false);
+});
+
+test('the cooperative street camera frames two physically separated actors side by side',()=>{
+ const lens=eastPairLens(v.player,v.companion);assert.ok(lens);
+ const [x,,z]=lens.eye, [tx,,tz]=lens.aim;
+ const {x:a,z:b}=v.player,{x:c,z:d}=v.companion;
+ assert(Math.abs((x-tx)*(c-a)+(z-tz)*(d-b))<.000001);
+ assert.equal(eastPairLens(v.player,v.player),null);
 });

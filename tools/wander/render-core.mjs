@@ -6,7 +6,7 @@ import {photoLens} from './photo-readback.mjs';
 import {createPhotoContact} from './photo-contact.mjs';
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {bindTeaSeatPose} from './tea-seat-pose.mjs';
-import {eastPlan,eastParked} from './east-square.mjs';
+import {eastPlan,eastParked,eastPairLens} from './east-square.mjs';
 import {bindTeaCup,teaCupDuration,teaCupObjects} from './tea-cup-pose.mjs';
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
@@ -392,8 +392,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(pairedEast&&!eastFocus&&!eastFramingSuppressed){
       // A settled two-person moment uses a clear near-side composition.
       // As soon as either moves, ordinary chase-camera/joystick axes return.
-      camera.position.set(p.x-3.40,p.y+2.04,p.z-2.63);
-      camera.lookAt((p.x+snap.companion.x)*.5,(p.y+snap.companion.y)*.5+.97,(p.z+snap.companion.z)*.5);
+      const lens=eastPairLens(p,snap.companion);
+      if(lens){camera.position.fromArray(lens.eye);camera.lookAt(...lens.aim);}
     }
     let readingActor=null;
     if(eastFocus){
