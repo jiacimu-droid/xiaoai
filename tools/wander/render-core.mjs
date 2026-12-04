@@ -67,7 +67,19 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   let closed=false,ready=false,time=0,active=0;
   let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05,glance=null,seatLens=null;
   const hall=manifest.appearance?.metro?.chunk;
-  let pairedArcade=false,arcadeFramingSuppressed=false;
+  let pairedArcade=false,arcadeFramingSuppressed=false,arcadeFocus=null,renderedArcadeFocus=null;
+  function setArcadeFocus(side){
+    if(side===null){arcadeFocus=renderedArcadeFocus=null;arcadeFramingSuppressed=false;return true;}
+    if(!pairedArcade||!arcadeDisplay||!['left','right'].includes(side))return false;
+    glance=null;eastFocus=null;teaFocus=null;arcadeFocus=side;renderedArcadeFocus=null;
+    return true;
+  }
+  function pickArcade(side,clientX,clientY){
+    if(!pairedArcade||side!==arcadeFocus||side!==renderedArcadeFocus)return null;
+    const s=renderer.domElement.getBoundingClientRect();
+    if(s.width<=0||s.height<=0)return null;
+    return arcadeDisplay.pick(camera,side==='left'?0:1,(clientX-s.left)*2/s.width-1,1-(clientY-s.top)*2/s.height);
+  }
   const arcade=arcadePlan(manifest),arcadeDisplay=arcade&&THREE.CanvasTexture?createArcadeDisplay(THREE,scene,arcade):null;
   const east=eastPlan(manifest);let eastFocus=null,pairedEast=false,eastFramingSuppressed=false;
   const eastNames=()=>Object.keys(records.get(east?.chunk)?.eastBoards??{});
@@ -402,7 +414,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       if(lens){camera.position.fromArray(lens.eye);camera.lookAt(...lens.aim);}
     }
     pairedArcade=!!(inGames&&arcadeRecord?.status==='loaded'&&arcadeParked(p,arcade.player)&&arcadeParked(snap.companion,arcade.companion));
-    if(!pairedArcade)arcadeFramingSuppressed=false;
+    if(!pairedArcade)setArcadeFocus(null);
     if(pairedArcade&&!arcadeFramingSuppressed){
       // Side-by-side at work, not two bodies in the same view corridor.
       camera.position.set(174.58,2.12,45.06);
@@ -420,6 +432,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         camera.lookAt(anchor.x,anchor.y+.14,anchor.z);
         readingActor=actors.get(eastFocus)?.root;
       }
+    }
+    renderedArcadeFocus=null;
+    if(pairedArcade&&arcadeFocus){
+      arcadeDisplay.aim(camera,arcadeFocus==='left'?0:1);
+      readingActor=actors.get(arcadeFocus==='left'?'player':'companion')?.root;
+      renderedArcadeFocus=arcadeFocus;
     }
     if(!readingActor)renderer.render(scene,camera);
     else{
@@ -488,5 +506,5 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return !!glance;
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
-  return {start,frame,orbit,zoom,status,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,orbit,zoom,status,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }

@@ -178,6 +178,15 @@ if(config)try{
  const arcadeRoute=$('#arcadeRoute'),arcadeEnter=$('#arcadeEnter'),arcadeEscort=$('#arcadeEscort'),arcadeExit=$('#arcadeExit');
  const arcadeStart=$('#arcadeStart'),arcadePanel=$('#arcadePanel'),arcadeAsk=$('#arcadeAsk'),arcadePractice=$('#arcadePractice');
  const arcadeBack=$('#arcadeBack'),arcadeNext=$('#arcadeNext'),arcadeText=$('#arcadeText');
+ const lookLeft=$('#arcadeLookLeft'),lookRight=$('#arcadeLookRight'),lensStatus=$('#arcadeLensStatus');
+ let lensLabel=null;
+ function lookCabinet(side){
+  const v=currentArcade();
+  if(!v||!arcView()?.canPlay||document.hidden)return;
+  const active=runtime.arcadeFocused();
+  runtime.arcadeFocus(side===active?null:side);updateHUD();
+ }
+ lookLeft.onclick=()=>lookCabinet('left');lookRight.onclick=()=>lookCabinet('right');
  const leftKeys=[...arcadePanel.querySelectorAll('[data-arc-left]')],rightKeys=[...arcadePanel.querySelectorAll('[data-arc-right]')];
  function arcView(p=read()){
   return arcadeState(arcade,p.view,eastRecord.done,runtime.status().loaded,p.side?.index);
@@ -194,7 +203,7 @@ if(config)try{
  }
  function dropArcade(){
   if(!arcadeGame&&!arcadeWait)return;
-  arcadeGame=null;arcadeWait=null;arcadeLocal=false;showArcade(null);
+  arcadeGame=null;arcadeWait=null;arcadeLocal=false;runtime.arcadeFocus(null);showArcade(null);
  }
  function arcMove(who,dest){
   stopDrive();runtime.inspectEast();stopMetroGlance();invalidateCompanion();
@@ -851,22 +860,36 @@ if(config)try{
  runtime.orbit(cameraYaw,-.06);
  // A stick finger never enters this pointer map, so the other hand can orbit
  // during movement, and a third finger can pinch without commandeering the stick.
+ let cabinetTap=null;
  canvas.onpointerdown=e=>{
   if(e.button!==0)return;
   canvas.setPointerCapture(e.pointerId);
+  const side=runtime.arcadeFocused(),view=side?currentArcade():null;
+  cabinetTap=side&&view&&points.size===0?{side,game:arcadeGame,turn:view.turn,id:e.pointerId,x:e.clientX,y:e.clientY}:null;
   points.set(e.pointerId,{x:e.clientX,y:e.clientY});
   point=points.size===1?points.get(e.pointerId):null;
   pinch=separation();
  };
  canvas.onpointermove=e=>{
   if(!points.has(e.pointerId))return;
+  if(cabinetTap){
+   if(Math.hypot(e.clientX-cabinetTap.x,e.clientY-cabinetTap.y)<=9)return;
+   cabinetTap=null;runtime.arcadeFocus(null);updateHUD();
+  }else if(points.size>1&&runtime.arcadeFocused()){runtime.arcadeFocus(null);updateHUD();}
   const next={x:e.clientX,y:e.clientY};points.set(e.pointerId,next);
   if(points.size>1){const d=separation();if(pinch!==null&&d!==null)runtime.zoom(Math.max(-1.5,Math.min(1.5,(pinch-d)*.014)));pinch=d;return;}
   if(point){const turn=(point.x-next.x)*.008;cameraYaw=(cameraYaw+turn)%(2*Math.PI);runtime.orbit(turn,(next.y-point.y)*.008);if(isMoving())applyDrive();}
   point=next;
  };
  const endCamera=e=>{if(!points.delete(e.pointerId))return;point=points.size===1?points.values().next().value:null;pinch=separation();};
- canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=endCamera;
+ canvas.onpointerup=e=>{
+  const tap=cabinetTap;cabinetTap=null;endCamera(e);
+  if(!tap||arcadeGame!==tap.game||tap.id!==e.pointerId||Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>9||
+     (tap.side==='right'&&!arcadeLocal))return;
+  const key=runtime.pickArcade(tap.side,e.clientX,e.clientY);
+  if(key!==null)pressArcade(tap.side,key,tap.turn);
+ };
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{cabinetTap=null;endCamera(e);};
  canvas.addEventListener('wheel',e=>{e.preventDefault();runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
  stick.onpointerdown=e=>{
   if(e.button!==0||stickId!==null||book.open||vending.open||envelope.open||consent.open)return;
@@ -968,7 +991,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){if(stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait)invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait)invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
  function updateHUD(){
   if(document.hidden)return;
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
@@ -1054,6 +1077,16 @@ if(config)try{
   document.body.dataset.arcadeUnlocked=String(!!ag?.unlocked);
   document.body.dataset.arcadeInside=String(!!ag?.inside);
   document.body.dataset.arcadeRound=av?String(av.round+1):'idle';
+  const cabinetView=runtime.arcadeFocused();
+  const lensMode=cabinetView==='right'&&!arcadeLocal?'watch':cabinetView??'pair';
+  if(lensLabel!==lensMode){
+   lensLabel=lensMode;
+   document.body.dataset.arcadeFocus=cabinetView??'pair';
+   lookLeft.setAttribute('aria-pressed',String(cabinetView==='left'));lookRight.setAttribute('aria-pressed',String(cabinetView==='right'));
+   lookLeft.textContent=cabinetView==='left'?'返回双人视角':'看左台';lookRight.textContent=cabinetView==='right'?'返回双人视角':'看右台';
+   lensStatus.hidden=!cabinetView;
+   if(cabinetView)lensStatus.textContent=lensMode==='watch'?'这是同伴的台。可以看，按哪格由同伴选。':'点机器屏幕上的图案，或用下方按钮。';
+  }
   document.body.dataset.arcadeMatch=av?.feedback??'none';
   document.body.dataset.arcadePlays=String(arcadeSaved.plays);
   const es=eastState(east,snap,eastCtx(part?.index));

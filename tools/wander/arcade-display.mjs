@@ -1,6 +1,15 @@
 // Live shapes are painted onto the two measured cabinet screens, not a HUD
 // pretending to be a machine. Paint only after an accepted game-state change.
 const slots=[44.04,46.13];
+const SCREEN_WIDTH=.684,SCREEN_HEIGHT=.363,SCREEN_X=177.702,SCREEN_Y=1.79;
+// The actual painted rectangles are 94x96 px on their 384x192 texture.
+export function cabinetTile(uv){
+ if(!uv||![uv.x,uv.y].every(Number.isFinite))return null;
+ const x=uv.x*384,y=(1-uv.y)*192;
+ if(y<55||y>151)return null;
+ const k=Math.round((x-72)/120);
+ return k>=0&&k<3&&Math.abs(x-72-k*120)<=47?k:null;
+}
 const colors=['#f8d089','#aada7d','#80d8df','#f4d380','#f3acd4','#d0b6f8'];
 function emblem(c,k,x,y,size){
  c.save();c.translate(x,y);c.scale(size,size);c.strokeStyle=colors[k];c.fillStyle=colors[k];c.lineWidth=.095;c.lineCap='round';c.lineJoin='round';c.beginPath();
@@ -20,13 +29,13 @@ export function createArcadeDisplay(T,scene,plan){
   const canvas=document.createElement('canvas');canvas.width=384;canvas.height=192;
   const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;
   const mat=new T.MeshBasicMaterial({map:tex,side:T.FrontSide,toneMapped:false});
-  const plate=new T.Mesh(new T.PlaneGeometry(.684,.363),mat);plate.rotation.y=-Math.PI/2;
-  plate.position.set(177.702,1.79,z);group.add(plate);
+  const plate=new T.Mesh(new T.PlaneGeometry(SCREEN_WIDTH,SCREEN_HEIGHT),mat);plate.rotation.y=-Math.PI/2;
+  plate.position.set(SCREEN_X,SCREEN_Y,z);group.add(plate);
   const buttons=[0,1,2].map(k=>{
    const q=new T.Mesh(new T.CylinderGeometry(.039,.039,.010,16),new T.MeshBasicMaterial({color:i?0x4caa91:0xc57b86,toneMapped:false}));
    q.position.set(177.57,1.266,z-.18+k*.14);group.add(q);return q;
   });
-  return {canvas,tex,buttons};
+  return {canvas,tex,buttons,plate};
  });
  const gate=new T.Group();gate.name='locked frosted arcade shutter';scene.add(gate);
  const glass=new T.MeshStandardMaterial({color:0x406a72,roughness:.6,metalness:.24});
@@ -67,6 +76,21 @@ export function createArcadeDisplay(T,scene,plan){
   paint();
  }
  function present(loaded,open){group.visible=!!loaded&&open;gate.visible=!!loaded&&!open;}
+ const ray=new T.Raycaster(),location=new T.Vector2();
+ function pick(camera,side,x,y){
+  if(!group.visible||!frame||frame.done||frame.feedback||!slots[side]||
+     ![x,y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1))return null;
+  ray.setFromCamera(location.set(x,y),camera);
+  return cabinetTile(ray.intersectObject(parts[side].plate,false)[0]?.uv);
+ }
+ function aim(camera,side){
+  const z=slots[side];
+  if(!Number.isFinite(z))return;
+  // Fit the same physical screen on horizontal and narrow displays.
+  const dist=Math.max(1.10,1.05/Math.max(camera.aspect,.38));
+  camera.position.set(SCREEN_X-dist,SCREEN_Y+.008,z);
+  camera.lookAt(SCREEN_X,SCREEN_Y-.145,z);
+ }
  function dispose(){
   scene.remove(group);scene.remove(gate);
   for(const v of parts)v.tex.dispose();
@@ -75,5 +99,5 @@ export function createArcadeDisplay(T,scene,plan){
    for(const m of mats)m.dispose();
   }
  }
- return {set,present,dispose};
+ return {set,present,aim,pick,dispose};
 }

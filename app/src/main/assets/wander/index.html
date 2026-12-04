@@ -44,6 +44,43 @@ h1{font-size:14px;margin:0}h1 small{font-size:12px;font-weight:400;color:#c8d7e0
 #arcadePanel button{min-width:37px;padding:5px 8px;min-height:28px}
 #arcadePanel button[aria-pressed=true]{background:#e9bd79;color:#23313a}
 @media(max-height:380px){#arcadePanel{padding:4px 6px;bottom:5px;}#arcadePanel .arcRow{margin-top:2px;}}
+/* The upper half belongs to the physical cabinet screens during a round. */
+body[data-arcade-round]:not([data-arcade-round="idle"]) .top {
+ top:auto;bottom:var(--bottom);left:calc(var(--left) + clamp(82px,29dvh,120px));
+ width:min(29vw,250px);padding:5px 8px;background:#10212edb;
+}
+body[data-arcade-round]:not([data-arcade-round="idle"]) .top h1,
+body[data-arcade-round]:not([data-arcade-round="idle"]) .top #goal,
+body[data-arcade-round]:not([data-arcade-round="idle"]) .top #status,
+body[data-arcade-round]:not([data-arcade-round="idle"]) .top #storyLine {display:none}
+@media(max-width:700px) {
+ body[data-arcade-round]:not([data-arcade-round="idle"]) .top {width:min(29vw,195px);bottom:calc(var(--bottom) + 2px);}
+}
+
+#arcadePanel button{min-height:40px}
+body[data-arcade-focus=left] #arcadePanel,body[data-arcade-focus=right] #arcadePanel{
+ right:max(10px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));min-width:0
+}
+#arcadeLensStatus{margin:0;font-size:12px;color:#dfe6cb}
+@media(orientation:portrait){#arcadePanel{max-width:95vw}#arcadePanel .arcRow{flex-wrap:wrap}}
+
+@media(max-width:730px) and (orientation:landscape) {
+ body[data-arcade-focus=left] .top,body[data-arcade-focus=right] .top {
+  top:var(--top);bottom:auto;left:var(--left);width:min(24vw,165px);
+ }
+ body[data-arcade-focus=left] #arcadePanel:not([hidden]),body[data-arcade-focus=right] #arcadePanel:not([hidden]){
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:3px 7px;
+  left:max(10px,env(safe-area-inset-left));padding:5px 7px;max-height:42dvh;overflow:auto;
+ }
+ body:is([data-arcade-focus=left],[data-arcade-focus=right]) #arcadePanel .arcRow{margin:0;justify-content:flex-start;flex-wrap:wrap}
+ body:is([data-arcade-focus=left],[data-arcade-focus=right]) #arcadePanel button{min-height:34px;padding:4px 6px}
+ body:is([data-arcade-focus=left],[data-arcade-focus=right]) #arcadePanel #arcadeText{grid-area:1/1}
+ body:is([data-arcade-focus=left],[data-arcade-focus=right]) #arcadePanel #arcadeLensStatus{grid-area:3/1}
+ body:is([data-arcade-focus=left],[data-arcade-focus=right]) #arcadePanel .arcRow:nth-child(3){grid-area:1/2}
+ body:is([data-arcade-focus=left],[data-arcade-focus=right]) #arcadePanel .arcRow:nth-child(4){grid-area:2/1}
+ body:is([data-arcade-focus=left],[data-arcade-focus=right]) #arcadePanel .arcRow:nth-child(5){grid-area:2/2}
+ body:is([data-arcade-focus=left],[data-arcade-focus=right]) #arcadePanel .arcRow:nth-child(6){grid-area:3/2}
+}
 </style></head>
 <body><canvas id="view" aria-label="可旋转的双人三维街区"></canvas>
 <div class="hud" id="chrome"><div id="chromeContent">
@@ -71,7 +108,7 @@ h1{font-size:14px;margin:0}h1 small{font-size:12px;font-weight:400;color:#c8d7e0
 <div class="bookNav"><button id="fileEnvelope">把信留在这里</button><button id="leaveEnvelope">再想想</button></div><p id="mailNotice" role="status" hidden></p></dialog>
 <dialog id="holdConsent" aria-labelledby="holdTitle"><small class="ticketHeader">本地同伴</small><h2 id="holdTitle">要并肩牵一会儿手吗？</h2><p id="holdText">由你分别操控两个人。走开时会松手。</p>
 <div class="bookNav"><button id="holdAccept">同伴接受</button><button id="holdDecline">暂不牵手</button></div></dialog>
-<section hidden id="arcadePanel" aria-label="双人街机操作台"><div id="arcadeText" aria-live="polite"></div><div class="arcRow"><span>左台</span><button data-arc-left="0"></button><button data-arc-left="1"></button><button data-arc-left="2"></button></div><div class="arcRow"><span>右台</span><button data-arc-right="0"></button><button data-arc-right="1"></button><button data-arc-right="2"></button><button id="arcadeAsk">问同伴按哪格</button></div><div class="arcRow"><button id="arcadeBack">本局先停</button><button id="arcadePractice">改为自己操作两边</button><button id="arcadeNext">下一轮</button></div></section>
+<section hidden id="arcadePanel" aria-label="双人街机操作台"><div id="arcadeText" aria-live="polite"></div><p id="arcadeLensStatus" aria-live="polite" hidden>点机器屏幕上的图案，或用下方按钮。</p><div class="arcRow"><button id="arcadeLookLeft" aria-pressed="false">看左台</button><button id="arcadeLookRight" aria-pressed="false">看右台</button></div><div class="arcRow"><span>左台</span><button data-arc-left="0"></button><button data-arc-left="1"></button><button data-arc-left="2"></button></div><div class="arcRow"><span>右台</span><button data-arc-right="0"></button><button data-arc-right="1"></button><button data-arc-right="2"></button><button id="arcadeAsk">问同伴按哪格</button></div><div class="arcRow"><button id="arcadeBack">本局先停</button><button id="arcadePractice">改为自己操作两边</button><button id="arcadeNext">下一轮</button></div></section>
 <dialog id="eastAnswer" aria-label="东广场的两块街牌"><h2>东广场的两块街牌</h2><p>把你们分别看到的记号放在一起。</p><p id="eastError" aria-live="polite"></p><div class="bookNav"><button data-answer="fox-bridge">狐狸和石桥</button><button data-answer="moon-ginkgo">月亮和银杏</button><button data-answer="rain-boat">雨伞和纸船</button><button id="eastCancel">先不选</button></div></dialog>
 <dialog id="teaSeatConsent" aria-labelledby="teaSeatTitle"><h2 id="teaSeatTitle">都要在茶桌旁坐一会儿吗？</h2><p>离线时由你分别确认。坐下之后可以随时起身。</p><div class="bookNav"><button id="teaSeatYes">两个人都愿意坐</button><button id="teaSeatNo">这次先不坐</button></div></dialog>
 <script defer src="./play.js"></script></body></html>
