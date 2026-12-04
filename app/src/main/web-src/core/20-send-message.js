@@ -119,8 +119,9 @@ async function runAutoReply(c){
   if(chatVisible(c))renderMsgs();
   const cfg=activeApi();
   while((c._q||0)>0){
-   c._q--;
-   await new Promise(r=>setTimeout(r,650));
+   // Briefly coalesce rapid bubbles, then snapshot all messages already queued.
+   await new Promise(r=>setTimeout(r,120));
+   c._q=0;
    const hist=buildChatHist(c);
    if(!hist.length){c._q=0;break;}
    /* v1212：這條才是「說完就回」的主路。v1211 只把思維鏈接在按 ⚡ 那條路上，所以多數人開了也看不到 */
@@ -167,9 +168,10 @@ async function runAutoReply(c){
   try{xaLog('err','聊天回信失敗：'+String((e&&e.message)||'未知錯誤').slice(0,200)+(c&&c.name?('｜'+c.name+(c.remark&&c.remark!==c.name?('（'+c.remark+'）'):'')):''),String((e&&e.stack)||''))}catch(_l){}
   if(chatVisible(c)){toast(friendly(e));renderMsgs();}
  }finally{
+  const needsTypingRefresh=!!c._typing;
   c._typing=false;c._replying=false;save();
   hold.then(()=>window.xaPerceptionRpc?.('reply_release',{lease})).catch(()=>{});
-  if(chatVisible(c))renderMsgs();
+  if(needsTypingRefresh&&chatVisible(c))renderMsgs();
  }
 }
 
