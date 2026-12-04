@@ -60,6 +60,23 @@ export function buildBedroom(T){
  for(const h of [.23,.41])part(brass,-.276,h,0,.033,.030,.11,cabinet);
  part(walnut,0,.607,0,.20,.035,.18,cabinet);part(paper,0,.746,0,.23,.25,.22,cabinet,soft);
  for(const z of [-.098,.098])part(walnut,0,.748,z,.012,.26,.011,cabinet);
+ // Batch repeated wood, floorboards and paper without changing geometry.
+ // The cabinet is its own batch space, so moving it never rebuilds the room.
+ const instances=[];
+ for(const parent of [group,roof,cabinet]){
+  const batches=new Map();
+  for(const mesh of [...parent.children]){
+   if(!mesh.isMesh)continue;
+   const key=mesh.geometry.uuid+':'+mesh.material.uuid;
+   if(!batches.has(key))batches.set(key,[]);batches.get(key).push(mesh);
+  }
+  for(const copies of batches.values()){
+   if(copies.length<2)continue;
+   const first=copies[0],b=new T.InstancedMesh(first.geometry,first.material,copies.length);
+   copies.forEach((mesh,i)=>{mesh.updateMatrix();b.setMatrixAt(i,mesh.matrix);mesh.removeFromParent();});
+   b.computeBoundingSphere();instances.push(b);parent.add(b);
+  }
+ }
  const glow=new T.PointLight(0xffcb91,.7,2.25,2);glow.position.set(-.07,.82,0);cabinet.add(glow);
  function set(slot){const area=B.slots[slot];if(area)cabinet.position.set((area[0]+area[1])/2,0,(area[2]+area[3])/2);}
  set('south');
@@ -67,5 +84,5 @@ export function buildBedroom(T){
   group.visible=player.x>-57&&player.x<-27&&player.z>-1&&player.z<27;
   roof.visible=!(inBedroom(player,.02)||inHome(player,.02));
   glow.visible=group.visible&&inBedroom(player,.02);
- },dispose(){group.removeFromParent();box.dispose();soft.dispose();mats.forEach(m=>m.dispose());}};
+ },dispose(){group.removeFromParent();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();mats.forEach(m=>m.dispose());}};
 }
