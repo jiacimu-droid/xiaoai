@@ -13,6 +13,7 @@ import {nextStreetPlan,nextStreetOpportunity,nearNextStreet} from '../../wander/
 import {handholdStation,handholdState,createHandholdInvitation,HOLD_ALTERNATIVES,WALK_ALTERNATIVES} from '../../wander/handhold.mjs';
 import {STATION_KEY,emptyStation,parseStation,stationPlan,stationState,saveStation} from '../../wander/station.mjs';
 import {stationOpportunity,stationChoices,stationReplyFits} from '../../wander/station-role.mjs';
+import {lightKey,lightLabels,nextLight,savedLight} from '../../wander/lighting.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
 async function playLocalStreet(){
 const $=s=>document.querySelector(s),canvas=$('#view'),controls=[...document.querySelectorAll('button')];
@@ -23,7 +24,8 @@ let lastStage=0;try{lastStage=Number(localStorage.getItem(key)||0);}catch{}
 const puzzle=createLanternWalk(lastStage);
 const storyKey='wander-pocket-letter-v1';
 let save={};try{save=JSON.parse(localStorage.getItem(storyKey)||'{}')||{};}catch{}
-let actor='player',running=false;
+let actor='player',running=false,lighting='amber';
+try{lighting=savedLight(localStorage.getItem(lightKey));}catch{}
 const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
@@ -47,7 +49,7 @@ if(config)try{
   voiceStatus.hidden=!status;voiceStatus.textContent=status;
  });
  function roleNotice(message){speech.hidden=false;speech.textContent=message;}
- const runtime=await mountWander({THREE,canvas,loader,manifest:{...config,layout:photoLayout(config.layout,photo)},
+ const runtime=await mountWander({THREE,canvas,loader,lightProfile:lighting,manifest:{...config,layout:photoLayout(config.layout,photo)},
   onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
   onEvent:e=>{
    if(e.type==='arrived'&&e.role==='companion'&&arrival?.node===e.node){
@@ -549,11 +551,20 @@ if(config)try{
   updateHUD();
  };
  showStation.onclick=()=>showBook('station');
+ const lightButton=$('#lightProfile');
+ const showLight=()=>{const label=lightLabels[lighting];lightButton.textContent='光线：'+label;$('#cityLight').textContent='· 东京'+label;};
+ lightButton.onclick=()=>{
+  const set=nextLight(lighting);
+  if(!runtime.selectLight(set))return;
+  lighting=set;showLight();
+  try{localStorage.setItem(lightKey,set);}catch{}
+ };
+ showLight();
  const routes=$('#routes'),toggle=$('#routesToggle');
  function showRoutes(show){routes.hidden=!show;toggle.setAttribute('aria-expanded',String(show));}
  toggle.onclick=()=>{stopMetroGlance();stopDrive();showRoutes(routes.hidden);};
- $('#hideHud').onclick=()=>{stopDrive();showRoutes(false);$('#chrome').classList.add('clean');$('#restore').hidden=false;$('#restore').focus();};
- $('#restore').onclick=()=>{$('#chrome').classList.remove('clean');$('#restore').hidden=true;$('#hideHud').focus();};
+ $('#hideHud').onclick=()=>{stopDrive();showRoutes(false);$('#chrome').classList.add('clean');runtime.mark(null);$('#restore').hidden=false;$('#restore').focus();};
+ $('#restore').onclick=()=>{$('#chrome').classList.remove('clean');$('#restore').hidden=true;$('#hideHud').focus();updateHUD();};
  for(const b of controls){
   if(b.dataset.role)b.onclick=()=>{cancelHands(true);stopDrive();actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
   if(b.dataset.node)b.onclick=()=>{stopMetroGlance();metroIntent=false;stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
@@ -649,7 +660,7 @@ if(config)try{
   if(!action.hidden)action.textContent=part.verb;
   help.hidden=!part?.needsPartner;
   journal.hidden=part?.index!==4;
-  runtime.mark(metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
+  runtime.mark($('#chrome').classList.contains('clean')?null:metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
     posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(part?.node)));
   document.body.dataset.chapter=String(part?.index??-1);
   $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';

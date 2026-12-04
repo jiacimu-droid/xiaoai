@@ -40,3 +40,16 @@ test('a pending reply can accompany already planned walking to the same real exi
  assert(!stationReplyFits(pending,parked,offer));
  assert(!stationReplyFits(pending,{...view,player:{x:134,z:12,target:'different'}},offer));
 });
+
+test('arrival movement flag cannot revoke a reply on the precise final frame',()=>{
+ const withCoords={...plan,exitPlayer:{...plan.exitPlayer,x:125,y:.16,z:12}};
+ const state={...base,clues:3,exitPlayer:false};
+ const leaving={...view,player:{x:135,y:.16,z:12,target:plan.exitPlayer.id}};
+ const pending={offer:stationOpportunity(withCoords,leaving,state),origin:leaving.player};
+ const landed={...view,player:{node:'outside_player',target:null,moving:true,x:125,y:.16,z:12}};
+ assert(stationReplyFits(pending,landed,stationOpportunity(withCoords,landed,state)));
+ const wandered={...landed,player:{...landed.player,x:125.4}};
+ assert(!stationReplyFits(pending,wandered,stationOpportunity(withCoords,wandered,state)));
+ const wrong={...landed,player:{...landed.player,node:'some_other_point'}};
+ assert(!stationReplyFits(pending,wrong,stationOpportunity(withCoords,wrong,state)));
+});

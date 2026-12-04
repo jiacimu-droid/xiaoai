@@ -1,31 +1,33 @@
 import {createWanderWorld} from "./world-core.mjs";
 import {createWanderRenderer} from "./render-core.mjs";
 import {validateWanderManifest} from "./manifest.mjs";
+import {lightStudy,lightBlend,validLight,advanceLight} from './lighting.mjs';
 import {photoCrop} from "./photo-readback.mjs";
 
 // Host supplies a configured GLTFLoader with its resource base and optional KTX2/Meshopt decoders.
 // All model and decoder files must be packaged locally; no credentials or remote model calls here.
-export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},onEvent=()=>{}}){
+export async function mountWander({THREE,canvas,loader,manifest,lightProfile='amber',onError=()=>{},onEvent=()=>{}}){
   validateWanderManifest(manifest);
+  const tone=lightStudy(lightProfile);
   const world=createWanderWorld(manifest.layout);
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:"low-power"});
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio||1,1.5));
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.10;
+  renderer.toneMappingExposure=tone.exposure;
   const shadows=(globalThis.navigator?.deviceMemory??4)>2;
   renderer.shadowMap.enabled=shadows;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
   const scene=new THREE.Scene();
-  scene.background=new THREE.Color(0x9faaca);
-  scene.fog=new THREE.Fog(0xb5abbc,24,83);
+  scene.background=new THREE.Color(tone.background);
+  scene.fog=new THREE.Fog(tone.fog,24,83);
   const camera=new THREE.PerspectiveCamera(49,1,.10,135);
   const p=world.snapshot().player;
   camera.position.set(p.x-5,p.y+3.6,p.z+3);
-  const hemi=new THREE.HemisphereLight(0xbdcff8,0x8b685b,1.66);
-  const sun=new THREE.DirectionalLight(0xffd5a3,1.94);
-  const rim=new THREE.DirectionalLight(0x9fbaff,.70);
+  const hemi=new THREE.HemisphereLight(tone.sky,tone.ground,tone.hemi);
+  const sun=new THREE.DirectionalLight(tone.key,tone.keyI);
+  const rim=new THREE.DirectionalLight(tone.rim,tone.rimI);
   rim.position.set(1,5,10);
   sun.castShadow=shadows;
   sun.shadow.mapSize.set(1024,1024);
@@ -38,7 +40,7 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
   const skyGeometry=new THREE.SphereGeometry(103,32,18);
   const skyMaterial=new THREE.ShaderMaterial({
     depthWrite:false,side:THREE.BackSide,fog:false,
-    uniforms:{upper:{value:new THREE.Color(0x596eab)},horizon:{value:new THREE.Color(0xf7baa7)}},
+    uniforms:{upper:{value:new THREE.Color(tone.upper)},horizon:{value:new THREE.Color(tone.horizon)}},
     vertexShader:`varying vec3 vSky; void main(){vSky=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
     fragmentShader:`varying vec3 vSky;uniform vec3 upper;uniform vec3 horizon;
       void main(){float t=smoothstep(-.12,.65,normalize(vSky).y);gl_FragColor=vec4(mix(horizon,upper,t),1.0);
@@ -59,7 +61,39 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
     scene.add(light);
     return light;
   });
+  const lightColors=['background','fog','upper','horizon','sky','ground','key','rim','outsideLamp'];
+  const lightNums=['hemi','keyI','rimI','exposure','lampI'];
+  const palette=t=>Object.fromEntries([...lightColors.map(k=>[k,new THREE.Color(t[k])]),...lightNums.map(k=>[k,t[k]])]);
+  let activeTone=palette(tone),fromTone=null,nextTone=null,lightElapsed=0;
+  const blends=Object.fromEntries(lightColors.map(k=>[k,new THREE.Color()]));
+  const targets={
+    background:scene.background,fog:scene.fog.color,upper:skyMaterial.uniforms.upper.value,horizon:skyMaterial.uniforms.horizon.value,
+    sky:hemi.color,ground:hemi.groundColor,key:sun.color,rim:rim.color
+  };
   let lastFocus="";
+  function selectLight(next){
+    if(!validLight(next))return false;
+    fromTone={...activeTone};
+    for(const k of lightColors)fromTone[k]=activeTone[k].clone();
+    nextTone=palette(lightStudy(next));lightElapsed=0;return true;
+  }
+  function updateLight(dt){
+    if(!nextTone)return;
+    lightElapsed=advanceLight(lightElapsed,dt);
+    const a=lightBlend(lightElapsed);
+    for(const k of lightColors){
+      const v=blends[k].copy(fromTone[k]).lerp(nextTone[k],a);
+      if(targets[k])targets[k].copy(v);
+      activeTone[k]=v;
+    }
+    for(const k of lightNums)activeTone[k]=fromTone[k]+(nextTone[k]-fromTone[k])*a;
+    hemi.intensity=activeTone.hemi;sun.intensity=activeTone.keyI;rim.intensity=activeTone.rimI;
+    renderer.toneMappingExposure=activeTone.exposure;
+    for(const lamp of accents)if(!lamp.userData.indoor){
+      lamp.color.copy(activeTone.outsideLamp);lamp.intensity=activeTone.lampI;
+    }
+    if(lightElapsed===1){fromTone=null;nextTone=null;}
+  }
   function frameLighting(pose){
     const cellX=Math.round(pose.x/3)*3,cellZ=Math.round(pose.z/3)*3,key=cellX+":"+cellZ;
     if(key!==lastFocus){
@@ -76,8 +110,9 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
         accents.forEach((lamp,i)=>{
           const at=nearby[i];lamp.visible=cost(at)<144;
           lamp.position.fromArray(at.position);
-          lamp.color.setHex(at.indoor?0xffe3bf:0xffa84f);
-          lamp.intensity=at.indoor?35:18;lamp.distance=at.indoor?8.8:6.5;
+          lamp.userData.indoor=at.indoor;
+          if(at.indoor)lamp.color.setHex(0xffe3bf);else lamp.color.copy(activeTone.outsideLamp);
+          lamp.intensity=at.indoor?35:activeTone.lampI;lamp.distance=at.indoor?8.8:6.5;
         });
       }
     }
@@ -102,7 +137,8 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
     // DOM/UI still paints, and we do not fast-forward physics afterwards.
     if(photoTask?.pendingGPU){last=t;raf=requestAnimationFrame(loop);return;}
     if(last===0||t-last>=1000/30-1){
-      view.frame(last===0?0:(t-last)/1000);last=t;
+      const dt=last===0?0:(t-last)/1000;
+      updateLight(dt);view.frame(dt);last=t;
     }
     raf=requestAnimationFrame(loop);
   }
@@ -192,6 +228,6 @@ export async function mountWander({THREE,canvas,loader,manifest,onError=()=>{},o
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command:world.command,snapshot:world.snapshot,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,status:view.status,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    return {command:world.command,snapshot:world.snapshot,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,status:view.status,selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }
