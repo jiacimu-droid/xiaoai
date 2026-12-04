@@ -67,7 +67,10 @@ if(config)try{
   voiceStatus.hidden=!status;voiceStatus.textContent=status;
  });
  function roleNotice(message){speech.hidden=false;speech.textContent=message;}
- const runtime=await mountWander({THREE,canvas,loader,lightProfile:lighting,arcadeUnlocked:eastRecord.done,manifest:{...config,layout:photoLayout(config.layout,photo)},
+ const checkpointKey='wander-standing-checkpoint-v1';
+ let savedCheckpoint=null,lastCheckpoint='',lastCheckpointProbe=0;
+ try{lastCheckpoint=localStorage.getItem(checkpointKey)||'';savedCheckpoint=JSON.parse(lastCheckpoint||'null');}catch{}
+ const runtime=await mountWander({THREE,canvas,loader,lightProfile:lighting,arcadeUnlocked:eastRecord.done,savedCheckpoint,manifest:{...config,layout:photoLayout(config.layout,photo)},
   onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
   onEvent:e=>{
    if(e.type==='tea-cups'){finishCupPlay(e);return;}
@@ -1225,9 +1228,23 @@ if(config)try{
    document.body.dataset.landmark=snap.player.node;
   }else delete document.body.dataset.landmark;
   document.body.dataset.ready=String(status.ready&&status.loaded.length>0);
+  saveStandingCheckpoint(status);
+ }
+ function saveStandingCheckpoint(status=runtime.status(),force=false){
+  if(!status.ready||!status.loaded.length||
+    !['idle','unreachable',undefined].includes(status.handStatus)||
+    status.teaSeat?.kind&&status.teaSeat.kind!=='idle'||status.teaCupBusy)return;
+  const now=performance.now();
+  if(!force&&now-lastCheckpointProbe<3000)return;
+  lastCheckpointProbe=now;
+  try{
+   const checkpoint=runtime.checkpoint();if(!checkpoint)return;
+   const serialized=JSON.stringify(checkpoint);
+   if(serialized!==lastCheckpoint){localStorage.setItem(checkpointKey,serialized);lastCheckpoint=serialized;}
+  }catch{/* Storage denial leaves the previous valid checkpoint intact. */}
  }
  const painter=setInterval(updateHUD,250);updateHUD();
- addEventListener('pagehide',()=>{clearInterval(painter);cancelHands(true);voice.clear();if(photoUrl)URL.revokeObjectURL(photoUrl);if(mailUrl)URL.revokeObjectURL(mailUrl);if(teaUrl)URL.revokeObjectURL(teaUrl);native.close();runtime.dispose();},{once:true});
+ addEventListener('pagehide',()=>{clearInterval(painter);saveStandingCheckpoint(runtime.status(),true);cancelHands(true);voice.clear();if(photoUrl)URL.revokeObjectURL(photoUrl);if(mailUrl)URL.revokeObjectURL(mailUrl);if(teaUrl)URL.revokeObjectURL(teaUrl);native.close();runtime.dispose();},{once:true});
 }catch(e){$('#fault').hidden=false;$('#fault').textContent='加载失败：'+e.message;}
 }
 playLocalStreet();

@@ -8,10 +8,10 @@ import {arcadePlan,inArcade} from './arcade.mjs';
 
 // Host supplies a configured GLTFLoader with its resource base and optional KTX2/Meshopt decoders.
 // All model and decoder files must be packaged locally; no credentials or remote model calls here.
-export async function mountWander({THREE,canvas,loader,manifest,lightProfile='amber',arcadeUnlocked=false,onError=()=>{},onEvent=()=>{}}){
+export async function mountWander({THREE,canvas,loader,manifest,lightProfile='amber',arcadeUnlocked=false,savedCheckpoint=null,onError=()=>{},onEvent=()=>{}}){
   validateWanderManifest(manifest);
   const tone=lightStudy(lightProfile),tea=teaRoomPlan(manifest),arcade=arcadePlan(manifest);
-  const world=createWanderWorld(manifest.layout,{arcadeUnlocked});
+  const world=createWanderWorld(manifest.layout,{arcadeUnlocked,savedCheckpoint});
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:"low-power"});
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio||1,1.5));
   renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -272,6 +272,6 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command,snapshot:world.snapshot,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:view.status,selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    return {command,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:view.status,selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }

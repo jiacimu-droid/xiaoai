@@ -186,3 +186,49 @@ test('detail chunks may wait for the nearby camera while the older physical stre
  assert.deepEqual(w.visibleChunksFrom([{x:0,z:0}],42).map(c=>c.id),['road','invalid']);
  assert.deepEqual(w.visibleChunksFrom([{x:0,z:0},{x:15,z:0}],42).map(c=>c.id),['road','detail','invalid']);
 });
+
+// Standing checkpoint restore is independent of task receipts and animation state.
+const checkpointLayout=()=>({
+ nodes:[N('a',0),N('b',0,2),N('c',3),N('d',3,2),N('e',6),N('f',6,2)],
+ edges:[['a','c'],['b','d'],['c','d'],['c','e'],['d','f'],['e','f']],
+ chunks:[],spawn:{player:'a',companion:'b'},
+ terrain:{walkable:[[-1,7,-1,3]],obstacles:[]},
+ arcadeGate:[4.5,6.8,-.8,2.8]
+});
+test('reopen at the last separate standing waypoints without an arrival event or a resumed route',()=>{
+ const layout=checkpointLayout(),w=createWanderWorld(layout);
+ w.command('companion',{type:'move',node:'d'});
+ w.command('player',{type:'move',node:'c'});
+ assert.equal(w.checkpoint(),null);
+ step(w,55);
+ const saved=w.checkpoint();assert(saved);
+ assert.equal(saved.player.node,'c');assert.equal(saved.companion.node,'d');
+ const reopened=createWanderWorld(layout,{savedCheckpoint:JSON.parse(JSON.stringify(saved))});
+ const snap=reopened.snapshot();
+ assert.equal(snap.player.node,'c');assert.equal(snap.companion.node,'d');
+ assert.equal(snap.companionMode,'wait');
+ assert.equal(snap.player.target,null);assert.equal(snap.companion.moving,false);
+ assert.deepEqual(reopened.drainEvents(),[]);
+});
+test('locked room, moved waypoint, overlapping positions and malformed records fall back to original spawn',()=>{
+ const layout=checkpointLayout(),w=createWanderWorld(layout,{arcadeUnlocked:true});
+ w.command('player',{type:'move',node:'e'});w.command('companion',{type:'move',node:'f'});step(w,95);
+ const saved=w.checkpoint();assert(saved);
+ assert.equal(saved.player.node,'e');
+ const spawn=()=>createWanderWorld(layout).snapshot();
+ assert.deepEqual(createWanderWorld(layout,{savedCheckpoint:saved}).snapshot(),spawn());
+ const overlapped={...saved,companion:{...saved.player}};
+ const badCoords={...saved,player:{...saved.player,x:9999}};
+ for(const rec of [overlapped,badCoords,{...saved,origin:'different map'},{version:1}]){
+  assert.deepEqual(createWanderWorld(layout,{arcadeUnlocked:true,savedCheckpoint:rec}).snapshot(),createWanderWorld(layout,{arcadeUnlocked:true}).snapshot());
+ }
+});
+test('free roaming can save a nearby reachable waypoint but not a route in progress',()=>{
+ const w=createWanderWorld(checkpointLayout());
+ w.command('companion',{type:'wait'});
+ w.command('player',{type:'drive',x:1,z:0});step(w,6);
+ assert.equal(w.checkpoint(),null);
+ w.command('player',{type:'drive',x:0,z:0});step(w,1);
+ const saved=w.checkpoint();assert(saved);
+ assert.equal(saved.player.node,'a');assert.equal(saved.companion.node,'b');
+});

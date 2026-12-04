@@ -69,7 +69,7 @@ export function createWalkSurface(terrain, permitted=()=>true) {
 // Wander shared simulation v0.1 — engine-independent, metres, Y-up.
 // Input: exported navigation graph and GLB chunk bounds. No placeholder geometry.
 // The renderer and each app's AI adapter must call this module; not an app entry point.
-export function createWanderWorld(layout,{arcadeUnlocked=false}={}) {
+export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=null}={}) {
   const finite = Number.isFinite;
   const box=b=>Array.isArray(b)&&b.length===4&&b.every(finite)&&b[0]<b[1]&&b[2]<b[3];
   const arcadeGate=box(layout.arcadeGate)?layout.arcadeGate:null;
@@ -134,12 +134,31 @@ export function createWanderWorld(layout,{arcadeUnlocked=false}={}) {
   const teaTraffic=layout.teaTraffic;
   const traffic=teaTraffic&&box(teaTraffic.zone)?teaTraffic:null;
   const within=([x0,x1,z0,z1],a)=>a.x>=x0&&a.x<=x1&&a.z>=z0&&a.z<=z1;
-  const actors={};
-  for(const role of ["player","companion"]){
-    const n=get(layout.spawn[role]);
-    actors[role]={node:n.id,x:n.x,y:n.y,z:n.z,yaw:0,route:[],animation:"idle",moving:false,speed:1.65,drive:null,offPath:false,yieldTarget:null,blockedByActor:false,lastDetour:""};
-  }
+  const roles=["player","companion"];
   const spacing=walkable.length?.8:0;
+  // Checkpoints store authored standing waypoints, not unfinished actions,
+  // arbitrary transforms, or transient sitting/holding poses.
+  const origin=JSON.stringify(roles.map(role=>{const n=get(layout.spawn[role]);return [n.id,n.x,n.y,n.z]}));
+  const separated=(a,b)=>a.id!==b.id&&Math.hypot(a.x-b.x,a.z-b.z)>=Math.max(.8,spacing);
+  const safeNode=(role,n)=>!!n&&!locked(n.x,n.z)&&
+    (!walkable.length||allowed(n.x,n.z))&&path(layout.spawn[role],n.id)!==null;
+  let restored=null;
+  if(savedCheckpoint?.version===1&&savedCheckpoint.origin===origin){
+    const positions=roles.map(role=>{
+      const saved=savedCheckpoint[role],n=nodes.get(saved?.node);
+      if(!n||![saved.x,saved.y,saved.z,saved.yaw].every(finite)||
+        n.x!==saved.x||n.y!==saved.y||n.z!==saved.z||Math.abs(saved.yaw)>Math.PI+1e-6||
+        !safeNode(role,n))return null;
+      return {n,yaw:saved.yaw};
+    });
+    if(positions.every(Boolean)&&separated(positions[0].n,positions[1].n))
+      restored=Object.fromEntries(roles.map((role,i)=>[role,positions[i]]));
+  }
+  const actors={};
+  for(const role of roles){
+    const n=restored?.[role].n??get(layout.spawn[role]);
+    actors[role]={node:n.id,x:n.x,y:n.y,z:n.z,yaw:restored?.[role].yaw??0,route:[],animation:"idle",moving:false,speed:1.65,drive:null,offPath:false,yieldTarget:null,blockedByActor:false,lastDetour:""};
+  }
   const otherActor=role=>actors[role==="player"?"companion":"player"];
   const parked=other=>spacing&&!other.moving&&!other.drive&&!other.route.length&&!other.yieldTarget;
   function keepClear(other){
@@ -180,7 +199,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false}={}) {
     if(discr<0)return amount;
     return Math.max(0,Math.min(amount,(-b-Math.sqrt(discr))/vv-.0001));
   }
-  let mode="follow";
+  let mode=restored&&savedCheckpoint.mode!=="follow"?"wait":"follow";
   const pair=createPairMotion({surface:{allowed,clearLine,heightAt}});
   let pairState={kind:"idle"};
   function beginPairWalk(lane){
@@ -408,6 +427,26 @@ export function createWanderWorld(layout,{arcadeUnlocked=false}={}) {
     detourIfBlocked("player");
     if(mode==="independent"||(mode==="follow"&&layout.terrain?.sampled))detourIfBlocked("companion");
   }
+  function checkpoint(){
+    if(seated||pair.active()||roles.some(role=>{const a=actors[role];return a.moving||a.drive||a.route.length||a.yieldTarget;}))return null;
+    // Snap only to a nearby surveyed, reachable waypoint; never save through
+    // a wall or across a floor-height change. Retain the last safe pair if
+    // there is no suitable candidate at the current free-roaming position.
+    const candidates=roles.map(role=>{
+      const a=actors[role];
+      return [...nodes.values()].map(n=>({n,d:distance(a,n)}))
+        .filter(({n,d})=>d<=2.0&&Math.abs(a.y-n.y)<=.20&&
+          (walkable.length?clearLine(a,n):d<=.00001))
+        .sort((u,v)=>u.d-v.d).slice(0,8).filter(({n})=>safeNode(role,n));
+    });
+    let best=null;
+    for(const p of candidates[0])for(const c of candidates[1]){
+      if(separated(p.n,c.n)&&(!best||p.d+c.d<best.cost))best={p:p.n,c:c.n,cost:p.d+c.d};
+    }
+    if(!best)return null;
+    const item=(role,n)=>({node:n.id,x:n.x,y:n.y,z:n.z,yaw:actors[role].yaw});
+    return {version:1,origin,mode:mode==="follow"?"follow":"wait",player:item("player",best.p),companion:item("companion",best.c)};
+  }
   function snapshot(){
     const copy=a=>({node:a.node,x:a.x,y:a.y,z:a.z,yaw:a.yaw,animation:a.animation,moving:a.moving,target:a.route.at(-1)??null});
     return {player:copy(actors.player),companion:copy(actors.companion),companionMode:mode};
@@ -419,5 +458,5 @@ export function createWanderWorld(layout,{arcadeUnlocked=false}={}) {
   }
   function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
-  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,tick,snapshot,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,pairStatus:()=>({...pairState})};
+  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,tick,snapshot,checkpoint,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,pairStatus:()=>({...pairState})};
 }
