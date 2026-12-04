@@ -1,4 +1,6 @@
 import {mountRiverTheatre} from '../../wander/river-theatre-ui.mjs';
+import {mountGameConversations} from '../../wander/game-conversations.mjs';
+import {mountUniformColors} from '../../wander/uniform-colors.mjs';
 import {withResidents} from '../../wander/residents.mjs';
 import {withStreetErrand} from '../../wander/street-errand.mjs';
 import {mountStreetErrand} from '../../wander/street-errand-ui.mjs';
@@ -614,17 +616,30 @@ if(config)try{
  handAction.onclick=()=>inviteHands('hold');
  strollAction.onclick=()=>inviteHands('walk');
 
+ const companionUrl=config.actors.companion.url;
+ const body=companionUrl==='models/companion.glb'?'万叶':companionUrl==='avatars/sanemi.glb'?'不死川实弥':'';
+ const aliases=body==='万叶'?['万叶','枫原万叶','萬葉','楓原萬葉']:body==='不死川实弥'?
+  ['不死川实弥','不死川实彌','不死川実弥','不死川實彌','实弥']:[];
+ const bodyKey='wander-role-for-body-v1:'+companionUrl;
  if(window.WanderRoleNative){
   select.hidden=false;ask.hidden=false;ask.disabled=true;
+  select.append(new Option(body?'绑定'+body+'的 App 角色':'选择同行角色',''));
   native.call({type:'roster'}).then(data=>{
+   const matching=[];
    for(const role of (data.roles||[]).slice(0,80)){
     if(typeof role.id!=='string'||!role.id||typeof role.name!=='string')continue;
     const opt=document.createElement('option');opt.value=role.id;opt.textContent=role.name.slice(0,80);select.append(opt);
+    if(aliases.includes(role.name.trim()))matching.push(role.id);
    }
-   ask.disabled=!select.options.length;
-   if(ask.disabled)roleNotice('还没有可供选择的应用角色。');
+   let bound=null;try{bound=localStorage.getItem(bodyKey);}catch{}
+   if(bound!==null){if([...select.options].some(o=>o.value===bound))select.value=bound;}
+   else if(matching.length===1)select.value=matching[0];
+   ask.disabled=!select.value;
+   if(select.options.length===1)roleNotice('还没有可供选择的应用角色。');
   }).catch(e=>roleNotice(e.message));
   select.onchange=()=>{
+   try{localStorage.setItem(bodyKey,select.value);}catch{}
+   ask.disabled=!select.value;
    invalidateCompanion();seatManual=false;eastFallback=false;if(runtime.status().teaSeat.kind!=='idle')runtime.leaveTeaSeats();teaManualFallback=false;speech.hidden=true;speech.textContent='';
    if(!remember.disabled){memory.clear();remember.hidden=true;memoryStatus.hidden=true;}
   };
@@ -1283,10 +1298,29 @@ if(config)try{
    if(role==='companion')invalidateCompanion();return runtime.command(role,{type:'move',node:id});
   },
  }):null;
+ const outfits=mountUniformColors(document,runtime);
+ const conversations=window.WanderRoleNative?mountGameConversations(document,{native,session,stopDrive}):null;
+ const talkPartner=document.createElement('button');talkPartner.type='button';talkPartner.textContent='和同伴聊天';
+ talkPartner.hidden=true;$('#follow').parentElement.prepend(talkPartner);
+ function canTalkToPartner(role){
+  const {player,companion}=runtime.snapshot();
+  return !document.hidden&&select.value===role&&!!role&&!runtime.status().vendingFocus&&
+   Math.hypot(player.x-companion.x,player.y-companion.y,player.z-companion.z)<5.0;
+ }
+ talkPartner.onclick=()=>{
+  const role=select.value;if(!canTalkToPartner(role))return;
+  showRoutes(false);
+  conversations?.open({speaker:'companion',role,name:select.selectedOptions[0].textContent,
+   current:()=>canTalkToPartner(role),scene:()=>{
+    const {player}=runtime.snapshot(),at=places.get(player.node)??'东京街区';
+    return at+'。你的三维形象'+(body||'当前同伴')+'和玩家在同一地点。'+
+     (outfits.label()?'玩家现在穿着'+outfits.label()+'。':'');
+   }});
+ };
  const residentUI=mountResidents(document,{
   plan:config.residentPlan,runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
   pauseMovement(){stopDrive();stopMetroGlance();cancelHands(true);},
-  openBook:()=>showBook('story'),
+  openBook:()=>showBook('story'),online:conversations,
   walk(id){
    if(actor!=='player')document.querySelector('[data-role="player"]').click();
    stopDrive();stopMetroGlance();cancelHands(true);metroIntent=false;stopIntent=false;mailIntent=false;
@@ -1349,10 +1383,10 @@ if(config)try{
  $('#sprint').onclick=()=>{running=!running;$('#sprint').setAttribute('aria-pressed',String(running));for(const role of ['player','companion'])runtime.command(role,{type:running?'run':'walk'});};
  $('#zoomIn').onclick=()=>runtime.zoom(-.9);$('#zoomOut').onclick=()=>runtime.zoom(.9);
  const compass={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
- addEventListener('keydown',e=>{if(compass[e.key]&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!placement.open&&!residentUI?.dialog.open&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
+ addEventListener('keydown',e=>{if(compass[e.key]&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!placement.open&&!residentUI?.dialog.open&&!conversations?.isOpen&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();conversations?.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
  southUI=mountSouthStreet({plan:southPlan(config),runtime,read,unlocked:()=>eastRecord.done,select,native,session,voice,roleNotice,
   beforeWalk(){stopDrive();cancelHands(true);runtime.inspectEast();stopMetroGlance();},
   hideRoutes:()=>showRoutes(false),openBook(){showBook('story');}});
@@ -1653,6 +1687,8 @@ if(config)try{
   if(tofuUI?.goal())$('#goal').textContent=tofuUI.goal();
   const ordinaryStreet=!sitting&&!arcadeOn&&!status.vendingFocus&&!book.open&&!document.hidden;
   theatreUI.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!southUI?.isOpen()});
+  talkPartner.hidden=!conversations||!ordinaryStreet||theatreUI.active()||!canTalkToPartner(select.value);
+  conversations?.refresh();
   houseUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!theatreUI.active()});
   residentUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet});
   streetUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet});

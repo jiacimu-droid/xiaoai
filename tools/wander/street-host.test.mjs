@@ -317,3 +317,47 @@ test('free roaming asks the original role once, validates the listed routes and 
  assert.match((await pending).error,/已取消/);
  assert.equal(calls,3);
 });
+
+test('shared Wander API pick keeps provider credentials in the host and gives each speaker the right context',async()=>{
+ let reply,stored,delay,hold=false;
+ const configs=[{name:'Default',model:'default-model',url:'https://default.example',key:'default-secret'},
+  {name:'Game',model:'game-model',url:'https://game.example',key:'game-secret'}];
+ const calls=[];
+ const ctx={
+  APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  DB:{get:()=>stored??null,set(k,data){assert.equal(k,'wanderGameApi');stored=data;return true;}},
+  window:{PhoneNative:{postMessage(raw){reply=JSON.parse(raw).result;}}},
+  chars:[{id:'one',name:'不死川实弥'}],apis:configs,activeApi:()=>configs[0],buildSys:role=>'HOST ROLE '+role.name,
+  async sendChatRaw(cfg,messages){
+   calls.push({cfg,messages});
+   if(hold)await new Promise(resolve=>{delay=resolve;});
+   return {content:'这边聊。'}.content;
+  },
+  AbortController,setTimeout,clearTimeout,
+ };
+ vm.runInNewContext(code,ctx);
+ const req={session,portId,voiceForeground:true};
+ const send=async patch=>{reply=null;await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...req,...patch}));return reply;};
+ const list=await send({type:'gameModels'});
+ assert.equal(list.selected,'0');
+ assert.equal(list.models[1].label,'Game · game-model');
+ assert(!JSON.stringify(list).includes('secret'));
+ assert.equal((await send({type:'setGameModel',model:'1'})).saved,true);
+ assert.equal((await send({type:'gameModels'})).selected,'1');
+ const chat={type:'gameChat',message:'你在忙吗？',scene:'老街',recent:[{role:'assistant',text:'等一下。'}]};
+ assert.equal((await send({...chat,speaker:'resident',person:'xiaohua',persona:'服装科学生'})).speech,'这边聊。');
+ assert.equal((await send({...chat,speaker:'companion',role:'one'})).speech,'这边聊。');
+ assert(calls.every(c=>c.cfg===configs[1]));
+ assert.match(calls[0].messages[0].content,/服装科/);
+ assert(!calls[0].messages[0].content.includes('HOST ROLE'));
+ assert.match(calls[1].messages[0].content,/不死川实弥/);
+ assert.equal(calls[1].messages.at(-1).content,chat.message);
+ assert.ok((await send({...chat,speaker:'resident',person:'xiaohua',persona:'服装科学生',voiceForeground:false})).error);
+ hold=true;
+ const stale=send({...chat,speaker:'companion',role:'one'});
+ ctx.window.__wanderVoiceLeave(portId);delay();
+ assert.match((await stale).error,/离开/);
+ configs.pop();
+ assert.ok((await send({...chat,speaker:'companion',role:'one'})).error);
+ assert.equal(calls.length,3);
+});

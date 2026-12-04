@@ -62,12 +62,71 @@
    await audio.play();
   }catch{finishVoice(job,{error:'这句没能播出来，字幕还在。'});}
  };
+ // Only model labels and selection IDs cross the WebView bridge.
+ const apiSlot='wanderGameApi';
+ const gameApis=()=>typeof apis==='undefined'?[]:apis.map((cfg,i)=>({cfg,id:String(i)}))
+   .filter(o=>o.cfg?.url&&o.cfg?.key&&o.cfg?.model);
+ const apiRef=o=>[o.id,o.cfg.url,o.cfg.model,o.cfg.name??''];
+ const selectedGameApi=(list=gameApis())=>{
+  const saved=DB.get?.(apiSlot,null);
+  if(!Array.isArray(saved))return list.find(o=>o.cfg===activeApi())||list[0];
+  const matching=list.filter(o=>apiRef(o).slice(1).every((value,i)=>value===saved[i+1]));
+  return matching.find(o=>o.id===saved[0])||(matching.length===1?matching[0]:null);
+ };
+ const gameApi=()=>selectedGameApi()?.cfg||(!DB.get?.(apiSlot,null)?activeApi():null);
+ async function gameChat(data,role,finish){
+  const resident=data.speaker==='resident',message=clean(data.message,300),persona=clean(data.persona,900);
+  const facts=clean(data.scene,420);
+  const allowed=['xiaohua','xiaoyan','ximen','yeyan'];
+  const history=Array.isArray(data.recent)?data.recent:null;
+  if(data.voiceForeground!==true||!validSession(data)||!message||data.message.trim().length>300||
+     (resident?(!allowed.includes(data.person)||!persona):data.speaker!=='companion'||!role)||
+     !history||history.length>8||history.some(m=>!['user','assistant'].includes(m?.role)||!clean(m.text,500)||m.text.trim().length>500)){
+   finish({error:'对话内容不完整，或角色已经不在身边。'});return;
+  }
+  if(picking){finish({error:'有一轮游戏回复还在进行。'});return;}
+  const cfg=gameApi();
+  if(!cfg){finish({error:'请先在「游戏 API」选择模型。'});return;}
+  picking=true;clearVoice(data.portId);
+  const issued=voiceTurn,controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),18000);
+  try{
+   const identity=resident?'虚构的东京街区居民资料：'+persona:
+    (typeof buildSys==='function'?String(buildSys(role)||''):'');
+   const result=await sendChatRaw(cfg,[
+    {role:'system',content:identity+'\n你在《与你漫游》的现场。按本人的性格自然接一句话。只输出要说的话，不补造已经发生的动作或剧情。'},
+    {role:'user',content:'游戏现场：'+facts},
+    ...history.map(m=>({role:m.role,content:m.text.trim()})),
+    {role:'user',content:message},
+   ],{auxiliary:true,maxTokens:300,signal:controller.signal});
+   const speech=clean(result,500);
+   if(issued!==voiceTurn||!resident&&!chars.includes(role)){finish({error:'你已离开这段对话。'});return;}
+   finish(speech?{speech}:{error:'角色这轮没有说话。'});
+  }catch{finish({error:'游戏模型暂时没接通，请检查「游戏 API」。'});}
+  finally{clearTimeout(timer);picking=false;}
+ }
  window.__wanderRoleTurn=async function(ticket,raw){
   const finish=result=>window.PhoneNative?.postMessage(JSON.stringify({event:'wander_role_result',ticket,result}));
   let data;try{data=JSON.parse(raw);}catch{return;}
   if(!/^[a-f0-9-]{36}$/.test(ticket)||typeof chars==='undefined')return;
   if(data.type==='roster'){finish({roles:chars.filter(r=>r?.id!=null).slice(0,80).map(r=>({id:String(r.id),name:clean(r.remark||r.name,75)||'角色'}))});return;}
+  if(data.type==='gameModels'||data.type==='setGameModel'){
+   if(!validSession(data)||data.voiceForeground!==true){finish({error:'游戏会话已经结束。'});return;}
+   const entries=gameApis();
+   if(data.type==='gameModels'){
+    finish({selected:selectedGameApi(entries)?.id??'',models:entries.map(({cfg,id})=>({id,label:clean(cfg.name,45)?clean(cfg.name,45)+' · '+clean(cfg.model,90):clean(cfg.model,90)}))});
+   }else{
+    const choice=entries.find(o=>o.id===data.model);
+    if(!choice){finish({error:'找不到这个文字模型。'});return;}
+    try{
+     if(!await DB.set(apiSlot,apiRef(choice),true))throw new Error();
+     finish({saved:true});
+    }catch{finish({error:'这次没保存模型，可以再试。'});}
+   }
+   return;
+  }
   const role=chars.find(r=>r?.id!=null&&String(r.id)===data.role);
+  if(data.type==='gameChat'){await gameChat(data,role,finish);return;}
   if(data.type==='listen'||data.type==='stopVoice'){
    const line=voiceLine;
    if(!role||!line||line.role!==role||line.portId!==data.portId||line.session!==data.session||
@@ -103,7 +162,7 @@
   }
   if(data.type!=='choose')return;
   if(picking){finish({error:'角色正在决定这一步'});return;}
-  const cfg=activeApi();
+  const cfg=gameApi();
   if(!role||!cfg){finish({error:'所选角色或现有模型未配置'});return;}
   const walkInvite=data.interaction==='handwalk',handInvite=walkInvite||data.interaction==='handhold';
   const handChoice=walkInvite?'walkhands':'holdhands';

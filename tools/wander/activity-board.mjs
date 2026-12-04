@@ -2,7 +2,7 @@ import {NIGHT_MAP_TITLE} from './resident-stories.mjs';
 
 const outings=[
  ['theatreRoute','河畔纸船剧场','各站一块踏板，同时站稳，让拉门打开，纸船渡河。','合力渡河 · 纪念册','theatre'],
- ['nightMapRoute',NIGHT_MAP_TITLE,'听四位街坊聊聊这条夜路，收齐路讯，回老街和小花完成地图。','夜路手记 · 纪念册','nightMap'],
+ ['nightMapRoute',NIGHT_MAP_TITLE,'替小花问清镜头、器材和出镜范围，再回老街定下试拍方案。','试拍备忘 · 纪念册','nightMap'],
  ['platesRoute','小花丢掉的灯牌','去老街听小花说，和伙伴各找一块灯牌，再一起回到她身边。','灯牌装回木牌 · 纪念册','plates'],
  ['homeRoute','河畔小屋','沿茶间外的步道去小屋，进门后到书桌旁点亮台灯。','两个人一起留下的一盏灯','home'],
  ['tofuRoute','豆腐屋明信片','沿南街往西找红白店招；两个人到齐，用现场画面做一张明信片。','独立保存的店招明信片','tofu','south'],

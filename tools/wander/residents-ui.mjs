@@ -1,8 +1,8 @@
 import {nearbyResident} from './residents.mjs';
-import {NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,readNeighbors,residentConversation,
+import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes} from './resident-stories.mjs';
 
-export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,storage=localStorage}){
+export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,online,storage=localStorage}){
  if(!plan?.length)return null;
  function add(tag,parent,text){
   const e=doc.createElement(tag);e.textContent=text??'';parent.append(e);return e;
@@ -48,12 +48,17 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  doc.querySelector('#bookStory').prepend(memo);
  add('h3',memo,NIGHT_MAP_TITLE);
  const notes=add('ul',memo),ending=add('p',memo);
+ try{
+  const old=readNeighbors(storage.getItem(OLD_NEIGHBOR_KEY));
+  if(old.ending)add('p',doc.querySelector('#bookStory'),
+   '旧街坊手记 · 留给晚归人的地图：'+(old.ending==='wait'?'走散了，就在西口外等。':'沿着亮灯的路走。'));
+ }catch{}
  function renderMemo(){
   memo.hidden=!record.ending;
   notes.replaceChildren();
   if(memo.hidden){ending.textContent='';return;}
   for(const note of nightMapNotes(record))add('li',notes,note);
-  ending.textContent='写在地图末尾：'+neighbors.xiaohua.endings[record.ending].ask+'。';
+  ending.textContent='这次选的试拍方案：'+neighbors.xiaohua.endings[record.ending].ask+'。';
  }
  renderMemo();
 
@@ -98,13 +103,16 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   const hasStory=storyAvailable()&&record.started;
   const next=hasStory&&cast.get(nightMapNext(record));
   progress.hidden=!hasStory;
-  progress.textContent=record.ending?'地图已收进纪念册。':
-   next?nightMapNotes(record).length+' / 3 条路讯 · 下一站 '+next.name:'';
+  const opening=heardResidentOpening(record,person.id);
+  progress.hidden=false;
+  progress.textContent=record.ending?'试拍方案已收进纪念册。':
+   next?nightMapNotes(record).length+' / 3 项确认 · 下一位 '+next.name:'初见话题 '+opening.length+' / 5';
   actions.replaceChildren();
   for(const choice of talk.choices){
    const b=button(choice.ask,actions);
    if(choice.id!=='everyday')b.dataset.story='';
    b.dataset.residentAction=choice.id;
+   if(opening.some(o=>o.ask===choice.ask))b.setAttribute('aria-label',choice.ask+'（已聊过）');
    b.onclick=()=>{
     if(active?.id!==person.id||nearby()?.id!==person.id){dialog.close();return;}
     try{
@@ -114,6 +122,17 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
       line.tabIndex=-1;line.focus();
      }else render(person);
     }catch{error.textContent='这句话还没存进纪念册，可以再试一次。';error.hidden=false;}
+   };
+  }
+  if(online&&opening.length===5){
+   const more=button('继续自由聊',actions);more.dataset.residentFreeChat='';
+   more.onclick=()=>{
+    if(active?.id!==person.id||nearby()?.id!==person.id)return;
+    dialog.close();
+    online.open({speaker:'resident',person:person.id,name:person.name,persona:neighbors[person.id].persona,seed:opening,
+     current:()=>nearby()?.id===person.id,
+     scene:()=>person.area+'。'+(!record.started?'尚未接下试拍委托。':record.ending?
+      '试拍方案已记录：'+neighbors.xiaohua.endings[record.ending].ask:'玩家已确认：'+nightMapNotes(record).join('；'))});
    };
   }
   if(next&&next.id!==person.id){

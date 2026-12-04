@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readNeighbors,changeNeighbors,residentConversation,nightMapNext,nightMapNotes} from './resident-stories.mjs';
+import {readNeighbors,changeNeighbors,residentConversation,nightMapNext,nightMapNotes,heardResidentOpening} from './resident-stories.mjs';
 
 const roundtrip=record=>readNeighbors(JSON.stringify(record));
 
@@ -11,7 +11,7 @@ test('each resident has a distinct introduction and something to talk about befo
  let met=empty;
  for(const id of ids){
   const first=residentConversation(met,id,false);
-  assert.deepEqual(first.choices.map(c=>c.id),['everyday']);
+  assert.deepEqual(first.choices.map(c=>c.id),['everyday','line-0','line-1','line-2']);
   met=roundtrip(changeNeighbors(met,id,'hello',false));
   const repeat=residentConversation(met,id,false);
   assert(repeat.known);
@@ -45,7 +45,7 @@ test('the night map supports different visit orders, resumes and records exactly
   assert.equal(nightMapNext(completed),null);
   assert.equal(nightMapNotes(completed).length,3);
   assert.equal(changeNeighbors(completed,'xiaohua','wait',true),null);
-  assert.match(residentConversation(completed,'yeyan',true).intro,/西口/);
+  assert.match(residentConversation(completed,'yeyan',true).intro,/小花/);
  }
 });
 
@@ -57,4 +57,15 @@ test('malformed saves cannot skip an introduction or create a finished map',()=>
   assert.equal(nightMapNext(readNeighbors(bad)),'xiaohua');
   assert.equal(nightMapNotes(readNeighbors(bad)).length,0);
  }
+});
+
+test('free chat can be unlocked only by hearing five distinct local opening lines for that resident',()=>{
+ let state=readNeighbors(null);
+ assert.equal(heardResidentOpening(state,'xiaohua').length,0);
+ for(const action of ['hello','everyday','everyday','line-2','line-0','line-1']){
+  state=roundtrip(changeNeighbors(state,'xiaohua',action,false));
+ }
+ assert.equal(heardResidentOpening(state,'xiaohua').length,5);
+ assert.equal(heardResidentOpening(state,'ximen').length,0);
+ assert.equal(state.started,false);
 });
