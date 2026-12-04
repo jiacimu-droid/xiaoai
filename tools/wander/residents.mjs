@@ -1,10 +1,10 @@
 import {createWalkSurface} from './world-core.mjs';
 
 const cast=Object.freeze({
- xiaohua:['小花','老街','早呀。你慢慢逛，我还在这边看街上的人。','n7','center'],
- xiaoyan:['黄晓烟','鸟居附近','前面那条街挺安静的。想散步的话，可以往那边走。','n12','east'],
- ximen:['西门','贩卖机附近','在找喝的吗？那边就是贩卖机，走近了能看到菜单。','vending_wait','new_street_surface'],
- yeyan:['叶言','地铁西口外','西口就在身后。你们在这里碰面，不容易走散。','metro_mouth','new_street_vista'],
+ xiaohua:['小花','老街','n7','center'],
+ xiaoyan:['黄晓烟','鸟居附近','n12','east'],
+ ximen:['西门','贩卖机附近','vending_wait','new_street_surface'],
+ yeyan:['叶言','地铁西口外','metro_mouth','new_street_vista'],
 });
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const point=p=>p&&[p.x,p.y,p.z].every(Number.isFinite)&&Math.abs(p.x)<250&&Math.abs(p.z)<150&&Math.abs(p.y)<5;
@@ -21,8 +21,8 @@ export function withResidents(manifest){
  const ids=new Set(),sites=[];
  for(const r of defs){
   const data=Object.hasOwn(cast,r?.id)?cast[r.id]:null;
-  if(!data||ids.has(r.id)||r.anchor!==data[3]||r.url!=='models/resident-'+r.id+'.glb'||!point(r.p)||!point(r.meet)||
-   !Number.isFinite(r.meet.yaw)||Math.abs(r.meet.yaw)>3.15||!layout.chunks.some(c=>c.id===data[4]))return manifest;
+  if(!data||ids.has(r.id)||r.anchor!==data[2]||r.url!=='models/resident-'+r.id+'.glb'||!point(r.p)||!point(r.meet)||
+   !Number.isFinite(r.meet.yaw)||Math.abs(r.meet.yaw)>3.15||!layout.chunks.some(c=>c.id===data[3]))return manifest;
   const anchor=by.get(r.anchor),p=r.p,n={id:key(r.id),x:r.meet.x,y:r.meet.y,z:r.meet.z};
   if(!anchor||by.has(n.id)||distance(anchor,p)<1.45||distance(anchor,p)>4.35||
    Math.abs(p.y-anchor.y)>.24||distance(p,n)<1.12||distance(p,n)>1.42||Math.abs(p.y-n.y)>.18||
@@ -30,7 +30,7 @@ export function withResidents(manifest){
    layout.edges.some(([x,z])=>!by.has(x)||!by.has(z)||edgeGap(p,by.get(x),by.get(z))<.91)||
    sites.some(o=>distance(o.p,p)<8))return manifest;
   ids.add(r.id);added.push(n);rects.push([p.x-.34,p.x+.34,p.z-.34,p.z+.34]);
-  sites.push({id:r.id,name:data[0],area:data[1],greeting:data[2],chunk:data[4],url:r.url,
+  sites.push({id:r.id,name:data[0],area:data[1],chunk:data[3],url:r.url,
    p:{x:p.x,y:p.y,z:p.z},yaw:r.meet.yaw,meet:n,anchor:anchor.id});
  }
  const terrain={...layout.terrain,obstacles:[...(layout.terrain.obstacles??[]),...rects]},guarded=createWalkSurface(terrain);
