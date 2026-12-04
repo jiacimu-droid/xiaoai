@@ -1,3 +1,4 @@
+import {buildCompanionLocomotion} from './companion-locomotion.mjs';
 import {makeChaseOcclusion} from './chase-occlusion.mjs';
 import {createShadowCadence} from './shadow-cadence.mjs';
 import {teaDrinks} from './tea-drinks.mjs';
@@ -199,11 +200,15 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(closed){disposeTree(root);return;}
     const mixer=new THREE.AnimationMixer(root),actions=new Map();
     try{
+      // Only the original bundled companion is calibrated to these dimensions.
+      const gait=role==="companion"&&!config.customAvatar&&config.url==="models/companion.glb"&&
+        (config.scale??1)===1?buildCompanionLocomotion(THREE,root):null;
       for(const state of ["idle","walk","run"]){
         const name=config.clips?.[state];
         const clip=gltf.animations.find(c=>c.name===name);
         if(!clip)throw new Error(role+" missing animation "+state+": "+name);
-        actions.set(state,mixer.clipAction(clip));
+        if(gait&&state==="walk")actions.set("pairWalk",mixer.clipAction(clip));
+        actions.set(state,mixer.clipAction(gait?.[state]??clip));
       }
       root.scale.setScalar(config.scale??1);
       scene.add(root);
@@ -211,7 +216,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       actors.set(role,{root,role,mixer,actions,state:null,yawOffset:config.yawOffset??0,arms:config.customAvatar?null:bindHoldingArms(root,role),legs:!config.customAvatar&&(legPose||seatMap)?bindWalkingLegs(root,role):null});
     }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
   }
-  function syncActor(role,pose,dt,facing,dropGoal=0,seat={kind:"idle",fold:0}){
+  function syncActor(role,pose,dt,facing,dropGoal=0,seat={kind:"idle",fold:0},paired=false){
     const a=actors.get(role);if(!a)return;
     if(seat.kind==="seated"&&a.seatAtRest)return;
     a.seatOverlay?.restore();a.seatOverlay=null;
@@ -237,11 +242,14 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const target=(facing??pose.yaw)+a.yawOffset;
     const delta=Math.atan2(Math.sin(target-a.root.rotation.y),Math.cos(target-a.root.rotation.y));
     a.root.rotation.y+=delta*Math.min(1,dt*12);
-    if(a.state!==pose.animation){
-      const next=a.actions.get(pose.animation)||a.actions.get("idle"),prev=a.actions.get(a.state);
+    const state=paired&&pose.animation==="walk"&&a.actions.has("pairWalk")?"pairWalk":pose.animation;
+    if(a.state!==state){
+      const next=a.actions.get(state)||a.actions.get("idle"),prev=a.actions.get(a.state);
+      const gaitShift=(state==="walk"||state==="run")&&(a.state==="walk"||a.state==="run")&&a.actions.has("pairWalk");
       next.reset().play();
+      if(gaitShift&&prev)next.time=(prev.time/prev.getClip().duration)%1*next.getClip().duration;
       if(prev&&prev!==next)next.crossFadeFrom(prev,.2,false);
-      a.state=pose.animation;
+      a.state=state;
     }
     a.mixer.update(dt);
   }
@@ -412,7 +420,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const seat=world.teaSeatStatus?.()??{kind:"idle",fold:0};
     if(cupRun&&seat.kind!=="seated")cancelTeaCups();
     syncActor("player",snap.player,dt,activeHands?station.yaw:null,sink,seat);
-    syncActor("companion",snap.companion,dt,activeHands?station.yaw:null,sink,seat);
+    syncActor("companion",snap.companion,dt,activeHands?station.yaw:null,sink,seat,handPhase==="walking");
     const movingCups=!!cupRun;
     if(cupRun){
       const back=cupRun.direction;
