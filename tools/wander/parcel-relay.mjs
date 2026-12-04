@@ -3,6 +3,7 @@ import {mailPlan} from './street-mail.mjs';
 import {stopPlan} from './street-stop.mjs';
 export const RELAY_KEY='wander-parcel-relay-v1';
 const CARRY=['','player','','companion',''];
+const WAIT_ID='parcel_handoff_wait';
 const empty=Object.freeze({version:1,step:0,count:0});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function relayPlan(config){
@@ -19,10 +20,20 @@ export function relayPlan(config){
  const props=[floor(mail.player.x-.42,mail.player.z+.53,mail.player),floor((left.x+right.x)/2,(left.z+right.z)/2+.45,left),
   floor(stop.partner.x+.57,stop.partner.z+.42,stop.partner)];
  if(props.some(p=>!p)||distance(mail.player,left)<4||distance(right,stop.partner)<4)return null;
- return {props,stages:[{player:mail.player,check:['courtyard_mail','new_street_facades']},
+ // The original lane is one-way in the graph, not in the geometry. The
+ // ray-checked turnout gives a parked player room to let the companion pass.
+ const parked={id:WAIT_ID,x:left.x,y:left.y,z:left.z-1.26};
+ const turnout=Math.abs(left.x-51.52)<.03&&Math.abs(left.z-13.44)<.03&&
+   allowed(parked.x,parked.z)&&clearLine(left,parked)&&clearLine(parked,left)?parked:null;
+ return {props,turnout,stages:[{player:mail.player,check:['courtyard_mail','new_street_facades']},
   {player:left,companion:right,check:['new_street_surface']},
   {player:left,companion:right,check:['new_street_surface']},
   {player:stop.player,companion:stop.partner,check:['vending_stop','new_street_facades']}]};
+}
+export function relayLayout(layout,plan){
+ const turnout=plan?.turnout,station=plan?.stages[1]?.player;
+ if(!turnout||!station||layout.nodes.some(n=>n.id===turnout.id))return layout;
+ return {...layout,nodes:[...layout.nodes,turnout],edges:[...layout.edges,[station.id,turnout.id]]};
 }
 export function readRelay(raw){
  let r;try{r=JSON.parse(raw||'null');}catch{return empty;}
@@ -33,8 +44,19 @@ export function relayState(plan,record,view,{chapter,loaded=[]}){
  if(chapter!==4||!plan||!view?.player||!view.companion)return null;
  const stage=plan.stages[record.step],target=(role)=>stage?.[role];
  const at=(role)=>!target(role)||(!view[role].moving&&view[role].target===null&&distance(view[role],target(role))<=.55);
+ let next=stage&&(record.step===3&&!at('companion')?'companion':!at('player')?'player':!at('companion')?'companion':null);
+ let point=next?stage[next]:null,yielding=false;
+ if((record.step===1||record.step===2)&&plan.turnout&&!at('companion')){
+  const p=view.player,c=view.companion;
+  // Send the eastern stop ahead. Resume a legacy save where the first
+  // avatar parked across the shared lane without moving either by fiat.
+  yielding=p.target===plan.turnout.id||
+    c.x<stage.companion.x-.55&&p.x>c.x+.42&&p.x<stage.companion.x+.75&&Math.abs(p.z-stage.player.z)<.90;
+  next=yielding?'player':'companion';
+  point=yielding?plan.turnout:stage.companion;
+ }
  return {stage,step:record.step,count:record.count,can:!!stage&&stage.check.every(id=>loaded.includes(id))&&at('player')&&at('companion'),
-  next:stage&&(record.step===3&&!at('companion')?'companion':!at('player')?'player':!at('companion')?'companion':null),ready:!!stage&&stage.check.every(id=>loaded.includes(id))};
+  next,point,yielding,travelling:!!point&&view[next].target===point.id,ready:!!stage&&stage.check.every(id=>loaded.includes(id))};
 }
 export function relayAction({storage,plan,view,chapter,loaded,expected,again=false}){
  const record=readRelay(storage.getItem(RELAY_KEY));

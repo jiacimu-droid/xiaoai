@@ -37,3 +37,22 @@ test('failed write leaves authoritative parcel at previous stage',()=>{
  assert.equal(readRelay(storage.getItem(RELAY_KEY)).step,0);
  assert.equal(readRelay('{"version":1,"step":4,"count":0}').step,0);
 });
+test('the handoff clears the shared lane before the eastern actor walks',()=>{
+ const player={id:'left',x:51.52,y:.1696,z:13.44},companion={id:'right',x:54.04,y:.1696,z:13.44};
+ const turnout={id:'parcel_handoff_wait',x:51.52,y:.1696,z:12.18};
+ const handoff={player,companion,check:['street']},plan={turnout,stages:[null,handoff,handoff]};
+ const ready={chapter:4,loaded:['street']},record={step:1,count:0};
+ const park=n=>({...n,node:n.id,moving:false,target:null});
+ const west={...park(player),node:'west',x:45};
+ const blocked={...park(companion),node:'queue',x:50.7199,target:companion.id};
+ const arrival=relayState(plan,record,{player:west,companion:{...west,x:47}},ready);
+ assert.equal(arrival.next,'companion');assert.equal(arrival.point,companion);
+ const recovery=relayState(plan,record,{player:park(player),companion:blocked},ready);
+ assert.equal(recovery.next,'player');assert.equal(recovery.point,turnout);assert.equal(recovery.yielding,true);
+ const turnDone=relayState(plan,record,{player:park(turnout),companion:blocked},ready);
+ assert.equal(turnDone.next,'companion');
+ assert.equal(turnDone.travelling,true);
+ const back=relayState(plan,record,{player:park(turnout),companion:park(companion)},ready);
+ assert.equal(back.next,'player');assert.equal(back.point,player);assert.equal(back.can,false);
+ assert.equal(relayState(plan,record,{player:park(player),companion:park(companion)},ready).can,true);
+});

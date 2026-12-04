@@ -38,7 +38,7 @@ export function mountParcelRelay({doc,plan,runtime,read,hideRoutes,walk,notice,r
  const state=()=>{const p=read();const loaded=runtime.status().loaded;return {view:p.view,chapter:p.side?.index,loaded,s:relayState(plan,record,p.view,{chapter:p.side?.index,loaded})};};
  function move(role,target){if(!walk(role,target.id)){notice('这会儿走不到，先往空处挪一步再试。');return false;}return true;}
  function nextWalk(s){
-  if(s?.next)move(s.next,s.stage[s.next]);
+  if(s?.next&&s.point&&!s.travelling)move(s.next,s.point);
  }
  route.onclick=()=>{
   const {s}=state();if(!s)return;
@@ -112,16 +112,16 @@ export function mountParcelRelay({doc,plan,runtime,read,hideRoutes,walk,notice,r
   runtime.setRelayParcel((active||record.step>0||record.count>0)?relayProp(plan,record,chapter,loaded):null);
   doc.body.dataset.parcelStep=s?String(record.step):'unavailable';
   doc.body.dataset.parcelReady=String(!!s?.can);
-  worldMarker=!panel.hidden&&s.next?s.stage[s.next]:null;
+  worldMarker=!panel.hidden?s.point:null;
   if(panel.hidden)return;
-  const text=steps[record.step]+(record.step===4?' · 已完成 '+record.count+' 单':record.step===0?' · 由你分段操作两人':'');
+  const text=(s.yielding?'你先往路口边上让一步，同伴才能走过去。':steps[record.step])+(record.step===4?' · 已完成 '+record.count+' 单':record.step===0?' · 由你分段操作两人':'');
   if(hint.textContent!==text)hint.textContent=text;
-  next.disabled=!!pending||tripState==='travel';
+  next.disabled=!!pending||tripState==='travel'||s.travelling;
   next.hidden=!s.next;
   ask.hidden=!roleChoice?.role()||!parcelOpportunity(plan,record,view,{chapter,loaded});
   ask.disabled=!!pending;
   ask.textContent=pending?'等同伴决定…':'问同伴要不要接力';
-  next.textContent=s.next==='companion'?'让同伴走到标记处':'走到标记处';
+  next.textContent=s.yielding?'先给同伴让路':s.next==='companion'?'让同伴先走到标记处':'走到标记处';
   act.disabled=!!pending;act.hidden=!s.can;act.textContent=verbs[record.step]??'';
   retry.hidden=record.step!==4;
  }

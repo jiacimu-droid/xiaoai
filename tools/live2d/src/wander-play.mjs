@@ -3,7 +3,7 @@ import {mountTofuPostcard} from '../../wander/tofu-postcard-ui.mjs';
 import {RELAY_CHOICES} from '../../wander/parcel-invite.mjs';
 import {orienteerPlan,orienteerLayout} from '../../wander/south-orienteer.mjs';
 import {mountOrienteer} from '../../wander/south-orienteer-ui.mjs';
-import {relayPlan} from '../../wander/parcel-relay.mjs';
+import {relayPlan,relayLayout} from '../../wander/parcel-relay.mjs';
 import {mountParcelRelay} from '../../wander/parcel-ui.mjs';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -55,7 +55,7 @@ if(config)try{
  loader.setPath(base);
  const native=makeRoleRequests(window.WanderRoleNative);
  let southUI=null,parcelUI=null,orienteerUI=null,tofuUI=null;
- const storefront=tofuPlan(config);
+ const storefront=tofuPlan(config),parcelPlan=relayPlan(config);
  const course=orienteerPlan(config);
  let requestGeneration=0, awaiting=false, arrival=null, stationPending=null,teaPending=null,teaManualFallback=false;
  let seatOffer=null,seatTravel=null,seatLine=null,seatManual=false;
@@ -85,7 +85,7 @@ if(config)try{
  const checkpointKey='wander-standing-checkpoint-v1';
  let savedCheckpoint=null,lastCheckpoint='',lastCheckpointProbe=0;
  try{lastCheckpoint=localStorage.getItem(checkpointKey)||'';savedCheckpoint=JSON.parse(lastCheckpoint||'null');}catch{}
- const runtime=await mountWander({THREE,canvas,loader,lightProfile:lighting,lanternStage:lastStage,arcadeUnlocked:eastRecord.done,savedCheckpoint,manifest:{...config,layout:orienteerLayout(photoLayout(config.layout,photo),course)},
+ const runtime=await mountWander({THREE,canvas,loader,lightProfile:lighting,lanternStage:lastStage,arcadeUnlocked:eastRecord.done,savedCheckpoint,manifest:{...config,layout:relayLayout(orienteerLayout(photoLayout(config.layout,photo),course),parcelPlan)},
   onError:({id,error})=>{$('#fault').hidden=false;$('#fault').textContent=id+'：'+error;},
   onEvent:e=>{
    if(e.type==='tea-cups'){finishCupPlay(e);return;}
@@ -1197,7 +1197,7 @@ if(config)try{
  southUI=mountSouthStreet({plan:southPlan(config),runtime,read,unlocked:()=>eastRecord.done,select,native,session,voice,roleNotice,
   beforeWalk(){stopDrive();cancelHands(true);runtime.inspectEast();stopMetroGlance();},
   hideRoutes:()=>showRoutes(false),openBook(){showBook('story');}});
- parcelUI=mountParcelRelay({doc:document,plan:relayPlan(config),runtime,read,hideRoutes:()=>showRoutes(false),notice:roleNotice,
+ parcelUI=mountParcelRelay({doc:document,plan:parcelPlan,runtime,read,hideRoutes:()=>showRoutes(false),notice:roleNotice,
   roleChoice:window.WanderRoleNative?{
    role:()=>select.value||null,
    async choose(role,view){
