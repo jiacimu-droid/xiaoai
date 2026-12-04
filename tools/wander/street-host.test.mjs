@@ -120,3 +120,40 @@ test('explicit handhold is one original role choice; invalid, stale or backgroun
  assert.equal((await send({interaction:'handwalk',options:strollOptions})).actionId,'walkhands');
  assert.equal(modelTurns,before+1);
 });
+
+test('station choices reuse the original actor, keep scene facts fixed, and expire on leave',async()=>{
+ let last,turns=0,facts,selected='wait',finishModel;
+ const chars=[{id:'one',name:'A'},{id:'two',name:'B'}];
+ const ctx={
+  APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  DB:{async set(){throw Error('station must not write memories');}},chars,activeApi:()=>({}),buildSys:x=>'role:'+x.id,
+  window:{PhoneNative:{postMessage(raw){last=JSON.parse(raw).result;}}},
+  sendChatRaw:async(_cfg,msgs)=>{
+   turns++;facts=JSON.parse(msgs[1].content);assert.match(msgs[0].content,/role:one/);
+   if(selected==='defer')await new Promise(resolve=>{finishModel=resolve;});
+   return JSON.stringify({actionId:selected==='defer'?'street':selected,speech:'我想先看看通道。'});
+  },
+  AbortController,setTimeout,clearTimeout,
+ };
+ vm.runInNewContext(code,ctx);
+ const options=['wait','follow','street'].map(id=>({id,label:'不应传给模型的外来标签'}));
+ const req={type:'choose',interaction:'station',stationPhase:'inspect',voiceForeground:true,
+  role:'one',portId,session,stage:2,chapter:4,options};
+ const send=async(fields={})=>{last=null;await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...req,...fields}));return last;};
+ for(const bad of [{stage:1},{chapter:3},{voiceForeground:false},{session:'old'},{stationPhase:'open'},{options:[options[0],options[0],options[2]]}]){
+   assert.match((await send(bad)).error,/站内路线/);
+ }
+ assert.equal(turns,0);
+ assert.equal((await send()).actionId,'wait');
+ assert.match(facts.interaction,/真正到达/);
+ assert.ok(facts.options.every(o=>!o.label.includes('外来标签')));
+ assert.equal(last.receipt,undefined);
+ selected='street';
+ const good=await send({stationPhase:'reunite'});
+ assert.equal(good.actionId,'street');assert.match(facts.options[2].label,/西口外/);
+ assert.equal(good.receipt,undefined);assert.equal(good.voiceReceipt,ticket);
+ selected='gate';assert.match((await send()).error,/可用的动作/);
+ selected='defer';
+ const pending=send();await Promise.resolve();ctx.window.__wanderVoiceLeave(portId);finishModel();
+ assert.match((await pending).error,/已取消/);assert.equal(turns,4);
+});

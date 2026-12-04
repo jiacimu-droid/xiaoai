@@ -302,7 +302,7 @@ export function createWanderWorld(layout) {
     }
     advance("companion",dt);
     detourIfBlocked("player");
-    if(mode==="independent")detourIfBlocked("companion");
+    if(mode==="independent"||(mode==="follow"&&layout.terrain?.sampled))detourIfBlocked("companion");
   }
   function snapshot(){
     const copy=a=>({node:a.node,x:a.x,y:a.y,z:a.z,yaw:a.yaw,animation:a.animation,moving:a.moving,target:a.route.at(-1)??null});

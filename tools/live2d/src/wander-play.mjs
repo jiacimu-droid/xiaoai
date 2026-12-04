@@ -12,6 +12,7 @@ import {photoPlan,photoLayout,photoState,photoFrame,photoRecord,parsePhoto,PHOTO
 import {nextStreetPlan,nextStreetOpportunity,nearNextStreet} from '../../wander/next-street.mjs';
 import {handholdStation,handholdState,createHandholdInvitation,HOLD_ALTERNATIVES,WALK_ALTERNATIVES} from '../../wander/handhold.mjs';
 import {STATION_KEY,emptyStation,parseStation,stationPlan,stationState,saveStation} from '../../wander/station.mjs';
+import {stationOpportunity,stationChoices,stationReplyFits} from '../../wander/station-role.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
 async function playLocalStreet(){
 const $=s=>document.querySelector(s),canvas=$('#view'),controls=[...document.querySelectorAll('button')];
@@ -34,10 +35,10 @@ if(config)try{
  let loader=new GLTFLoader();
  loader.setPath(base);
  const native=makeRoleRequests(window.WanderRoleNative);
- let requestGeneration=0, awaiting=false, arrival=null;
+ let requestGeneration=0, awaiting=false, arrival=null, stationPending=null;
  const session=String(Date.now())+'-'+Math.random().toString(36).slice(2,9);
  const memory=createWanderMemory(session);
- function invalidateCompanion(){requestGeneration++;arrival=null;memory.cancelAction();voice.clear();cancelHands(true);}
+ function invalidateCompanion(){requestGeneration++;arrival=null;stationPending=null;memory.cancelAction();voice.clear();cancelHands(true);}
  const speech=$('#roleSpeech'),listen=$('#listenRole'),voiceStatus=$('#voiceStatus');
  const voice=makeWanderVoice(native,session,({available,playing,status})=>{
   listen.hidden=!available;
@@ -51,6 +52,7 @@ if(config)try{
   onEvent:e=>{
    if(e.type==='arrived'&&e.role==='companion'&&arrival?.node===e.node){
     memory.observe(e);
+    if(arrival.station&&arrival.words)voice.offer(arrival.role,arrival.voiceReceipt);
     roleNotice((arrival.words?arrival.roleName+'：'+arrival.words+' · ':'')+arrival.roleName+'已到'+arrival.label.replace(/^(走到|去|到)/,'').split('，')[0]+'。');arrival=null;
    }
   },
@@ -152,37 +154,56 @@ if(config)try{
   };
   ask.onclick=async()=>{
    if(awaiting||!select.value)return;
+   const {view,stage,side}=read(),chapter=side?.index??null;
+   const metroHere=stage===2?metroView({view,side}):null;
+   const metroOffer=stationOpportunity(metro,view,metroHere);
+   if(metroHere?.near&&!metroOffer){
+    roleNotice(!metroHere.ready?'站厅还在加载，等一下再问同伴。':
+      metroHere.done?'西口的车票已经收好了，可以一起自由走走。':
+      '同伴已经到位或正在走。不用再问一次，等到标记再继续。');
+    return;
+   }
    invalidateCompanion();awaiting=true;ask.disabled=true;
    const revision=++requestGeneration, role=select.value, roleName=select.selectedOptions[0].textContent;
-   const {view,stage,side}=read(),chapter=side?.index??null;
    const byStop=nearStop(view,chapter);
    const byMail=nearMail(view,chapter);
    const mailTarget=byMail?.player&&!byMail.partner&&!byMail.filed?mail.partner.id:null;
    const stopTarget=byStop?.player&&byStop.hasStamp&&!byStop.partner?stop.partner.id:null;
    const nextTarget=nextStreetOpportunity(nextStreet,view,chapter)?nextStreet.meeting.id:null;
-   const offered=roleOptions(stage,config.layout.nodes,config.layout.destinations||[],
+   const ticket=metroOffer?{offer:metroOffer,origin:view.player}:null;
+   stationPending=ticket;
+   const offered=metroOffer?stationChoices(metroOffer):roleOptions(stage,config.layout.nodes,config.layout.destinations||[],
     chapter===4&&!photo&&!stopTarget&&!mailTarget&&!nextTarget?null:chapter,stopTarget,mailTarget,nextTarget);
    const compact=p=>({node:p.node,x:Math.round(p.x*10)/10,z:Math.round(p.z*10)/10});
    try{
-    const result=await native.call({type:'choose',role,session,stage,chapter,player:compact(view.player),companion:compact(view.companion),options:offered.map(({id,label})=>({id,label}))});
+    const result=await native.call({type:'choose',role,session,stage,chapter,voiceForeground:!!metroOffer&&!document.hidden,
+     ...(metroOffer?{interaction:'station',stationPhase:metroOffer.phase}:{}),player:compact(view.player),companion:compact(view.companion),options:offered.map(({id,label})=>({id,label}))});
     if(revision!==requestGeneration||role!==select.value)return;
     const fresh=read();
-    const freshMail=mailTarget?nearMail(fresh.view,chapter):null;
+    if(metroOffer){
+     const current=stationOpportunity(metro,fresh.view,metroView(fresh));
+     if(!stationReplyFits(ticket,fresh.view,current,!document.hidden)){
+      roleNotice('站里情况变了，没让同伴走旧路线。');return;
+     }
+    }
+    const freshMail=!metroOffer&&mailTarget?nearMail(fresh.view,chapter):null;
     if(stage!==fresh.stage||chapter!==(fresh.side?.index??null)||
-      (mailTarget&&(!freshMail?.player||freshMail.partner||freshMail.filed))||
-      (stopTarget&&!nearStop(fresh.view,chapter)?.player)||
-      (nextTarget&&!mailTarget&&!stopTarget&&!nextStreetOpportunity(nextStreet,fresh.view,chapter))){roleNotice('现在的位置或进度变了，请让角色重选下一步。');return;}
+      (!metroOffer&&mailTarget&&(!freshMail?.player||freshMail.partner||freshMail.filed))||
+      (!metroOffer&&stopTarget&&!nearStop(fresh.view,chapter)?.player)||
+      (!metroOffer&&nextTarget&&!mailTarget&&!stopTarget&&!nextStreetOpportunity(nextStreet,fresh.view,chapter))){roleNotice('现在的位置或进度变了，请让角色重选下一步。');return;}
+    if(stationPending===ticket)stationPending=null;
     const accepted=enactRoleChoice(runtime,result,offered);
     if(!accepted){roleNotice('角色的动作没被当前地图接受，没有替他执行。');return;}
     const words=typeof result.speech==='string'?result.speech.trim().slice(0,130):'';
-    if(words)voice.offer(role,result.voiceReceipt);
+    const stationWalking=!!metroOffer&&!!accepted.node;
+    if(words&&!stationWalking)voice.offer(role,result.voiceReceipt);
     if(accepted.node){
-     arrival={node:accepted.node,label:accepted.label,roleName,words};
-     memory.track({chapter,stage,role,node:accepted.node,action:accepted.id,receipt:result.receipt});
+     arrival={node:accepted.node,label:accepted.label,roleName,words,station:stationWalking,role,voiceReceipt:result.voiceReceipt};
+     if(!metroOffer)memory.track({chapter,stage,role,node:accepted.node,action:accepted.id,receipt:result.receipt});
     }
-    roleNotice((words?roleName+'：'+words+' · ':'')+(accepted.node?'已选路线，正在前往':accepted.label));
+    roleNotice((words&&!stationWalking?roleName+'：'+words+' · ':'')+(accepted.node?roleName+'已选路线，正在前往':accepted.label));
    }catch(e){if(revision===requestGeneration)roleNotice(e.message);}
-   finally{awaiting=false;ask.disabled=!select.options.length;}
+   finally{awaiting=false;if(stationPending===ticket)stationPending=null;ask.disabled=!select.options.length;}
   };
  }
  // Older packs have no extension controls. New destinations are declared
@@ -544,7 +565,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(stationPending)invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;}});
  function updateHUD(){
   if(document.hidden)return;
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
@@ -599,6 +620,9 @@ if(config)try{
     !stopStatus.player?'去贩卖机前的小圈。':!stopStatus.partner?'你到了，等同伴站到旁边。':
     !stopStatus.ready?'都到齐了，等贩卖机加载好。':'都到了，给你们挑两瓶饮品吧。';
   const ms=stationState(metro,snap,{chapter:part?.index,loaded:status.loaded,record:metroRecord});
+  if(stationPending&&!stationReplyFits(stationPending,snap,stationOpportunity(metro,snap,ms))){
+   invalidateCompanion();roleNotice('站里情况变了，没让同伴走旧路线。');
+  }
   const metroOn=!!ms&&(ms.near||metroIntent)&&!posing?.player&&!busyHands;
   metroRoute.hidden=!ms;
   metroWalk.hidden=!metroOn||!ms.near||ms.done||ms.canPlayer||(ms.clues===3?ms.exitPlayer:!!(ms.clues&1));
