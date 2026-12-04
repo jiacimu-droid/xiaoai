@@ -1,6 +1,29 @@
 // Authored travel-size cans in the measured retrieval bay of the Tokyo model.
 // Keep the existing GLB and its shop art; old/alternate models fail closed.
 const factory={oolong:[0x9f744a,0xead5ae],peach:[0xa04964,0xf4b2bc],yuzu:[0x63813c,0xd5e692]};
+export function drinkCan(T,group=new T.Group()){
+  // Bevels, shoulder, bottom lip, oval foil tab and separate wrap.
+  const body=new T.Mesh(new T.LatheGeometry([
+   [0,0],[.038,0],[.045,.006],[.047,.014],[.047,.121],[.044,.132],[.041,.141],[0,.141],
+  ].map(([r,y])=>new T.Vector2(r,y)),28),new T.MeshStandardMaterial({color:0xc7bdb2,metalness:.49,roughness:.33}));
+ group.add(body);
+  const wrap=new T.Mesh(new T.CylinderGeometry(.0476,.0476,.102,28,1,true),
+   new T.MeshStandardMaterial({roughness:.57,metalness:.12}));
+  wrap.position.y=.069;group.add(wrap);
+  const band=new T.Mesh(new T.CylinderGeometry(.048,.048,.028,28,1,true),
+   new T.MeshStandardMaterial({roughness:.68}));
+  band.position.y=.091;group.add(band);
+  const lid=new T.Mesh(new T.TorusGeometry(.039,.002,6,22),body.material);
+  lid.position.y=.142;lid.rotation.x=-Math.PI/2;group.add(lid);
+  const tab=new T.Mesh(new T.TorusGeometry(.011,.0026,6,16),body.material);
+  tab.position.set(0,.145,.006);tab.rotation.x=-Math.PI/2;tab.scale.x=.71;group.add(tab);
+ return {group,wrap,band};
+}
+export function paintCan(can,id){
+ const paint=factory[id];
+ if(!paint)return false;
+ can.wrap.material.color.setHex(paint[0]);can.band.material.color.setHex(paint[1]);return true;
+}
 export function vendingItems(T,root,point){
  if(!point||Math.hypot(point.x-57.75,point.z-10.02)>.02)return null;
  const cabinet=root.getObjectByName('Box580');
@@ -17,21 +40,7 @@ export function vendingItems(T,root,point){
  const make=(x)=>{
   const group=new T.Group();items.add(group);
   group.position.set(center.x+x,size.min.y+.022,10.423);
-  // Bevels, shoulder, bottom lip, oval foil tab and separate wrap.
-  const body=new T.Mesh(new T.LatheGeometry([
-   [0,0],[.038,0],[.045,.006],[.047,.014],[.047,.121],[.044,.132],[.041,.141],[0,.141],
-  ].map(([r,y])=>new T.Vector2(r,y)),28),new T.MeshStandardMaterial({color:0xc7bdb2,metalness:.49,roughness:.33}));
-  group.add(body);
-  const wrap=new T.Mesh(new T.CylinderGeometry(.0476,.0476,.102,28,1,true),
-   new T.MeshStandardMaterial({roughness:.57,metalness:.12}));
-  wrap.position.y=.069;group.add(wrap);
-  const band=new T.Mesh(new T.CylinderGeometry(.048,.048,.028,28,1,true),
-   new T.MeshStandardMaterial({roughness:.68}));
-  band.position.y=.091;group.add(band);
-  const lid=new T.Mesh(new T.TorusGeometry(.039,.002,6,22),body.material);
-  lid.position.y=.142;lid.rotation.x=-Math.PI/2;group.add(lid);
-  const tab=new T.Mesh(new T.TorusGeometry(.011,.0026,6,16),body.material);
-  tab.position.set(0,.145,.006);tab.rotation.x=-Math.PI/2;tab.scale.x=.71;group.add(tab);
+  const {wrap,band}=drinkCan(T,group);
   group.visible=false;
   return {group,wrap,band};
  };
@@ -45,9 +54,8 @@ export function vendingItems(T,root,point){
    if(!order){elapsed=0;seen=0;slots.forEach(({group})=>{group.visible=false;});return;}
    if(!prev||prev.myDrink!==order.myDrink||prev.friendDrink!==order.friendDrink){elapsed=0;seen=0;}
    for(let i=0;i<2;i++){
-    const {group,wrap,band}=slots[i],paint=factory[i?order.friendDrink:order.myDrink];
-    group.visible=!!paint&&!(order.picked&(1<<i));
-    if(paint){wrap.material.color.setHex(paint[0]);band.material.color.setHex(paint[1]);}
+    const can=slots[i];
+    can.group.visible=paintCan(can,i?order.friendDrink:order.myDrink)&&!(order.picked&(1<<i));
    }
   },
   frame(dt){

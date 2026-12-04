@@ -1,3 +1,4 @@
+import {teaRoomState} from './tea-room.mjs';
 import {createWalkSurface} from './world-core.mjs';
 
 export const STOP_ROLES=Object.freeze(['player','companion']);
@@ -44,8 +45,11 @@ export function parseStopRecord(raw){
   if(r?.location!==ID||!goodDrink(r.myDrink)||!goodDrink(r.friendDrink))return null;
   const {version,location,myDrink,friendDrink}=r;
   if(version===1)return {version,location,myDrink,friendDrink};
-  if(version===2&&Number.isInteger(r.picked)&&r.picked>=0&&r.picked<=3)
-   return {version,location,myDrink,friendDrink,picked:r.picked};
+  if(version===2&&Number.isInteger(r.picked)&&r.picked>=0&&r.picked<=3){
+   const receipt={version,location,myDrink,friendDrink,picked:r.picked};
+   if(r.table===true&&r.picked===3)receipt.table=true;
+   return receipt;
+  }
   return null;
  }catch{return null;}
 }
@@ -76,4 +80,17 @@ export function collectDrink({storage,plan,snapshot,chapter,loaded,pickupReady,r
  const next={...record,picked:record.picked|bit};
  storage.setItem(STOP_KEY,JSON.stringify(next));
  return {status:'picked',record:next};
+}
+
+export function setDrinksOnTable({storage,plan,view,chapter,loaded,tableReady,place}){
+ const receipt=parseStopRecord(storage.getItem(STOP_KEY));
+ if(!tableReady||receipt?.version!==2||receipt.picked!==3||typeof place!=='boolean')
+   return {status:'blocked',record:receipt};
+ const state=teaRoomState(plan,view,{chapter,loaded});
+ if(!state?.player||!state.indoors||!state.ready)return {status:'blocked',record:receipt};
+ if(Boolean(receipt.table)===place)return {status:'unchanged',record:receipt};
+ const next={...receipt};
+ if(place)next.table=true;else delete next.table;
+ storage.setItem(STOP_KEY,JSON.stringify(next));
+ return {status:place?'placed':'packed',record:next};
 }

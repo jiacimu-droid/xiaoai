@@ -106,3 +106,39 @@ test('two separate cans appear on the calibrated cabinet, only targetable once s
  cabinet.set({...r,picked:3});assert.equal(cabinet.count(),0);
  assert.equal(pocket.getObjectByName('WanderPickupLip').visible,false);
 });
+
+test('a placement moves the same two collected drinks, requires the real table and standing spot, and is reversible',async()=>{
+ const {setDrinksOnTable}=await import('./street-stop.mjs');
+ const storage=store(),original={version:2,location:'vending_stop',myDrink:'yuzu',friendDrink:'peach',picked:3};
+ storage.setItem(STOP_KEY,JSON.stringify({...original,picked:1,table:true}));
+ assert.equal(parseStopRecord(storage.getItem(STOP_KEY)).table,undefined);
+ const base={storage,plan:{chunk:'tea_room',interior:[0,5,0,5],player:{x:1,z:2},partner:{x:4,z:4}},
+  view:snapshot,chapter:4,loaded:['tea_room'],tableReady:true,place:true};
+ assert.equal(setDrinksOnTable(base).status,'blocked');
+ storage.setItem(STOP_KEY,JSON.stringify(original));
+ for(const mismatch of [{chapter:3},{tableReady:false},{loaded:[]},
+   {view:{...snapshot,player:{...snapshot.player,target:'teashop'}}},{view:{...snapshot,player:{...snapshot.player,x:3}}}])
+   assert.equal(setDrinksOnTable({...base,...mismatch}).status,'blocked');
+ const bad={getItem:storage.getItem,setItem(){throw Error('disk full');}};
+ assert.throws(()=>setDrinksOnTable({...base,storage:bad}),/disk full/);
+ assert.deepEqual(parseStopRecord(storage.getItem(STOP_KEY)),original);
+ assert.deepEqual(setDrinksOnTable(base),{status:'placed',record:{...original,table:true}});
+ assert.equal(setDrinksOnTable(base).status,'unchanged');
+ assert.equal(redeemStamp({...ready,storage,pickup:true}).record.table,true);
+ assert.deepEqual(setDrinksOnTable({...base,place:false}),{status:'packed',record:original});
+ assert.equal(setDrinksOnTable({...base,place:false}).status,'unchanged');
+});
+
+test('the tea tray requires five real coplanar surface hits and uses the same two drink geometries',async()=>{
+ const T=await import('../live2d/node_modules/three/build/three.module.js');
+ const {teaDrinks}=await import('./tea-drinks.mjs');
+ const root=new T.Group();
+ const wood=new T.Mesh(new T.BoxGeometry(.92,.10,.50),new T.MeshStandardMaterial());
+ wood.name='Interior_batch_·_Warm_walnut';wood.position.set(-44.30,.642,-1.24);root.add(wood);
+ const plan={chunk:'tea_room',player:{x:-44.65,z:-2.39}};
+ wood.position.y-=.20;assert.equal(teaDrinks(T,root,plan),null);wood.position.y+=.20;
+ const actual=teaDrinks(T,root,plan);assert.ok(actual);assert.equal(actual.visible,false);
+ actual.set({version:2,picked:3,table:true,myDrink:'yuzu',friendDrink:'peach'});assert.equal(actual.visible,true);
+ assert.equal(root.getObjectByName('WanderDrinksTray').children.filter(o=>o.isGroup).length,2);
+ actual.set({version:2,picked:1,table:true,myDrink:'yuzu',friendDrink:'peach'});assert.equal(actual.visible,false);
+});

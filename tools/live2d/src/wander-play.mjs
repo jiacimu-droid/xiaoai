@@ -8,7 +8,7 @@ import {makeWanderVoice} from '../../wander/voice-controls.mjs';
 import {createWanderMemory} from '../../wander/street-memory.mjs';
 import {createStreetStory} from '../../wander/street-story.mjs';
 import {MAIL_KEY,MAIL_NOTE_LIMIT,mailPlan,mailState,parseMail,fileMail} from '../../wander/street-mail.mjs';
-import {DRINKS,STOP_KEY,stopPlan,stopState,parseStopRecord,redeemStamp,collectDrink,STOP_ROLES} from '../../wander/street-stop.mjs';
+import {DRINKS,STOP_KEY,stopPlan,stopState,parseStopRecord,redeemStamp,collectDrink,STOP_ROLES,setDrinksOnTable} from '../../wander/street-stop.mjs';
 import {photoPlan,photoLayout,photoState,photoFrame,photoRecord,parsePhoto,PHOTO_KEY} from '../../wander/street-photo.mjs';
 import {nextStreetPlan,nextStreetOpportunity,nearNextStreet} from '../../wander/next-street.mjs';
 import {handholdStation,handholdState,createHandholdInvitation,HOLD_ALTERNATIVES,WALK_ALTERNATIVES} from '../../wander/handhold.mjs';
@@ -762,6 +762,27 @@ if(config)try{
  };
  try{stopRecord=parseStopRecord(localStorage.getItem(STOP_KEY));}catch{}
  runtime.setVending(stopRecord);
+ const tableAction=document.createElement('button');tableAction.type='button';tableAction.hidden=true;
+ const takeToRoom=document.createElement('button');takeToRoom.type='button';takeToRoom.hidden=true;
+ takeToRoom.textContent='带去茶间';
+ $('#teaLook').after(tableAction);$('#showStop').after(takeToRoom);
+ const heldForTable=()=>stopRecord?.version===2&&stopRecord.picked===3;
+ const placedOnTable=()=>heldForTable()&&stopRecord.table===true;
+ function afterTableChange(message){teaMessage.hidden=false;teaMessage.textContent=message;}
+ tableAction.onclick=()=>{
+  if(document.hidden||book.open||vending.open||envelope.open||consent.open||shooting)return;
+  const {view,side}=read(),s=runtime.status();
+  if(s.teaSeat.kind!=='idle'||s.teaCupBusy)return;
+  try{
+   const result=setDrinksOnTable({storage:localStorage,plan:tea,view,chapter:side?.index,loaded:s.loaded,
+    tableReady:s.drinkTableReady,place:!placedOnTable()});
+   if(result.status!=='placed'&&result.status!=='packed')return;
+   stopRecord=result.record;runtime.setVending(stopRecord);stopDrive();runtime.inspectDrinkTable(result.status==='placed');
+   afterTableChange(result.status==='placed'?'两罐都摆上了，离开后也会留在这张桌上。':'已经收好。想摆回来，随时可以。');
+  }catch{afterTableChange('这次没存住，饮品的位置没变。可以再试。');}
+  updateHUD();
+ };
+ takeToRoom.onclick=()=>{if(book.open&&tea&&heldForTable()&&!placedOnTable()){book.close();sendToTea('player');}};
  const pickup=document.createElement('section');
  pickup.id='drinkPickup';pickup.hidden=true;pickup.setAttribute('aria-label','贩卖机取货口');
  pickup.innerHTML='<p role="status"></p><div><button type="button"></button><button type="button"></button><button type="button">稍后回来</button></div>';
@@ -819,6 +840,7 @@ if(config)try{
   return stopState(stop,view,{chapter,photo:!!album,record:stopRecord,loaded:runtime.status().loaded});
  }
  function showBook(page){
+  takeToRoom.hidden=page!=='stop'||!tea||!heldForTable()||placedOnTable();
   $('#bookTeaMoment').hidden=!teaMoment;
   $('#bookEastSquare').hidden=!eastRecord.done;
   $('#bookArcade').hidden=!arcadeSaved.plays;
@@ -844,7 +866,7 @@ if(config)try{
    $('#bookMyDrink').textContent=DRINKS[stopRecord.myDrink].title;
    $('#bookFriendDrink').textContent=DRINKS[stopRecord.friendDrink].title;
    if(stopRecord.version===2){
-    $('#bookMyDrink').closest('dl').nextElementSibling.textContent=stopRecord.picked===3?'两罐都已取出。留给同伴的还没打开。':'还有饮品没取。在贩卖机前可以回来拿，不用再花漫游章。';
+    $('#bookMyDrink').closest('dl').nextElementSibling.textContent=stopRecord.picked===3?(placedOnTable()?'饮品在西边茶间的木桌上。':'两罐都已取出。可以带去西边茶间。'):'还有饮品没取。在贩卖机前可以回来拿，不用再花漫游章。';
     for(const [i,id] of ['bookMyDrink','bookFriendDrink'].entries()){
      const line=$('#'+id);
      if(!(stopRecord.picked&(1<<i))){line.textContent+=' · 待领取';}
@@ -1350,6 +1372,11 @@ if(config)try{
   ask.textContent=ts?.indoors?'问同伴要不要来':'让角色决定';
   const teaOn=!!ts?.near&&!busyHands;
   teaRoute.hidden=!ts;
+  teaRoute.textContent=heldForTable()&&!placedOnTable()?'带饮品去茶间':'去茶间配杯茶';
+  tableAction.hidden=!heldForTable()||sitting||!teaOn||!ts?.player||!status.drinkTableReady;
+  tableAction.textContent=placedOnTable()?'收回两罐饮品':'把饮品摆上木桌';
+  document.body.dataset.drinkTable=status.drinkTableVisible?'placed':status.drinkTableReady?'empty':'unavailable';
+  document.body.dataset.drinkTableFocus=String(status.drinkTableFocus);
   if(!teaOn)teaMessage.hidden=true;
   if(!ts?.indoors)teaManualFallback=false;
   teaHelp.hidden=!teaOn||!ts?.player||ts.partner||!!select.value&&!teaManualFallback;
@@ -1360,7 +1387,7 @@ if(config)try{
   teaLook.textContent=status.teaFocus?'返回街景视角':'看看相框';
   teaExit.hidden=!teaOn||!ts.indoors&&!insideTeaRoom(tea.interior,snap.companion);
   teaExit.textContent=ts?.indoors?'走出茶间':'请同伴出来';
-  const teaGoal=sitting?(status.teaSeat.kind==='seated'?(status.teaCupBusy?(status.teaCupPhase==='returning'?'先把杯子放好，再起身。':'在茶桌旁喝一口茶。'):(status.teaCupReady?'给两人配两杯茶，喝完就能收录到茶谱。':'坐在茶桌旁。按「起身」或推摇杆可继续走。')):'等这段坐下或起身的动作走完。'):seatTravel?'两个人先走到各自的坐垫旁。':!ts?.indoors?'穿过打开的院门，前面亮着灯的是茶间。门窄，同伴先在外面让路。':
+  const teaGoal=!tableAction.hidden?(placedOnTable()?'带回来的饮品放在茶桌上。茶杯和相框也还能用。':'把从贩卖机带回的饮品摆到茶桌上。'):sitting?(status.teaSeat.kind==='seated'?(status.teaCupBusy?(status.teaCupPhase==='returning'?'先把杯子放好，再起身。':'在茶桌旁喝一口茶。'):(status.teaCupReady?'给两人配两杯茶，喝完就能收录到茶谱。':'坐在茶桌旁。按「起身」或推摇杆可继续走。')):'等这段坐下或起身的动作走完。'):seatTravel?'两个人先走到各自的坐垫旁。':!ts?.indoors?'穿过打开的院门，前面亮着灯的是茶间。门窄，同伴先在外面让路。':
    !ts.player?'沿茶桌左侧走到相框旁的标记。':
    !ts.partner?'你到茶桌旁了，接下来请同伴到另一侧。':
    status.teaSeatOK?'两个人都到了。可以坐下来一起配茶，也可以在相框摆张合影。':
