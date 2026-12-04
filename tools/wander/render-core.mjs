@@ -40,7 +40,7 @@ function chunkDistance2(bounds,point){
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
-export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},frameTheatre=()=>false,bedroomRest=null,homeMeal=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
+export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},frameTheatre=()=>false,bedroomRest=null,homeMeal=null,roomCamera=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
   if(!THREE||!renderer||!scene||!camera||!loader||!world)throw new Error("Missing renderer dependency");
   if(!manifest?.actors?.player||!manifest?.actors?.companion)throw new Error("Two character assets are required");
   const validUrl=url=>typeof url==="string"&&/^[A-Za-z0-9_./-]+\.glb$/i.test(url)&&!url.startsWith("/")&&!url.split("/").some(p=>p===".."||p==="."||p==="");
@@ -603,6 +603,17 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       tx=Math.min(tx,HOME.west-.22);
       if(camera.position.x>HOME.west-.18)blend=1;
     }
+    const localCam=roomCamera&&room?.status==='loaded'&&
+      p.x>134&&p.x<148&&p.z>15&&p.z<26&&p.y<.8;
+    if(localCam){
+      const headY=p.y+h,q=camera.position;
+      // Compose the normal hall ray with the authored room and test the
+      // actual interpolated eye. A safe target can still ease through a wall.
+      const k=roomCamera(p.x,headY,p.z,tx,ty,tz);
+      if(k<1){tx=p.x+(tx-p.x)*k;ty=headY+(ty-headY)*k;tz=p.z+(tz-p.z)*k;blend=1;}
+      else if(blend<1&&roomCamera(p.x,headY,p.z,q.x+(tx-q.x)*blend,q.y+(ty-q.y)*blend,
+        q.z+(tz-q.z)*blend)<1)blend=1;
+    }
     camera.position.x+=(tx-camera.position.x)*blend;
     camera.position.y+=(ty-camera.position.y)*blend;
     camera.position.z+=(tz-camera.position.z)*blend;
@@ -649,7 +660,11 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       camera.position.set(174.58,2.12,45.06);
       camera.lookAt(177.15,1.20,45.08);
     }
-    let readingActor=null;
+    // If a tight doorway shortens the boom into the body, render its POV
+    // momentarily instead of filling the display with the back of its head.
+    let readingActor=localCam&&camera.position.distanceToSquared({
+      x:p.x,y:p.y+h,z:p.z,
+    })<.88**2?actors.get(courseFollow?'companion':'player')?.root:null;
     if(eastFocus){
       const spot=snap[eastFocus],anchor=east.boards[eastFocus];
       if(snap.player.moving||!eastParked(spot,east[eastFocus])||!eastNames().includes(anchor.name))eastFocus=null;

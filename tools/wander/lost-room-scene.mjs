@@ -1,4 +1,5 @@
 import {insideLost,LOST,LOST_ORDER} from './lost-room.mjs';
+import {roomBoom} from './room-camera.mjs';
 
 // Models for an original alcove on the surveyed hall tile, not a claim that
 // either the stock station or a nearby facade already had this room.
@@ -90,8 +91,15 @@ export function buildLostRoom(T,scene){
  // Repeated opaque cabinetry shares meshes by finish. Do not batch moving
  // doors, flags or glass: their transforms and transparent order are live.
  const fixed=new Map(),batches=[],live=new Set([gate,doorRim,pedal,tray,under]);
+ const occluders=[];
  for(const o of room.children){
   if(o.geometry!==boxGeo||o.material.transparent||live.has(o))continue;
+  // The opaque structure stays collidable for the lens even after batching.
+  // These upright static boxes are source geometry; low floor trim cannot
+  // cross the elevated character-to-eye ray and needs no camera work.
+  const {x,y,z}=o.position,{x:w,y:h,z:l}=o.scale;
+  if(y+h/2>f+1.10)
+   occluders.push([x-w/2,y-h/2,z-l/2,x+w/2,y+h/2,z+l/2]);
   if(!fixed.has(o.material))fixed.set(o.material,[]);
   fixed.get(o.material).push(o);
  }
@@ -126,7 +134,7 @@ export function buildLostRoom(T,scene){
    }
   }
  }
- return {frame,lens(camera,view,s){
+ return {frame,cameraBoom:roomBoom(occluders),lens(camera,view,s){
   if(!insideLost(view.player)||!s.inspected)return false;
   if(s.open){
    camera.position.set(140.83,1.91,19.31);camera.lookAt(140.83,1.37,21.92);
