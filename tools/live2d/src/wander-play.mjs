@@ -14,6 +14,7 @@ import {handholdStation,handholdState,createHandholdInvitation,HOLD_ALTERNATIVES
 import {STATION_KEY,emptyStation,parseStation,stationPlan,stationState,saveStation} from '../../wander/station.mjs';
 import {stationOpportunity,stationChoices,stationReplyFits} from '../../wander/station-role.mjs';
 import {lightKey,lightLabels,nextLight,savedLight} from '../../wander/lighting.mjs';
+import {TEA_ROOM_KEY,teaRoomPlan,teaRoomState,insideTeaRoom,parseTeaPhoto,installTeaPhoto} from '../../wander/tea-room.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
 async function playLocalStreet(){
 const $=s=>document.querySelector(s),canvas=$('#view'),controls=[...document.querySelectorAll('button')];
@@ -30,7 +31,7 @@ const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
- const metro=stationPlan(config);
+ const metro=stationPlan(config),tea=teaRoomPlan(config);
  const stop=stopPlan(config),mail=mailPlan(config),nextStreet=nextStreetPlan(config);
  const handStations={hold:handholdStation(config),walk:handholdStation(config,"walk")},invitation=createHandholdInvitation();
  const nodes=new Map(config.layout.nodes.map(n=>[n.id,n]));
@@ -254,6 +255,7 @@ if(config)try{
   if(!runtime.command('companion',{type:'move',node:side.partnerNode}))roleNotice('同伴现在走不到那个落脚点。');
  };
  const photoAction=$('#photoAction'),photoHelp=$('#photoHelp'),photoRoute=$('#photoRoute');
+ const teaRoute=$('#teaRoute'),teaHelp=$('#teaHelp'),teaSet=$('#teaSet'),teaExit=$('#teaExit'),teaLook=$('#teaLook'),teaMessage=$('#teaMessage');
  const photoPanel=$('#bookPhoto'),photoImage=$('#photoImage'),showPhoto=$('#showPhoto'),showStory=$('#showStory');
  const stopAction=$('#stopAction'),stopHelp=$('#stopHelp'),stopRoute=$('#stopRoute'),stopPanel=$('#bookStop'),showStop=$('#showStop');
  const myDrink=$('#myDrink'),friendDrink=$('#friendDrink'),tradeStatus=$('#tradeStatus');
@@ -261,6 +263,7 @@ if(config)try{
  const mailPanel=$('#bookMail'),showMail=$('#showMail'),mailImage=$('#mailImage'),mailNotice=$('#mailNotice');
  let photoUrl=null,album=null,shooting=false,stopIntent=false,stopRecord=null;
  let mailIntent=false,mailRecord=null,mailUrl=null;
+ let teaUrl=null,teaRecord=null;
  mailNote.maxLength=MAIL_NOTE_LIMIT;
  try{mailRecord=parseMail(localStorage.getItem(MAIL_KEY));}catch{}
  const jpegUrl=jpeg=>URL.createObjectURL(new Blob([Uint8Array.from(atob(jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
@@ -302,6 +305,49 @@ if(config)try{
   }catch{mailNotice.textContent='刚才没存住，照片和便笺都还在，可以再试一次。';}
  };
  try{album=parsePhoto(localStorage.getItem(PHOTO_KEY));}catch{}
+ try{teaRecord=parseTeaPhoto(localStorage.getItem(TEA_ROOM_KEY));}catch{}
+ function showTeaFrame(){
+  if(!tea||!teaRecord)return;
+  try{
+   const url=jpegUrl(teaRecord.jpeg);
+   if(runtime.setTeaPicture(url)){
+    if(teaUrl)URL.revokeObjectURL(teaUrl);
+    teaUrl=url;
+   }else URL.revokeObjectURL(url);
+  }catch{roleNotice('这张照片没能显示在相框里。');}
+ }
+ showTeaFrame();
+ function sendToTea(who,leave=false){
+  const {view,side}=read();
+  if(!teaRoomState(tea,view,{chapter:side?.index}))return;
+  stopDrive();
+  if(who==='companion')invalidateCompanion();
+  const target=leave?(who==='companion'?tea.partnerExit:tea.exit):(who==='companion'?tea.partner:tea.player);
+  if(runtime.command(who,{type:'move',node:target.id}))showRoutes(false);
+  else roleNotice('现在走不到那里，先沿原路挪到门旁。');
+  updateHUD();
+ }
+ teaRoute.onclick=()=>sendToTea('player');
+ teaHelp.onclick=()=>{
+  const {view,side}=read(),s=teaRoomState(tea,view,{chapter:side?.index});
+  if(s?.player&&!s.partner)sendToTea('companion');
+ };
+ teaExit.onclick=()=>{
+  const {view,side}=read(),s=teaRoomState(tea,view,{chapter:side?.index});
+  if(!s?.near)return;
+  if(s.indoors)sendToTea('player',true);
+  else if(insideTeaRoom(tea.interior,view.companion))sendToTea('companion',true);
+ };
+ teaLook.onclick=()=>{stopDrive();runtime.inspectTeaFrame();updateHUD();};
+ teaSet.onclick=()=>{
+  const {view,side}=read();const status=runtime.status();
+  if(document.hidden||book.open||vending.open||envelope.open||consent.open||shooting)return;
+  try{
+   const record=installTeaPhoto({storage:localStorage,plan:tea,view,chapter:side?.index,loaded:status.loaded,album,frameReady:status.teaFrameReady});
+   if(!record)return;
+   teaRecord=record;teaMessage.hidden=true;showTeaFrame();updateHUD();
+  }catch{teaMessage.hidden=false;teaMessage.textContent='这次没有存住，原相框和纪念册的照片都没改。';}
+ };
  try{stopRecord=parseStopRecord(localStorage.getItem(STOP_KEY));}catch{}
  function nearStop(view,chapter){
   return stopState(stop,view,{chapter,photo:!!album,record:stopRecord,loaded:runtime.status().loaded});
@@ -652,7 +698,27 @@ if(config)try{
   const tripOn=nearNextStreet(nextStreet,snap.player,part?.index);
   const tripGoal=tripOn&&Math.hypot(snap.player.x-nextStreet.landmark.x,snap.player.z-nextStreet.landmark.z)<2.6
     ?'到了灯下路口。想回去时，可以沿来路走回旧街。':'顺着路灯走，前面是第二条街的路口。';
-  $('#goal').textContent=metroOn?metroGoal:mailOn?mailGoal:stopOn?stopGoal:tripOn?tripGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(part?.label??puzzle.label(stage));
+  const ts=teaRoomState(tea,snap,{chapter:part?.index,loaded:status.loaded,album});
+  const teaOn=!!ts?.near&&!busyHands;
+  teaRoute.hidden=!ts;
+  if(!teaOn)teaMessage.hidden=true;
+  teaHelp.hidden=!teaOn||!ts?.player||ts.partner;
+  teaSet.hidden=!teaOn||!ts?.canFrame||!status.teaFrameReady||teaRecord?.jpeg===album?.jpeg;
+  teaSet.textContent=teaRecord?'换上这次的合影':'把合影放进相框';
+  teaLook.hidden=!teaOn||!ts?.player||!status.teaPhotoVisible;
+  teaLook.textContent=status.teaFocus?'返回街景视角':'看看相框';
+  teaExit.hidden=!teaOn||!ts.indoors&&!insideTeaRoom(tea.interior,snap.companion);
+  teaExit.textContent=ts?.indoors?'走出茶间':'请同伴出来';
+  const teaGoal=!ts?.indoors?'穿过打开的院门，前面亮着灯的是茶间。门窄，同伴先在外面让路。':
+   teaRecord&&status.teaPhotoVisible?'相框里留着这张合影，下次回来也在。':
+   !album?'可先在街灯下拍合影，再带回来摆进相框。':
+   !ts.player?'沿茶桌左侧走到相框旁。':!ts.partner?'你到相框边了，再请同伴到茶桌另一侧。':
+   !status.teaFrameReady?'在加载茶间的实体相框。':'你们都到了，把纪念册这张合影放进相框。';
+  document.body.dataset.teaInside=String(!!ts?.indoors);
+  document.body.dataset.teaPicture=String(!!status.teaPhotoVisible);
+  document.body.dataset.teaFocus=String(!!status.teaFocus);
+  const teaMark=teaOn&&ts.indoors&&!ts.player?tea.player:teaOn&&ts.indoors&&!ts.partner?tea.partner:null;
+  $('#goal').textContent=teaOn?teaGoal:metroOn?metroGoal:mailOn?mailGoal:stopOn?stopGoal:tripOn?tripGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(part?.label??puzzle.label(stage));
   photoRoute.hidden=!posing;
   photoAction.hidden=!posing?.canShoot;
   photoHelp.hidden=!posing?.player||posing.partner;
@@ -660,7 +726,7 @@ if(config)try{
   if(!action.hidden)action.textContent=part.verb;
   help.hidden=!part?.needsPartner;
   journal.hidden=part?.index!==4;
-  runtime.mark($('#chrome').classList.contains('clean')?null:metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
+  runtime.mark($('#chrome').classList.contains('clean')?null:teaMark??metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
     posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(part?.node)));
   document.body.dataset.chapter=String(part?.index??-1);
   $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';
@@ -673,7 +739,7 @@ if(config)try{
   document.body.dataset.ready=String(status.ready&&status.loaded.length>0);
  }
  const painter=setInterval(updateHUD,250);updateHUD();
- addEventListener('pagehide',()=>{clearInterval(painter);cancelHands(true);voice.clear();if(photoUrl)URL.revokeObjectURL(photoUrl);if(mailUrl)URL.revokeObjectURL(mailUrl);native.close();runtime.dispose();},{once:true});
+ addEventListener('pagehide',()=>{clearInterval(painter);cancelHands(true);voice.clear();if(photoUrl)URL.revokeObjectURL(photoUrl);if(mailUrl)URL.revokeObjectURL(mailUrl);if(teaUrl)URL.revokeObjectURL(teaUrl);native.close();runtime.dispose();},{once:true});
 }catch(e){$('#fault').hidden=false;$('#fault').textContent='加载失败：'+e.message;}
 }
 playLocalStreet();

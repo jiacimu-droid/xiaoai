@@ -6,20 +6,23 @@ export function createWalkSurface(terrain) {
   const radius=.26;
   // A surveyed indoor annex shares the seamless street coordinate system.
   // Four adjacent floor/clearance samples are necessary, never bridge a hole.
-  const sample=terrain?.sampled;
-  const surveyed=sample&&[sample.x,sample.z,sample.step].every(Number.isFinite)&&sample.step>=.20&&sample.step<=.55&&
+  const surveys=[terrain?.sampled,terrain?.westSurvey].filter(sample=>
+    sample&&[sample.x,sample.z,sample.step].every(Number.isFinite)&&sample.step>=.20&&sample.step<=.55&&
     [sample.width,sample.depth].every(n=>Number.isInteger(n)&&n>=2&&n<=196)&&sample.width*sample.depth<=14000&&
-    Array.isArray(sample.cm)&&sample.cm.length===sample.width*sample.depth;
+    Array.isArray(sample.cm)&&sample.cm.length===sample.width*sample.depth);
   function sampleHeight(x,z){
-    if(!surveyed||!Number.isFinite(x)||!Number.isFinite(z))return null;
-    const u=(x-sample.x)/sample.step,v=(z-sample.z)/sample.step,i=Math.floor(u),j=Math.floor(v);
-    if(i<0||j<0||i+1>=sample.width||j+1>=sample.depth)return null;
-    const k=j*sample.width+i,d=sample.cm;
-    const a=d[k],b=d[k+1],c=d[k+sample.width],e=d[k+sample.width+1];
-    if(![a,b,c,e].every(y=>Number.isInteger(y)&&Math.abs(y)<=500))return null;
-    if(Math.max(a,b,c,e)-Math.min(a,b,c,e)>15)return null;
-    const p=u-i,q=v-j;
-    return ((1-q)*(a+(b-a)*p)+q*(c+(e-c)*p))/100;
+    if(!Number.isFinite(x)||!Number.isFinite(z))return null;
+    for(const sample of surveys){
+      const u=(x-sample.x)/sample.step,v=(z-sample.z)/sample.step,i=Math.floor(u),j=Math.floor(v);
+      if(i<0||j<0||i+1>=sample.width||j+1>=sample.depth)continue;
+      const k=j*sample.width+i,d=sample.cm;
+      const a=d[k],b=d[k+1],c=d[k+sample.width],e=d[k+sample.width+1];
+      if(![a,b,c,e].every(y=>Number.isInteger(y)&&Math.abs(y)<=500))continue;
+      if(Math.max(a,b,c,e)-Math.min(a,b,c,e)>15)continue;
+      const p=u-i,q=v-j;
+      return ((1-q)*(a+(b-a)*p)+q*(c+(e-c)*p))/100;
+    }
+    return null;
   }
   const allowed=(x,z)=>(sampleHeight(x,z)!==null||walkable.some(([a,b,c,d])=>x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius))&&
     !obstacles.some(([a,b,c,d])=>x>a-radius&&x<b+radius&&z>c-radius&&z<d+radius);
@@ -93,6 +96,13 @@ export function createWanderWorld(layout) {
     for(const n of nodes.values()){const d=distance(a,n);if(d<dist&&clearLine(a,n)){best=n;dist=d;}}
     return best;
   }
+  // This single-file porch merges with the city without changing follow
+  // behavior elsewhere. A follower gives the doorway to the player;
+  // entering together is a separate explicit direction.
+  const teaTraffic=layout.teaTraffic;
+  const box=b=>Array.isArray(b)&&b.length===4&&b.every(finite)&&b[0]<b[1]&&b[2]<b[3];
+  const traffic=teaTraffic&&box(teaTraffic.zone)&&box(teaTraffic.room)&&nodes.has(teaTraffic.waitAt)?teaTraffic:null;
+  const within=([x0,x1,z0,z1],a)=>a.x>=x0&&a.x<=x1&&a.z>=z0&&a.z<=z1;
   const actors={};
   for(const role of ["player","companion"]){
     const n=get(layout.spawn[role]);
@@ -285,7 +295,12 @@ export function createWanderWorld(layout) {
     if(mode==="follow"&&!(spacing&&(c.yieldTarget||p.blockedByActor&&stepAside(p,c)))){
       // Choose a reachable preceding waypoint rather than crossing walls directly.
       let goal=p.node;
-      if(spacing){
+      const porch=!!traffic&&within(traffic.zone,p);
+      const stayInside=porch&&within(traffic.room,c);
+      if(porch){
+        goal=stayInside?null:traffic.waitAt;
+        if(stayInside&&c.route.length)stop("companion");
+      }else if(spacing){
         // Prefer a place beside the player rather than sending both actors
         // to the same waypoint. Nearby nodes still use the authored graph.
         const forwardX=Math.sin(p.yaw),forwardZ=Math.cos(p.yaw);
@@ -297,7 +312,7 @@ export function createWanderWorld(layout) {
           if(fit<score){score=fit;goal=n.id;}
         }
       }
-      if(goal&&distance(p,c)>2.4&&c.route.at(-1)!==goal&&c.node!==goal)route("companion",goal);
+      if(goal&&(porch||distance(p,c)>2.4)&&c.route.at(-1)!==goal&&c.node!==goal)route("companion",goal);
       if(!spacing&&distance(p,c)<1.1)stop("companion");
     }
     advance("companion",dt);

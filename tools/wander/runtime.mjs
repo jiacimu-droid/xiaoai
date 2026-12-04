@@ -3,12 +3,13 @@ import {createWanderRenderer} from "./render-core.mjs";
 import {validateWanderManifest} from "./manifest.mjs";
 import {lightStudy,lightBlend,validLight,advanceLight} from './lighting.mjs';
 import {photoCrop} from "./photo-readback.mjs";
+import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 
 // Host supplies a configured GLTFLoader with its resource base and optional KTX2/Meshopt decoders.
 // All model and decoder files must be packaged locally; no credentials or remote model calls here.
 export async function mountWander({THREE,canvas,loader,manifest,lightProfile='amber',onError=()=>{},onEvent=()=>{}}){
   validateWanderManifest(manifest);
-  const tone=lightStudy(lightProfile);
+  const tone=lightStudy(lightProfile),tea=teaRoomPlan(manifest);
   const world=createWanderWorld(manifest.layout);
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:"low-power"});
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio||1,1.5));
@@ -55,7 +56,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     .filter(xyz=>Array.isArray(xyz)&&xyz.length===3&&xyz.every(Number.isFinite)):[];
   const streetLamps=lampPositions(manifest.appearance?.lamps,48).map(position=>({position,indoor:false}));
   const hallLamps=lampPositions(manifest.appearance?.metro?.lights,20).map(position=>({position,indoor:true}));
-  const fixtureDefs=[...streetLamps,...hallLamps];
+  const teaLamps=lampPositions(manifest.appearance?.teaRoom?.lights,2).map(position=>({position,indoor:true,tea:true}));
+  const fixtureDefs=[...streetLamps,...hallLamps,...teaLamps];
   const accents=Array.from({length:Math.min(2,fixtureDefs.length)},()=>{
     const light=new THREE.PointLight(0xffa84f,18,6.5,2);
     scene.add(light);
@@ -95,6 +97,12 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(lightElapsed===1){fromTone=null;nextTone=null;}
   }
   function frameLighting(pose){
+    const inside=tea&&insideTeaRoom(tea.interior,pose);
+    if(tea){
+      hemi.intensity=activeTone.hemi*(inside?.84:1);
+      sun.intensity=activeTone.keyI*(inside?.22:1);
+      rim.intensity=activeTone.rimI*(inside?.45:1);
+    }
     const cellX=Math.round(pose.x/3)*3,cellZ=Math.round(pose.z/3)*3,key=cellX+":"+cellZ;
     if(key!==lastFocus){
       lastFocus=key;
@@ -112,7 +120,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
           lamp.position.fromArray(at.position);
           lamp.userData.indoor=at.indoor;
           if(at.indoor)lamp.color.setHex(0xffe3bf);else lamp.color.copy(activeTone.outsideLamp);
-          lamp.intensity=at.indoor?35:activeTone.lampI;lamp.distance=at.indoor?8.8:6.5;
+          lamp.intensity=at.tea?22:at.indoor?35:activeTone.lampI;lamp.distance=at.tea?5.2:at.indoor?8.8:6.5;
         });
       }
     }
@@ -208,7 +216,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   function stop(){cancelAnimationFrame(raf);last=0;}
   function setPaused(value){
-    if(closed)return;paused=!!value;if(paused){photoTask?.abort();view.releaseHands(true);view.inspectSign();}stop();
+    if(closed)return;paused=!!value;if(paused){photoTask?.abort();view.releaseHands(true);view.inspectSign();view.leaveTeaFocus();}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
@@ -228,6 +236,6 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command:world.command,snapshot:world.snapshot,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,status:view.status,selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    return {command:world.command,snapshot:world.snapshot,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,status:view.status,selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }

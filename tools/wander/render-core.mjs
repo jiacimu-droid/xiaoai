@@ -4,6 +4,7 @@ import {bindWalkingLegs,createLegPose} from './leg-pose.mjs';
 import {relaxForPhoto} from './photo-relax.mjs';
 import {photoLens} from './photo-readback.mjs';
 import {createPhotoContact} from './photo-contact.mjs';
+import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
@@ -34,6 +35,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     renderer.shadowMap.needsUpdate=true;
   }
   const records=new Map(),actors=new Map();
+  const chunkBounds=new Map(manifest.layout.chunks.map(c=>[c.id,c]));
   const stations={hold:handholdStation(manifest),walk:handholdStation(manifest,"walk")};
   const handPose=(stations.hold||stations.walk)?createHandPose(THREE):null;
   const legPose=stations.walk?createLegPose(THREE):null;
@@ -60,7 +62,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   let closed=false,ready=false,time=0,active=0;
   let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05,glance=null;
   const hall=manifest.appearance?.metro?.chunk;
-  const occlusion=hall&&THREE.Raycaster&&THREE.Vector3?{
+  const tea=teaRoomPlan(manifest);
+  let teaPicture=null,teaFocus=null;
+  const occlusion=(hall||tea)&&THREE.Raycaster&&THREE.Vector3?{
     ray:new THREE.Raycaster(),head:new THREE.Vector3(),line:new THREE.Vector3(),hits:[]
   }:null;
   const errors=new Map();
@@ -102,6 +106,32 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     a.mixer.update(dt);
   }
+  function applyTeaPicture(rec){
+    if(!teaPicture||!rec?.teaFrame||rec.displayed===teaPicture||rec.loadingPicture===teaPicture)return;
+    const source=teaPicture;
+    rec.loadingPicture=source;
+    new THREE.TextureLoader().load(source,texture=>{
+      if(rec.loadingPicture===source)rec.loadingPicture=null;
+      if(closed||records.get(rec.id)!==rec||teaPicture!==source){texture.dispose();return;}
+      texture.colorSpace=THREE.SRGBColorSpace;
+      texture.flipY=false;
+      // Keep the two faces comfortably inside the in-world frame, not a
+      // fullscreen overlay. The authored rectangle has its own UV mapping.
+      texture.generateMipmaps=false;texture.minFilter=THREE.LinearFilter;
+      const old=rec.teaFrame.material;
+      const art=new THREE.MeshBasicMaterial({map:texture,toneMapped:false});
+      rec.teaFrame.material=art;
+      if(rec.displayed){old.map?.dispose();old.dispose();}
+      rec.displayed=source;
+    },undefined,()=>{
+      if(rec.loadingPicture===source)rec.loadingPicture=null;
+      if(records.get(rec.id)===rec&&teaPicture===source)onError({id:'tea-photo',error:'相框里的照片没读出来'});
+    });
+  }
+  function setTeaPicture(source){
+    if(typeof source!=='string'||!source.startsWith('blob:')||!tea||closed)return false;
+    teaPicture=source;applyTeaPicture(records.get(tea.chunk));return true;
+  }
   function loadChunk(rec){
     rec.status="loading";active++;
     Promise.resolve().then(()=>loader.loadAsync(rec.url)).then(gltf=>{
@@ -113,7 +143,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
       rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
       flagShadows(rec.root,false);
-      if(rec.id===hall&&occlusion){
+      if((rec.id===hall||rec.id===tea?.chunk)&&occlusion){
         rec.cameraSolids=[];
         rec.root.traverse(o=>{
           if(o.isMesh&&!o.material?.transparent){
@@ -121,6 +151,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
           }
         });
         rec.root.updateMatrixWorld(true);
+        if(rec.id===tea?.chunk){
+          const frame=rec.root.getObjectByName(tea.frame);
+          if(frame?.isMesh&&!Array.isArray(frame.material)){rec.teaFrame=frame;applyTeaPicture(rec);}
+        }
       }
     }).catch(e=>{
       if(!closed&&records.get(rec.id)===rec){rec.status="failed";rec.retryAt=time+10;report(rec.id,e);}
@@ -141,7 +175,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       let rec=records.get(id);
       if(!rec){
         if(!validUrl(c.url)){report(id,new Error("Invalid chunk GLB path"));continue;}
-        rec={id,url:c.url,chunk:c,status:"queued",wanted:true,lastWanted:time};records.set(id,rec);
+        rec={id,url:c.url,chunk:chunkBounds.get(id),status:"queued",wanted:true,lastWanted:time};records.set(id,rec);
       }
       rec.wanted=true;rec.lastWanted=time;
     }
@@ -216,12 +250,13 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const p=snap.player,h=1.23;
     frameLighting(p);
     if(hasShadows&&(snap.player.moving||snap.companion.moving||activeHands))renderer.shadowMap.needsUpdate=true;
-    const room=hall?records.get(hall):null;
-    const zone=manifest.appearance?.metro?.interior;
+    const inTea=tea&&insideTeaRoom(tea.interior,p);
+    const room=inTea?records.get(tea.chunk):hall?records.get(hall):null;
+    const zone=inTea?tea.interior:manifest.appearance?.metro?.interior;
     const indoors=room?.cameraSolids?.length&&Array.isArray(zone)&&zone.length===4&&zone.every(Number.isFinite)&&
       p.x>zone[0]&&p.x<zone[1]&&p.z>zone[2]&&p.z<zone[3];
-    const pitch=indoors?Math.min(cameraPitch,.36):cameraPitch;
-    const distance=indoors?Math.min(cameraDistance,4.2):cameraDistance;
+    const pitch=indoors?Math.min(cameraPitch,inTea?.29:.36):cameraPitch;
+    const distance=indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
     let tx=p.x+Math.sin(cameraYaw)*Math.cos(pitch)*distance;
     let ty=p.y+h+Math.sin(pitch)*distance;
     let tz=p.z+Math.cos(cameraYaw)*Math.cos(pitch)*distance;
@@ -243,18 +278,35 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     camera.position.y+=(ty-camera.position.y)*blend;
     camera.position.z+=(tz-camera.position.z)*blend;
     camera.lookAt(p.x,p.y+h,p.z);
-    if(glance&&room?.status==='loaded'){
+    if(glance&&!inTea&&room?.status==='loaded'){
       const {eye,sign}=glance;
       camera.position.set(eye.x,eye.y+1.87,eye.z);
       camera.lookAt(sign.x,sign.y,sign.z);
     }
     updateChunks(p);
     for(const e of world.drainEvents())onEvent(e);
+    if(teaFocus){
+      if(snap.player.moving||!inTea||!records.get(tea.chunk)?.displayed)teaFocus=null;
+      else{
+        const p=teaFocus;
+        camera.position.set(p.x-.18,p.y+.15,p.z+.93);
+        camera.lookAt(p.x,p.y,p.z);
+      }
+    }
     renderer.render(scene,camera);
   }
-  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
-  function zoom(delta){if(Number.isFinite(delta))cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}
-  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
+  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){teaFocus=null;cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
+  function zoom(delta){if(Number.isFinite(delta)){teaFocus=null;cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}}
+  function inspectTeaFrame(){
+    if(teaFocus){teaFocus=null;return false;}
+    const actor=world.snapshot().player,r=tea&&records.get(tea.chunk);
+    if(!r?.displayed||actor.moving||!insideTeaRoom(tea.interior,actor))return false;
+    const pos=r.teaFrame.getWorldPosition(new THREE.Vector3());
+    if(Math.hypot(pos.x-actor.x,pos.z-actor.z)>2.4)return false;
+    teaFocus=pos;return true;
+  }
+  function leaveTeaFocus(){teaFocus=null;}
+  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     const shot=new THREE.PerspectiveCamera(photoLens(camera.aspect),camera.aspect,.10,110);
@@ -303,5 +355,5 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return !!glance;
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
-  return {start,frame,orbit,zoom,status,inspectSign,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,orbit,zoom,status,inspectSign,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }
