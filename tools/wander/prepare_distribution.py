@@ -4,13 +4,12 @@ No secrets, private pack download, or automatic publication of user-supplied fil
 """
 import argparse
 import hashlib
-import io
 import json
+import os
 import pathlib
 import re
 import shutil
 import struct
-import tempfile
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -44,6 +43,30 @@ def declaration():
         if digest(f) != sha:
             raise ValueError("Wander source SHA-256 mismatch")
     return source, sha
+
+def selected_pack():
+    pack = os.environ.get("WANDER_AUTHORIZED_PRIVATE_PACK")
+    pin = os.environ.get("WANDER_AUTHORIZED_PRIVATE_SHA256")
+    if pack is None and pin is None:
+        return declaration()
+    if not pack or not pin or not re.fullmatch(r"[a-f0-9]{64}", pin):
+        raise ValueError("Private resource archive and pinned SHA-256 are both required")
+    source = pathlib.Path(pack).resolve()
+    if not source.is_file() or ROOT in source.parents:
+        raise ValueError("Private resource archive must be outside the source checkout")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        event_path = os.environ.get("GITHUB_EVENT_PATH")
+        if not event_path or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
+            raise ValueError("Private assets are supported only on a manual workflow")
+        event = json.loads(pathlib.Path(event_path).read_text(encoding="utf-8"))
+        if event.get("repository", {}).get("private") is not True:
+            raise ValueError("Refusing private assets in a non-private GitHub repository")
+    if (DIST / "distribution.json").exists() or (DIST / "pack.zip").exists():
+        raise ValueError("Do not mix private and public distribution declarations")
+    with source.open("rb") as f:
+        if digest(f) != pin:
+            raise ValueError("Private Wander pack SHA-256 mismatch")
+    return source, pin
 
 def validate_pack(source):
     with zipfile.ZipFile(source) as z:
@@ -101,7 +124,7 @@ def validate_pack(source):
                     pass
 
 def prepare():
-    d = declaration()
+    d = selected_pack()
     ASSETS.mkdir(parents=True, exist_ok=True)
     if d is None:
         # Never silently package an untracked, private local pack in the public CI.
@@ -118,10 +141,10 @@ def prepare():
         (ASSETS / MARKER).write_text(sha + "\n", encoding="ascii")
     finally:
         tmp.unlink(missing_ok=True)
-    print("Wander: verified public pack embedded for normal APK build:", sha)
+    print("Wander: verified authorized pack staged for APK:", sha)
 
 def verify(apk):
-    d = declaration()
+    d = selected_pack()
     with zipfile.ZipFile(apk) as z:
         paths = set(z.namelist())
         for name in ("index.html", "play.js"):
