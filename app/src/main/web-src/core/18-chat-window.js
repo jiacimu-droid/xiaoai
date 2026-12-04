@@ -14,9 +14,8 @@ var c=chars[idx];
 cur=c;
 xaHistoryEnd=null;
 xaRenderedChat=null;
-try{c.unread=0}catch(e){}
-try{save()}catch(e){}
-try{renderChars();renderContacts()}catch(e){}
+const hadUnread=!!c.unread;
+c.unread=0;
 if(!c.bubbleTheme)c.bubbleTheme='imessage';
 if(c.showReadStatus===undefined)c.showReadStatus=true;
 if(c.timeDisplay===undefined)c.timeDisplay='center';
@@ -25,6 +24,13 @@ try{cancelQuote()}catch(e){}
 try{updateChatHeader()}catch(e){}
 try{applyChatStyle()}catch(e){}
 try{renderMsgs()}catch(e){}
+if(hadUnread){
+ // Only persist changed read state, and let the chat paint before rebuilding lists.
+ requestAnimationFrame(()=>setTimeout(()=>{
+  try{save()}catch(e){}
+  try{renderChars();renderContacts()}catch(e){}
+ },0));
+}
 try{if(typeof xaLog==='function')xaLog('tap','已打開對話：'+String(c.remark||c.name||''),'idx='+idx)}catch(e){}
 }
 
@@ -49,6 +55,7 @@ function setTimeDisplayMode(mode){
 }
 
 let xaRenderedChat=null;
+let xaChatSyncTimer=null;
 // Keep the data/model history intact; only the DOM is paginated.
 const XA_CHAT_PAGE_SIZE=80;
 let xaHistoryEnd=null;
@@ -86,7 +93,7 @@ window.xaRefreshChatOnResume=xaRefreshChatOnResume;
 function renderMsgs(){
 const position=arguments[0];
 try{respNeed();}catch(e){}
-try{setTimeout(cmpQQSync,120);}catch(e){}
+try{clearTimeout(xaChatSyncTimer);xaChatSyncTimer=setTimeout(cmpQQSync,120);}catch(e){}
 const M=document.getElementById('msgs');if(!cur.msgs)cur.msgs=[];
 if(!M)return;
 const sameChat=!!xaRenderedChat&&xaRenderedChat.c===cur;
@@ -101,7 +108,8 @@ const __vOff=(function(){try{return DB.get('voiceFreq','normal')==='off'}catch(e
 // 舊資料裡以文字存下的語音，渲染時就地轉成語音條
 try{
  let _ch=false;const _o=[];
- cur.msgs.forEach(m=>{
+ const legacyPage=xaChatPageBounds(cur.msgs.length,xaHistoryEnd);
+ cur.msgs.slice(legacyPage.start,legacyPage.end).forEach(m=>{
   if(!__vOff&&m&&m.type==='text'&&m.role!=='u'&&m.content){/* v1214：原本寫成 _vOff（沒這個變數），整段就地轉換直接被 ReferenceError 吞掉 */
    // A plain legacy bubble need not be reparsed on every DOM refresh.
    if(xaParsedLegacyText.get(m)===m.content){_o.push(m);return;}
@@ -114,7 +122,12 @@ try{
   }
   _o.push(m);
  });
- if(_ch){cur.msgs=_o;try{DB.set('chars',chars);}catch(e){}}
+ if(_ch){
+  const oldCount=legacyPage.end-legacyPage.start;
+  cur.msgs.splice(legacyPage.start,oldCount,..._o);
+  if(xaHistoryEnd!==null)xaHistoryEnd=legacyPage.start+_o.length;
+  try{DB.set('chars',chars);}catch(e){}
+ }
 }catch(e){}
 const userAvatarHtml=userProfile.avatar?`<img src="${userProfile.avatar}">`:(userProfile.name||'我').slice(0,1);
 
