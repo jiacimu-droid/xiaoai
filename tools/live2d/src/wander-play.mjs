@@ -26,7 +26,7 @@ import {lightKey,lightLabels,nextLight,savedLight} from '../../wander/lighting.m
 import {TEA_ROOM_KEY,teaRoomPlan,teaRoomState,insideTeaRoom,parseTeaPhoto,installTeaPhoto} from '../../wander/tea-room.mjs';
 import {teaPlayerReady,teaInvitation,teaChoices,teaReplyMatches,enactTeaChoice,confirmTeaArrival} from '../../wander/tea-role.mjs';
 import {readTeaSeats,atSeatReady} from '../../wander/tea-seat-motion.mjs';
-import {TEA_BOOK,mountTeaTasting,parseTeaBook,teaPairTitle,writeTeaTasting} from '../../wander/tea-tasting.mjs';
+import {TEA_BOOK,TEAS,TASTING_ACTIONS,mountTeaTasting,parseTeaBook,teaPairTitle,teaOrderResult,writeTeaTasting} from '../../wander/tea-tasting.mjs';
 import {EAST_KEY,eastPlan,eastState,eastInvite,eastReplyMatches,eastPartnerArrived,parseEast,saveEast} from '../../wander/east-square.mjs';
 import {ARCADE_KEY,ARCADE_ICONS,arcadePlan,arcadeState,readArcade,createArcadePair,arcadeReceipt} from '../../wander/arcade.mjs';
 import {southPlan} from '../../wander/south-lights.mjs';
@@ -321,7 +321,7 @@ if(config)try{
  const seatButton=$('#teaSeat'),seatStand=$('#teaStand'),seatDialog=$('#teaSeatConsent');
  const cupButton=$('#teaCup'),cupSelf=$('#teaCupSelf');
  const tasting=mountTeaTasting(document,cupButton,$('#bookStory'));
- let teaBook=parseTeaBook(null);
+ let teaBook=parseTeaBook(null),lastOwnTea=null;
  try{teaBook=parseTeaBook(localStorage.getItem(TEA_BOOK));}catch{}
  tasting.render(teaBook);runtime.setTableTasting(teaBook.last);
  function cupHere(){
@@ -334,7 +334,7 @@ if(config)try{
   const id=runtime.beginTeaCups(shared,pair);
   if(id===null){roleNotice('这次没能安全端起茶杯。');return false;}
   cupPlay={id,shared,line,tasting:pair};voice.clear();
-  roleNotice(shared?'两人正伸手去端各自的杯子。':'你伸手去端自己的茶杯。');
+  roleNotice(shared&&pair?(line?line.name+'选了'+TEAS[pair.companion].name+'，':'')+'你们伸手去端各自的杯子。':shared?'两人正伸手去端各自的杯子。':'你伸手去端自己的茶杯。');
   return true;
  }
  function finishCupPlay(e){
@@ -357,7 +357,7 @@ if(config)try{
   if(line?.role===select.value&&line.words){voice.offer(line.role,line.receipt);note+=' '+line.name+'：'+line.words;}
   roleNotice(note);
  }
- cupSelf.onclick=()=>{if(awaiting)return;playCups(false);updateHUD();};
+ cupSelf.onclick=()=>{if(awaiting)return;playCups(false,null,lastOwnTea?{solo:true,player:lastOwnTea}:null);updateHUD();};
  cupButton.onclick=()=>{
   if(!cupHere()||awaiting||cupPlay)return;
   stopDrive();tasting.open(!!select.value,teaBook);
@@ -366,24 +366,26 @@ if(config)try{
   const scope=cupHere();if(!scope||awaiting||cupPlay)return;
   const pair=tasting.chosen();
   if(!tasting.menu.open||!pair)return;
-  tasting.menu.close();
+  tasting.menu.close();lastOwnTea=pair.player;
   const role=select.value;if(!role){playCups(true,null,pair);updateHUD();return;}
   const g=requestGeneration;
-  cupInvite={role,g};awaiting=true;voice.clear();roleNotice('在等同伴自己决定要不要喝茶…');updateHUD();
+  const ticket={role,g,myTea:pair.player};
+  cupInvite=ticket;awaiting=true;voice.clear();roleNotice('在等同伴点自己的茶…');updateHUD();
   const place=p=>({node:p.node,x:Math.round(p.x*100)/100,z:Math.round(p.z*100)/100});
   try{
    const data=await native.call({type:'choose',role,session,stage:scope.stage,chapter:scope.chapter,
-    voiceForeground:true,interaction:'tea',teaPhase:'cup',player:place(scope.view.player),companion:place(scope.view.companion),
-    options:[{id:'wait',label:'这次先不喝'},{id:'teacup',label:'一起端杯喝一口茶'}]});
-   if(g!==requestGeneration||select.value!==role||!cupHere()||cupInvite?.g!==g)return;
+    voiceForeground:true,interaction:'tea',teaPhase:'tasting',playerTea:ticket.myTea,
+    player:place(scope.view.player),companion:place(scope.view.companion),options:TASTING_ACTIONS});
+   if(g!==requestGeneration||select.value!==role||!cupHere()||cupInvite!==ticket)return;
    const words=typeof data.speech==='string'?data.speech.trim().slice(0,130):'',name=select.selectedOptions[0].textContent;
-   if(data.actionId==='teacup')playCups(true,{role,name,words,receipt:data.voiceReceipt},pair);
-   else if(data.actionId==='wait'){
+   const order=teaOrderResult(ticket.myTea,data);
+   if(order?.kind==='drink')playCups(true,{role,name,words,receipt:data.voiceReceipt},order.pair);
+   else if(order?.kind==='declined'){
     if(words)voice.offer(role,data.voiceReceipt);
     roleNotice(words?name+'：'+words:name+'这次先不喝。');
-   }else roleNotice('没有收到明确的选择，茶杯还在桌上。');
-  }catch(e){if(g===requestGeneration)roleNotice(e.message);}
-  finally{if(cupInvite?.g===g)cupInvite=null;awaiting=false;updateHUD();}
+   }else roleNotice('没有收到明确的选茶结果，茶杯还在桌上。');
+  }catch(e){if(g===requestGeneration&&cupInvite===ticket)roleNotice(e.message);}
+  finally{if(cupInvite===ticket)cupInvite=null;awaiting=false;updateHUD();}
  };
  function clearSeatPrep(){
   seatOffer=null;seatLine=null;
@@ -1449,7 +1451,7 @@ if(config)try{
   teaLook.textContent=status.teaFocus?'返回街景视角':'看看相框';
   teaExit.hidden=!teaOn||!ts.indoors&&!insideTeaRoom(tea.interior,snap.companion);
   teaExit.textContent=ts?.indoors?'走出茶间':'请同伴出来';
-  const teaGoal=!tableAction.hidden?(placedOnTable()?'带回来的饮品放在茶桌上。茶杯和相框也还能用。':'把从贩卖机带回的饮品摆到茶桌上。'):sitting?(status.teaSeat.kind==='seated'?(status.teaCupBusy?(status.teaCupPhase==='returning'?'先把杯子放好，再起身。':'在茶桌旁喝一口茶。'):(status.teaCupReady?'给两人配两杯茶，喝完就能收录到茶谱。':'坐在茶桌旁。按「起身」或推摇杆可继续走。')):'等这段坐下或起身的动作走完。'):seatTravel?'两个人先走到各自的坐垫旁。':!ts?.indoors?'穿过打开的院门，前面亮着灯的是茶间。门窄，同伴先在外面让路。':
+  const teaGoal=!tableAction.hidden?(placedOnTable()?'带回来的饮品放在茶桌上。茶杯和相框也还能用。':'把从贩卖机带回的饮品摆到茶桌上。'):sitting?(status.teaSeat.kind==='seated'?(status.teaCupBusy?(status.teaCupPhase==='returning'?'先把杯子放好，再起身。':'在茶桌旁喝一口茶。'):(status.teaCupReady?(select.value?'各选一杯茶，喝完就能收录到茶谱。':'给两人配两杯茶，喝完就能收录到茶谱。'):'坐在茶桌旁。按「起身」或推摇杆可继续走。')):'等这段坐下或起身的动作走完。'):seatTravel?'两个人先走到各自的坐垫旁。':!ts?.indoors?'穿过打开的院门，前面亮着灯的是茶间。门窄，同伴先在外面让路。':
    !ts.player?'沿茶桌左侧走到相框旁的标记。':
    !ts.partner?'你到茶桌旁了，接下来请同伴到另一侧。':
    status.teaSeatOK?'两个人都到了。可以坐下来一起配茶，也可以在相框摆张合影。':
@@ -1509,5 +1511,6 @@ if(config)try{
 }catch(e){$('#fault').hidden=false;$('#fault').textContent='加载失败：'+e.message;}
 }
 playLocalStreet();
+
 
 

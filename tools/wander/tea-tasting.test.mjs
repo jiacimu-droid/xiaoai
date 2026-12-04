@@ -1,3 +1,4 @@
+import {TASTING_ACTIONS,teaOrderResult} from './tea-tasting.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../live2d/node_modules/three/build/three.module.js';
@@ -52,4 +53,27 @@ test('distinct tea surfaces are attached inside their own physical cups and can 
  assert.equal(res.companion.surface.material.color.getHex(),TEAS.blossom.color);
  assert.ok(res.player.surface.position.y<.072);
  colorTeaCups(res,null);assert.ok(!res.player.surface.visible);
+});
+
+
+
+test('the role picks a bounded tea or declines without changing the player cup',()=>{
+ assert.deepEqual(TASTING_ACTIONS.map(a=>a.id),['wait','tea_hojicha','tea_matcha','tea_blossom']);
+ for(const tea of ['hojicha','matcha','blossom']){
+  assert.deepEqual(teaOrderResult('hojicha',{actionId:'tea_'+tea}),{kind:'drink',pair:{player:'hojicha',companion:tea}});
+ }
+ assert.deepEqual(teaOrderResult('hojicha',{actionId:'wait'}),{kind:'declined'});
+ for(const actionId of ['teacup','tea_water','constructor','__proto__',null,{},'wait '])assert.equal(teaOrderResult('hojicha',{actionId}),null);
+ assert.equal(teaOrderResult('water',{actionId:'tea_hojicha'}),null);
+});
+
+
+test('after a refusal the player can use their own chosen tea without pretending the other drank',()=>{
+ const cup=()=>({surface:new THREE.Mesh(new THREE.CircleGeometry(.04),new THREE.MeshStandardMaterial())});
+ const cups={player:cup(),companion:cup()};
+ colorTeaCups(cups,{solo:true,player:'matcha'});
+ assert.equal(cups.player.surface.material.color.getHex(),TEAS.matcha.color);
+ assert.equal(cups.player.surface.visible,true);assert.equal(cups.companion.surface.visible,false);
+ colorTeaCups(cups,{solo:true,player:'constructor'});
+ assert.equal(cups.player.surface.visible,false);assert.equal(cups.companion.surface.visible,false);
 });

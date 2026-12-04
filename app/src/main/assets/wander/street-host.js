@@ -108,15 +108,19 @@
   const walkInvite=data.interaction==='handwalk',handInvite=walkInvite||data.interaction==='handhold';
   const handChoice=walkInvite?'walkhands':'holdhands';
   const station=data.interaction==='station',tea=data.interaction==='tea',east=data.interaction==='east',arcade=data.interaction==='arcade',south=data.interaction==='southlights';
-  const teaSeat=tea&&data.teaPhase==='seat',teaCup=tea&&data.teaPhase==='cup',teaChoice=teaCup?'teacup':teaSeat?'teaseat':'teavisit';
+  const teaSeat=tea&&data.teaPhase==='seat',teaTaste=tea&&data.teaPhase==='tasting';
+  const teaCup=tea&&(teaTaste||data.teaPhase==='cup'),teaChoice=teaCup?'teacup':teaSeat?'teaseat':'teavisit';
+  const teaNames={hojicha:'焙茶',matcha:'抹茶',blossom:'花果茶'};
+  const teaOrders=Object.keys(teaNames).map(id=>'tea_'+id);
+  const playerTea=typeof data.playerTea==='string'&&Object.hasOwn(teaNames,data.playerTea)?teaNames[data.playerTea]:null;
   if(!handInvite&&Array.isArray(data.options)&&data.options.some(o=>['holdhands','walkhands'].includes(o?.id))){finish({error:'牵手需要玩家当面邀请'});return;}
-  if(!tea&&Array.isArray(data.options)&&data.options.some(o=>['teavisit','teaseat','teacup'].includes(o?.id))){finish({error:'茶间来访需要玩家当面邀请'});return;}
+  if(!tea&&Array.isArray(data.options)&&data.options.some(o=>['teavisit','teaseat','teacup',...teaOrders].includes(o?.id))){finish({error:'茶间来访需要玩家当面邀请'});return;}
   if(!east&&Array.isArray(data.options)&&data.options.some(o=>o?.id==='eastread')){finish({error:'需要当面邀请去东广场'});return;}
   if(!arcade&&Array.isArray(data.options)&&data.options.some(o=>/^arc[0-2]$/.test(o?.id??''))){finish({error:'需要当面邀请玩街机'});return;}
   if(!south&&Array.isArray(data.options)&&data.options.some(o=>/^south[0-2]$/.test(o?.id??''))){finish({error:'需要在南街当面邀请接线'});return;}
   const icons=['月亮','银杏','水波','星星','石桥','风铃'];
   const game=arcade?data.arcade:null;
-  const allowed=new Set(south?['wait','south0','south1','south2']:arcade?['wait','arc0','arc1','arc2']:handInvite?[handChoice,'wait']:tea?['wait',teaChoice]:east?['wait','eastread']:['wait','follow','west','east','gate','street','end']);
+  const allowed=new Set(south?['wait','south0','south1','south2']:arcade?['wait','arc0','arc1','arc2']:handInvite?[handChoice,'wait']:tea?['wait',...(teaTaste?teaOrders:[teaChoice])]:east?['wait','eastread']:['wait','follow','west','east','gate','street','end']);
   let options=Array.isArray(data.options)?data.options.slice(0,7).filter(o=>allowed.has(o?.id)).map(o=>({id:o.id,label:clean(o.label,32)})):[];
   if(handInvite&&(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
       data.options?.length!==2||new Set(options.map(o=>o.id)).size!==2)){finish({error:'这次牵手邀请已不合适'});return;}
@@ -169,9 +173,11 @@
   if(tea){
    const ids=new Set(options.map(o=>o.id)),position=p=>typeof p?.node==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(p.node)&&
     [p.x,p.z].every(v=>Number.isFinite(v)&&Math.abs(v)<=500);
+   const count=teaTaste?4:2,wanted=teaTaste?teaOrders:[teaChoice];
    if(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
-      !['visit','seat','cup'].includes(data.teaPhase)||data.options?.length!==2||options.length!==2||ids.size!==2||
-      !ids.has('wait')||!ids.has(teaChoice)||!position(data.player)||!position(data.companion)){
+      !['visit','seat','cup','tasting'].includes(data.teaPhase)||data.options?.length!==count||
+      options.length!==count||ids.size!==count||!ids.has('wait')||!wanted.every(id=>ids.has(id))||
+      (teaTaste&&!playerTea)||!position(data.player)||!position(data.companion)){
     finish({error:'这次茶间邀请或位置已不合适'});return;
    }
    if(teaCup){
@@ -180,8 +186,9 @@
      finish({error:'还没有各自在茶桌旁坐稳'});return;
     }
    }
-   options=[{id:'wait',label:teaCup?'这次先不喝':teaSeat?'先不坐':'先留在现在的位置'},
-    {id:teaChoice,label:teaCup?'一起端杯喝一口茶':teaSeat?'在茶桌另一边坐一会儿':'走进茶间，到茶桌另一侧'}];
+   options=teaTaste?[{id:'wait',label:'这次先不喝'},...Object.entries(teaNames).map(([id,name])=>({id:'tea_'+id,label:'我喝'+name}))]:
+    [{id:'wait',label:teaCup?'这次先不喝':teaSeat?'先不坐':'先留在现在的位置'},
+     {id:teaChoice,label:teaCup?'一起端杯喝一口茶':teaSeat?'在茶桌另一边坐一会儿':'走进茶间，到茶桌另一侧'}];
   }
   if(!options.length){finish({error:'当前没有可用的动作'});return;}
   const loc=a=>({node:clean(a?.node,45),x:Number.isFinite(a?.x)?a.x:null,z:Number.isFinite(a?.z)?a.z:null});
@@ -199,7 +206,7 @@
    facts.south={step:power.step,desiredLamp:order[power.step-1]+1,playerSelected:power.selected+1,wiring:circuitLabels};
   }
   if(east)facts.interaction='玩家在真实东广场问你要不要去看另一块街牌。可以拒绝，只有真的到牌前才读，别提前说出记号。';
-  if(tea)facts.interaction=teaCup?'在游戏里的西边茶间，你们已经各自坐在茶桌两侧。玩家问你要不要也端起茶杯喝一口。可以不喝；愿意则等游戏执行，才算一起喝过。':teaSeat?'两个人已经各自在西边茶间停好。玩家问你要不要在茶桌旁坐一会儿。可以不坐；同意后也要走到坐垫旁，真实坐下才算完成。':'玩家已在西边茶间相框旁停好，问你要不要进来。可以留在现在的位置，或亲自走进茶间，到茶桌另一侧。';
+  if(tea)facts.interaction=teaTaste?'你们已经坐在西边茶间同一桌。玩家给自己选了'+playerTea+'；另一杯由你决定。选现在真正想喝的茶，也可以先不喝。等实际喝完才算一起喝过。':teaCup?'在游戏里的西边茶间，你们已经各自坐在茶桌两侧。玩家问你要不要也端起茶杯喝一口。可以不喝；愿意则等游戏执行，才算一起喝过。':teaSeat?'两个人已经各自在西边茶间停好。玩家问你要不要在茶桌旁坐一会儿。可以不坐；同意后也要走到坐垫旁，真实坐下才算完成。':'玩家已在西边茶间相框旁停好，问你要不要进来。可以留在现在的位置，或亲自走进茶间，到茶桌另一侧。';
   picking=true;
   if(voiceJob)finishVoice(voiceJob,{cancelled:true});
   voiceLine=null;const issuedTurn=++voiceTurn;
@@ -212,7 +219,8 @@
    const arcadeInstruction=arcade?'只选 wait 或你右台上的 arc0、arc1、arc2，等待游戏实际执行。':'';
    const southInstruction=south?'只选 wait 或接线台上的 south0、south1、south2，等游戏执行。':'';
    const eastInstruction=east?'这是可拒绝的东广场邀请，只能选择 wait 或 eastread。':'';
-   const teaInstruction=tea?'这是玩家明确问的一次茶间邀请。只选 wait 或 '+teaChoice+'，允许拒绝。不要假称已经到达、坐下、喝过茶或挂好相片。':'';
+   const teaInstruction=teaTaste?'玩家只选了自己的茶。根据你本人此刻的口味和心情，从当前可选动作里选你的茶或拒绝。用将要做的口吻，不要假称已经端杯或喝过。':
+    tea?'这是玩家明确问的一次茶间邀请。只选 wait 或 '+teaChoice+'，允许拒绝。不要假称已经到达、坐下、喝过茶或挂好相片。':'';
    const system=existing+'\n你在实际游戏《与你漫游》中。阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。'+handInstruction+stationInstruction+teaInstruction+eastInstruction+arcadeInstruction+southInstruction+'仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
    const raw=await sendChatRaw(cfg,[{role:'system',content:system},{role:'user',content:JSON.stringify(facts)}],{auxiliary:true,maxTokens:300,signal:controller.signal});
    const value=JSON.parse(String(raw).trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
@@ -241,3 +249,4 @@
   finally{picking=false;clearTimeout(timer);}
  };
 })();
+

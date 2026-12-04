@@ -38,7 +38,8 @@ export function colorTeaCups(cups,recipe){
  for(const role of ['player','companion']){
   const plate=cups?.[role]?.surface;
   if(!plate)continue;
-  const id=pair?.[role];plate.visible=!!id;
+  const solo=recipe?.solo===true&&typeof recipe.player==='string'&&Object.hasOwn(TEAS,recipe.player);
+  const id=solo?(role==='player'?recipe.player:null):pair?.[role];plate.visible=!!id;
   if(id)plate.material.color.setHex(TEAS[id].color);
  }
 }
@@ -136,3 +137,4 @@ export function bindTeaCup(T,actor,cup) {
  }
  return {at,reset};
 }
+
