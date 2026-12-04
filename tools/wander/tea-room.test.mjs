@@ -59,3 +59,13 @@ test('follow leaves the measured doorway clear until asked to enter',()=>{
  assert(world.command('companion',{type:'move',node:'seat'}));
  state=settled();assert.equal(state.companion.node,'seat');assert.equal(state.companionMode,'independent');
 });
+
+test('compact height runs retain floor and holes under the native manifest limit',()=>{
+ const meta=survey(-12,-3,[14,14,null,14,14,null]);delete meta.cm;
+ const valid=createWalkSurface({westSurvey:{...meta,cmRuns:[2,14,1,null,2,14,1,null]}});
+ assert.equal(valid.heightAt(-11.8,-2.7),.14);
+ assert.equal(valid.heightAt(-11.2,-2.7),null);
+ for(const cmRuns of [[5,14],[7,14],[6,600],[0,0,6,14],[6],['6',14]]){
+  assert.equal(createWalkSurface({westSurvey:{...meta,cmRuns}}).heightAt(-11.8,-2.7),null);
+ }
+});

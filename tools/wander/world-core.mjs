@@ -6,10 +6,25 @@ export function createWalkSurface(terrain) {
   const radius=.26;
   // A surveyed indoor annex shares the seamless street coordinate system.
   // Four adjacent floor/clearance samples are necessary, never bridge a hole.
-  const surveys=[terrain?.sampled,terrain?.westSurvey].filter(sample=>
-    sample&&[sample.x,sample.z,sample.step].every(Number.isFinite)&&sample.step>=.20&&sample.step<=.55&&
-    [sample.width,sample.depth].every(n=>Number.isInteger(n)&&n>=2&&n<=196)&&sample.width*sample.depth<=14000&&
-    Array.isArray(sample.cm)&&sample.cm.length===sample.width*sample.depth);
+  function survey(sample){
+    if(!sample||![sample.x,sample.z,sample.step].every(Number.isFinite)||sample.step<.20||sample.step>.55||
+      ![sample.width,sample.depth].every(n=>Number.isInteger(n)&&n>=2&&n<=196))return null;
+    const size=sample.width*sample.depth;
+    if(size>14000)return null;
+    if(Array.isArray(sample.cm)&&sample.cm.length===size)return sample;
+    // Optional run pairs store surveyed flat ground without growing the
+    // manifest past the native ZIP reader's existing 128 KiB budget.
+    const runs=sample.cmRuns;
+    if(!Array.isArray(runs)||runs.length<2||runs.length%2||runs.length>2*size)return null;
+    const cm=new Int16Array(size);let i=0;
+    for(let k=0;k<runs.length;k+=2){
+      const n=runs[k],y=runs[k+1];
+      if(!Number.isInteger(n)||n<=0||i+n>size||(y!==null&&(!Number.isInteger(y)||Math.abs(y)>500)))return null;
+      cm.fill(y===null?32767:y,i,i+n);i+=n;
+    }
+    return i===size?{...sample,cm}:null;
+  }
+  const surveys=[terrain?.sampled,terrain?.westSurvey].map(survey).filter(Boolean);
   function sampleHeight(x,z){
     if(!Number.isFinite(x)||!Number.isFinite(z))return null;
     for(const sample of surveys){
