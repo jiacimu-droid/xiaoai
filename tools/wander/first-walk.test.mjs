@@ -1,0 +1,43 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createLanternWalk} from './puzzle.mjs';
+import {firstWalk} from './first-walk.mjs';
+import {createStreetStory,LETTER} from './street-story.mjs';
+
+const coords={start:[0,0],s5:[-7,2.34],n9:[7,0],n12:[19,0],s12:[19,2.34],north_12:[19,-2.34]};
+Object.assign(coords,{[LETTER.entrance]:[25,0],[LETTER.playerClue]:[54,0],[LETTER.partnerClue]:[50,2]});
+const nodes=new Map(Object.entries(coords).map(([id,[x,z]])=>[id,{id,x,z}]));
+const at=(node,patch={})=>({...nodes.get(node),node,target:null,moving:false,...patch});
+const pair=(p,c)=>({player:at(p),companion:at(c)});
+const action=(v,stage,story)=>{const {role,node,kind}=firstWalk(v,stage,story,nodes);return [role,node,kind];};
+
+test('the guide highlights a real open lamp, never advances a moving body, and respects either order',()=>{
+ const rules=createLanternWalk();
+ assert.deepEqual(action(pair('start','start'),0),['player','s5','walk']);
+ assert.deepEqual(action(pair('start','s5'),0),['player','n9','walk']);
+ const travelling={player:at('start',{target:'s5',moving:true}),companion:at('start')};
+ assert.deepEqual(action(travelling,rules.step(travelling)),['player','s5','travelling']);
+ assert.deepEqual(action(pair('s5','start'),0),['companion','n9','walk']);
+ assert.equal(rules.step(pair('n9','s5')),1);
+ assert.deepEqual(action(pair('s12','s5'),1),['companion','n12','walk']);
+ assert.equal(rules.step(pair('s12','n12')),2);
+});
+
+test('story guide does not grant progress and only asks for the missing character',()=>{
+ const story=createStreetStory([...nodes.values()]);
+ let v=pair('start','start');
+ assert.deepEqual(action(v,2,story.inspect(v,2)),['player','n12','walk']);
+ assert.equal(story.advance(v,2),null);
+ v=pair('n12','s12');assert.equal(firstWalk(v,2,story.inspect(v,2),nodes).kind,'story');
+ assert.equal(story.advance(v,2).index,1);
+ v=pair(LETTER.playerClue,'start');assert.ok(story.advance(v,2));
+ assert.deepEqual(action(v,2,story.inspect(v,2)),['companion',LETTER.partnerClue,'walk']);
+ assert.equal(story.advance(v,2),null);
+ v=pair(LETTER.playerClue,LETTER.partnerClue);assert.equal(story.advance(v,2).index,3);
+ assert.deepEqual(action(v,2,story.inspect(v,2)),['companion','s12','walk'],'front avatar must exit the shared corridor first');
+ v=pair(LETTER.playerClue,'s12');
+ assert.deepEqual(action(v,2,story.inspect(v,2)),['player','n12','walk']);
+ v=pair('n12','s12');assert.equal(story.advance(v,2).index,4);
+ assert.equal(firstWalk(v,2,story.inspect(v,2),nodes),null);
+ assert.equal(firstWalk(v,0,null,new Map()),null);
+});

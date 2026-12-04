@@ -11,6 +11,14 @@ import {arcadePlan,inArcade,arcadeParked} from './arcade.mjs';
 import {SOUTH_FIXTURES,southPlan,southParked} from './south-lights.mjs';
 import {createArcadeDisplay} from './arcade-display.mjs';
 import {bindTeaCup,teaCupDuration,teaCupObjects} from './tea-cup-pose.mjs';
+// Squared planar distance to the actual chunk footprint. Prefer the ground
+// at the player's feet over a distant backdrop already in the camera radius.
+function chunkDistance2(bounds,point){
+  if(!bounds)return Infinity;
+  const dx=Math.max(bounds.minX-point.x,0,point.x-bounds.maxX);
+  const dz=Math.max(bounds.minZ-point.z,0,point.z-bounds.maxZ);
+  return dx*dx+dz*dz;
+}
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
@@ -282,9 +290,17 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   function pump(){
     if(closed)return;
-    for(const rec of records.values()){
-      if(active>=maxConcurrent)break;
-      if(rec.wanted&&(rec.status==="queued"||(rec.status==="failed"&&time>=rec.retryAt)))loadChunk(rec);
+    // Match available decode slots to current position, not manifest order
+    // or the order chunks happened to enter the streaming radius.
+    while(active<maxConcurrent){
+      let next;
+      for(const rec of records.values()){
+        if(!rec.wanted||(rec.status!=="queued"&&!(rec.status==="failed"&&time>=rec.retryAt)))continue;
+        if(!next||rec.playerDistance<next.playerDistance||
+          (rec.playerDistance===next.playerDistance&&rec.cameraDistance<next.cameraDistance))next=rec;
+      }
+      if(!next)break;
+      loadChunk(next);
     }
   }
   function updateChunks(player=world.snapshot().player){
@@ -298,6 +314,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         rec={id,url:c.url,chunk:chunkBounds.get(id),status:"queued",wanted:true,lastWanted:time};records.set(id,rec);
       }
       rec.wanted=true;rec.lastWanted=time;
+      rec.playerDistance=chunkDistance2(rec.chunk,player);
+      rec.cameraDistance=chunkDistance2(rec.chunk,camera.position);
     }
     for(const [id,rec] of records){
       if(wanted.has(id))continue;

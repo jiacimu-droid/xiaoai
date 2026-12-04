@@ -9,7 +9,7 @@ import {arcadePlan,inArcade} from './arcade.mjs';
 
 // Host supplies a configured GLTFLoader with its resource base and optional KTX2/Meshopt decoders.
 // All model and decoder files must be packaged locally; no credentials or remote model calls here.
-export async function mountWander({THREE,canvas,loader,manifest,lightProfile='amber',arcadeUnlocked=false,savedCheckpoint=null,onError=()=>{},onEvent=()=>{}}){
+export async function mountWander({THREE,canvas,loader,manifest,lightProfile='amber',lanternStage=0,arcadeUnlocked=false,savedCheckpoint=null,onError=()=>{},onEvent=()=>{}}){
   validateWanderManifest(manifest);
   const tone=lightStudy(lightProfile),tea=teaRoomPlan(manifest),arcade=arcadePlan(manifest);
   const world=createWanderWorld(manifest.layout,{arcadeUnlocked,savedCheckpoint});
@@ -57,6 +57,20 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   const lampPositions=(list,cap)=>Array.isArray(list)?list.slice(0,cap)
     .filter(xyz=>Array.isArray(xyz)&&xyz.length===3&&xyz.every(Number.isFinite)):[];
   const streetLamps=lampPositions(manifest.appearance?.lamps,48).map(position=>({position,indoor:false}));
+  // Reuse the authored bulbs nearest the two actual starting lamp marks.
+  // If an older pack does not contain two separate matches, leave its art alone.
+  const lampNodes=new Map(manifest.layout.nodes.filter(n=>['s5','n9'].includes(n.id)).map(n=>[n.id,n]));
+  const nearestLamp=node=>{
+    let found,best=4.8;
+    if(node)for(const lamp of streetLamps){
+      const d=Math.hypot(lamp.position[0]-node.x,lamp.position[2]-node.z);
+      if(d<best){found=lamp;best=d;}
+    }
+    return found;
+  };
+  const initialWest=nearestLamp(lampNodes.get('s5')),initialEast=nearestLamp(lampNodes.get('n9'));
+  if(initialWest&&initialEast&&initialWest!==initialEast){initialWest.first=true;initialEast.first=true;}
+  let firstLit=lanternStage===1||lanternStage===2;
   const hallLamps=lampPositions(manifest.appearance?.metro?.lights,20).map(position=>({position,indoor:true}));
   const teaLamps=lampPositions(manifest.appearance?.teaRoom?.lights,2).map(position=>({position,indoor:true,tea:true}));
   const eastLamps=lampPositions(manifest.appearance?.eastSquare?.lights,8).map(position=>({position,indoor:false}));
@@ -121,7 +135,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       }
       if(accents.length){
         const cost=({position:xyz})=>(xyz[0]-cellX)**2+(xyz[2]-cellZ)**2;
-        const nearby=fixtureDefs.filter(a=>!a.south||a.bit&southMask).sort((a,b)=>cost(a)-cost(b));
+        const nearby=fixtureDefs.filter(a=>(!a.south||a.bit&southMask)&&(!a.first||firstLit)).sort((a,b)=>cost(a)-cost(b));
         accents.forEach((lamp,i)=>{
           const at=nearby[i];lamp.visible=!!at&&cost(at)<144;if(!at)return;
           lamp.position.fromArray(at.position);
@@ -150,6 +164,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     onEvent(e);
   };
   const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,hasShadows:shadows});
+  function firstLanterns(stage){
+    const lit=stage===1||stage===2;
+    if(lit!==firstLit){firstLit=lit;lastFocus="";}
+  }
   function southLights(value){
     const mask=Number.isInteger(value)?value&7:0;
     if(mask===southMask)return;
@@ -281,6 +299,6 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:view.status,selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    return {command,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:view.status,selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }
