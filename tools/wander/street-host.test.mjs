@@ -233,3 +233,30 @@ test('sharing tea requires distinct actual seat facts and a separate foreground 
  next='wait';assert.equal((await send()).actionId,'wait');
  assert.equal(calls,3);
 });
+
+test('east square permits an original, foreground, context-bound role choice and does not return memory receipt',async()=>{
+ let result,calls=0,batch,release,action='eastread';
+ const ctx={APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  window:{PhoneNative:{postMessage(m){result=JSON.parse(m).result;}}},DB:{},chars:[{id:'one',name:'chosen'}],
+  activeApi:()=>({}),buildSys:r=>'personality '+r.name,AbortController,setTimeout,clearTimeout,
+  async sendChatRaw(_cfg,m){calls++;batch=m;if(action==='defer')await new Promise(r=>{release=r;});
+   return JSON.stringify({actionId:action==='defer'?'eastread':action,speech:'那我往那边走。'});}};
+ vm.runInNewContext(code,ctx);
+ const req={type:'choose',interaction:'east',role:'one',session,portId,voiceForeground:true,stage:2,chapter:4,
+  player:{node:'east_test_0_17',x:166.83,z:39.78},companion:{node:'metro_read_partner',x:135.93,z:16.98},
+  options:[{id:'wait',label:'不应传给模型'},{id:'eastread',label:'不应传给模型'}]};
+ const send=async edits=>{await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...req,...edits}));return result;};
+ for(const bad of [{interaction:'station'},{voiceForeground:false},{stage:1},{companion:{...req.companion,x:2}},{options:[{id:'eastread'},{id:'eastread'}]}]){
+  assert.match((await send(bad)).error,/东广场/);
+ }
+ assert.equal(calls,0);
+ assert.equal((await send()).actionId,'eastread');assert.equal(calls,1);
+ assert.match(batch[0].content,/personality chosen/);
+ assert.match(JSON.parse(batch[1].content).interaction,/别提前说出记号/);
+ assert.ok(JSON.parse(batch[1].content).options.every(x=>!x.label.includes('不应')));
+ assert.equal(result.receipt,undefined);
+ action='wait';assert.equal((await send()).actionId,'wait');
+ action='street';assert.ok((await send()).error);
+ action='defer';const busy=send();await Promise.resolve();ctx.window.__wanderVoiceLeave(portId);release();
+ assert.match((await busy).error,/东广场选择已取消/);
+});

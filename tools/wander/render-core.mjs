@@ -6,6 +6,7 @@ import {photoLens} from './photo-readback.mjs';
 import {createPhotoContact} from './photo-contact.mjs';
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {bindTeaSeatPose} from './tea-seat-pose.mjs';
+import {eastPlan,eastParked} from './east-square.mjs';
 import {bindTeaCup,teaCupDuration,teaCupObjects} from './tea-cup-pose.mjs';
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
@@ -64,6 +65,15 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   let closed=false,ready=false,time=0,active=0;
   let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05,glance=null,seatLens=null;
   const hall=manifest.appearance?.metro?.chunk;
+  const east=eastPlan(manifest);let eastFocus=null,pairedEast=false,eastFramingSuppressed=false;
+  const eastNames=()=>Object.keys(records.get(east?.chunk)?.eastBoards??{});
+  function inspectEast(role){
+    if(!role){eastFocus=null;return false;}
+    const anchor=east?.boards?.[role];
+    const board=anchor&&records.get(east.chunk)?.eastBoards?.[anchor.name];
+    if(!board||!eastParked(world.snapshot()[role],east[role]))return false;
+    glance=null;teaFocus=null;eastFocus=role;return true;
+  }
   const tea=teaRoomPlan(manifest);
   const seatMap=!!tea&&manifest.layout.teaSeats?.version===1;
   const canSeat=()=>seatMap&&["player","companion"].every(role=>{
@@ -194,6 +204,15 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
       rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
       flagShadows(rec.root,false);
+      if(rec.id===east?.chunk){
+        rec.root.updateMatrixWorld(true);rec.eastBoards={};
+        for(const b of Object.values(east.boards)){
+          const obj=rec.root.getObjectByName(b.name);
+          if(!obj?.isMesh)continue;
+          const v=obj.getWorldPosition(new THREE.Vector3());
+          if(Math.hypot(v.x-b.x,v.y-b.y,v.z-b.z)<.16)rec.eastBoards[b.name]=obj;
+        }
+      }
       if((rec.id===hall||rec.id===tea?.chunk)&&occlusion){
         rec.cameraSolids=[];
         rec.root.traverse(o=>{
@@ -315,8 +334,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const inTea=tea&&insideTeaRoom(tea.interior,p);
     const room=inTea?records.get(tea.chunk):hall?records.get(hall):null;
     const zone=inTea?tea.interior:manifest.appearance?.metro?.interior;
-    const indoors=room?.cameraSolids?.length&&Array.isArray(zone)&&zone.length===4&&zone.every(Number.isFinite)&&
-      p.x>zone[0]&&p.x<zone[1]&&p.z>zone[2]&&p.z<zone[3];
+    const eastDoor=east&&p.x>149.5&&p.x<154.9&&p.z>20.8&&p.z<24.8;
+    const indoors=room?.cameraSolids?.length&&(eastDoor||Array.isArray(zone)&&zone.length===4&&zone.every(Number.isFinite)&&
+      p.x>zone[0]&&p.x<zone[1]&&p.z>zone[2]&&p.z<zone[3]);
     const pitch=indoors?Math.min(cameraPitch,inTea?.29:.36):cameraPitch;
     const distance=indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
     let tx=p.x+Math.sin(cameraYaw)*Math.cos(pitch)*distance;
@@ -367,10 +387,35 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         camera.lookAt(p.x,p.y,p.z);
       }
     }
-    renderer.render(scene,camera);
+    pairedEast=!!(east&&eastNames().length===2&&eastParked(snap.player,east.player)&&eastParked(snap.companion,east.companion));
+    if(!pairedEast)eastFramingSuppressed=false;
+    if(pairedEast&&!eastFocus&&!eastFramingSuppressed){
+      // A settled two-person moment uses a clear near-side composition.
+      // As soon as either moves, ordinary chase-camera/joystick axes return.
+      camera.position.set(p.x-3.40,p.y+2.04,p.z-2.63);
+      camera.lookAt((p.x+snap.companion.x)*.5,(p.y+snap.companion.y)*.5+.97,(p.z+snap.companion.z)*.5);
+    }
+    let readingActor=null;
+    if(eastFocus){
+      const spot=snap[eastFocus],anchor=east.boards[eastFocus];
+      if(snap.player.moving||!eastParked(spot,east[eastFocus])||!eastNames().includes(anchor.name))eastFocus=null;
+      else{
+        // First-person read. Do not draw the camera owner's face around
+        // its own eyes; leave the other person and the real board visible.
+        const dx=anchor.x-spot.x,dz=anchor.z-spot.z;
+        camera.position.set(spot.x+dx*.12,spot.y+1.47,spot.z+dz*.12);
+        camera.lookAt(anchor.x,anchor.y+.14,anchor.z);
+        readingActor=actors.get(eastFocus)?.root;
+      }
+    }
+    if(!readingActor)renderer.render(scene,camera);
+    else{
+      const visible=readingActor.visible;readingActor.visible=false;
+      try{renderer.render(scene,camera);}finally{readingActor.visible=visible;}
+    }
   }
-  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){teaFocus=null;cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
-  function zoom(delta){if(Number.isFinite(delta)){teaFocus=null;cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}}
+  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){teaFocus=null;eastFocus=null;if(pairedEast)eastFramingSuppressed=true;cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
+  function zoom(delta){if(Number.isFinite(delta)){teaFocus=null;eastFocus=null;if(pairedEast)eastFramingSuppressed=true;cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}}
   function inspectTeaFrame(){
     if(teaFocus){teaFocus=null;return false;}
     const actor=world.snapshot().player,r=tea&&records.get(tea.chunk);
@@ -380,7 +425,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     teaFocus=pos;return true;
   }
   function leaveTeaFocus(){teaFocus=null;}
-  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),teaCupReady:canCup(),teaCupBusy:!!cupRun,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
+  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     const shot=new THREE.PerspectiveCamera(photoLens(camera.aspect),camera.aspect,.10,110);
@@ -430,5 +475,5 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return !!glance;
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
-  return {start,frame,orbit,zoom,status,inspectSign,beginTeaSeats,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,orbit,zoom,status,inspectSign,inspectEast,beginTeaSeats,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }

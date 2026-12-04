@@ -25,7 +25,7 @@ export function createWalkSurface(terrain) {
     }
     return i===size?{...sample,cm}:null;
   }
-  const surveys=[terrain?.sampled,terrain?.westSurvey].map(survey).filter(Boolean);
+  const surveys=[terrain?.sampled,terrain?.westSurvey,terrain?.eastSurvey,terrain?.farEastSurvey].map(survey).filter(Boolean);
   function sampleHeight(x,z){
     if(!Number.isFinite(x)||!Number.isFinite(z))return null;
     for(const sample of surveys){
