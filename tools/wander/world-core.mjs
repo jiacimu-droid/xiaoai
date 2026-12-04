@@ -1,7 +1,7 @@
 import {createPairMotion} from './pair-motion.mjs';
 import {readTeaSeats,atSeatReady,teaSeatPose} from './tea-seat-motion.mjs';
 // Shared collision samples for free movement and local map links.
-export function createWalkSurface(terrain) {
+export function createWalkSurface(terrain, permitted=()=>true) {
   const rectangles=r=>Array.isArray(r)?r.filter(v=>Array.isArray(v)&&v.length===4&&v.every(Number.isFinite)&&v[0]<v[1]&&v[2]<v[3]):[];
   const walkable=rectangles(terrain?.walkable), obstacles=rectangles(terrain?.obstacles);
   const radius=.26;
@@ -25,7 +25,7 @@ export function createWalkSurface(terrain) {
     }
     return i===size?{...sample,cm}:null;
   }
-  const surveys=[terrain?.sampled,terrain?.westSurvey,terrain?.eastSurvey,terrain?.farEastSurvey].map(survey).filter(Boolean);
+  const surveys=[terrain?.sampled,terrain?.westSurvey,terrain?.eastSurvey,terrain?.farEastSurvey,terrain?.arcadeSurvey].map(survey).filter(Boolean);
   function sampleHeight(x,z){
     if(!Number.isFinite(x)||!Number.isFinite(z))return null;
     for(const sample of surveys){
@@ -40,7 +40,7 @@ export function createWalkSurface(terrain) {
     }
     return null;
   }
-  const allowed=(x,z)=>(sampleHeight(x,z)!==null||walkable.some(([a,b,c,d])=>x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius))&&
+  const allowed=(x,z)=>permitted(x,z)&&(sampleHeight(x,z)!==null||walkable.some(([a,b,c,d])=>x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius))&&
     !obstacles.some(([a,b,c,d])=>x>a-radius&&x<b+radius&&z>c-radius&&z<d+radius);
   function clearLine(a,b){
     const steps=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.10));
@@ -69,8 +69,24 @@ export function createWalkSurface(terrain) {
 // Wander shared simulation v0.1 — engine-independent, metres, Y-up.
 // Input: exported navigation graph and GLB chunk bounds. No placeholder geometry.
 // The renderer and each app's AI adapter must call this module; not an app entry point.
-export function createWanderWorld(layout) {
+export function createWanderWorld(layout,{arcadeUnlocked=false}={}) {
   const finite = Number.isFinite;
+  const box=b=>Array.isArray(b)&&b.length===4&&b.every(finite)&&b[0]<b[1]&&b[2]<b[3];
+  const arcadeGate=box(layout.arcadeGate)?layout.arcadeGate:null;
+  const arcadeTraffic=box(layout.arcadeTraffic)?layout.arcadeTraffic:null;
+  const inside=([x0,x1,z0,z1],x,z)=>x>=x0&&x<=x1&&z>=z0&&z<=z1;
+  let arcadeAccess=!!arcadeGate&&arcadeUnlocked===true;
+  function unlockArcade(){if(!arcadeGate)return false;arcadeAccess=true;return true;}
+  const locked=(x,z)=>arcadeGate&&!arcadeAccess&&inside(arcadeGate,x,z);
+  function routeIsLocked(a,b){
+    if(!arcadeGate||arcadeAccess)return false;
+    if(locked(a.x,a.z)||locked(b.x,b.z))return true;
+    if(Math.min(a.x,b.x)>arcadeGate[1]||Math.max(a.x,b.x)<arcadeGate[0]||
+      Math.min(a.z,b.z)>arcadeGate[3]||Math.max(a.z,b.z)<arcadeGate[2])return false;
+    const n=Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.13);
+    for(let j=1;j<n;j++)if(locked(a.x+(b.x-a.x)*j/n,a.z+(b.z-a.z)*j/n))return true;
+    return false;
+  }
   const nodes = new Map();
   if (!Array.isArray(layout.nodes) || !layout.nodes.length) throw new Error("Missing navigation nodes");
   for (const n of layout.nodes) {
@@ -100,13 +116,13 @@ export function createWanderWorld(layout) {
       for(const id of open)if(at===null||costs.get(id)<costs.get(at))at=id;
       open.delete(at);
       if(at===end){const p=[];while(at!==start){p.unshift(at);at=prev.get(at);}return p;}
-      for(const [id,w] of get(at).neighbors){if(blocked?.(get(at),get(id)))continue;const cost=costs.get(at)+w;if(cost<(costs.get(id)??Infinity)){costs.set(id,cost);prev.set(id,at);open.add(id);}}
+      for(const [id,w] of get(at).neighbors){if(routeIsLocked(get(at),get(id))||blocked?.(get(at),get(id)))continue;const cost=costs.get(at)+w;if(cost<(costs.get(id)??Infinity)){costs.set(id,cost);prev.set(id,at);open.add(id);}}
     }
     return null;
   }
   // Free motion only on authored ground footprints; buildings and map borders
   // block the capsule. Discrete substeps prevent tunnelling even off the path graph.
-  const {walkable,allowed,clearLine,heightAt}=createWalkSurface(layout.terrain);
+  const {walkable,allowed,clearLine,heightAt}=createWalkSurface(layout.terrain,(x,z)=>!locked(x,z));
   function nearestReachable(a){
     let best=null, dist=Infinity;
     for(const n of nodes.values()){const d=distance(a,n);if(d<dist&&clearLine(a,n)){best=n;dist=d;}}
@@ -116,7 +132,6 @@ export function createWanderWorld(layout) {
   // behavior elsewhere. A follower gives the doorway to the player;
   // entering together is a separate explicit direction.
   const teaTraffic=layout.teaTraffic;
-  const box=b=>Array.isArray(b)&&b.length===4&&b.every(finite)&&b[0]<b[1]&&b[2]<b[3];
   const traffic=teaTraffic&&box(teaTraffic.zone)?teaTraffic:null;
   const within=([x0,x1,z0,z1],a)=>a.x>=x0&&a.x<=x1&&a.z>=z0&&a.z<=z1;
   const actors={};
@@ -360,7 +375,7 @@ export function createWanderWorld(layout) {
     const dt=Math.min(seconds,0.1);
     if(advanceTeaSeats(dt)||advancePair(dt))return;
     const p=actors.player,c=actors.companion;
-    const walkingHome=mode==="follow"&&traffic&&within(traffic.zone,p);
+    const walkingHome=mode==="follow"&&(traffic&&within(traffic.zone,p)||arcadeTraffic&&within(arcadeTraffic,p));
     if(walkingHome){
       // Hold on the present side of the gate. Routing to another outside
       // waypoint can itself run through the shared throat and deadlock.
@@ -404,5 +419,5 @@ export function createWanderWorld(layout) {
   }
   function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
-  return {command,tick,snapshot,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,pairStatus:()=>({...pairState})};
+  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,tick,snapshot,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,pairStatus:()=>({...pairState})};
 }

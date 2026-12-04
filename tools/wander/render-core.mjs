@@ -7,6 +7,8 @@ import {createPhotoContact} from './photo-contact.mjs';
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {bindTeaSeatPose} from './tea-seat-pose.mjs';
 import {eastPlan,eastParked,eastPairLens} from './east-square.mjs';
+import {arcadePlan,inArcade,arcadeParked} from './arcade.mjs';
+import {createArcadeDisplay} from './arcade-display.mjs';
 import {bindTeaCup,teaCupDuration,teaCupObjects} from './tea-cup-pose.mjs';
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
@@ -65,6 +67,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   let closed=false,ready=false,time=0,active=0;
   let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05,glance=null,seatLens=null;
   const hall=manifest.appearance?.metro?.chunk;
+  let pairedArcade=false,arcadeFramingSuppressed=false;
+  const arcade=arcadePlan(manifest),arcadeDisplay=arcade&&THREE.CanvasTexture?createArcadeDisplay(THREE,scene,arcade):null;
   const east=eastPlan(manifest);let eastFocus=null,pairedEast=false,eastFramingSuppressed=false;
   const eastNames=()=>Object.keys(records.get(east?.chunk)?.eastBoards??{});
   function inspectEast(role){
@@ -213,7 +217,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
           if(Math.hypot(v.x-b.x,v.y-b.y,v.z-b.z)<.16)rec.eastBoards[b.name]=obj;
         }
       }
-      if((rec.id===hall||rec.id===tea?.chunk)&&occlusion){
+      if((rec.id===hall||rec.id===tea?.chunk||rec.id===arcade?.chunk)&&occlusion){
         rec.cameraSolids=[];
         rec.root.traverse(o=>{
           if(o.isMesh&&!o.material?.transparent){
@@ -332,8 +336,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     frameLighting(p);
     if(hasShadows&&(snap.player.moving||snap.companion.moving||activeHands||seat.kind==="lowering"||seat.kind==="rising"))renderer.shadowMap.needsUpdate=true;
     const inTea=tea&&insideTeaRoom(tea.interior,p);
-    const room=inTea?records.get(tea.chunk):hall?records.get(hall):null;
-    const zone=inTea?tea.interior:manifest.appearance?.metro?.interior;
+    const inGames=arcade&&inArcade(arcade,p),arcadeRecord=records.get(arcade?.chunk);
+    arcadeDisplay?.present(arcadeRecord?.status==='loaded',world.arcadeIsOpen?.());
+    const room=inGames?arcadeRecord:inTea?records.get(tea.chunk):hall?records.get(hall):null;
+    const zone=inGames?arcade.room:inTea?tea.interior:manifest.appearance?.metro?.interior;
     const eastDoor=east&&p.x>149.5&&p.x<154.9&&p.z>20.8&&p.z<24.8;
     const indoors=room?.cameraSolids?.length&&(eastDoor||Array.isArray(zone)&&zone.length===4&&zone.every(Number.isFinite)&&
       p.x>zone[0]&&p.x<zone[1]&&p.z>zone[2]&&p.z<zone[3]);
@@ -395,6 +401,13 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       const lens=eastPairLens(p,snap.companion);
       if(lens){camera.position.fromArray(lens.eye);camera.lookAt(...lens.aim);}
     }
+    pairedArcade=!!(inGames&&arcadeRecord?.status==='loaded'&&arcadeParked(p,arcade.player)&&arcadeParked(snap.companion,arcade.companion));
+    if(!pairedArcade)arcadeFramingSuppressed=false;
+    if(pairedArcade&&!arcadeFramingSuppressed){
+      // Side-by-side at work, not two bodies in the same view corridor.
+      camera.position.set(174.58,2.12,45.06);
+      camera.lookAt(177.15,1.20,45.08);
+    }
     let readingActor=null;
     if(eastFocus){
       const spot=snap[eastFocus],anchor=east.boards[eastFocus];
@@ -414,8 +427,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       try{renderer.render(scene,camera);}finally{readingActor.visible=visible;}
     }
   }
-  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){teaFocus=null;eastFocus=null;if(pairedEast)eastFramingSuppressed=true;cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
-  function zoom(delta){if(Number.isFinite(delta)){teaFocus=null;eastFocus=null;if(pairedEast)eastFramingSuppressed=true;cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}}
+  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){teaFocus=null;eastFocus=null;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
+  function zoom(delta){if(Number.isFinite(delta)){teaFocus=null;eastFocus=null;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}}
   function inspectTeaFrame(){
     if(teaFocus){teaFocus=null;return false;}
     const actor=world.snapshot().player,r=tea&&records.get(tea.chunk);
@@ -465,7 +478,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     cancelTeaCups();teaCups=null;
     if(closed)return;releaseHands(true);closed=true;ready=false;
     for(const rec of records.values())if(rec.root){scene.remove(rec.root);disposeTree(rec.root);}
-    records.clear();photoContact?.dispose();photoContact=null;
+    records.clear();arcadeDisplay?.dispose();photoContact?.dispose();photoContact=null;
     for(const a of actors.values()){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.root);scene.remove(a.root);disposeTree(a.root);}
     actors.clear();
   }
@@ -475,5 +488,5 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return !!glance;
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
-  return {start,frame,orbit,zoom,status,inspectSign,inspectEast,beginTeaSeats,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,orbit,zoom,status,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }

@@ -25,13 +25,31 @@ final class WanderPackStore {
     }
     File directory(){return active;}
     boolean exists(){return new File(active,"manifest.json").isFile();}
+    // A public update may retain a pack the owner previously installed.
+    // Check its entry points and GLB headers before showing it as playable.
+    boolean canPlay() {
+        File manifest=new File(active,"manifest.json");
+        if(!manifest.isFile()||manifest.length()<2||manifest.length()>128*1024)return false;
+        try {
+            Set<String> models=referencedModels(manifest);
+            for(String name:models){
+                File file=new File(active,name);
+                if(!file.isFile()||file.length()<20||file.length()>30*MIB)return false;
+                try(DataInputStream header=new DataInputStream(new FileInputStream(file))){
+                    if(header.readInt()!=0x676c5446||Integer.reverseBytes(header.readInt())!=2||
+                        Integer.toUnsignedLong(Integer.reverseBytes(header.readInt()))!=file.length())return false;
+                }
+            }
+            return true;
+        } catch(Exception invalid){return false;}
+    }
 
     void recover() throws IOException {
         if(!active.exists()&&backup.isDirectory()&&!backup.renameTo(active))throw new IOException("无法恢复原资源");
     }
 
     private boolean isCurrent(String stamp){
-        if(!exists()||stamp==null)return false;
+        if(stamp==null||!canPlay())return false;
         try(DataInputStream in=new DataInputStream(new FileInputStream(new File(active,STAMP)))) {
             return stamp.equals(in.readUTF());
         }catch(IOException absent){return false;}

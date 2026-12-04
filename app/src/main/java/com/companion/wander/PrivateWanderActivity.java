@@ -29,7 +29,8 @@ public final class PrivateWanderActivity extends Activity {
         "index.html", "play.js"));
     private static final ExecutorService PACK_IO = Executors.newSingleThreadExecutor();
     private WanderPackStore local, bundled;
-    private boolean bundleOffered;
+    private boolean bundleEmbedded,bundleFailed,bundledReady,localReady;
+    private Button retryBundle;
     private WebView web;
     private WanderRolePort rolePort;
     private TextView description;
@@ -42,15 +43,17 @@ public final class PrivateWanderActivity extends Activity {
         super.onCreate(state);
         local=new WanderPackStore(getFilesDir(),false);
         bundled=new WanderPackStore(getFilesDir(),true);
-        try{local.recover();}catch(IOException ignored){}
+        try{local.recover();bundled.recover();}catch(IOException ignored){}
         try(InputStream marker=getAssets().open("wander/self-use.marker")){
-            bundleOffered=marker.read()>=0;
-        }catch(IOException absent){bundleOffered=false;}
+            bundleEmbedded=marker.read()>=0;
+        }catch(IOException absent){bundleEmbedded=false;}
+        bundledReady=bundled.canPlay();localReady=local.canPlay();
         showPicker();
-        if(bundleOffered) prepareBundle(state==null);
+        if(bundleEmbedded) prepareBundle(state==null);
     }
 
     private void prepareBundle(boolean enter){
+        if(!bundleEmbedded||busy())return;
         preparingBundle=true;
         refreshControls();
         description.setText("正在准备内置街区…");
@@ -64,26 +67,32 @@ public final class PrivateWanderActivity extends Activity {
                 ok=true;
             }catch(Exception e){ok=false;}
             final boolean ready=ok;
+            final boolean retained=bundled.canPlay();
             runOnUiThread(()->{
                 if(isFinishing()||isDestroyed())return;
-                preparingBundle=false;
+                preparingBundle=false;bundleFailed=!ready;bundledReady=retained;
                 refreshControls();
                 if(ready&&enter&&!importing){openGame(bundled);return;}
                 if(importing)return;
-                description.setText(ready?"内置街区已准备好。":"内置街区校验失败。之前的地图和存档都保留了。");
+                description.setText(ready?"内置街区已准备好。":retained
+                    ?"这次的内置素材没有更新成功。可以继续玩本机保留的版本，纪念册不受影响。"
+                    :"内置素材没有解包成功。请先留出一些手机存储，再点「重新准备内置素材」。纪念册不会被清除。");
             });
         });
     }
 
     private void refreshControls(){
-        playBundled.setEnabled(!busy()&&bundleOffered&&bundled.exists());
-        playLocal.setEnabled(!busy()&&local.exists());
+        playBundled.setVisibility(bundleEmbedded||bundledReady?android.view.View.VISIBLE:android.view.View.GONE);
+        playBundled.setText(bundleEmbedded&&!bundleFailed?"进入内置街区":"打开上次的内置街区");
+        playBundled.setEnabled(!busy()&&bundledReady);
+        playLocal.setEnabled(!busy()&&localReady);
+        retryBundle.setVisibility(bundleEmbedded&&(bundleFailed||!bundledReady)&&!busy()?android.view.View.VISIBLE:android.view.View.GONE);
         picker.setEnabled(!busy());
     }
 
     private void showPicker() {
         closeRolePort();
-        if (web != null) { web.destroy(); web = null; }
+        destroyWeb();
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER);
@@ -91,13 +100,15 @@ public final class PrivateWanderActivity extends Activity {
         panel.setPadding(pad,pad,pad,pad);
         description = new TextView(this);
         description.setGravity(Gravity.CENTER);
-        description.setText(bundleOffered
+        description.setText(bundleEmbedded
             ?"与你漫游 · 暮色东京\n内置街区和本地地图分开保存，切换地图不会清空纪念册。"
-            :"与你漫游 · 暮色东京\n资源仅保存在本机。请导入自己有权使用的街区资源包。");
+            :bundledReady?"当前是普通版 APK，但上次验证好的内置地图还在本机。"
+            :"当前是普通版 APK，不含内置素材。可打开已导入的本地地图；纪念册不受影响。");
         panel.addView(description);
         playBundled = new Button(this); playBundled.setText("进入内置街区");
-        playBundled.setVisibility(bundleOffered?android.view.View.VISIBLE:android.view.View.GONE);
         playBundled.setOnClickListener(v -> openGame(bundled)); panel.addView(playBundled);
+        retryBundle=new Button(this);retryBundle.setText("重新准备内置素材");
+        retryBundle.setOnClickListener(v->prepareBundle(true));panel.addView(retryBundle);
         playLocal = new Button(this); playLocal.setText("打开本地地图");
         playLocal.setOnClickListener(v -> openGame(local)); panel.addView(playLocal);
         picker = new Button(this); picker.setText("导入城市资源 ZIP");
@@ -129,9 +140,10 @@ public final class PrivateWanderActivity extends Activity {
                 local.importPack(source);
             } catch (Exception ex) { error = "导入失败，原地图未替换。请确认选的是街区资源 ZIP。"; }
             final String outcome = error;
+            final boolean installed=local.canPlay();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
-                importing = false; refreshControls();
+                importing = false; localReady=installed; refreshControls();
                 description.setText(outcome == null ? "已导入，可以打开本地地图。" : outcome);
             });
         });
@@ -143,7 +155,7 @@ public final class PrivateWanderActivity extends Activity {
     }
 
     private WebResourceResponse loadResource(Uri uri, File selected) {
-        if("https".equals(uri.getScheme())&&"appassets.androidplatform.net".equals(uri.getHost())&&uri.getPort()==-1) {
+        if("https".equals(uri.getScheme())&&"appassets.androidplatform.net".equals(uri.getHost())&&(uri.getPort()==-1||uri.getPort()==443)) {
             String path=uri.getPath();
             try {
                 if(path!=null&&path.startsWith("/assets/wander/")) {
@@ -159,12 +171,25 @@ public final class PrivateWanderActivity extends Activity {
             new ByteArrayInputStream(new byte[0]));
     }
 
+    private void destroyWeb() {
+        WebView old=web;web=null;
+        if(old==null)return;
+        android.view.ViewParent parent=old.getParent();
+        if(parent instanceof android.view.ViewGroup)((android.view.ViewGroup)parent).removeView(old);
+        old.destroy();
+    }
+
     private void closeRolePort() {
         if(rolePort!=null){rolePort.close();rolePort=null;}
     }
 
     private void openGame(WanderPackStore selected) {
-        if(busy()||web!=null||!selected.exists())return;
+        if(busy()||web!=null)return;
+        if(!selected.canPlay()){
+            if(selected==bundled){bundledReady=false;refreshControls();if(bundleEmbedded)prepareBundle(true);}
+            else {localReady=false;refreshControls();description.setText("本地地图文件不完整，纪念册没有被清除。");}
+            return;
+        }
         final File selectedDirectory=selected.directory();
         web=new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);
@@ -173,6 +198,19 @@ public final class PrivateWanderActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req) {return loadResource(req.getUrl(),selectedDirectory);}
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req) {return !START.equals(req.getUrl().toString());}
+            @Override public void onReceivedError(WebView view,WebResourceRequest req,android.webkit.WebResourceError error) {
+                if(req.isForMainFrame()&&view==web&&!isFinishing()&&!isDestroyed()){
+                    showPicker();
+                    description.setText("游戏页面没有打开，地图文件仍在，可以重试。这不是导入 ZIP 的问题。");
+                }
+            }
+            @Override public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail){
+                if(view==web&&!isFinishing()&&!isDestroyed()){
+                    showPicker();
+                    description.setText("地图文件仍在，但手机的网页渲染进程退出了。关掉其他占内存的应用后可以重试，不用重导素材。");
+                }
+                return true;
+            }
         });
         if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)){
             rolePort=new WanderRolePort(this);
@@ -194,5 +232,5 @@ public final class PrivateWanderActivity extends Activity {
     @Override protected void onPause(){ if(rolePort!=null)rolePort.setForeground(false); if(web!=null)web.onPause(); super.onPause(); }
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();if(rolePort!=null)rolePort.setForeground(true);}
     @Override public void onBackPressed(){if(web!=null)showPicker();else super.onBackPressed();}
-    @Override protected void onDestroy(){closeRolePort();if(web!=null){web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onDestroy(){closeRolePort();destroyWeb();super.onDestroy();}
 }

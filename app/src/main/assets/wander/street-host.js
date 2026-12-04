@@ -106,12 +106,15 @@
   if(!role||!cfg){finish({error:'所选角色或现有模型未配置'});return;}
   const walkInvite=data.interaction==='handwalk',handInvite=walkInvite||data.interaction==='handhold';
   const handChoice=walkInvite?'walkhands':'holdhands';
-  const station=data.interaction==='station',tea=data.interaction==='tea',east=data.interaction==='east';
+  const station=data.interaction==='station',tea=data.interaction==='tea',east=data.interaction==='east',arcade=data.interaction==='arcade';
   const teaSeat=tea&&data.teaPhase==='seat',teaCup=tea&&data.teaPhase==='cup',teaChoice=teaCup?'teacup':teaSeat?'teaseat':'teavisit';
   if(!handInvite&&Array.isArray(data.options)&&data.options.some(o=>['holdhands','walkhands'].includes(o?.id))){finish({error:'牵手需要玩家当面邀请'});return;}
   if(!tea&&Array.isArray(data.options)&&data.options.some(o=>['teavisit','teaseat','teacup'].includes(o?.id))){finish({error:'茶间来访需要玩家当面邀请'});return;}
   if(!east&&Array.isArray(data.options)&&data.options.some(o=>o?.id==='eastread')){finish({error:'需要当面邀请去东广场'});return;}
-  const allowed=new Set(handInvite?[handChoice,'wait']:tea?['wait',teaChoice]:east?['wait','eastread']:['wait','follow','west','east','gate','street','end']);
+  if(!arcade&&Array.isArray(data.options)&&data.options.some(o=>/^arc[0-2]$/.test(o?.id??''))){finish({error:'需要当面邀请玩街机'});return;}
+  const icons=['月亮','银杏','水波','星星','石桥','风铃'];
+  const game=arcade?data.arcade:null;
+  const allowed=new Set(arcade?['wait','arc0','arc1','arc2']:handInvite?[handChoice,'wait']:tea?['wait',teaChoice]:east?['wait','eastread']:['wait','follow','west','east','gate','street','end']);
   let options=Array.isArray(data.options)?data.options.slice(0,7).filter(o=>allowed.has(o?.id)).map(o=>({id:o.id,label:clean(o.label,32)})):[];
   if(handInvite&&(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
       data.options?.length!==2||new Set(options.map(o=>o.id)).size!==2)){finish({error:'这次牵手邀请已不合适'});return;}
@@ -122,6 +125,19 @@
       !['wait','follow','street'].every(id=>ids.has(id))){finish({error:'这次站内路线已不合适'});return;}
    const label=data.stationPhase==='inspect'?'去闸机旁的导视下看路牌':'去西口外的同伴位，会合';
    options=[{id:'wait',label:'先在这里等一会儿'},{id:'follow',label:'先跟着玩家走'},{id:'street',label}];
+  }
+  if(arcade){
+   const ids=new Set(options.map(o=>o.id)),validRow=v=>Array.isArray(v)&&v.length===3&&new Set(v).size===3&&v.every(x=>Number.isInteger(x)&&x>=0&&x<icons.length);
+   const at=(p,node,x,z)=>p?.node===node&&[p.x,p.z].every(Number.isFinite)&&Math.hypot(p.x-x,p.z-z)<=.60;
+   if(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
+      data.options?.length!==4||!['wait','arc0','arc1','arc2'].every(x=>ids.has(x))||
+      !at(data.player,'arcade_left_pad',176.72,44.04)||!at(data.companion,'arcade_right_pad',176.75,46.13)||
+      !Number.isInteger(game?.round)||game.round<1||game.round>3||!validRow(game.left)||!validRow(game.right)||
+      game.left.filter(x=>game.right.includes(x)).length!==1||
+      game.selected!==null&&(!Number.isInteger(game.selected)||game.selected<0||game.selected>2)){
+    finish({error:'当前街机柜或灯格已失效'});return;
+   }
+   options=[{id:'wait',label:'这次先不按'},...game.right.map((k,i)=>({id:'arc'+i,label:icons[k]}))];
   }
   if(east){
    const spot=(p,lo,hi,low,high)=>typeof p?.node==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(p.node)&&
@@ -158,6 +174,10 @@
   if(station)facts.interaction=data.stationPhase==='inspect'
    ?'在实际站厅里，玩家问你要不要去看闸机旁的另一块导视。你也可以等或跟随；游戏会在你真正到达后才让玩家读牌。'
    :'两处导视已经看过，玩家问你要不要去西口外会合。你也可以等或跟随；只有实际到达另一个站位才算会合。';
+  if(arcade){
+   facts.interaction='你和玩家站在两台真实街机前。两台本轮各显示三枚图案，找相同图案；你操作右台，也可先不按。不要声称已经按下或赢了。';
+   facts.arcade={round:game.round,player:game.left.map(k=>icons[k]),companion:game.right.map(k=>icons[k]),playerPressed:game.selected===null?null:icons[game.left[game.selected]]};
+  }
   if(east)facts.interaction='玩家在真实东广场问你要不要去看另一块街牌。可以拒绝，只有真的到牌前才读，别提前说出记号。';
   if(tea)facts.interaction=teaCup?'在游戏里的西边茶间，你们已经各自坐在茶桌两侧。玩家问你要不要也端起茶杯喝一口。可以不喝；愿意则等游戏执行，才算一起喝过。':teaSeat?'两个人已经各自在西边茶间停好。玩家问你要不要在茶桌旁坐一会儿。可以不坐；同意后也要走到坐垫旁，真实坐下才算完成。':'玩家已在西边茶间相框旁停好，问你要不要进来。可以留在现在的位置，或亲自走进茶间，到茶桌另一侧。';
   picking=true;
@@ -169,14 +189,16 @@
    const existing=typeof buildSys==='function'?String(buildSys(role)||''):'';
    const handInstruction=handInvite?'这是一次可拒绝的牵手邀请。请按自己的意愿在 '+handChoice+' 与 wait 中选择。只有游戏确认手部接触并确实执行后才算成功。':'';
    const stationInstruction=station?'这是玩家在站里当面问的一次选择。只选给出的 wait、follow、street；不要假称已读到路牌或已会合。':'';
+   const arcadeInstruction=arcade?'只选 wait 或你右台上的 arc0、arc1、arc2，等待游戏实际执行。':'';
    const eastInstruction=east?'这是可拒绝的东广场邀请，只能选择 wait 或 eastread。':'';
    const teaInstruction=tea?'这是玩家明确问的一次茶间邀请。只选 wait 或 '+teaChoice+'，允许拒绝。不要假称已经到达、坐下、喝过茶或挂好相片。':'';
-   const system=existing+'\n你在实际游戏《与你漫游》中。阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。'+handInstruction+stationInstruction+teaInstruction+eastInstruction+'仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
+   const system=existing+'\n你在实际游戏《与你漫游》中。阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。'+handInstruction+stationInstruction+teaInstruction+eastInstruction+arcadeInstruction+'仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
    const raw=await sendChatRaw(cfg,[{role:'system',content:system},{role:'user',content:JSON.stringify(facts)}],{auxiliary:true,maxTokens:300,signal:controller.signal});
    const value=JSON.parse(String(raw).trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
    if(!options.some(o=>o.id===value?.actionId)){finish({error:'角色没有选当前可用的动作'});return;}
    if(!chars.includes(role)){finish({error:'这位角色已不在通讯录里'});return;}
    if(station&&issuedTurn!==voiceTurn){finish({error:'这次站内选择已取消'});return;}
+   if(arcade&&issuedTurn!==voiceTurn){finish({error:'这次街机选择已取消'});return;}
    if(east&&issuedTurn!==voiceTurn){finish({error:'这次东广场选择已取消'});return;}
    if(tea&&issuedTurn!==voiceTurn){finish({error:'这次茶间选择已取消'});return;}
    if(handInvite&&issuedTurn!==voiceTurn){finish({error:'这次牵手邀请已经取消'});return;}

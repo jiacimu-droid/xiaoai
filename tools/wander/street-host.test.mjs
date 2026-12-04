@@ -260,3 +260,23 @@ test('east square permits an original, foreground, context-bound role choice and
  action='defer';const busy=send();await Promise.resolve();ctx.window.__wanderVoiceLeave(portId);release();
  assert.match((await busy).error,/东广场选择已取消/);
 });
+
+test('real arcade role gets both visible rows, cannot press a missing key, and receives a finite choice',async()=>{
+ let last,turns=0,facts,action='arc2';
+ const ctx={APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  window:{PhoneNative:{postMessage(m){last=JSON.parse(m).result;}}},DB:{},chars:[{id:'one',name:'A'}],activeApi:()=>({}),buildSys:()=> 'same role',
+  AbortController,setTimeout,clearTimeout,sendChatRaw:async(_cfg,m)=>{turns++;facts=JSON.parse(m[1].content);return JSON.stringify({actionId:action,speech:'按这一个。'});}};
+ vm.runInNewContext(code,ctx);
+ const req={type:'choose',interaction:'arcade',stage:2,chapter:4,voiceForeground:true,role:'one',portId,session,
+  player:{node:'arcade_left_pad',x:176.72,z:44.04},companion:{node:'arcade_right_pad',x:176.75,z:46.13},
+  arcade:{round:1,left:[0,1,2],right:[3,4,0],selected:0},
+  options:['wait','arc0','arc1','arc2'].map(id=>({id,label:'外来标签'}))};
+ const send=async defs=>{await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...req,...defs}));return last;};
+ for(const defs of [{voiceForeground:false},{interaction:'east'},{companion:{...req.companion,x:175}},
+  {arcade:{...req.arcade,right:[0,1,2]}},{arcade:{...req.arcade,selected:3}}])assert.ok((await send(defs)).error);
+ assert.equal(turns,0);
+ assert.equal((await send()).actionId,'arc2');assert.equal(facts.arcade.playerPressed,'月亮');
+ assert.equal(facts.options[3].label,'月亮');assert.ok(facts.options.every(c=>c.label!=='外来标签'));assert.equal(last.receipt,undefined);
+ action='arc9';assert.match((await send()).error,/当前可用/);
+ action='wait';assert.equal((await send()).actionId,'wait');
+});
