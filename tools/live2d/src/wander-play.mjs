@@ -1,3 +1,5 @@
+import {homeLayout} from '../../wander/home-room.mjs';
+import {mountHomeRoom} from '../../wander/home-room-ui.mjs';
 import {tofuPlan} from '../../wander/tofu-postcard.mjs';
 import {mountTofuPostcard} from '../../wander/tofu-postcard-ui.mjs';
 import {RELAY_CHOICES} from '../../wander/parcel-invite.mjs';
@@ -45,7 +47,7 @@ const storyKey='wander-pocket-letter-v1';
 let save={};try{save=JSON.parse(localStorage.getItem(storyKey)||'{}')||{};}catch{}
 let actor='player',running=false,lighting='amber';
 try{lighting=savedLight(localStorage.getItem(lightKey));}catch{}
-const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).then(m=>({...m,layout:riverLayout(m.layout)})).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
+const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).then(m=>({...m,layout:homeLayout(riverLayout(m.layout))})).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
@@ -1254,15 +1256,23 @@ if(config)try{
  const routes=$('#routes'),toggle=$('#routesToggle');
  function showRoutes(show){routes.hidden=!show;toggle.setAttribute('aria-expanded',String(show));}
  toggle.onclick=()=>{orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(routes.hidden);};
+ const houseUI=config.layout.riverHome?mountHomeRoom(document,{
+  runtime,notice:roleNotice,
+  pause(){parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();},
+  walk(role,id){
+   stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);
+   if(role==='companion')invalidateCompanion();return runtime.command(role,{type:'move',node:id});
+  },
+ }):null;
  const activityBoard=mountActivityBoard(document,{menu:explore,read(){
   const {side}=read(),status=runtime.status();
-  const available=Object.fromEntries(['photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute','parcelRoute','orientRoute','tofuRoute'].map(id=>{
+  const available=Object.fromEntries(['photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute','parcelRoute','orientRoute','tofuRoute','homeRoute'].map(id=>{
    const button=document.getElementById(id);
    return [id,!!button&&(!button.hidden||id==='southRoute'&&!!southUI||id==='mailRoute'&&!!mail||id==='tofuRoute'&&!!storefront)&&!button.disabled];
   }));
   return {ready:status.ready&&status.loaded.length>0,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
    earned:{photo:!!album,tea:!!teaBook.last,metro:metroRecord.done,east:eastRecord.done,arcade:arcadeSaved.plays>0,
-    south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done(),orient:!!orienteerUI?.done(),tofu:!!tofuUI?.done()}};
+    south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done(),orient:!!orienteerUI?.done(),tofu:!!tofuUI?.done(),home:!!houseUI?.shared()}};
  },pickMain(){
   const target=[guideMove,guideLocal,action].find(b=>!b.hidden&&!b.disabled);
   (target??toggle).focus();
@@ -1273,6 +1283,7 @@ if(config)try{
   if(id!=='parcelRoute')parcelUI?.pause();
   if(id!=='orientRoute')orienteerUI?.pause();
   if(id!=='tofuRoute')tofuUI?.pause();
+  if(id!=='homeRoute')houseUI?.pause();
   control.click();
  }});
  explore.onclick=()=>{orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);activityBoard.open();};
@@ -1289,7 +1300,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!placement.open&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
  southUI=mountSouthStreet({plan:southPlan(config),runtime,read,unlocked:()=>eastRecord.done,select,native,session,voice,roleNotice,
   beforeWalk(){stopDrive();cancelHands(true);runtime.inspectEast();stopMetroGlance();},
   hideRoutes:()=>showRoutes(false),openBook(){showBook('story');}});
@@ -1588,7 +1599,9 @@ if(config)try{
   if(orienteerUI?.goal())$('#goal').textContent=orienteerUI.goal();
   tofuUI?.refresh(!sitting&&!arcadeOn&&!southUI?.isOpen()&&!status.vendingFocus&&!book.open,{view:snap,chapter:part?.index,status});
   if(tofuUI?.goal())$('#goal').textContent=tofuUI.goal();
-  runtime.mark(sitting||$('#chrome').classList.contains('clean')?null:arcadeOn?(av?null:!ag.playerAt?arcade.player:!ag.partnerAt?arcade.companion:null):tofuUI?.marker()??orienteerUI?.marker()??parcelUI?.marker()??teaMark??eastMark??metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
+  houseUI?.refresh({view:snap,status,chapter:part?.index,visible:!sitting&&!arcadeOn&&!status.vendingFocus&&!book.open&&!document.hidden});
+  if(houseUI?.goal())$('#goal').textContent=houseUI.goal();
+  runtime.mark(sitting||$('#chrome').classList.contains('clean')?null:arcadeOn?(av?null:!ag.playerAt?arcade.player:!ag.partnerAt?arcade.companion:null):houseUI?.marker()??tofuUI?.marker()??orienteerUI?.marker()??parcelUI?.marker()??teaMark??eastMark??metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
     posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(guideState?.node??part?.node)));
   document.body.dataset.chapter=String(part?.index??-1);
   $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';
@@ -1620,6 +1633,7 @@ if(config)try{
 }catch(e){$('#fault').hidden=false;$('#fault').textContent='加载失败：'+e.message;}
 }
 playLocalStreet();
+
 
 
 

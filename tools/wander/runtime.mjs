@@ -1,3 +1,5 @@
+import {buildHomeRoom} from './home-room-scene.mjs';
+import {inHome} from './home-room.mjs';
 import {makeParcelProp} from './parcel-prop.mjs';
 import {createWanderWorld} from "./world-core.mjs";
 import {createWanderRenderer} from "./render-core.mjs";
@@ -47,6 +49,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   scene.add(sky.mesh);
   const promenade=manifest.layout.riverWalk?buildRiverWalk(THREE):null;
   if(promenade)scene.add(promenade.group);
+  const readingRoom=manifest.layout.riverHome?buildHomeRoom(THREE):null;
+  if(readingRoom)scene.add(readingRoom.group);
   // Nearby fixtures contribute real warm light. A reusable pair bounds the
   // GPU work regardless of how many street fixtures are installed in the map.
   const lampPositions=(list,cap)=>Array.isArray(list)?list.slice(0,cap)
@@ -124,8 +128,9 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     sky.uniforms.cloud.value=activeTone.cloud;
     sky.uniforms.haze.value.copy(scene.fog.color);
     promenade?.frame(pose,dt,activeTone.water,scene.fog.color);
+    readingRoom?.frame({player:pose});
     if(parcel)parcel.update(snapshot,view.parcelGrip,dt);
-    const inGames=inArcade(arcade,pose),inside=inGames||tea&&insideTeaRoom(tea.interior,pose);
+    const inGames=inArcade(arcade,pose),inside=inGames||tea&&insideTeaRoom(tea.interior,pose)||readingRoom&&inHome(pose);
     if(tea||arcade){
       hemi.intensity=activeTone.hemi*(inGames?.77:inside?.84:1);
       sun.intensity=activeTone.keyI*(inGames?.15:inside?.22:1);
@@ -298,7 +303,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     document.removeEventListener("visibilitychange",visibility);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
-    cancelTeaCups();view.dispose();parcel?.dispose();parcel=null;markerGeometry.dispose();markerMaterial.dispose();sky.dispose();promenade?.dispose();sun.shadow.dispose();renderer.dispose();
+    cancelTeaCups();view.dispose();parcel?.dispose();parcel=null;markerGeometry.dispose();markerMaterial.dispose();sky.dispose();promenade?.dispose();readingRoom?.dispose();sun.shadow.dispose();renderer.dispose();
   }
   try{
     resize();observer.observe(canvas);
@@ -306,7 +311,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command,routeMeters:world.routeMeters,followCourseCompanion:view.followCourseCompanion,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:view.status,selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    return {command,routeMeters:world.routeMeters,followCourseCompanion:view.followCourseCompanion,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),homeReady:!!readingRoom}),setHomeLamp:on=>readingRoom?.set(on),selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }
+
 

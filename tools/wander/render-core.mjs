@@ -1,3 +1,4 @@
+import {HOME,inHome} from './home-room.mjs';
 import {bindParcelGrip} from './parcel-grip.mjs';
 import {selectAvatarGait} from './companion-locomotion.mjs';
 import {makeChaseOcclusion} from './chase-occlusion.mjs';
@@ -472,8 +473,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const eastDoor=east&&p.x>149.5&&p.x<154.9&&p.z>20.8&&p.z<24.8;
     const indoors=room?.cameraSolids?.length&&(eastDoor||Array.isArray(zone)&&zone.length===4&&zone.every(Number.isFinite)&&
       p.x>zone[0]&&p.x<zone[1]&&p.z>zone[2]&&p.z<zone[3]);
-    const pitch=indoors?Math.min(cameraPitch,inTea?.29:.36):cameraPitch;
-    const distance=indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
+    const hut=manifest.layout.riverHome&&inHome(p,.07);
+    const pitch=hut?Math.min(cameraPitch,.26):indoors?Math.min(cameraPitch,inTea?.29:.36):cameraPitch;
+    const distance=hut?Math.min(cameraDistance,2.38):indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
     let tx=p.x+Math.sin(cameraYaw)*Math.cos(pitch)*distance;
     let ty=p.y+h+Math.sin(pitch)*distance;
     let tz=p.z+Math.cos(cameraYaw)*Math.cos(pitch)*distance;
@@ -505,6 +507,18 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
           q.x+(tx-q.x)*blend,q.y+(ty-q.y)*blend,q.z+(tz-q.z)*blend);
         if(during){tx=during.x;ty=during.y;tz=during.z;blend=1;}
       }
+    }
+    if(hut){
+      const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+      tx=clamp(tx,HOME.west+.20,HOME.east-.20);
+      tz=clamp(tz,HOME.south+.20,HOME.north-.20);
+      ty=clamp(ty,1.43,HOME.ceiling-.24);
+      if(!inHome({x:camera.position.x,z:camera.position.z,y:HOME.floor},.19))blend=1;
+    }else if(manifest.layout.riverHome&&p.x<HOME.west+.07&&p.x>HOME.west-3.1&&
+      p.z>HOME.doorSouth-.36&&p.z<HOME.doorNorth+.36){
+      // Do not ease through the bookcase wall when exiting the actual door.
+      tx=Math.min(tx,HOME.west-.22);
+      if(camera.position.x>HOME.west-.18)blend=1;
     }
     camera.position.x+=(tx-camera.position.x)*blend;
     camera.position.y+=(ty-camera.position.y)*blend;
@@ -663,6 +677,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   const parcelGrip=(role,target)=>actors.get(role)?.grip?.(target)===true;
   return {start,frame,parcelGrip,followCourseCompanion,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }
+
 
 
 

@@ -1,0 +1,153 @@
+import {HOME,inHome} from './home-room.mjs';
+
+export function buildHomeRoom(T){
+ const h=HOME,w=h.west,e=h.east,s=h.south,n=h.north,y=h.floor,midX=(w+e)/2,midZ=(s+n)/2;
+ const group=new T.Group(),roof=new T.Group(),body=new T.Group();
+ group.name='RiverReadingRoom';roof.name='HutRoof';body.name='HutInterior';group.add(body,roof);
+ const resources=[],mats=[],batches=new Map();
+ const mat=(color,extra={})=>{const m=new T.MeshStandardMaterial({color,roughness:.80,...extra});mats.push(m);return m;};
+ const oak=mat(0x9c724e),oakDark=mat(0x5a4332),oakDust=mat(0xb18a63),oakHoney=mat(0xc29b70);
+ const plank=[mat(0xbc9771),mat(0xb79672),mat(0xc0a27f),mat(0xb98e62)];
+ const tile=mat(0x44575b),roofRim=mat(0x59676a),lime=mat(0xe7d9c2),siding=mat(0xab9276);
+ const olive=mat(0x617869),sage=mat(0x879b86),paper=mat(0xf2e5c9,{emissive:0xe9b663,emissiveIntensity:.05});
+ const clay=mat(0x809290),pages=mat(0xf4dfb9),brick=mat(0x93554d),indigo=mat(0x44628c);
+ const base=mat(0x585954),tan=mat(0x948f72),ink=mat(0x394645);
+ const cloth=mat(0x55716e),clothBorder=mat(0x758c85),copper=mat(0x946e4d),porchPaper=mat(0xf3dab0,{emissive:0xe2a55b,emissiveIntensity:.12});
+ const glow=mat(0xf6dbad,{emissive:0xffbb62,emissiveIntensity:.07});
+ const box=new T.BoxGeometry(1,1,1),cylinder=new T.CylinderGeometry(.48,.50,1,24),pillow=new T.SphereGeometry(.5,16,8);
+ resources.push(box,cylinder,pillow);
+ function part(key,x,py,z,sx,sy,sz,flags={}){
+  const {rx=0,ry=0,rz=0,g=box,parent=body}=flags,tag=key.uuid+':'+g.uuid+':'+parent.uuid;
+  let b=batches.get(tag);if(!b){b={key,g,parent,items:[]};batches.set(tag,b);}
+  b.items.push([x,py,z,sx,sy,sz,rx,ry,rz]);
+ }
+ const block=(m,a,b,c,d,y0,y1,parent=body)=>part(m,(a+b)/2,(y0+y1)/2,(c+d)/2,b-a,y1-y0,d-c,{parent});
+ // A solid subfloor joins the already surveyed walkway. Cosmetic planks
+ // sit flush on it, so there is no ray or capsule gap between planks.
+ block(base,w,e,s,n,y-.24,y-.013);
+ block(oak,h.landing[0],h.landing[1],h.landing[2],h.landing[3],y-.14,y);
+ for(let i=0;i<23;i++){
+  const x0=w+(e-w)*i/23,x1=w+(e-w)*(i+1)/23;
+  block(plank[i%4],x0+.002,x1-.002,s+.01,n-.01,y-.014,y);
+ }
+ // Door jamb and battens sit outside the 1.72 m actual empty opening.
+ block(lime,w,w+h.wall,s,h.doorSouth,y,y+h.ceiling);
+ block(lime,w,w+h.wall,h.doorNorth,n,y,y+h.ceiling);
+ block(oak,w,w+h.wall,h.doorSouth,h.doorNorth,y+2.16,y+h.ceiling);
+ for(const door of [h.doorSouth,h.doorNorth]){
+  part(oakDark,w+.04,y+1.09,door+(door===h.doorSouth?-.028:.028),.19,2.17,.072);
+ }
+ // Weather boards, a raised rain canopy and split noren are all outside
+ // the clear door rectangle. They make the new reading room legible from
+ // the path without adding a barrier at avatar height.
+ for(const [zl,zh] of [[s+.065,h.doorSouth-.04],[h.doorNorth+.04,n-.065]]){
+  part(siding,w-.032,y+.46,(zl+zh)/2,.057,.91,zh-zl);
+  for(let z=zl+.06;z<zh-.04;z+=.148){
+   part(oakDark,w-.066,y+.458,z,.026,.86,.022);
+  }
+  part(oakDark,w-.057,y+.927,(zl+zh)/2,.086,.072,zh-zl+.09);
+ }
+ const entrance=(h.doorSouth+h.doorNorth)/2;
+ part(oakDark,w-.30,y+2.25,entrance,.71,.092,2.28);
+ part(tile,w-.34,y+2.326,entrance,.80,.074,2.45,{rz:-.09,parent:roof});
+ part(roofRim,w-.729,y+2.291,entrance,.084,.074,2.47,{parent:roof});
+ for(const end of [-1,1]){
+  const z=entrance+end*.58;
+  part(cloth,w-.194,y+2.040,z,.025,.211,.52);
+  part(clothBorder,w-.208,y+1.954,z,.021,.025,.52);
+  part(oakDark,w-.16,y+2.178,z,.076,.045,.58);
+  const a=entrance+end*1.09;
+  part(copper,w-.125,y+1.74,a,.102,.053,.102,{g:cylinder});
+  part(porchPaper,w-.13,y+1.85,a,.115,.177,.113,{g:cylinder});
+  part(copper,w-.125,y+1.96,a,.131,.047,.131,{g:cylinder});
+ }
+ for(const z of [s,n-h.wall])block(lime,w,e,z,z+h.wall,y,y+h.ceiling);
+ block(lime,e-h.wall,e,s,n,y,y+.83);
+ block(lime,e-h.wall,e,s,n,y+2.02,y+h.ceiling);
+ for(const [a,b] of [[s,9.43],[11.75,n]])block(lime,e-h.wall,e,a,b,y+.82,y+2.035);
+ // Shoji window towards the river; closed lattice, not a second doorway.
+ block(paper,e-h.wall+.027,e-.035,9.45,11.73,y+.85,y+1.98);
+ for(let i=0;i<=7;i++)part(oakDark,e-h.wall+.013,y+1.42,9.47+i*.32,.046,1.18,.028);
+ for(const level of [.86,1.22,1.59,1.99])part(oakDark,e-h.wall+.015,y+level,10.59,.05,.038,2.31);
+ for(const z of [s+.20,n-.20])for(const x of [w+.12,e-.12])
+  part(oakDark,x,y+1.245,z,.18,2.49,.18);
+ for(const z of [s+h.wall/2,n-h.wall/2]){
+  part(oak,(w+e)/2,y+.57,z,e-w,.082,.20);
+  part(oakDark,(w+e)/2,y+2.36,z,e-w,.10,.21);
+  for(let x=w+.32;x<e-.15;x+=.42)part(siding,x,y+.41,z+(z<midZ?-.09:.09),.027,.72,.025);
+ }
+ // Separate roof group: an actual pitched exterior; it can be hidden
+ // while the player is inside without removing the doorway or the walls.
+ const roofRise=.68,roofHalf=(n-s)/2+.23,angle=Math.atan(roofRise/roofHalf),roofRun=Math.hypot(roofHalf,roofRise);
+ for(const side of [-1,1]){
+  part(tile,midX,y+h.ceiling+roofRise*.50,midZ+side*roofHalf*.50,e-w+.40,.105,roofRun,{rx:side*angle,parent:roof});
+  for(let i=0;i<10;i++){
+   const u=(i+.4)/10;
+   part(roofRim,midX,y+h.ceiling+roofRise*(1-u)+.065,midZ+side*roofHalf*u,e-w+.42,.027,.055,{rx:side*angle,parent:roof});
+  }
+ }
+ part(oakDark,midX,y+h.ceiling+roofRise+.08,midZ,e-w+.45,.15,.17,{parent:roof});
+ for(const x0 of [w-.012,e+.012]){
+  const g=new T.BufferGeometry();const y0=y+h.ceiling-.015;
+  g.setAttribute('position',new T.Float32BufferAttribute([x0,y0,s-.06,x0,y0,n+.06,x0,y0+roofRise,midZ],3));g.computeVertexNormals();
+  const sided=mat(0x927960,{side:T.DoubleSide});const mesh=new T.Mesh(g,sided);roof.add(mesh);resources.push(g);
+ }
+ // Actual furniture. The desk and low bench footprints are also the
+ // navigation blockers; the active lamp is not a hit box on empty ground.
+ const [dx0,dx1,dz0,dz1]=h.desk;
+ block(oakDark,dx0,dx1,dz0,dz1,y+.69,y+.766);
+ block(oakDust,dx0,dx1,dz0,dz1,y+.76,y+.786);
+ for(const x of [dx0+.09,dx1-.09])for(const z of [dz0+.09,dz1-.09])
+  part(oakDark,x,y+.35,z,.105,.70,.105);
+ part(oak,midX,y+.435,(dz0+dz1)/2,dx1-dx0-.16,.061,.31);
+ const [sx0,sx1,sz0,sz1]=h.seat,sx=(sx0+sx1)/2,sz=(sz0+sz1)/2;
+ block(oakDark,sx0,sx1,sz0,sz1,y+.13,y+.22);
+ part(olive,sx,y+.28,sz,sx1-sx0,.23,sz1-sz0,{g:pillow});
+ part(sage,sx,y+.44,sz-.30,sx1-sx0,.42,.20,{g:pillow});
+ const rugX=-41.17,rugZ=9.93;
+ part(tan,rugX,y+.004,rugZ,1.58,.008,1.63);
+ for(const k of [-.77,.77])part(olive,rugX,y+.009,rugZ+k,1.56,.005,.035);
+ for(let i=0;i<8;i++){
+  const x=dx0+.14+i*.13,z=dz1-.20,hh=.17+i%3*.041;
+  part([indigo,brick,olive,tan][i%4],x,y+.786+hh/2,z,.091,hh,.19);
+  part(pages,x+.047,y+.786+hh/2,z,.005,hh-.022,.146);
+ }
+ // A smaller framed leaf illustration uses geometry only; no extra pack
+ // or external texture is needed to render the new indoor scene.
+ part(oakDark,-40.32,y+1.18,n-h.wall-.035,.69,.44,.055);
+ part(paper,-40.32,y+1.18,n-h.wall-.066,.614,.366,.009);
+ for(let i=0;i<7;i++)
+  part(i%2?sage:olive,-40.46+i*.044,y+1.18+.075*Math.sin(i*.71),n-h.wall-.073,.12,.056,.01,{rz:.67-i*.12,g:pillow});
+ // Switch and the light it controls on the actual north table, close to
+ // the player's lamp mark. A real light is enabled only while indoors.
+ const lx=h.points.lamp.x, lz=(dz0+dz1)/2;
+ const lampY=y+1.129;
+ part(clay,lx,y+.808,lz,.213,.052,.212,{g:cylinder});
+ part(oakDark,lx,y+.950,lz,.041,.286,.045,{g:cylinder});
+ part(glow,lx,lampY,lz,.32,.265,.31,{g:cylinder});
+ part(oakDark,lx,lampY+.14,lz,.28,.034,.28,{g:cylinder});
+ part(ink,lx+.25,y+.798,dz0+.083,.095,.025,.099);
+ part(sage,lx+.25,y+.816,dz0+.083,.049,.018,.056);
+ // A sheltered exterior placard acts as a landmark from the approach.
+ part(oakDark,w-.111,y+1.91,h.doorSouth-.35,.042,.28,.43);
+ part(paper,w-.138,y+1.91,h.doorSouth-.35,.015,.223,.37);
+ for(let i=0;i<3;i++)part(sage,w-.148,y+1.85+i*.053,h.doorSouth-.35,.008,.018,.28-i*.039);
+ const pose=new T.Object3D();
+ for(const b of batches.values()){
+  const inst=new T.InstancedMesh(b.g,b.key,b.items.length);
+  for(const [i,[x,py,z,sx,sy,sz,rx,ry,rz]] of b.items.entries()){
+   pose.position.set(x,py,z);pose.scale.set(sx,sy,sz);pose.rotation.set(rx,ry,rz);pose.updateMatrix();inst.setMatrixAt(i,pose.matrix);
+  }
+  inst.computeBoundingSphere?.();inst.receiveShadow=true;b.parent.add(inst);
+ }
+ const light=new T.PointLight(0xffd393,0,4.7,2);light.position.set(lx-.06,lampY+1e-2,lz-.17);light.visible=false;group.add(light);
+ let lit=false;
+ return {group,set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
+  frame(view){
+   const p=view.player,near=p.x>-59&&p.x<-29&&p.z>-.6&&p.z<24;
+   group.visible=near;const inside=inHome(p,.07);roof.visible=!inside;
+   light.visible=near&&inside;light.intensity=light.visible&&lit?4.2:0;
+  },dispose(){group.removeFromParent();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
+   for(const g of resources)g.dispose();for(const m of mats)m.dispose();},
+ };
+}

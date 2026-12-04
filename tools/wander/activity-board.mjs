@@ -1,4 +1,5 @@
 const outings=[
+ ['homeRoute','河畔小屋','沿茶间外的步道去小屋，进门后到书桌旁点亮台灯。','两个人一起留下的一盏灯','home'],
  ['tofuRoute','豆腐屋明信片','沿南街往西找红白店招；两个人到齐，用现场画面做一张明信片。','独立保存的店招明信片','tofu','south'],
  ['orientRoute','南街双人定向','走到原住宅门前，再由你操作同伴沿另一条路返回。两段都用摇杆。','本轮用时 · 最好成绩','orient'],
  ['parcelRoute','街角接力送包','从老屋取蓝布包，在路口交接，再把它送到贩卖机旁。','送件回执 · 可再玩','parcel'],
@@ -84,4 +85,5 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo}){
   dialog.showModal();
  }};
 }
+
 
