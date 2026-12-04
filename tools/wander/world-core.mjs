@@ -1,4 +1,5 @@
 import {createPairMotion} from './pair-motion.mjs';
+import {readTeaSeats,atSeatReady,teaSeatPose} from './tea-seat-motion.mjs';
 // Shared collision samples for free movement and local map links.
 export function createWalkSurface(terrain) {
   const rectangles=r=>Array.isArray(r)?r.filter(v=>Array.isArray(v)&&v.length===4&&v.every(Number.isFinite)&&v[0]<v[1]&&v[2]<v[3]):[];
@@ -168,7 +169,7 @@ export function createWanderWorld(layout) {
   const pair=createPairMotion({surface:{allowed,clearLine,heightAt}});
   let pairState={kind:"idle"};
   function beginPairWalk(lane){
-    if(!Object.values(actors).every(parked)||!pair.begin(lane,snapshot(),true))return false;
+    if(seated||!Object.values(actors).every(parked)||!pair.begin(lane,snapshot(),true))return false;
     mode="independent";pairState={kind:"walking",seconds:0,remaining:Infinity};return true;
   }
   function stopPairWalk(){
@@ -194,6 +195,44 @@ export function createWanderWorld(layout) {
     }
     return true;
   }
+  const teaSeats=readTeaSeats(layout);
+  let seated=null;
+  function beginTeaSeats(){
+    if(seated||pairState.kind==="walking"||!teaSeats)return false;
+    const view=snapshot(),roles=Object.keys(actors);
+    if(!roles.every(role=>parked(actors[role])&&atSeatReady(view[role],teaSeats[role])&&allowed(view[role].x,view[role].z)))return false;
+    seated={phase:0,direction:1,from:view,after:null};
+    mode="wait";return true;
+  }
+  function leaveTeaSeats(hard=false){
+    if(!seated)return false;
+    if(!hard){seated.direction=-1;return true;}
+    const restore=seated;seated=null;
+    for(const role of Object.keys(actors)){
+      const {x,y,z,yaw,node}=restore.from[role];
+      Object.assign(actors[role],{x,y,z,yaw,node,animation:"idle",moving:false,drive:null,offPath:false});
+    }
+    return true;
+  }
+  function advanceTeaSeats(dt){
+    if(!seated)return false;
+    seated.phase=Math.max(0,Math.min(1,seated.phase+seated.direction*dt/(seated.direction>0?1.30:1.10)));
+    if(seated.direction<0&&seated.phase===0){
+      const next=seated.after;leaveTeaSeats(true);
+      if(next)command(next.role,next.action);
+      return true;
+    }
+    for(const role of Object.keys(actors)){
+      const {fold,...pose}=teaSeatPose(seated.from[role],teaSeats[role].spot,seated.phase,role);
+      Object.assign(actors[role],pose,{animation:"idle",moving:false});
+    }
+    return true;
+  }
+  function teaSeatStatus(){
+    if(!seated)return {kind:"idle",fold:0};
+    const f=Math.max(0,Math.min(1,(seated.phase-.20)/.80));
+    return {kind:seated.direction<0?"rising":seated.phase===1?"seated":"lowering",fold:f};
+  }
   const events=[];
   function route(role,dest){
     const a=actors[role];if(!a)throw new Error("Invalid actor");
@@ -217,6 +256,21 @@ export function createWanderWorld(layout) {
   }
   function command(role,cmd){
     if(!actors[role]||!cmd||typeof cmd.type!=="string")return false;
+    if(seated){
+      if(cmd.type==="drive"){
+        if(!finite(cmd.x)||!finite(cmd.z))return false;
+        if(Math.hypot(cmd.x,cmd.z)<.01){
+          if(seated.after?.role===role&&seated.after.action.type==="drive")seated.after=null;
+          return true;
+        }
+        seated.after={role,action:{type:"drive",x:cmd.x,z:cmd.z}};
+      }else if(cmd.type==="move"&&nodes.has(cmd.node))seated.after={role,action:{type:"move",node:cmd.node}};
+      else if(cmd.type==="follow"&&role==="companion")seated.after={role,action:{type:"follow"}};
+      else if(cmd.type==="wait")seated.after=null;
+      else if(cmd.type==="run"||cmd.type==="walk"){actors[role].speed=cmd.type==="run"?3.1:1.65;return true;}
+      else return false;
+      return leaveTeaSeats();
+    }
     if(cmd.type==="drive"&&walkable.length){
       if(!finite(cmd.x)||!finite(cmd.z))return false;
       const a=actors[role],n=Math.hypot(cmd.x,cmd.z);
@@ -304,7 +358,7 @@ export function createWanderWorld(layout) {
     if(!finite(seconds)||seconds<0)throw new Error("Invalid frame time");
     // A suspended WebView must not simulate hours of missed frames.
     const dt=Math.min(seconds,0.1);
-    if(advancePair(dt))return;
+    if(advanceTeaSeats(dt)||advancePair(dt))return;
     const p=actors.player,c=actors.companion;
     const walkingHome=mode==="follow"&&traffic&&within(traffic.zone,p);
     if(walkingHome){
@@ -350,5 +404,5 @@ export function createWanderWorld(layout) {
   }
   function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
-  return {command,tick,snapshot,visibleChunks,visibleChunksFrom,drainEvents,beginPairWalk,stopPairWalk,pairStatus:()=>({...pairState})};
+  return {command,tick,snapshot,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,pairStatus:()=>({...pairState})};
 }

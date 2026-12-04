@@ -191,3 +191,22 @@ test('tea choice is an explicit foreground invitation with fixed facts and no me
  assert.match((await hold).error,/取消/);
  assert.equal(turns,4);
 });
+
+test('a tea visit cannot authorize sitting; a separate foreground seat invitation can',async()=>{
+ let outcome,calls=0,next='teaseat';
+ const ctx={APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  window:{PhoneNative:{postMessage(m){outcome=JSON.parse(m).result;}}},DB:{},chars:[{id:'one',name:'A'}],
+  activeApi:()=>({}),buildSys:()=>'same character',AbortController,setTimeout,clearTimeout,
+  async sendChatRaw(_cfg,m){calls++;assert.match(m[0].content,/真实|实际/);return JSON.stringify({actionId:next,speech:'可以坐'});}};
+ vm.runInNewContext(code,ctx);
+ const location={node:'tea_player',x:-45,z:-2};
+ const base={type:'choose',interaction:'tea',teaPhase:'seat',role:'one',session,portId,voiceForeground:true,stage:2,chapter:4,player:location,companion:location,options:[{id:'wait'},{id:'teaseat'}]};
+ const send=async edits=>{await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...base,...edits}));return outcome;};
+ assert.match((await send({teaPhase:'visit'})).error,/邀请/);
+ assert.match((await send({voiceForeground:false})).error,/不合适/);
+ assert.equal(calls,0);
+ assert.equal((await send()).actionId,'teaseat');
+ next='teavisit';assert.match((await send()).error,/可用/);
+ next='wait';assert.equal((await send()).actionId,'wait');
+ assert.equal(calls,3);
+});

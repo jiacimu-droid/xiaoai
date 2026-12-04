@@ -5,6 +5,7 @@ import {relaxForPhoto} from './photo-relax.mjs';
 import {photoLens} from './photo-readback.mjs';
 import {createPhotoContact} from './photo-contact.mjs';
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
+import {bindTeaSeatPose} from './tea-seat-pose.mjs';
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
@@ -45,7 +46,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   const participants=(snap,mode=handMode)=>handholdState(stations[mode],snap,4,
     records.get(stations[mode]?.chunk)?.status==="loaded"?[stations[mode].chunk]:[],mode==="walk"?canWalk():canPose());
   function beginHands(intent="hold"){
-    if(closed||!["hold","walk"].includes(intent)||["held","aligning","walking"].includes(handPhase)||
+    if(closed||(world.teaSeatStatus?.().kind??"idle")!=="idle"||!["hold","walk"].includes(intent)||["held","aligning","walking"].includes(handPhase)||
        !participants(world.snapshot(),intent)?.ready)return false;
     handPose.reset();legPose?.clearFrame();handMode=intent;handPhase="aligning";handMix=0;
     handTime=0;handGap=null;palmGap=null;walkOutcome=null;return true;
@@ -60,9 +61,17 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     handPhase="idle";handMix=0;handTime=0;handPose.reset();legPose?.clearFrame();
   }
   let closed=false,ready=false,time=0,active=0;
-  let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05,glance=null;
+  let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05,glance=null,seatLens=null;
   const hall=manifest.appearance?.metro?.chunk;
   const tea=teaRoomPlan(manifest);
+  const seatMap=!!tea&&manifest.layout.teaSeats?.version===1;
+  const canSeat=()=>seatMap&&["player","companion"].every(role=>{
+    const a=actors.get(role);
+    return !!(a?.legs&&a.arms&&Math.abs(a.root.scale.x-1)<.001&&Math.abs(a.yawOffset)<.001);
+  });
+  function beginTeaSeats(){
+    return !!(canSeat()&&records.get(tea.chunk)?.status==="loaded"&&handPhase==="idle"&&world.beginTeaSeats?.());
+  }
   let teaPicture=null,teaFocus=null;
   const occlusion=(hall||tea)&&THREE.Raycaster&&THREE.Vector3?{
     ray:new THREE.Raycaster(),head:new THREE.Vector3(),line:new THREE.Vector3(),hits:[]
@@ -87,11 +96,29 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       root.scale.setScalar(config.scale??1);
       scene.add(root);
       flagShadows(root,true);
-      actors.set(role,{root,mixer,actions,state:null,yawOffset:config.yawOffset??0,arms:bindHoldingArms(root,role),legs:legPose?bindWalkingLegs(root,role):null});
+      actors.set(role,{root,role,mixer,actions,state:null,yawOffset:config.yawOffset??0,arms:bindHoldingArms(root,role),legs:legPose||seatMap?bindWalkingLegs(root,role):null});
     }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
   }
-  function syncActor(role,pose,dt,facing,dropGoal=0){
+  function syncActor(role,pose,dt,facing,dropGoal=0,seat={kind:"idle",fold:0}){
     const a=actors.get(role);if(!a)return;
+    if(seat.kind==="seated"&&a.seatAtRest)return;
+    a.seatOverlay?.restore();a.seatOverlay=null;
+    a.seatAtRest=seat.kind==="seated";
+    if(seat.kind!=="idle"){
+      a.drop=0;a.root.position.set(pose.x,pose.y,pose.z);a.root.rotation.y=pose.yaw;
+      if(!a.seatIdle){
+        a.mixer.stopAllAction();
+        const idle=a.actions.get("idle");idle.reset().play();idle.time=.07;a.mixer.update(0);
+        a.seatIdle=true;a.state="idle";
+      }
+      if(seat.fold>0){
+        a.seatOverlay=bindTeaSeatPose(THREE,a);
+        if(!a.seatOverlay){world.leaveTeaSeats?.(true);return;}
+        a.seatOverlay.fold(seat.fold);
+      }
+      return;
+    }
+    a.seatIdle=false;
     a.drop=(a.drop??0)+(dropGoal-(a.drop??0))*Math.min(1,dt*13);
     if(a.drop<.0001)a.drop=0;
     a.root.position.set(pose.x,pose.y-a.drop,pose.z);
@@ -220,8 +247,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       releaseHands(true);activeHands=false;
     }
     const sink=handPhase==="walking"?.039*Math.min(1,pair.seconds/.26,pair.remaining/.24):0;
-    syncActor("player",snap.player,dt,activeHands?station.yaw:null,sink);
-    syncActor("companion",snap.companion,dt,activeHands?station.yaw:null,sink);
+    const seat=world.teaSeatStatus?.()??{kind:"idle",fold:0};
+    syncActor("player",snap.player,dt,activeHands?station.yaw:null,sink,seat);
+    syncActor("companion",snap.companion,dt,activeHands?station.yaw:null,sink,seat);
     if(activeHands){
       const player=actors.get("player"),companion=actors.get("companion");
       const facing=[player,companion].every(a=>Math.abs(Math.sin((a.root.rotation.y-station.yaw-a.yawOffset)*.5))<.075);
@@ -247,9 +275,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         }
       }
     }
-    const p=snap.player,h=1.23;
+    const p=snap.player,h=1.23-seat.fold*.47;
     frameLighting(p);
-    if(hasShadows&&(snap.player.moving||snap.companion.moving||activeHands))renderer.shadowMap.needsUpdate=true;
+    if(hasShadows&&(snap.player.moving||snap.companion.moving||activeHands||seat.kind==="lowering"||seat.kind==="rising"))renderer.shadowMap.needsUpdate=true;
     const inTea=tea&&insideTeaRoom(tea.interior,p);
     const room=inTea?records.get(tea.chunk):hall?records.get(hall):null;
     const zone=inTea?tea.interior:manifest.appearance?.metro?.interior;
@@ -278,6 +306,18 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     camera.position.y+=(ty-camera.position.y)*blend;
     camera.position.z+=(tz-camera.position.z)*blend;
     camera.lookAt(p.x,p.y+h,p.z);
+    if(inTea&&seat.kind!=="idle"&&room?.status==="loaded"){
+      // Use a checked camera inside the little room, not the outside chase
+      // camera, which can see the wall from its back face at cushion height.
+      seatLens??={yaw:cameraYaw,pitch:cameraPitch,distance:cameraDistance};
+      const dots=manifest.layout.teaSeats, u=dots.player.spot, v=dots.companion.spot;
+      const x=(u.x+v.x)/2,z=(u.z+v.z)/2,y=(u.y+v.y)/2;
+      const pan=Math.sin(cameraYaw-seatLens.yaw)*.43;
+      const tilt=Math.max(-.15,Math.min(.27,cameraPitch-seatLens.pitch));
+      const zoom=Math.max(-.15,Math.min(.16,(cameraDistance-seatLens.distance)*.07));
+      camera.position.set(x-1.50+pan,y+1.42+tilt,z+1.23+zoom);
+      camera.lookAt(x+.15,y+.57+(1-seat.fold)*.22,z-.20);
+    }else seatLens=null;
     if(glance&&!inTea&&room?.status==='loaded'){
       const {eye,sign}=glance;
       camera.position.set(eye.x,eye.y+1.87,eye.z);
@@ -306,7 +346,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     teaFocus=pos;return true;
   }
   function leaveTeaFocus(){teaFocus=null;}
-  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
+  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     const shot=new THREE.PerspectiveCamera(photoLens(camera.aspect),camera.aspect,.10,110);
@@ -355,5 +395,5 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return !!glance;
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
-  return {start,frame,orbit,zoom,status,inspectSign,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,orbit,zoom,status,inspectSign,beginTeaSeats,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }
