@@ -1,10 +1,11 @@
+import {matchesSouthSurvey, southSolid, southRouteClear, southLaneId, southLaneOriginal, southLaneClear, sameSouthPoint} from './south-solid.mjs';
 import {createPairMotion} from './pair-motion.mjs';
 import {readTeaSeats,atSeatReady,teaSeatPose} from './tea-seat-motion.mjs';
 // Shared collision samples for free movement and local map links.
 export function createWalkSurface(terrain, permitted=()=>true) {
   const rectangles=r=>Array.isArray(r)?r.filter(v=>Array.isArray(v)&&v.length===4&&v.every(Number.isFinite)&&v[0]<v[1]&&v[2]<v[3]):[];
   const walkable=rectangles(terrain?.walkable), obstacles=rectangles(terrain?.obstacles);
-  const radius=.26;
+  const radius=.26, hasSouthCollision=matchesSouthSurvey(terrain?.southStreetSurvey);
   // A surveyed indoor annex shares the seamless street coordinate system.
   // Four adjacent floor/clearance samples are necessary, never bridge a hole.
   function survey(sample){
@@ -40,7 +41,7 @@ export function createWalkSurface(terrain, permitted=()=>true) {
     }
     return null;
   }
-  const allowed=(x,z)=>permitted(x,z)&&(sampleHeight(x,z)!==null||walkable.some(([a,b,c,d])=>x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius))&&
+  const allowed=(x,z)=>permitted(x,z)&&(!hasSouthCollision||!southSolid(x,z))&&(sampleHeight(x,z)!==null||walkable.some(([a,b,c,d])=>x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius))&&
     !obstacles.some(([a,b,c,d])=>x>a-radius&&x<b+radius&&z>c-radius&&z<d+radius);
   function clearLine(a,b){
     const steps=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.10));
@@ -89,7 +90,11 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   const nodes = new Map();
   if (!Array.isArray(layout.nodes) || !layout.nodes.length) throw new Error("Missing navigation nodes");
-  for (const n of layout.nodes) {
+  const originalSouthLane=layout.nodes.find(n=>n.id===southLaneId);
+  const hasSouthCollision=matchesSouthSurvey(layout.terrain?.southStreetSurvey);
+  const reviseSouthLane=hasSouthCollision&&sameSouthPoint(originalSouthLane,southLaneOriginal);
+  for (const original of layout.nodes) {
+    const n=reviseSouthLane&&original.id===southLaneId?{...original,...southLaneClear}:original;
     if (typeof n.id !== "string" || !n.id || nodes.has(n.id) || ![n.x,n.y,n.z].every(finite)) throw new Error("Invalid node");
     nodes.set(n.id, {id:n.id,x:n.x,y:n.y,z:n.z,neighbors:[]});
   }
@@ -100,6 +105,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     const a=get(edge[0]),b=get(edge[1]);
     const d=distance(a,b);
     if(d<=0)throw new Error("Zero length navigation edge");
+    if(hasSouthCollision&&!southRouteClear(a,b))continue;
     a.neighbors.push([b.id,d]); b.neighbors.push([a.id,d]);
   }
   const chunks=(layout.chunks||[]).map(c=>{
@@ -138,7 +144,10 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   const spacing=walkable.length?.8:0;
   // Checkpoints store authored standing waypoints, not unfinished actions,
   // arbitrary transforms, or transient sitting/holding poses.
-  const origin=JSON.stringify(roles.map(role=>{const n=get(layout.spawn[role]);return [n.id,n.x,n.y,n.z]}));
+  const origin=JSON.stringify(roles.map(role=>{
+    const n=get(layout.spawn[role]),p=reviseSouthLane&&n.id===southLaneId?southLaneOriginal:n;
+    return [n.id,p.x,p.y,p.z];
+  }));
   const separated=(a,b)=>a.id!==b.id&&Math.hypot(a.x-b.x,a.z-b.z)>=Math.max(.8,spacing);
   // Reachability is topology-only; compute once per spawn and gate state,
   // instead of running weighted pathfinding for every autosave candidate.
@@ -164,7 +173,8 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     const positions=roles.map(role=>{
       const saved=savedCheckpoint[role],n=nodes.get(saved?.node);
       if(!n||![saved.x,saved.y,saved.z,saved.yaw].every(finite)||
-        n.x!==saved.x||n.y!==saved.y||n.z!==saved.z||Math.abs(saved.yaw)>Math.PI+1e-6||
+        (!sameSouthPoint(saved,n)&&!(reviseSouthLane&&n.id===southLaneId&&sameSouthPoint(saved,southLaneOriginal)))||
+        Math.abs(saved.yaw)>Math.PI+1e-6||
         !safeNode(role,n))return null;
       return {n,yaw:saved.yaw};
     });
