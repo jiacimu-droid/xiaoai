@@ -1,3 +1,6 @@
+import {buildRecordShop} from './record-shop-scene.mjs';
+import {createRecordAudio} from './record-audio.mjs';
+import {inRecordShop,knownRecord,recordReady} from './record-shop.mjs';
 import {buildLostRoom} from './lost-room-scene.mjs';
 import {createLostRoom} from './lost-room.mjs';
 import {buildHomeMeal} from './home-meal-scene.mjs';
@@ -77,6 +80,27 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   const homeMeal=manifest.layout.homeMeal?buildHomeMeal(THREE):null;
   if(homeMeal)scene.add(homeMeal.group);
   const bedroomScene=manifest.layout.bedroom?buildBedroom(THREE):null;
+  const recordScene=manifest.layout.recordShop?buildRecordShop(THREE):null;
+  const recordAudio=recordScene?createRecordAudio():null;
+  if(recordScene)scene.add(recordScene.group);
+  let recordStarting=false,recordVersion=0,recordFrame=null,recordReceipt=null,recordLast=null,recordLens=false;
+  function stopRecord(){
+    if(!recordStarting&&!recordFrame&&!recordReceipt)return;
+    recordVersion++;recordStarting=false;recordFrame=null;recordReceipt=null;recordLens=false;recordAudio?.stop();
+  }
+  function canPlayRecord(snapshot=world.snapshot()){
+    return !closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&recordReady(snapshot)&&
+      !renderer.getContext().isContextLost();
+  }
+  async function startRecord(track){
+    if(!recordAudio||!knownRecord(track)||recordStarting||recordFrame||recordReceipt||!canPlayRecord())return false;
+    const rev=++recordVersion;recordStarting=true;
+    const started=await recordAudio.start(track,()=>rev===recordVersion&&canPlayRecord());
+    if(rev!==recordVersion)return false;
+    recordStarting=false;
+    if(!started||!canPlayRecord()){recordAudio.stop();return false;}
+    recordFrame=recordAudio.clock();recordLens=!!recordFrame;return !!recordFrame;
+  }
   const cornerShop=manifest.layout.cornerShop?buildCornerShop(THREE):null;
   if(cornerShop)scene.add(cornerShop.group,cornerShop.homeSnack);
   if(bedroomScene){scene.add(bedroomScene.group);bedroomScene.set(bedroom.cabinet);}
@@ -179,6 +203,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     sky.uniforms.haze.value.copy(scene.fog.color);
     promenade?.frame(pose,dt,activeTone.water,scene.fog.color);
     readingRoom?.frame({player:pose});homeMeal?.frame(pose);cornerShop?.frame(pose);
+    if(recordScene){
+      if((recordStarting||recordFrame||recordReceipt)&&!canPlayRecord(snapshot))stopRecord();
+      if(recordFrame&&!recordReceipt){
+        const frame=recordAudio.clock();
+        if(frame)recordFrame=frame;else stopRecord();
+      }
+      recordScene.frame(snapshot?.player??pose,recordFrame,recordLast);
+    }
     if(bedroomScene){
       decor.step(bedroom,snapshot,inBedroom(pose)&&!rest.busy('player'),dt);
       const d=decor.status();decorFrame=d?.id??null;
@@ -246,6 +278,11 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     onEvent(e);
   };
   const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,frameTheatre(lens,snapshot){
+    if(recordScene&&recordLens&&recordFrame&&recordReady(snapshot)){
+      // Wide angle inside the shop, with the two mats and the moving
+      // turntable in frame. The ordinary orbit/zoom controls take over.
+      lens.position.set(-48.76,2.20,36.42);lens.lookAt(-46.55,1.02,38.95);return true;
+    }
     if(lostScene&&lostLens&&lostReady&&lostScene.lens(lens,snapshot,lostRoom.status()))return true;
     if(decorLens&&decorFrame&&bedroomScene){bedroomScene.lens(lens);return true;}
     if(curtainLens&&bedroomScene&&windowReady(snapshot)&&(curtainFrame!==null||performance.now()<curtainUntil)){
@@ -291,7 +328,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(recovering||contextLost)return false;
     if(cmd&&(['move','follow','halt'].includes(cmd.type)||
        cmd.type==='drive'&&Math.hypot(cmd.x,cmd.z)>.01)){
-      view.swatchPreview(null);
+      view.swatchPreview(null);stopRecord();
       if(role==='player'||lostRoom.status().open)lostAction('cancel');
       if(role==='player')cancelBedroomActions();
       if(homeMeal)view.cancelHomeMeal();
@@ -340,6 +377,9 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         residents.update(world.snapshot().player,residentChunks,dt);
       }
       decorFrame=curtainFrame=null;view.frame(dt);
+      if(recordFrame?.finished&&!recordReceipt&&canPlayRecord()){
+        recordReceipt={track:recordFrame.track};recordAudio.stop();
+      }
       if(recovering&&!renderer.getContext().isContextLost()&&view.status().ready){
         recovering=false;
         onViewState('ready');
@@ -423,14 +463,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   function stop(){cancelAnimationFrame(raf);last=0;}
   function setPaused(value){
-    if(closed)return;paused=!!value;if(paused){cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
+    if(closed)return;paused=!!value;if(paused){stopRecord();cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
   function lost(e){
     e.preventDefault();
     if(closed||contextLost)return;
-    contextLost=recovering=true;stop();
+    contextLost=recovering=true;stop();stopRecord();
     cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();
     clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);
     view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);
@@ -447,7 +487,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   const observer=new ResizeObserver(resize);
   function dispose(){
-    if(closed)return;closed=true;photoTask?.abort();stop();observer.disconnect();
+    if(closed)return;closed=true;photoTask?.abort();stop();recordAudio?.dispose();recordScene?.dispose();observer.disconnect();
     document.removeEventListener("visibilitychange",visibility);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
@@ -459,7 +499,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command,beginDecor(){
+    return {command,startRecord,stopRecord,setLastRecord(key){recordLast=knownRecord(key)?key:null;},beginDecor(){
       if(!bedroomScene||curtain.state()||!decor.start(bedroom,world.snapshot(),!closed&&!paused&&!contextLost&&!rest.busy('player')))return false;
       decorLens=true;return true;
     },cancelDecor,beginCurtain(){
@@ -469,7 +509,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       const keep=curtainLens;
       if(!setBedroom(record))return false;
       if(keep){curtainLens=true;curtainUntil=performance.now()+1600;}return true;
-    },lostAction,lostCount:n=>{lostLens=false;return lostRoom.set(n);},swatchPreview:view.swatchPreview,captureSwatch(side){return takePhoto(view.swatchFrame(side));},setUniformColor:view.setUniformColor,routeMeters:world.routeMeters,followCourseCompanion:view.followCourseCompanion,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit(...q){theatreLens=lostLens=decorLens=curtainLens=false;view.orbit(...q);},zoom(...q){theatreLens=lostLens=decorLens=curtainLens=false;view.zoom(...q);},inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),recovering,theatre:theatre.status(),lostRoom:!!lostScene,lostReady,lostState:lostRoom.status(),homeReady:!!readingRoom,mealReady:!!homeMeal,bedroomReady:!!bedroomScene,decoration:decor.status(),curtain:curtain.state(),cornerShopReady:!!cornerShop,resting:rest.complete(),restBusy:{player:rest.busy("player"),companion:rest.busy("companion")},residents:residents?.loaded()??[]}),armTheatre(on){theatreLens=on===true;theatre.arm(on);},setStreetPlates:state=>streetPlates?.set(state),setBedroom,beginHomeMeal,cancelHomeMeal:view.cancelHomeMeal,setHomeMeal:r=>homeMeal?.set(r),setCornerShop:record=>cornerShop?.set(record),bedroomToggle,setHomeLamp:on=>readingRoom?.set(on),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    },lostAction,lostCount:n=>{lostLens=false;return lostRoom.set(n);},swatchPreview:view.swatchPreview,captureSwatch(side){return takePhoto(view.swatchFrame(side));},setUniformColor:view.setUniformColor,routeMeters:world.routeMeters,followCourseCompanion:view.followCourseCompanion,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit(...q){theatreLens=lostLens=decorLens=curtainLens=recordLens=false;view.orbit(...q);},zoom(...q){theatreLens=lostLens=decorLens=curtainLens=recordLens=false;view.zoom(...q);},inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),recovering,theatre:theatre.status(),lostRoom:!!lostScene,lostReady,lostState:lostRoom.status(),homeReady:!!readingRoom,mealReady:!!homeMeal,bedroomReady:!!bedroomScene,decoration:decor.status(),curtain:curtain.state(),cornerShopReady:!!cornerShop,recordShopReady:!!recordScene,recordSound:{busy:!recordReceipt&&(recordStarting||!!recordFrame),track:recordFrame?.track,receipt:recordReceipt},resting:rest.complete(),restBusy:{player:rest.busy("player"),companion:rest.busy("companion")},residents:residents?.loaded()??[]}),armTheatre(on){theatreLens=on===true;theatre.arm(on);},setStreetPlates:state=>streetPlates?.set(state),setBedroom,beginHomeMeal,cancelHomeMeal:view.cancelHomeMeal,setHomeMeal:r=>homeMeal?.set(r),setCornerShop:record=>cornerShop?.set(record),bedroomToggle,setHomeLamp:on=>readingRoom?.set(on),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }
 

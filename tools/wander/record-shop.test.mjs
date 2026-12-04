@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {RECORD as R,RECORD_KEY,RECORD_TRACKS,readRecord,recordLayout,recordReady,recordExitStep,saveRecord} from './record-shop.mjs';
+import {createRecordAudio} from './record-audio.mjs';
+
+const at=p=>({...p,moving:false,target:null});
+const ready={player:at(R.points.deck),companion:at(R.points.guest)};
+test('two independent physical standing positions required; durable receipts consolidate distinct listens',()=>{
+ const data=new Map(),store={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ assert(recordReady(ready));
+ assert.equal(recordReady({...ready,companion:ready.player}),false);
+ assert.equal(saveRecord(store,{track:'glow'},ready,false),null);
+ assert.equal(saveRecord(store,{track:'glow'},{...ready,player:{...ready.player,moving:true}},true),null);
+ assert.deepEqual(saveRecord(store,{track:'glow'},ready,true),{version:1,heard:1,last:'glow'});
+ assert.deepEqual(saveRecord(store,{track:'glow'},ready,true),{version:1,heard:1,last:'glow'});
+ assert.deepEqual(saveRecord(store,{track:'train'},ready,true),{version:1,heard:3,last:'train'});
+ assert.deepEqual(readRecord(data.get(RECORD_KEY)),{version:1,heard:3,last:'train'});
+ assert.throws(()=>saveRecord({...store,setItem(){throw Error('quota');}},{track:'glow'},ready,true),/quota/);
+ assert.equal(readRecord(data.get(RECORD_KEY)).last,'train');
+ data.set(RECORD_KEY,'corrupt');
+ assert.equal(saveRecord(store,{track:'train'},ready,true),null);
+ assert.equal(data.get(RECORD_KEY),'corrupt');
+});
+
+test('the new layout only joins an eligible promenade, preserves its graph, and adds one physical doorway',()=>{
+ const old={riverWalk:true,nodes:[{id:'river_turn',x:-46.7,y:.05,z:34},{id:'passer',x:-42,y:.05,z:36}],
+  edges:[['river_turn','passer']],terrain:{walkable:[[-51,-39,31,42.5]]},chunks:[{id:'tea_outside',url:'models/tea-outside.glb'}]};
+ const next=recordLayout(old);
+ assert.equal(next.recordShop,true);assert.deepEqual(next.edges[0],old.edges[0]);
+ assert.equal(next.edges.filter(p=>p.includes(R.points.door.id)).length,2);
+ assert.equal(recordLayout(next),next);
+ const wrong={...old,riverWalk:false};assert.equal(recordLayout(wrong),wrong);
+ const incumbent={...old,nodes:[...old.nodes,{id:'through',x:-46.88,y:.05,z:41}],edges:[...old.edges,['river_turn','through']]};
+ assert.equal(recordLayout(incumbent),incumbent,'do not obstruct a pre-existing route');
+});
+const param=()=>({setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
+test('audio is lazy; a suspended or canceled play does not yield a completed clock',async()=>{
+ let made=0,instance,resume,sent=0,disconnected=0;
+ class Context {
+  constructor(){instance=this;made++;this.state='suspended';this.currentTime=1;}
+  resume(){return new Promise(r=>{resume=()=>{this.state='running';r();};});}
+  createGain(){return {gain:param(),connect(){},disconnect(){disconnected++;}};}
+  createOscillator(){return {frequency:{},connect(){},start(){sent++;},stop(){},disconnect(){}};}
+  close(){this.state='closed';}
+ }
+ const player=createRecordAudio({Context});
+ assert.equal(made,0);
+ assert.equal(await player.start('glow',()=>false),false);
+ assert.equal(made,0);
+ const pending=player.start('glow',()=>true);player.stop();resume();
+ assert.equal(await pending,false);assert.equal(sent,0);
+ assert.equal(await player.start('train',()=>true),true);
+ assert.equal(sent,28);assert.equal(player.clock().finished,false);
+ instance.currentTime+=RECORD_TRACKS.train.beat*16+.6;
+ assert.equal(player.clock().finished,true);
+ instance.state='suspended';assert.equal(player.clock(),null);assert(disconnected>1);
+ player.dispose();assert.equal(instance.state,'closed');
+});
+
+test('slow forward progress keeps the first exit; the arrival gait frame does not abort the second',()=>{
+ const q=R.points,p=at(q.deck),end=at(q.mateExit),moving={...at(q.guest),node:q.guest.id,target:end.id,moving:true};
+ const plan={x:p.x,z:p.z,cx:moving.x,cz:moving.z,time:0};
+ const step=(c,t,init=plan)=>recordExitStep(init,{player:p,companion:c},t);
+ assert.equal(step({...moving,z:moving.z-.2},14000).state,'wait');
+ assert.equal(step(moving,8100).state,'blocked');
+ assert.equal(step({...end,node:end.id,moving:true},9100).state,'wait');
+ assert.equal(step({...end,node:end.id,moving:false},9400).state,'walk');
+ assert.equal(step({...end,x:end.x+.8,node:end.id,moving:false},9400).state,'blocked');
+});

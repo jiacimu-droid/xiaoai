@@ -40,6 +40,8 @@ function chunkDistance2(bounds,point){
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
+import {RECORD,inRecordShop} from './record-shop.mjs';
+
 export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},frameTheatre=()=>false,bedroomRest=null,homeMeal=null,roomCamera=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
   if(!THREE||!renderer||!scene||!camera||!loader||!world)throw new Error("Missing renderer dependency");
   if(!manifest?.actors?.player||!manifest?.actors?.companion)throw new Error("Two character assets are required");
@@ -555,8 +557,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       p.x>zone[0]&&p.x<zone[1]&&p.z>zone[2]&&p.z<zone[3]);
     const bedroom=manifest.layout.bedroom&&inBedroom(p,-.035);
     const shop=manifest.layout.cornerShop&&inShop(p,-.035);
-    const hut=manifest.layout.riverHome&&inHome(p,.07)||bedroom||shop;
-    const hutBox=shop?SHOP:bedroom?BEDROOM:HOME;
+    const recordRoom=manifest.layout.recordShop&&inRecordShop(p,-.037);
+    const hut=manifest.layout.riverHome&&inHome(p,.07)||bedroom||shop||recordRoom;
+    const hutBox=recordRoom?RECORD:shop?SHOP:bedroom?BEDROOM:HOME;
     const pitch=hut?Math.min(cameraPitch,.26):indoors?Math.min(cameraPitch,inTea?.29:.36):cameraPitch;
     const distance=hut?Math.min(cameraDistance,2.38):indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
     let tx=p.x+Math.sin(cameraYaw)*Math.cos(pitch)*distance;
@@ -595,13 +598,19 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
       tx=clamp(tx,hutBox.west+.20,hutBox.east-.20);
       tz=clamp(tz,hutBox.south+.20,hutBox.north-.20);
-      ty=clamp(ty,1.43,HOME.ceiling-.24);
-      if(!(shop?inShop:bedroom?inBedroom:inHome)({x:camera.position.x,z:camera.position.z,y:HOME.floor},.19))blend=1;
+      ty=clamp(ty,1.43,(recordRoom?RECORD.ceiling:HOME.ceiling)-.24);
+      if(!(recordRoom?inRecordShop:shop?inShop:bedroom?inBedroom:inHome)({x:camera.position.x,z:camera.position.z,y:HOME.floor},.19))blend=1;
     }else if(manifest.layout.riverHome&&p.x<HOME.west+.07&&p.x>HOME.west-3.1&&
       p.z>HOME.doorSouth-.36&&p.z<HOME.doorNorth+.36){
       // Do not ease through the bookcase wall when exiting the actual door.
       tx=Math.min(tx,HOME.west-.22);
       if(camera.position.x>HOME.west-.18)blend=1;
+    }
+    if(!recordRoom&&manifest.layout.recordShop&&p.z<RECORD.south&&p.z>RECORD.south-3.2&&
+      p.x>RECORD.west-.37&&p.x<RECORD.east+.37){
+      // Stay on the street side of the real glazing on approach and exit.
+      tz=Math.min(tz,RECORD.south-.96);
+      if(camera.position.z>RECORD.south-.89)blend=1;
     }
     const localCam=roomCamera&&room?.status==='loaded'&&
       p.x>134&&p.x<148&&p.z>15&&p.z<26&&p.y<.8;
