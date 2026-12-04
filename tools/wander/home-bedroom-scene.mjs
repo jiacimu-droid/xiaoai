@@ -1,0 +1,71 @@
+import {BEDROOM as B,inBedroom} from './home-bedroom.mjs';
+import {inHome} from './home-room.mjs';
+
+export function buildBedroom(T){
+ const group=new T.Group(),roof=new T.Group(),cabinet=new T.Group();
+ group.name='RiverBedroom';roof.name='BedroomRoof';cabinet.name='MoveableBedsideCabinet';group.add(roof,cabinet);
+ const box=new T.BoxGeometry(1,1,1),soft=new T.SphereGeometry(.5,16,8),mats=[];
+ const mat=(color,e={})=>{const m=new T.MeshStandardMaterial({color,roughness:.82,...e});mats.push(m);return m;};
+ const oak=mat(0x9a7354),walnut=mat(0x5a4135),larch=mat(0xc9a48d),white=mat(0xe4d8c6),
+  indigo=mat(0x3f6373),sage=mat(0x7e9480),thread=mat(0xd5c4a0),rust=mat(0x9d5a50),
+  roofColor=mat(0x48595c),screen=mat(0xe2cca9,{emissive:0xcd994c,emissiveIntensity:.13}),
+  brass=mat(0xbc995d),leaf=mat(0x638b63),wool=mat(0x7a6a5e),paper=mat(0xf1d9af,{emissive:0xffcf8c,emissiveIntensity:.12});
+ const paints=[oak,larch,mat(0xb69677)];
+ function part(m,x,y,z,sx,sy,sz,parent=group,geometry=box){
+  const o=new T.Mesh(geometry,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);parent.add(o);return o;
+ }
+ const rectangle=(m,a,b,c,d,lo,hi,parent=group)=>part(m,(a+b)/2,(lo+hi)/2,(c+d)/2,b-a,hi-lo,d-c,parent);
+ const {west:w,east:e,south:s,north:n,floor:y,wall:t}=B,mx=(w+e)/2,mz=(s+n)/2,ceiling=2.5;
+ rectangle(walnut,w-.07,e+.07,s-.05,n+.05,y-.22,y-.014);
+ for(let k=0;k<18;k++){
+  const from=w+(e-w)*k/18,to=w+(e-w)*(k+1)/18;
+  rectangle(paints[k%3],from+.001,to-.001,s,n,y-.013,y);
+ }
+ for(const x of [w+.21,e-.27])for(const z of [s+.30,n-.30])
+  part(walnut,x,-.68,z,.27,1.23,.27);
+ for(const z of [s,n-t]){
+  rectangle(white,w,e,z,z+t,y,ceiling);
+  part(walnut,mx,y+.56,z+t/2,e-w,.065,t+.028);
+  part(oak,mx,y+.26,z+t/2,e-w,.48,t+.012);
+ }
+ rectangle(white,e-t,e,s,n,y,.94);
+ rectangle(white,e-t,e,s,n,2.07,ceiling);
+ rectangle(white,e-t,e,s,s+.72,.94,2.07);rectangle(white,e-t,e,n-.72,n,.94,2.07);
+ part(screen,e-t*.56,1.51,mz,.057,1.135,n-s-1.44);
+ for(let i=0;i<9;i++)part(walnut,e-t-.012,1.51,s+.72+i*(n-s-1.44)/8,.063,1.16,.025);
+ for(const hy of [.94,1.32,1.70,2.08])part(walnut,e-t-.012,hy,mz,.063,.033,n-s-1.40);
+ for(const z of [s+.06,n-.06])for(const x of [w+.06,e-.06])part(walnut,x,1.25,z,.16,2.50,.16);
+ for(const sign of [-1,1]){
+  const o=part(roofColor,mx,2.75,mz+sign*(n-s)*.27,e-w+.28,.13,(n-s)*.60,roof);
+  o.rotation.x=sign*.20;
+ }
+ for(const [a,b,c,d] of [B.footSouth,B.footNorth]){
+  const bx=(a+b)/2,bz=(c+d)/2,color=c===B.footSouth[2]?indigo:sage;
+  rectangle(walnut,a,b,c,d,.22,.35);
+  for(const x of [a+.13,b-.13])for(const z of [c+.11,d-.11])part(walnut,x,.14,z,.16,.21,.15);
+  rectangle(white,a+.08,b-.07,c+.055,d-.055,.34,B.bedTop);
+  part(oak,b-.035,.60,bz,.14,.64,d-c+.03);
+  part(white,b-.32,B.bedTop+.052,bz,.47,.14,d-c-.26,group,soft);
+  rectangle(color,a+.11,b-.62,c+.065,d-.065,B.bedTop-.008,B.bedTop+.025);
+  for(const x of [a+.22,a+.29,b-.72])part(thread,x,B.bedTop+.027,bz,.014,.006,d-c-.14);
+  for(const z of [c+.074,d-.074])part(color,bx-.22,B.bedTop-.046,z,b-a-.56,.13,.036);
+ }
+ part(wool,-37.42,y+.007,10.45,1.83,.012,1.17);
+ for(const z of [9.94,10.96])part(thread,-37.42,y+.014,z,1.81,.005,.034);
+ for(const x of [-38.27,-36.57])part(thread,x,y+.015,10.45,.038,.006,1.12);
+ // A real chest with a drawer and a little paper lamp; one object, two legal positions.
+ part(walnut,0,.31,0,.51,.45,.44,cabinet);part(oak,0,.552,0,.57,.065,.48,cabinet);
+ for(const x of [-.194,.194])for(const z of [-.18,.18])part(walnut,x,.085,z,.08,.12,.083,cabinet);
+ part(larch,-.254,.41,0,.021,.16,.36,cabinet);part(larch,-.254,.23,0,.021,.16,.36,cabinet);
+ for(const h of [.23,.41])part(brass,-.276,h,0,.033,.030,.11,cabinet);
+ part(walnut,0,.607,0,.20,.035,.18,cabinet);part(paper,0,.746,0,.23,.25,.22,cabinet,soft);
+ for(const z of [-.098,.098])part(walnut,0,.748,z,.012,.26,.011,cabinet);
+ const glow=new T.PointLight(0xffcb91,.7,2.25,2);glow.position.set(-.07,.82,0);cabinet.add(glow);
+ function set(slot){const area=B.slots[slot];if(area)cabinet.position.set((area[0]+area[1])/2,0,(area[2]+area[3])/2);}
+ set('south');
+ return {group,set,frame(player){
+  group.visible=player.x>-57&&player.x<-27&&player.z>-1&&player.z<27;
+  roof.visible=!(inBedroom(player,.02)||inHome(player,.02));
+  glow.visible=group.visible&&inBedroom(player,.02);
+ },dispose(){group.removeFromParent();box.dispose();soft.dispose();mats.forEach(m=>m.dispose());}};
+}

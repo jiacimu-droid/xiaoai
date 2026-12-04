@@ -1,3 +1,5 @@
+import {BEDROOM,inBedroom} from './home-bedroom.mjs';
+import {fitBedroomAvatar,poseBedroomRest} from './home-bed-pose.mjs';
 import {createUniformColors} from './uniform-colors.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {bindParcelGrip} from './parcel-grip.mjs';
@@ -32,7 +34,7 @@ function chunkDistance2(bounds,point){
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
-export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},frameTheatre=()=>false,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
+export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},frameTheatre=()=>false,bedroomRest=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
   if(!THREE||!renderer||!scene||!camera||!loader||!world)throw new Error("Missing renderer dependency");
   if(!manifest?.actors?.player||!manifest?.actors?.companion)throw new Error("Two character assets are required");
   const validUrl=url=>typeof url==="string"&&/^[A-Za-z0-9_./-]+\.glb$/i.test(url)&&!url.startsWith("/")&&!url.split("/").some(p=>p===".."||p==="."||p==="");
@@ -217,8 +219,15 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       actors.set(role,{root,role,mixer,actions,uniformColor:role==='player'?createUniformColors(root,config):null,calibratedGait:!!gait,grip:bindParcelGrip(THREE,root),state:null,yawOffset:config.yawOffset??0,arms:config.customAvatar?null:bindHoldingArms(root,role),legs:!config.customAvatar&&(legPose||seatMap)?bindWalkingLegs(root,role):null});
     }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
   }
+  function fitHomeBed(role){
+    const a=actors.get(role);
+    if(!a||!bedroomRest)return false;
+    a.bedFit=fitBedroomAvatar(THREE,a.root,a.yawOffset,role);
+    return !!a.bedFit;
+  }
   function syncActor(role,pose,dt,facing,dropGoal=0,seat={kind:"idle",fold:0},paired=false){
     const a=actors.get(role);if(!a)return;
+    if(a.beforeBedroom!==undefined){a.root.rotation.set(0,a.beforeBedroom,0);delete a.beforeBedroom;}
     if(seat.kind==="seated"&&a.seatAtRest)return;
     a.seatOverlay?.restore();a.seatOverlay=null;
     a.seatAtRest=seat.kind==="seated";
@@ -257,7 +266,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       a.gaitRate=(a.gaitRate??1)+(rate-(a.gaitRate??1))*(1-Math.exp(-dt*14));
       a.actions.get(state).setEffectiveTimeScale(a.gaitRate);
     }else a.gaitRate=1;
-    a.mixer.update(dt);
+    if(!bedroomRest?.amount(role))a.mixer.update(dt);
   }
   function applyTeaPicture(rec){
     if(!teaPicture||!rec?.teaFrame||rec.displayed===teaPicture||rec.loadingPicture===teaPicture)return;
@@ -408,7 +417,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(closed||!ready)return;
     const dt=Number.isFinite(seconds)?Math.min(Math.max(0,seconds),.1):0;
     time+=dt;world.tick(dt);
-    const snap=world.snapshot();
+    const snap=world.snapshot();bedroomRest?.step(snap,dt);
     handPose?.clearFrame();legPose?.clearFrame();
     const station=stations[handMode],pair=world.pairStatus?.()??{kind:"idle"};
     if(handPhase==="walking"&&pair.kind!=="walking"){
@@ -427,6 +436,13 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(cupRun&&seat.kind!=="seated")cancelTeaCups();
     syncActor("player",snap.player,dt,activeHands?station.yaw:null,sink,seat);
     syncActor("companion",snap.companion,dt,activeHands?station.yaw:null,sink,seat,handPhase==="walking");
+    if(bedroomRest)for(const role of ['player','companion']){
+      const amount=bedroomRest.amount(role),a=actors.get(role);
+      if(amount>0&&a?.bedFit){
+        a.beforeBedroom=a.root.rotation.y;
+        poseBedroomRest(THREE,a,snap[role],amount);
+      }
+    }
     const movingCups=!!cupRun;
     if(cupRun){
       const back=cupRun.direction;
@@ -474,7 +490,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const eastDoor=east&&p.x>149.5&&p.x<154.9&&p.z>20.8&&p.z<24.8;
     const indoors=room?.cameraSolids?.length&&(eastDoor||Array.isArray(zone)&&zone.length===4&&zone.every(Number.isFinite)&&
       p.x>zone[0]&&p.x<zone[1]&&p.z>zone[2]&&p.z<zone[3]);
-    const hut=manifest.layout.riverHome&&inHome(p,.07);
+    const bedroom=manifest.layout.bedroom&&inBedroom(p,-.035);
+    const hut=manifest.layout.riverHome&&inHome(p,.07)||bedroom;
+    const hutBox=bedroom?BEDROOM:HOME;
     const pitch=hut?Math.min(cameraPitch,.26):indoors?Math.min(cameraPitch,inTea?.29:.36):cameraPitch;
     const distance=hut?Math.min(cameraDistance,2.38):indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
     let tx=p.x+Math.sin(cameraYaw)*Math.cos(pitch)*distance;
@@ -511,10 +529,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     if(hut){
       const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-      tx=clamp(tx,HOME.west+.20,HOME.east-.20);
-      tz=clamp(tz,HOME.south+.20,HOME.north-.20);
+      tx=clamp(tx,hutBox.west+.20,hutBox.east-.20);
+      tz=clamp(tz,hutBox.south+.20,hutBox.north-.20);
       ty=clamp(ty,1.43,HOME.ceiling-.24);
-      if(!inHome({x:camera.position.x,z:camera.position.z,y:HOME.floor},.19))blend=1;
+      if(!(bedroom?inBedroom:inHome)({x:camera.position.x,z:camera.position.z,y:HOME.floor},.19))blend=1;
     }else if(manifest.layout.riverHome&&p.x<HOME.west+.07&&p.x>HOME.west-3.1&&
       p.z>HOME.doorSouth-.36&&p.z<HOME.doorNorth+.36){
       // Do not ease through the bookcase wall when exiting the actual door.
@@ -614,6 +632,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         readingActor=actors.get('player')?.root;
       }
     }
+    if(bedroom&&bedroomRest&&(bedroomRest.busy('player')||bedroomRest.busy('companion'))){
+      camera.position.set(-38.66,2.14,10.48);
+      camera.lookAt(-36.50,.56,10.42);readingActor=null;
+    }
     if(frameTheatre(camera,snap))readingActor=null;
     if(!readingActor)renderer.render(scene,camera);
     else{
@@ -692,7 +714,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
   const parcelGrip=(role,target)=>actors.get(role)?.grip?.(target)===true;
-  return {start,frame,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,parcelGrip,followCourseCompanion,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,fitHomeBed,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,parcelGrip,followCourseCompanion,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }
 
 

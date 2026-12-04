@@ -1,3 +1,5 @@
+import {bedroomLayout} from '../../wander/home-bedroom.mjs';
+import {mountBedroom} from '../../wander/home-bedroom-ui.mjs';
 import {mountRiverTheatre} from '../../wander/river-theatre-ui.mjs';
 import {mountGameConversations} from '../../wander/game-conversations.mjs';
 import {mountUniformColors} from '../../wander/uniform-colors.mjs';
@@ -54,7 +56,7 @@ const storyKey='wander-pocket-letter-v1';
 let save={};try{save=JSON.parse(localStorage.getItem(storyKey)||'{}')||{};}catch{}
 let actor='player',running=false,lighting='amber';
 try{lighting=savedLight(localStorage.getItem(lightKey));}catch{}
-const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).then(m=>withStreetErrand(withResidents({...m,layout:homeLayout(riverLayout(m.layout))}))).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
+const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).then(m=>withStreetErrand(withResidents({...m,layout:bedroomLayout(homeLayout(riverLayout(m.layout)))}))).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
@@ -1298,6 +1300,15 @@ if(config)try{
    if(role==='companion')invalidateCompanion();return runtime.command(role,{type:'move',node:id});
   },
  }):null;
+ const bedroomUI=mountBedroom(document,{
+  runtime,notice:roleNotice,
+  walk(role,id){
+   stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);metroIntent=false;
+   if(role==='companion')invalidateCompanion();
+   else if(runtime.snapshot().companionMode==='follow')runtime.command('companion',{type:'wait'});
+   return runtime.command(role,{type:'move',node:id,requireClear:true});
+  },
+ });
  const outfits=mountUniformColors(document,runtime);
  const conversations=window.WanderRoleNative?mountGameConversations(document,{native,session,stopDrive}):null;
  const talkPartner=document.createElement('button');talkPartner.type='button';talkPartner.textContent='和同伴聊天';
@@ -1692,9 +1703,10 @@ if(config)try{
   houseUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!theatreUI.active()});
   residentUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet});
   streetUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet});
-  const optionalGoal=theatreUI.goal()??streetUI?.goal()??houseUI?.goal();
+  bedroomUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen&&!theatreUI.active()});
+  const optionalGoal=bedroomUI?.goal()??theatreUI.goal()??streetUI?.goal()??houseUI?.goal();
   if(optionalGoal)$('#goal').textContent=optionalGoal;
-  runtime.mark(sitting||$('#chrome').classList.contains('clean')?null:arcadeOn?(av?null:!ag.playerAt?arcade.player:!ag.partnerAt?arcade.companion:null):theatreUI.marker()??streetUI?.marker()??houseUI?.marker()??tofuUI?.marker()??orienteerUI?.marker()??parcelUI?.marker()??teaMark??eastMark??metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
+  runtime.mark(sitting||$('#chrome').classList.contains('clean')?null:arcadeOn?(av?null:!ag.playerAt?arcade.player:!ag.partnerAt?arcade.companion:null):bedroomUI?.marker()??theatreUI.marker()??streetUI?.marker()??houseUI?.marker()??tofuUI?.marker()??orienteerUI?.marker()??parcelUI?.marker()??teaMark??eastMark??metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
     posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(guideState?.node??part?.node)));
   document.body.dataset.chapter=String(part?.index??-1);
   $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';

@@ -70,7 +70,7 @@ export function createWalkSurface(terrain, permitted=()=>true) {
 // Wander shared simulation v0.1 — engine-independent, metres, Y-up.
 // Input: exported navigation graph and GLB chunk bounds. No placeholder geometry.
 // The renderer and each app's AI adapter must call this module; not an app entry point.
-export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=null}={}) {
+export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=null,extraPermit=()=>true}={}) {
   const finite = Number.isFinite;
   const box=b=>Array.isArray(b)&&b.length===4&&b.every(finite)&&b[0]<b[1]&&b[2]<b[3];
   const arcadeGate=box(layout.arcadeGate)?layout.arcadeGate:null;
@@ -128,7 +128,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   // Free motion only on authored ground footprints; buildings and map borders
   // block the capsule. Discrete substeps prevent tunnelling even off the path graph.
-  const {walkable,allowed,clearLine,heightAt}=createWalkSurface(layout.terrain,(x,z)=>!locked(x,z));
+  const {walkable,allowed,clearLine,heightAt}=createWalkSurface(layout.terrain,(x,z)=>!locked(x,z)&&extraPermit(x,z));
   function nearestReachable(a){
     let best=null, dist=Infinity;
     for(const n of nodes.values()){const d=distance(a,n);if(d<dist&&clearLine(a,n)){best=n;dist=d;}}

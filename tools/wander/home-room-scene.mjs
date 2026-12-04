@@ -1,6 +1,7 @@
 import {HOME,inHome} from './home-room.mjs';
+import {BEDROOM,inBedroom} from './home-bedroom.mjs';
 
-export function buildHomeRoom(T){
+export function buildHomeRoom(T,bedroom=false){
  const h=HOME,w=h.west,e=h.east,s=h.south,n=h.north,y=h.floor,midX=(w+e)/2,midZ=(s+n)/2;
  const group=new T.Group(),roof=new T.Group(),body=new T.Group();
  group.name='RiverReadingRoom';roof.name='HutRoof';body.name='HutInterior';group.add(body,roof);
@@ -63,6 +64,13 @@ export function buildHomeRoom(T){
   part(copper,w-.125,y+1.96,a,.131,.047,.131,{g:cylinder});
  }
  for(const z of [s,n-h.wall])block(lime,w,e,z,z+h.wall,y,y+h.ceiling);
+ if(bedroom){
+  const a=BEDROOM.doorSouth,b=BEDROOM.doorNorth;
+  block(lime,e-h.wall,e,s,a,y,y+h.ceiling);block(lime,e-h.wall,e,b,n,y,y+h.ceiling);
+  block(oak,e-h.wall,e,a,b,y+2.15,y+h.ceiling);
+  for(const z of [a,b])part(oakDark,e-h.wall+.05,y+1.07,z,.18,2.14,.071);
+  part(oakDust,e-h.wall*.45,y+.013,(a+b)/2,.21,.026,b-a-.075);
+ }else{
  block(lime,e-h.wall,e,s,n,y,y+.83);
  block(lime,e-h.wall,e,s,n,y+2.02,y+h.ceiling);
  for(const [a,b] of [[s,9.43],[11.75,n]])block(lime,e-h.wall,e,a,b,y+.82,y+2.035);
@@ -70,6 +78,7 @@ export function buildHomeRoom(T){
  block(paper,e-h.wall+.027,e-.035,9.45,11.73,y+.85,y+1.98);
  for(let i=0;i<=7;i++)part(oakDark,e-h.wall+.013,y+1.42,9.47+i*.32,.046,1.18,.028);
  for(const level of [.86,1.22,1.59,1.99])part(oakDark,e-h.wall+.015,y+level,10.59,.05,.038,2.31);
+ }
  for(const z of [s+.20,n-.20])for(const x of [w+.12,e-.12])
   part(oakDark,x,y+1.245,z,.18,2.49,.18);
  for(const z of [s+h.wall/2,n-h.wall/2]){
@@ -163,7 +172,7 @@ export function buildHomeRoom(T){
   setTicket(displayed){ticketGroup.visible=displayed===true;},
   frame(view){
    const p=view.player,near=p.x>-59&&p.x<-29&&p.z>-.6&&p.z<24;
-   group.visible=near;const inside=inHome(p,.07);roof.visible=!inside;
+   group.visible=near;const inside=inHome(p,.07);roof.visible=!(inside||bedroom&&inBedroom(p,.03));
    light.visible=near&&inside;light.intensity=light.visible&&lit?4.2:0;
   },dispose(){group.removeFromParent();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
    for(const g of resources)g.dispose();for(const m of mats)m.dispose();},
