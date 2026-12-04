@@ -210,3 +210,26 @@ test('a tea visit cannot authorize sitting; a separate foreground seat invitatio
  next='wait';assert.equal((await send()).actionId,'wait');
  assert.equal(calls,3);
 });
+
+test('sharing tea requires distinct actual seat facts and a separate foreground role choice',async()=>{
+ let result,calls=0,next='teacup',facts;
+ const ctx={APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  window:{PhoneNative:{postMessage(m){result=JSON.parse(m).result;}}},DB:{},chars:[{id:'one',name:'A'}],
+  activeApi:()=>({}),buildSys:()=>'same character',AbortController,setTimeout,clearTimeout,
+  async sendChatRaw(_cfg,m){calls++;facts=JSON.parse(m[1].content);return JSON.stringify({actionId:next,speech:'可以喝茶'});}};
+ vm.runInNewContext(code,ctx);
+ const player={node:'tea_player_pad_ready',x:-45.27,z:-1.44},companion={node:'tea_companion_pad_ready',x:-43.31,z:-1.45};
+ const req={type:'choose',interaction:'tea',teaPhase:'cup',role:'one',session,portId,voiceForeground:true,stage:2,chapter:4,player,companion,options:[{id:'wait'},{id:'teacup'}]};
+ const send=async edits=>{await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...req,...edits}));return result;};
+ for(const bad of [{player:companion},{teaPhase:'seat'},{companion:{...companion,x:-43.48}},{voiceForeground:false}]){
+  assert.ok((await send(bad)).error);
+ }
+ assert.equal(calls,0);
+ assert.equal((await send()).actionId,'teacup');
+ assert.match(facts.interaction,/坐在茶桌两侧/);
+ assert.equal(result.voiceReceipt,ticket);
+ assert.equal(result.receipt,undefined);
+ next='teaseat';assert.match((await send()).error,/可用/);
+ next='wait';assert.equal((await send()).actionId,'wait');
+ assert.equal(calls,3);
+});

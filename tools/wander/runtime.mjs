@@ -132,7 +132,40 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   const markerMaterial=new THREE.MeshBasicMaterial({color:0xffc77c,transparent:true,opacity:.82});
   const marker=new THREE.Mesh(markerGeometry,markerMaterial);
   marker.rotation.x=-Math.PI/2;marker.visible=false;scene.add(marker);
-  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent,frameLighting,hasShadows:shadows});
+  let afterCup=null;
+  const routeNodes=new Set(manifest.layout.nodes.map(n=>n.id));
+  const forwardEvent=e=>{
+    if(e.type==="tea-cups"&&afterCup){
+      const move=afterCup.move;afterCup=null;
+      if(move)world.command(move.role,move.cmd);
+      else world.leaveTeaSeats();
+    }
+    onEvent(e);
+  };
+  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,hasShadows:shadows});
+  function leaveTeaSeats(hard=false){
+    if(!hard&&view.returnTeaCups()){
+      afterCup={move:null};return true;
+    }
+    if(hard)cancelTeaCups();
+    return world.leaveTeaSeats(hard);
+  }
+  function cancelTeaCups(){afterCup=null;view.cancelTeaCups();}
+  function command(role,cmd){
+    if((role==="player"||role==="companion")&&cmd&&world.teaSeatStatus().kind==="seated"){
+      const drive=cmd.type==="drive"&&Number.isFinite(cmd.x)&&Number.isFinite(cmd.z);
+      if(afterCup&&(cmd.type==="wait"||(drive&&Math.hypot(cmd.x,cmd.z)<.01&&
+        afterCup.move?.role===role&&afterCup.move.cmd.type==="drive"))){
+        afterCup.move=null;return true;
+      }
+      const leaves=(drive&&Math.hypot(cmd.x,cmd.z)>=.01)||(cmd.type==="move"&&routeNodes.has(cmd.node))||
+        (role==="companion"&&cmd.type==="follow");
+      if(leaves&&view.returnTeaCups()){
+        afterCup={move:{role,cmd:{...cmd}}};return true;
+      }
+    }
+    return world.command(role,cmd);
+  }
   let closed=false,paused=false,raf=0,last=0,contextLost=false;
   let photoTask=null,fastPhoto=true;
   function resize(){
@@ -216,11 +249,11 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   function stop(){cancelAnimationFrame(raf);last=0;}
   function setPaused(value){
-    if(closed)return;paused=!!value;if(paused){photoTask?.abort();view.releaseHands(true);view.inspectSign();view.leaveTeaFocus();world.leaveTeaSeats(true);}stop();
+    if(closed)return;paused=!!value;if(paused){photoTask?.abort();view.releaseHands(true);view.inspectSign();view.leaveTeaFocus();leaveTeaSeats(true);}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
-  function lost(e){e.preventDefault();contextLost=true;photoTask?.abort();view.releaseHands(true);world.leaveTeaSeats(true);stop();onError({id:"webgl",error:"WebGL context lost; waiting for restore"});}
+  function lost(e){e.preventDefault();contextLost=true;photoTask?.abort();view.releaseHands(true);leaveTeaSeats(true);stop();onError({id:"webgl",error:"WebGL context lost; waiting for restore"});}
   function restored(){contextLost=false;if(!closed&&!paused){stop();raf=requestAnimationFrame(loop);}}
   const observer=new ResizeObserver(resize);
   function dispose(){
@@ -228,7 +261,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     document.removeEventListener("visibilitychange",visibility);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
-    view.dispose();markerGeometry.dispose();markerMaterial.dispose();skyGeometry.dispose();skyMaterial.dispose();sun.shadow.dispose();renderer.dispose();
+    cancelTeaCups();view.dispose();markerGeometry.dispose();markerMaterial.dispose();skyGeometry.dispose();skyMaterial.dispose();sun.shadow.dispose();renderer.dispose();
   }
   try{
     resize();observer.observe(canvas);
@@ -236,6 +269,6 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command:world.command,snapshot:world.snapshot,beginTeaSeats:view.beginTeaSeats,leaveTeaSeats:world.leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,status:view.status,selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    return {command,snapshot:world.snapshot,beginTeaSeats:view.beginTeaSeats,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,status:view.status,selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }

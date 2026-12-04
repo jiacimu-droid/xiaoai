@@ -6,6 +6,7 @@ import {photoLens} from './photo-readback.mjs';
 import {createPhotoContact} from './photo-contact.mjs';
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {bindTeaSeatPose} from './tea-seat-pose.mjs';
+import {bindTeaCup,teaCupDuration,teaCupObjects} from './tea-cup-pose.mjs';
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
@@ -71,6 +72,29 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   });
   function beginTeaSeats(){
     return !!(canSeat()&&records.get(tea.chunk)?.status==="loaded"&&handPhase==="idle"&&world.beginTeaSeats?.());
+  }
+  let teaCups=null,cupRun=null,cupSerial=0;
+  const canCup=()=>world.teaSeatStatus?.().kind==="seated"&&!!teaCups&&
+    ["player","companion"].every(role=>actors.get(role)?.seatAtRest);
+  function finishTeaCups(completed){
+    if(!cupRun)return;
+    const {layers,id,shared}=cupRun;cupRun=null;
+    for(const a of layers)a.reset();
+    if(hasShadows)renderer.shadowMap.needsUpdate=true;
+    onEvent({type:"tea-cups",id,completed,shared});
+  }
+  function beginTeaCups(shared){
+    if(closed||cupRun||!canCup())return null;
+    const roles=shared?["player","companion"]:["player"];
+    const layers=roles.map(role=>bindTeaCup(THREE,actors.get(role),teaCups[role]));
+    if(layers.some(l=>!l))return null;
+    cupRun={layers,id:++cupSerial,seconds:0,shared};return cupSerial;
+  }
+  function cancelTeaCups(){finishTeaCups(false);}
+  function returnTeaCups(){
+    if(!cupRun)return false;
+    cupRun.direction??=cupRun.seconds<teaCupDuration*.5?-1:1;
+    return true;
   }
   let teaPicture=null,teaFocus=null;
   const occlusion=(hall||tea)&&THREE.Raycaster&&THREE.Vector3?{
@@ -179,6 +203,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         });
         rec.root.updateMatrixWorld(true);
         if(rec.id===tea?.chunk){
+          teaCups=teaCupObjects(THREE,rec.root,manifest.layout.teaSeats);
           const frame=rec.root.getObjectByName(tea.frame);
           if(frame?.isMesh&&!Array.isArray(frame.material)){rec.teaFrame=frame;applyTeaPicture(rec);}
         }
@@ -210,6 +235,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       if(wanted.has(id))continue;
       rec.wanted=false;
       if(rec.status!=="queued"&&time-rec.lastWanted<unloadDelay)continue;
+      if(rec.id===tea?.chunk){cancelTeaCups();teaCups=null;}
       if(rec.root){scene.remove(rec.root);disposeTree(rec.root);if(hasShadows)renderer.shadowMap.needsUpdate=true;}
       records.delete(id);errors.delete(id);
     }
@@ -248,8 +274,16 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     const sink=handPhase==="walking"?.039*Math.min(1,pair.seconds/.26,pair.remaining/.24):0;
     const seat=world.teaSeatStatus?.()??{kind:"idle",fold:0};
+    if(cupRun&&seat.kind!=="seated")cancelTeaCups();
     syncActor("player",snap.player,dt,activeHands?station.yaw:null,sink,seat);
     syncActor("companion",snap.companion,dt,activeHands?station.yaw:null,sink,seat);
+    if(cupRun){
+      const back=cupRun.direction;
+      const t=cupRun.seconds+=dt*(back?2.8*back:1);
+      if(!cupRun.layers.every(a=>a.at(t)))finishTeaCups(false);
+      else if(t>=teaCupDuration||(back===-1&&t<=0))finishTeaCups(!back);
+      if(hasShadows)renderer.shadowMap.needsUpdate=true;
+    }
     if(activeHands){
       const player=actors.get("player"),companion=actors.get("companion");
       const facing=[player,companion].every(a=>Math.abs(Math.sin((a.root.rotation.y-station.yaw-a.yawOffset)*.5))<.075);
@@ -346,7 +380,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     teaFocus=pos;return true;
   }
   function leaveTeaFocus(){teaFocus=null;}
-  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
+  function status(){return {ready,closed,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),teaCupReady:canCup(),teaCupBusy:!!cupRun,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     const shot=new THREE.PerspectiveCamera(photoLens(camera.aspect),camera.aspect,.10,110);
@@ -383,6 +417,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
   }
   function dispose(){
+    cancelTeaCups();teaCups=null;
     if(closed)return;releaseHands(true);closed=true;ready=false;
     for(const rec of records.values())if(rec.root){scene.remove(rec.root);disposeTree(rec.root);}
     records.clear();photoContact?.dispose();photoContact=null;
@@ -395,5 +430,5 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return !!glance;
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
-  return {start,frame,orbit,zoom,status,inspectSign,beginTeaSeats,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,orbit,zoom,status,inspectSign,beginTeaSeats,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }

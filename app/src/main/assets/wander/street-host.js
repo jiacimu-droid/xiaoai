@@ -107,9 +107,9 @@
   const walkInvite=data.interaction==='handwalk',handInvite=walkInvite||data.interaction==='handhold';
   const handChoice=walkInvite?'walkhands':'holdhands';
   const station=data.interaction==='station',tea=data.interaction==='tea';
-  const teaSeat=tea&&data.teaPhase==='seat',teaChoice=teaSeat?'teaseat':'teavisit';
+  const teaSeat=tea&&data.teaPhase==='seat',teaCup=tea&&data.teaPhase==='cup',teaChoice=teaCup?'teacup':teaSeat?'teaseat':'teavisit';
   if(!handInvite&&Array.isArray(data.options)&&data.options.some(o=>['holdhands','walkhands'].includes(o?.id))){finish({error:'牵手需要玩家当面邀请'});return;}
-  if(!tea&&Array.isArray(data.options)&&data.options.some(o=>['teavisit','teaseat'].includes(o?.id))){finish({error:'茶间来访需要玩家当面邀请'});return;}
+  if(!tea&&Array.isArray(data.options)&&data.options.some(o=>['teavisit','teaseat','teacup'].includes(o?.id))){finish({error:'茶间来访需要玩家当面邀请'});return;}
   const allowed=new Set(handInvite?[handChoice,'wait']:tea?['wait',teaChoice]:['wait','follow','west','east','gate','street','end']);
   let options=Array.isArray(data.options)?data.options.slice(0,7).filter(o=>allowed.has(o?.id)).map(o=>({id:o.id,label:clean(o.label,32)})):[];
   if(handInvite&&(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
@@ -126,12 +126,18 @@
    const ids=new Set(options.map(o=>o.id)),position=p=>typeof p?.node==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(p.node)&&
     [p.x,p.z].every(v=>Number.isFinite(v)&&Math.abs(v)<=500);
    if(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
-      !['visit','seat'].includes(data.teaPhase)||data.options?.length!==2||options.length!==2||ids.size!==2||
+      !['visit','seat','cup'].includes(data.teaPhase)||data.options?.length!==2||options.length!==2||ids.size!==2||
       !ids.has('wait')||!ids.has(teaChoice)||!position(data.player)||!position(data.companion)){
     finish({error:'这次茶间邀请或位置已不合适'});return;
    }
-   options=[{id:'wait',label:teaSeat?'先不坐':'先留在现在的位置'},
-    {id:teaChoice,label:teaSeat?'在茶桌另一边坐一会儿':'走进茶间，到茶桌另一侧'}];
+   if(teaCup){
+    const at=(p,node,x,z)=>p.node===node&&Math.abs(p.x-x)<=.06&&Math.abs(p.z-z)<=.06;
+    if(!at(data.player,'tea_player_pad_ready',-45.27,-1.44)||!at(data.companion,'tea_companion_pad_ready',-43.31,-1.45)){
+     finish({error:'还没有各自在茶桌旁坐稳'});return;
+    }
+   }
+   options=[{id:'wait',label:teaCup?'这次先不喝':teaSeat?'先不坐':'先留在现在的位置'},
+    {id:teaChoice,label:teaCup?'一起端杯喝一口茶':teaSeat?'在茶桌另一边坐一会儿':'走进茶间，到茶桌另一侧'}];
   }
   if(!options.length){finish({error:'当前没有可用的动作'});return;}
   const loc=a=>({node:clean(a?.node,45),x:Number.isFinite(a?.x)?a.x:null,z:Number.isFinite(a?.z)?a.z:null});
@@ -140,7 +146,7 @@
   if(station)facts.interaction=data.stationPhase==='inspect'
    ?'在实际站厅里，玩家问你要不要去看闸机旁的另一块导视。你也可以等或跟随；游戏会在你真正到达后才让玩家读牌。'
    :'两处导视已经看过，玩家问你要不要去西口外会合。你也可以等或跟随；只有实际到达另一个站位才算会合。';
-  if(tea)facts.interaction=teaSeat?'两个人已经各自在西边茶间停好。玩家问你要不要在茶桌旁坐一会儿。可以不坐；同意后也要走到坐垫旁，真实坐下才算完成。':'玩家已在西边茶间相框旁停好，问你要不要进来。可以留在现在的位置，或亲自走进茶间，到茶桌另一侧。';
+  if(tea)facts.interaction=teaCup?'在游戏里的西边茶间，你们已经各自坐在茶桌两侧。玩家问你要不要也端起茶杯喝一口。可以不喝；愿意则等游戏执行，才算一起喝过。':teaSeat?'两个人已经各自在西边茶间停好。玩家问你要不要在茶桌旁坐一会儿。可以不坐；同意后也要走到坐垫旁，真实坐下才算完成。':'玩家已在西边茶间相框旁停好，问你要不要进来。可以留在现在的位置，或亲自走进茶间，到茶桌另一侧。';
   picking=true;
   if(voiceJob)finishVoice(voiceJob,{cancelled:true});
   voiceLine=null;const issuedTurn=++voiceTurn;
@@ -150,7 +156,7 @@
    const existing=typeof buildSys==='function'?String(buildSys(role)||''):'';
    const handInstruction=handInvite?'这是一次可拒绝的牵手邀请。请按自己的意愿在 '+handChoice+' 与 wait 中选择。只有游戏确认手部接触并确实执行后才算成功。':'';
    const stationInstruction=station?'这是玩家在站里当面问的一次选择。只选给出的 wait、follow、street；不要假称已读到路牌或已会合。':'';
-   const teaInstruction=tea?'这是玩家明确问的一次茶间邀请。只选 wait 或 '+teaChoice+'，允许拒绝。不要假称已经到达、坐下或挂好相片。':'';
+   const teaInstruction=tea?'这是玩家明确问的一次茶间邀请。只选 wait 或 '+teaChoice+'，允许拒绝。不要假称已经到达、坐下、喝过茶或挂好相片。':'';
    const system=existing+'\n你在实际游戏《与你漫游》中。阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。'+handInstruction+stationInstruction+teaInstruction+'仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
    const raw=await sendChatRaw(cfg,[{role:'system',content:system},{role:'user',content:JSON.stringify(facts)}],{auxiliary:true,maxTokens:300,signal:controller.signal});
    const value=JSON.parse(String(raw).trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
