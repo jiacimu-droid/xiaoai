@@ -232,3 +232,11 @@ test('free roaming can save a nearby reachable waypoint but not a route in progr
  const saved=w.checkpoint();assert(saved);
  assert.equal(saved.player.node,'a');assert.equal(saved.companion.node,'b');
 });
+
+test('standing checkpoint reachability updates when the real arcade gate unlocks',()=>{
+ const w=createWanderWorld(checkpointLayout());
+ assert(w.checkpoint());assert.equal(w.command('player',{type:'move',node:'e'}),false);
+ assert(w.unlockArcade());
+ assert(w.command('player',{type:'move',node:'e'}));assert(w.command('companion',{type:'move',node:'f'}));step(w,95);
+ const saved=w.checkpoint();assert(saved);assert.equal(saved.player.node,'e');assert.equal(saved.companion.node,'f');
+});

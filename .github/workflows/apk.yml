@@ -2,10 +2,6 @@ name: Build XiaoAi APK
 on:
   workflow_dispatch:
     inputs:
-      private_wander:
-        description: 'Embed the approved private Wander resource archive'
-        type: boolean
-        default: true
       wander_pack_sha256:
         description: 'SHA-256 of the verified private city-pack.zip'
         type: string
@@ -31,7 +27,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Stage the verified private Wander pack
-        if: inputs.private_wander
         env:
           GH_TOKEN: ${{ github.token }}
           WANDER_PACK_PIN: ${{ inputs.wander_pack_sha256 }}
@@ -101,12 +96,6 @@ jobs:
           npm install --prefix tools/live2d --ignore-scripts --no-audit --no-fund --no-package-lock
           npm run build --prefix tools/live2d
           test -s app/src/main/assets/live2d/renderer.js
-      - name: Prepare authorized public Wander built-in assets
-        if: '!inputs.private_wander'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/wander/prepare_distribution.py | tee -a "$GITHUB_STEP_SUMMARY"
       - run: gradle --no-daemon --stacktrace :app:assembleDebug
       - name: Verify and stage APK
         run: |
@@ -144,13 +133,13 @@ jobs:
           test "$version_code" = "$((1220 + GITHUB_RUN_NUMBER))"
           echo "Fixed package ID, fixed signer and increasing versionCode verified." >> "$GITHUB_STEP_SUMMARY"
       - name: Enable Android emulator acceleration for private release
-        if: inputs.private_wander && steps.mode.outputs.full_tests == 'true'
+        if: steps.mode.outputs.full_tests == 'true'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Verify private release accessibility events
-        if: inputs.private_wander && steps.mode.outputs.full_tests == 'true'
+        if: steps.mode.outputs.full_tests == 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 31
@@ -161,8 +150,7 @@ jobs:
           emulator-boot-timeout: 240
           disable-animations: true
           script: bash tests/android-accessibility-smoke.sh apk-artifacts/XiaoAi.apk
-      - name: Publish privately with embedded Wander assets
-        if: inputs.private_wander
+      - name: Publish standard APK with verified embedded Wander assets
         env:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ github.sha }}
@@ -175,71 +163,7 @@ jobs:
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$tag" apk-artifacts/XiaoAi.apk --clobber --repo "$GITHUB_REPOSITORY" && exit 0
             else
-              gh release create "$tag" apk-artifacts/XiaoAi.apk --repo "$GITHUB_REPOSITORY" --target "$REVISION" --title "小爱机 APK #${GITHUB_RUN_NUMBER}" --notes "Android 测试版；来源提交 ${REVISION}。${test_status}。" && exit 0
-            fi
-            sleep "$((attempt * 2))"
-          done
-          exit 1
-      - uses: actions/upload-artifact@v4
-        if: '!inputs.private_wander'
-        with:
-          name: XiaoAi-APK
-          path: apk-artifacts/*.apk
-          if-no-files-found: error
-  accessibility:
-    needs: apk
-    if: '!inputs.private_wander && needs.apk.outputs.full_tests == ''true'''
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: XiaoAi-APK
-          path: apk-artifacts
-      - name: Enable Android emulator acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Verify real Android accessibility events
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          api-level: 31
-          avd-name: xiaoai-huawei-api31
-          target: google_apis
-          arch: x86_64
-          disk-size: 3G
-          emulator-boot-timeout: 240
-          disable-animations: true
-          script: bash tests/android-accessibility-smoke.sh apk-artifacts/XiaoAi.apk
-  publish:
-    needs: [apk, accessibility]
-    if: ${{ !inputs.private_wander && !cancelled() && github.ref == 'refs/heads/main' && needs.apk.result == 'success' && (needs.accessibility.result == 'success' || (needs.apk.outputs.full_tests == 'false' && needs.accessibility.result == 'skipped')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: XiaoAi-APK
-          path: apk-artifacts
-      - name: Publish directly downloadable APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ github.sha }}
-          FULL_TESTS: ${{ needs.apk.outputs.full_tests }}
-        run: |
-          tag="apk-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          if [ "$FULL_TESTS" = true ]; then test_status="Android 12/API 31 无障碍模拟器回归通过；鸿蒙真机待确认"; else test_status="轻量构建，未运行模拟器回归"; fi
-          for attempt in 1 2 3; do
-            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              gh release upload "$tag" apk-artifacts/XiaoAi.apk --clobber --repo "$GITHUB_REPOSITORY" && exit 0
-            else
-              gh release create "$tag" apk-artifacts/XiaoAi.apk --repo "$GITHUB_REPOSITORY" --target "$REVISION" --title "小爱机 APK #${GITHUB_RUN_NUMBER}" --notes "Android 测试版；来源提交 ${REVISION}。${test_status}。" && exit 0
+              gh release create "$tag" apk-artifacts/XiaoAi.apk --repo "$GITHUB_REPOSITORY" --target "$REVISION" --title "小爱机 APK #${GITHUB_RUN_NUMBER}" --notes "Android 测试版；来源提交 ${REVISION}。内置与你漫游资源（SHA-256 已校验）。${test_status}。" && exit 0
             fi
             sleep "$((attempt * 2))"
           done

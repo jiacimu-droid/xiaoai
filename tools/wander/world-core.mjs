@@ -140,8 +140,25 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   // arbitrary transforms, or transient sitting/holding poses.
   const origin=JSON.stringify(roles.map(role=>{const n=get(layout.spawn[role]);return [n.id,n.x,n.y,n.z]}));
   const separated=(a,b)=>a.id!==b.id&&Math.hypot(a.x-b.x,a.z-b.z)>=Math.max(.8,spacing);
+  // Reachability is topology-only; compute once per spawn and gate state,
+  // instead of running weighted pathfinding for every autosave candidate.
+  let reachabilityGate=null;
+  const checkpointReachability=new Map();
+  function checkpointReachable(role){
+    if(reachabilityGate!==arcadeAccess){checkpointReachability.clear();reachabilityGate=arcadeAccess;}
+    if(!checkpointReachability.has(role)){
+      const start=get(layout.spawn[role]),seen=new Set(),queue=[];
+      if(!locked(start.x,start.z)){seen.add(start.id);queue.push(start);}
+      for(let i=0;i<queue.length;i++)for(const [id] of queue[i].neighbors){
+        const n=get(id);
+        if(!seen.has(id)&&!routeIsLocked(queue[i],n)){seen.add(id);queue.push(n);}
+      }
+      checkpointReachability.set(role,seen);
+    }
+    return checkpointReachability.get(role);
+  }
   const safeNode=(role,n)=>!!n&&!locked(n.x,n.z)&&
-    (!walkable.length||allowed(n.x,n.z))&&path(layout.spawn[role],n.id)!==null;
+    (!walkable.length||allowed(n.x,n.z))&&checkpointReachable(role).has(n.id);
   let restored=null;
   if(savedCheckpoint?.version===1&&savedCheckpoint.origin===origin){
     const positions=roles.map(role=>{
@@ -427,8 +444,12 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     detourIfBlocked("player");
     if(mode==="independent"||(mode==="follow"&&layout.terrain?.sampled))detourIfBlocked("companion");
   }
+  let checkpointStamp=null,checkpointMemo=null;
   function checkpoint(){
     if(seated||pair.active()||roles.some(role=>{const a=actors[role];return a.moving||a.drive||a.route.length||a.yieldTarget;}))return null;
+    const stamp=JSON.stringify([arcadeAccess,mode,...roles.map(role=>{const a=actors[role];return [a.x,a.y,a.z,a.yaw]})]);
+    if(stamp===checkpointStamp)return checkpointMemo;
+    checkpointStamp=stamp;checkpointMemo=null;
     // Snap only to a nearby surveyed, reachable waypoint; never save through
     // a wall or across a floor-height change. Retain the last safe pair if
     // there is no suitable candidate at the current free-roaming position.
@@ -445,7 +466,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     }
     if(!best)return null;
     const item=(role,n)=>({node:n.id,x:n.x,y:n.y,z:n.z,yaw:actors[role].yaw});
-    return {version:1,origin,mode:mode==="follow"?"follow":"wait",player:item("player",best.p),companion:item("companion",best.c)};
+    return checkpointMemo={version:1,origin,mode:mode==="follow"?"follow":"wait",player:item("player",best.p),companion:item("companion",best.c)};
   }
   function snapshot(){
     const copy=a=>({node:a.node,x:a.x,y:a.y,z:a.z,yaw:a.yaw,animation:a.animation,moving:a.moving,target:a.route.at(-1)??null});
