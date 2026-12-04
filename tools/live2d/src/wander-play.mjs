@@ -394,8 +394,8 @@ if(config)try{
   const v=arcadeGame.snapshot();
   if(v.done){
    try{
-    const saved=arcadeReceipt(localStorage,arcadeSaved,v);
-    if(saved){arcadeSaved=saved;dropArcade();voice.clear();roleNotice('两台灯都亮了。纪念票已放进纪念册。');showBook('story');}
+    const saved=arcadeReceipt(localStorage,readArcade(localStorage.getItem(ARCADE_KEY)),v);
+    if(saved){arcadeSaved=saved;dropArcade();voice.clear();roleNotice(config.layout.cornerShop?'两台灯都亮了。纪念票留在纪念册，也攒了一张暖灯便利店体验券。':'两台灯都亮了。纪念票已放进纪念册。');showBook('story');}
    }catch{roleNotice('这次还没存住，保留结算，点一次再存。');}
   }else roleNotice(before.feedback==='miss'?'再看一眼，两台又换了一排图案。':'第一组灯光接上了，继续找下一组。');
   updateHUD();
@@ -1389,6 +1389,9 @@ if(config)try{
  }):null;
  const shopUI=mountCornerShop(document,{
   runtime,notice:roleNotice,
+  arcadeOffer:()=>arcade&&(eastRecord.done?
+   {label:'去双人街机赢体验券',go:()=>arcadeRoute.click()}:
+   east?{label:'先去东广场解锁街机',go:()=>eastRoute.click()}:null),
   pauseOthers(){
    meetupUI?.cancel();theatreUI.pause();parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();
    streetUI?.pause();houseUI?.pause();

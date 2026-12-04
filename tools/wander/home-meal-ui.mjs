@@ -1,4 +1,4 @@
-import {readShop,SHOP_KEY,SHOP_ITEMS,shopScope} from './corner-shop.mjs';
+import {readShop,SHOP_KEY,SHOP_ITEMS,shopScope,shopMealId,shopHistory} from './corner-shop.mjs';
 import {MEAL,mealAt,mealStill,beginMealRecord,finishMealRecord} from './home-meal.mjs';
 import {inHome} from './home-room.mjs';
 
@@ -16,8 +16,9 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
  function paint(r,push=true){
   record=r;
   if(push)recordChanged(r);else runtime.setHomeMeal(r);
-  memoir.hidden=!r.shared;
-  memoir.textContent=r.shared?'在河畔小屋，我们把买来的'+SHOP_ITEMS[r.choice]+'分成两份，分别吃完了。':'';
+  const h=shopHistory(r);memoir.hidden=!h.sharedMeals;
+  memoir.textContent=h.sharedMeals?'小屋共餐 · '+h.sharedMeals+' 次。第一次，我们分着吃完了'+SHOP_ITEMS[h.firstShared]+'。'+
+   (h.sharedMeals>1?'最近一次是'+SHOP_ITEMS[h.lastShared]+'。':''):'';
  }
  paint(record,false);
  const allowed=b=>!b.hidden&&!b.disabled&&frame?.visible&&frame?.chapter===4&&!doc.hidden;
@@ -35,7 +36,7 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
   else turn={phase:'bite',role:selection()?.id};
   return true;
  }
- const sync=()=>{try{const next=readShop(storage.getItem(SHOP_KEY));if(next.stage!==record.stage||next.choice!==record.choice||next.bites!==record.bites)paint(next,false);}catch{}};
+ const sync=()=>{try{const next=readShop(storage.getItem(SHOP_KEY));if(next.stage!==record.stage||next.choice!==record.choice||next.bites!==record.bites||shopMealId(next)!==shopMealId(record))paint(next,false);}catch{}};
  meal.onclick=()=>{
   if(!allowed(meal))return;
   const v=runtime.snapshot();
@@ -56,15 +57,16 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
   if(!available()||v.companion.moving||v.companion.target!==null)return;
   const meters=(mealAt(v)&2)?0:runtime.routeMeters('companion',MEAL.companion.id);
   if(!Number.isFinite(meters)||meters>34){notice('同伴还在太远的地方，走近一点再问。');return;}
-  const t={phase:'asking',role:who.id,name:who.name,origin:v,choice:record.choice,bites:record.bites};
+  const t={phase:'asking',role:who.id,name:who.name,origin:v,choice:record.choice,bites:record.bites,mealId:shopMealId(record)};
   turn=t;
   notice('在等'+who.name+'想不想一起吃。');
   try{
    const answer=await request(who.id,v,t.choice);
    if(!valid(t))return;
+   sync();
    const now=runtime.snapshot();
    if(!mealStill(t.origin.player,now.player)||!mealStill(t.origin.companion,now.companion)||
-       !(mealAt(now)&1)||record.choice!==t.choice||record.bites!==t.bites){drop('位置已经变了，饭团还在原处。');return;}
+       !(mealAt(now)&1)||record.choice!==t.choice||record.bites!==t.bites||shopMealId(record)!==t.mealId){drop('位置已经变了，饭团还在原处。');return;}
    const words=typeof answer?.speech==='string'?answer.speech.trim().slice(0,130):'';
    if(answer.actionId==='wait'){drop(who.name+(words?'：'+words:'想先不吃。两份都还在。'));return;}
    if(answer.actionId!=='homeMeal'){drop('这次没选出能做的动作，饭团还在。');return;}

@@ -1,4 +1,4 @@
-import {SHOP,SHOP_KEY,readShop,shopScope} from './corner-shop.mjs';
+import {SHOP,SHOP_KEY,readShop,shopScope,shopMealId} from './corner-shop.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {createWalkSurface} from './world-core.mjs';
 
@@ -30,14 +30,15 @@ export function homeMealLayout(layout){
 export function beginMealRecord(storage,view,enabled){
  if(!enabled||!shopScope(view).home)return null;
  const old=readShop(storage.getItem(SHOP_KEY));if(old.stage!=='home')return null;
- const n={version:1,stage:'plated',choice:old.choice,bites:0,shared:false};
+ const n={...old,stage:'plated',bites:0,shared:false};
  storage.setItem(SHOP_KEY,JSON.stringify(n));return n;
 }
 export function finishMealRecord(storage,view,mask,token,enabled){
  if(!enabled||!token||token.rendered!==true||mask!==token.mask||![1,2,3].includes(mask)||
     (mealAt(view)&mask)!==mask)return null;
  const old=readShop(storage.getItem(SHOP_KEY));
- if(old.stage!=='plated'||old.choice!==token.choice||old.bites!==token.before||(old.bites&mask)!==0)return null;
+ if(old.stage!=='plated'||old.choice!==token.choice||old.bites!==token.before||(token.mealId??(old.version===1?1:0))!==shopMealId(old)||(old.bites&mask)!==0)return null;
  const bites=old.bites|mask,next={...old,bites,stage:bites===3?'eaten':'plated',shared:mask===3};
+ if(old.version===2&&next.shared){next.sharedMeals++;next.firstShared??=old.choice;next.lastShared=old.choice;}
  storage.setItem(SHOP_KEY,JSON.stringify(next));return next;
 }

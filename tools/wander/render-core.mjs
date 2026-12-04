@@ -1,5 +1,6 @@
 import {buildSwatch} from './tea-swatch-scene.mjs';
 import {swatchView,knownSwatch} from './tea-swatch.mjs';
+import {shopMealId} from './corner-shop.mjs';
 import {MEAL,mealAt} from './home-meal.mjs';
 import {bindHomeMeal} from './home-meal-pose.mjs';
 import {SHOP,inShop} from './corner-shop.mjs';
@@ -268,7 +269,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       if(!overlay){runs.forEach(q=>q.overlay.reset());return false;}
       runs.push({role,overlay});
     }
-    mealReceipt=null;mealPlay={mask,choice:record.choice,before:record.bites,runs,elapsed:0};
+    mealReceipt=null;mealPlay={mask,mealId:shopMealId(record),choice:record.choice,before:record.bites,runs,elapsed:0};
     return true;
   }
   function fitHomeBed(role){
@@ -502,7 +503,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         mealPlay.elapsed=Math.min(MEAL.duration,mealPlay.elapsed+dt);
         if(!mealPlay.runs.every(r=>r.overlay.pose(mealPlay.elapsed)))cancelHomeMeal();
         else if(mealPlay.elapsed===MEAL.duration&&!mealReceipt)
-          mealReceipt={rendered:true,mask:mealPlay.mask,before:mealPlay.before,choice:mealPlay.choice};
+          mealReceipt={rendered:true,mask:mealPlay.mask,mealId:mealPlay.mealId,before:mealPlay.before,choice:mealPlay.choice};
       }
     }
     const movingCups=!!cupRun;

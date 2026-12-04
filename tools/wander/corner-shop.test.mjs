@@ -1,9 +1,11 @@
+import {ARCADE_KEY,readArcade,createArcadePair,arcadeReceipt} from './arcade.mjs';
+import {MEAL,beginMealRecord,finishMealRecord} from './home-meal.mjs';
 import {withResidents} from './residents.mjs';
 import {HOME} from './home-room.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {SHOP,readShop,changeShop,inShop,shopLayout} from './corner-shop.mjs';
+import {SHOP,readShop,changeShop,inShop,shopLayout,SHOP_KEY,shopHistory,shopBalance} from './corner-shop.mjs';
 import {buildCornerShop} from './corner-shop-scene.mjs';
 const z=SHOP.points;
 const park=p=>({...p,target:null,moving:false});
@@ -53,4 +55,63 @@ test('the convenience shop approach leaves the actual nearby resident clear',()=
  assert.equal(withResidents({layout:market,appearance:{residents:defs}}).residentPlan?.length,4,
   'the shape of the shop path must not delete the resident cast');
  assert.ok(market.edges.some(([a,b])=>a==='newstreet_18'&&b===SHOP.points.porch.id));
+});
+const parked=p=>({...p,node:p.id,target:null,moving:false});
+const desk={player:parked(SHOP.points.home),companion:parked(MEAL.companion)};
+const meal={player:parked(MEAL.player),companion:parked(MEAL.companion)};
+const legacy={version:1,stage:'eaten',choice:'kelp',bites:3,shared:true};
+const rawStore=row=>{
+ const rows=new Map(row?[[SHOP_KEY,JSON.stringify(row)]]:[]);
+ return {rows,getItem:key=>rows.get(key)??null,setItem:(key,data)=>rows.set(key,data)};
+};
+const checkout=(storage,action,choice,where)=>changeShop(storage,{action,choice,chapter:4,ready:true,
+ loaded:['new_street_surface'],view:{player:parked(where),companion:parked(SHOP.points.guest)}});
+
+function award(st){
+ const board=createArcadePair(7);
+ assert.equal(arcadeReceipt(st,readArcade(st.getItem(ARCADE_KEY)),board.snapshot()),null);
+ for(let round=0;round<3;round++){
+  const v=board.snapshot(),a=v.leftRow.findIndex(symbol=>v.rightRow.includes(symbol));
+  board.press('left',a);board.press('right',v.rightRow.indexOf(v.leftRow[a]));board.advance();
+ }
+ return arcadeReceipt(st,readArcade(st.getItem(ARCADE_KEY)),board.snapshot());
+}
+test('legacy shared food remains in the journal while an actual full cabinet match earns the next meal',()=>{
+ const st=rawStore(legacy),original=st.getItem(SHOP_KEY);
+ for(let reload=0;reload<3;reload++){
+  assert.equal(shopBalance(st),0);
+  assert.equal(checkout(st,'select','salmon',SHOP.points.aisle),null);
+  assert.equal(st.getItem(SHOP_KEY),original);
+ }
+ assert.equal(award(st).plays,1);assert.equal(shopBalance(st),1);
+ const select=checkout(st,'select','salmon',SHOP.points.aisle);
+ assert.deepEqual(shopHistory(select),{visits:1,brought:1,first:'kelp',sharedMeals:1,firstShared:'kelp',lastShared:'kelp'});
+ const write=st.setItem;
+ st.setItem=()=>{throw Error('disk denied');};
+ assert.throws(()=>checkout(st,'buy',null,SHOP.points.till),/disk denied/);
+ st.setItem=write;
+ assert.equal(shopBalance(st),1);assert.equal(readShop(st.getItem(SHOP_KEY)).stage,'selected');
+ const bag=checkout(st,'buy',null,SHOP.points.till);
+ assert.equal(bag.visits,2);assert.equal(shopBalance(st),0);
+ assert.equal(checkout(st,'buy',null,SHOP.points.till),null);
+ assert.equal(checkout(st,'keep',null,SHOP.points.aisle),null);
+ checkout(st,'keep',null,SHOP.points.home);
+ const plate=beginMealRecord(st,desk,true);assert.equal(plate.brought,2);assert.equal(plate.lastShared,'kelp');
+ // Same flavour/bites from an old purchase still cannot settle this one.
+ assert.equal(finishMealRecord(st,meal,3,{mask:3,before:0,choice:'salmon',rendered:true,mealId:1},true),null);
+ const done=finishMealRecord(st,meal,3,{mask:3,before:0,choice:'salmon',rendered:true,mealId:2},true);
+ assert.equal(done.sharedMeals,2);assert.equal(done.firstShared,'kelp');assert.equal(done.lastShared,'salmon');assert.equal(done.first,'kelp');
+ assert.equal(shopBalance(st),0);assert.equal(award(st).plays,2);assert.equal(shopBalance(st),1);
+ assert.deepEqual(readShop(st.getItem(SHOP_KEY)),done);
+});
+test('new games get one welcome credit, never overwrite held food and reject unknown state',()=>{
+ const st=rawStore();
+ assert.equal(shopBalance(st),1);
+ checkout(st,'select','kelp',SHOP.points.aisle);checkout(st,'buy',null,SHOP.points.till);
+ assert.equal(shopBalance(st),0);assert.equal(award(st).plays,1);
+ assert.equal(checkout(st,'select','salmon',SHOP.points.aisle),null);
+ checkout(st,'keep',null,SHOP.points.home);beginMealRecord(st,desk,true);
+ assert.equal(checkout(st,'select','salmon',SHOP.points.aisle),null);
+ const s=st.getItem(SHOP_KEY);st.setItem(SHOP_KEY,s.replace('"visits":1','"visits":0'));
+ assert.equal(shopBalance(st),null);assert.equal(checkout(st,'select','salmon',SHOP.points.aisle),null);
 });

@@ -1,3 +1,4 @@
+import {ARCADE_KEY,readArcade} from './arcade.mjs';
 import {HOME} from './home-room.mjs';
 import {createWalkSurface} from './world-core.mjs';
 
@@ -21,18 +22,50 @@ export function inShop(p,margin=.05){
  const s=SHOP;
  return p&&p.x>s.west+margin&&p.x<s.east-margin&&p.z>s.south+margin&&p.z<s.north-margin&&Math.abs(p.y-s.floor)<.21;
 }
-export function readShop(raw){
- if(typeof raw!=='string'||raw.length>140)return empty;
+const readyStages=['home','plated','eaten'];
+const purchased=['bag',...readyStages];
+const maxVisits=1000000;
+const count=(x,max=maxVisits)=>Number.isInteger(x)&&x>=0&&x<=max;
+function parseShop(raw){
+ if(raw===null||raw===undefined)return empty;
+ if(typeof raw!=='string'||raw.length>680)return null;
  try{
   const v=JSON.parse(raw);
-  if(v?.version===1&&((v.choice===null&&v.stage==='empty')||
-    good(v.choice)&&['selected','bag','home'].includes(v.stage)))return {version:1,choice:v.choice,stage:v.stage};
-  if(v?.version===1&&good(v.choice)&&Number.isInteger(v.bites)&&v.bites>=0&&v.bites<=3&&
-    v.stage===(v.bites===3?'eaten':'plated')&&typeof v.shared==='boolean'&&(!v.shared||v.bites===3))
-   return {version:1,choice:v.choice,stage:v.stage,bites:v.bites,shared:v.shared};
- }catch{}
- return empty;
+  if(!v||![1,2].includes(v.version))return null;
+  const listed=v.stage==='empty'?v.choice===null:good(v.choice)&&['selected',...purchased].includes(v.stage);
+  if(!listed)return null;
+  const plate=['plated','eaten'].includes(v.stage);
+  if(plate&&(!count(v.bites,3)||v.stage!==(v.bites===3?'eaten':'plated')||
+     typeof v.shared!=='boolean'||v.shared&&v.stage!=='eaten'))return null;
+  const row={version:v.version,choice:v.choice,stage:v.stage,...(plate?{bites:v.bites,shared:v.shared}:{})};
+  if(v.version===1)return row;
+  const {visits,brought,first,sharedMeals,firstShared,lastShared}=v;
+  if(!count(visits)||!count(brought,visits)||visits-brought!==(v.stage==='bag'?1:0)||
+     readyStages.includes(v.stage)&&brought===0||v.stage==='empty'&&visits!==0||
+     (brought===0?first!==null:!good(first))||!count(sharedMeals,brought)||
+     (sharedMeals===0?firstShared!==null||lastShared!==null:!good(firstShared)||!good(lastShared))||
+     (row.shared&&lastShared!==row.choice)||v.stage==='plated'&&sharedMeals>=brought)return null;
+  return {...row,visits,brought,first,sharedMeals,firstShared,lastShared};
+ }catch{return null;}
 }
+export const readShop=raw=>parseShop(raw)??empty;
+export function shopHistory(r){
+ if(r?.version===2){
+  const {visits,brought,first,sharedMeals,firstShared,lastShared}=r;
+  return {visits,brought,first,sharedMeals,firstShared,lastShared};
+ }
+ const brought=readyStages.includes(r?.stage)?1:0,visits=purchased.includes(r?.stage)?1:0;
+ return {visits,brought,first:brought?r.choice:null,sharedMeals:r?.shared?1:0,firstShared:r?.shared?r.choice:null,lastShared:r?.shared?r.choice:null};
+}
+export const shopMealId=r=>shopHistory(r).visits;
+export function shopBalance(storage){
+ const row=parseShop(storage.getItem(SHOP_KEY));
+ if(!row)return null;
+ // The first visit is on the house; every additional credit is a completed
+ // arcade receipt. The receipt is not removed from anyone's scrapbook.
+ return Math.max(0,1+readArcade(storage.getItem(ARCADE_KEY)).plays-shopHistory(row).visits);
+}
+export const canShopSelect=r=>['empty','selected','eaten'].includes(r.stage);
 export function shopScope(view){
  const q=SHOP.points;
  return {inside:!!inShop(view.player),shelf:at(view.player,q.aisle)&&inShop(view.player),
@@ -41,14 +74,16 @@ export function shopScope(view){
 }
 export function changeShop(storage,{action,choice,view,chapter,ready,loaded}){
  if(chapter!==4||!ready||!view)return null;
- const prev=readShop(storage.getItem(SHOP_KEY)),scope=shopScope(view);
- const inStreet=loaded?.includes('new_street_surface')||loaded?.includes('new_street_facades');
+ const prev=parseShop(storage.getItem(SHOP_KEY)),scope=shopScope(view);
+ if(!prev)return null;
+ const h=shopHistory(prev),inStreet=loaded?.includes('new_street_surface')||loaded?.includes('new_street_facades');
  let next=null;
- if(action==='select'&&inStreet&&scope.shelf&&good(choice)&&['empty','selected'].includes(prev.stage))
-  next={version:1,stage:'selected',choice};
- if(action==='buy'&&inStreet&&scope.till&&scope.partner&&prev.stage==='selected')
-  next={...prev,stage:'bag'};
- if(action==='keep'&&scope.home&&prev.stage==='bag')next={...prev,stage:'home'};
+ if(action==='select'&&inStreet&&scope.shelf&&good(choice)&&canShopSelect(prev)&&shopBalance(storage)>0)
+  next={version:2,stage:'selected',choice,...h};
+ if(action==='buy'&&inStreet&&scope.till&&scope.partner&&prev.stage==='selected'&&h.visits<maxVisits&&shopBalance(storage)>0)
+  next={version:2,choice:prev.choice,stage:'bag',...h,visits:h.visits+1};
+ if(action==='keep'&&scope.home&&prev.stage==='bag')
+  next={version:2,choice:prev.choice,stage:'home',...h,brought:h.brought+1,first:h.first??prev.choice};
  if(!next)return null;
  storage.setItem(SHOP_KEY,JSON.stringify(next));return next;
 }
