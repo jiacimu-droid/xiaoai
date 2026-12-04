@@ -1,3 +1,4 @@
+import {makeChaseOcclusion} from './chase-occlusion.mjs';
 import {createShadowCadence} from './shadow-cadence.mjs';
 import {teaDrinks} from './tea-drinks.mjs';
 import {stopPlan} from './street-stop.mjs';
@@ -117,6 +118,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   const arcade=arcadePlan(manifest),arcadeDisplay=arcade&&THREE.CanvasTexture?createArcadeDisplay(THREE,scene,arcade):null;
   const south=southPlan(manifest);
+  const outdoorChase=south&&makeChaseOcclusion(THREE);
   let southMask=0,southFocus=false;
   const southMeshes=()=>records.get(south?.chunk)?.southMeshes;
   const southNames=()=>Object.keys(southMeshes()??{});
@@ -305,6 +307,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
           if(Math.hypot(v.x-b.x,v.y-b.y,v.z-b.z)<.16)rec.eastBoards[b.name]=obj;
         }
       }
+      if(rec.id===south?.chunk&&outdoorChase)rec.outdoorSolids=outdoorChase.makeIndex(rec.root);
       if((rec.id===hall||rec.id===tea?.chunk||rec.id===arcade?.chunk)&&occlusion){
         rec.cameraSolids=[];
         rec.root.traverse(o=>{
@@ -454,6 +457,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     let ty=p.y+h+Math.sin(pitch)*distance;
     let tz=p.z+Math.cos(cameraYaw)*Math.cos(pitch)*distance;
     let blend=1-Math.exp(-dt*10);
+    const outsideSouth=records.get(south?.chunk);
     if(indoors){
       const {head,line,ray,hits}=occlusion;
       head.set(p.x,p.y+h,p.z);
@@ -465,6 +469,20 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         tx=head.x+line.x*good;ty=head.y+line.y*good;tz=head.z+line.z*good;
         // Don't ease through a nearby wall while the player crosses a doorway.
         blend=1;
+      }
+    }else if(outsideSouth?.status==="loaded"&&outsideSouth.outdoorSolids?.length&&
+      p.x>=outsideSouth.chunk.minX&&p.x<=outsideSouth.chunk.maxX&&
+      p.z>=outsideSouth.chunk.minZ&&p.z<=outsideSouth.chunk.maxZ){
+      const solids=outsideSouth.outdoorSolids,eyeY=p.y+h;
+      const clipped=outdoorChase.clip(solids,p.x,eyeY,p.z,tx,ty,tz);
+      if(clipped){tx=clipped.x;ty=clipped.y;tz=clipped.z;blend=1;}
+      else if(blend<1&&((camera.position.x-tx)**2+(camera.position.y-ty)**2+(camera.position.z-tz)**2)>.0004){
+        // Check where easing actually puts the eye as the actor rounds a
+        // corner. A safe destination does not make the interpolated eye safe.
+        const q=camera.position;
+        const during=outdoorChase.clip(solids,p.x,eyeY,p.z,
+          q.x+(tx-q.x)*blend,q.y+(ty-q.y)*blend,q.z+(tz-q.z)*blend);
+        if(during){tx=during.x;ty=during.y;tz=during.z;blend=1;}
       }
     }
     camera.position.x+=(tx-camera.position.x)*blend;
@@ -623,4 +641,5 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
   return {start,frame,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }
+
 
