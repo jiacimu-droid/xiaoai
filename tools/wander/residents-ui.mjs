@@ -2,7 +2,7 @@ import {nearbyResident} from './residents.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes} from './resident-stories.mjs';
 
-export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,online,storage=localStorage}){
+export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,storage=localStorage}){
  if(!plan?.length)return null;
  function add(tag,parent,text){
   const e=doc.createElement(tag);e.textContent=text??'';parent.append(e);return e;
@@ -140,6 +140,10 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    go.onclick=()=>{dialog.close();move(next);};
   }
   if(record.ending){
+   if(typeof openSwatch==='function'){
+    const next=button('带同伴去茶间试灯',actions);next.dataset.residentSwatch='';
+    next.onclick=()=>{if(active?.id===person.id&&nearby()?.id===person.id){dialog.close();openSwatch();}};
+   }
    button('翻开纪念册',actions).onclick=()=>{dialog.close();openBook();};
   }
  }

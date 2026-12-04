@@ -54,8 +54,8 @@ export function changeShop(storage,{action,choice,view,chapter,ready,loaded}){
 }
 export function shopLayout(layout){
  if(!layout?.riverHome||layout.cornerShop||!layout.chunks?.some(c=>c.id==='new_street_facades'&&c.url==='models/new_street_facades.glb'))return layout;
- const s=SHOP,q=s.points,old=new Map(layout.nodes.map(n=>[n.id,n])),a=old.get('newstreet_19');
- if(!a||Math.hypot(a.x-59.08,a.y-.1696,a.z-13.44)>.01||Object.values(q).some(p=>old.has(p.id)))return layout;
+ const s=SHOP,q=s.points,old=new Map(layout.nodes.map(n=>[n.id,n])),a=old.get('newstreet_18');
+ if(!a||Math.hypot(a.x-56.56,a.y-.1696,a.z-13.44)>.01||Object.values(q).some(p=>old.has(p.id)))return layout;
  const x=55,z=14.75,width=25,depth=30,step=.25;
  const cm=Array.from({length:width*depth},(_,i)=>{
   const sx=x+(i%width)*step,sz=z+Math.floor(i/width)*step;
@@ -68,6 +68,7 @@ export function shopLayout(layout){
  ];
  const terrain={...layout.terrain,shopSurvey:{x,z,width,depth,step,cm},obstacles:[...(layout.terrain.obstacles??[]),...blockers]};
  const nodes=[...layout.nodes,...Object.values(q)],by=new Map(nodes.map(n=>[n.id,n])),g=createWalkSurface(terrain);
+ // Approach from the west: the eastern diagonal crosses Ximen's survey clearance.
  const links=[[a.id,q.porch.id],[q.porch.id,q.door.id],[q.door.id,q.pass.id],[q.pass.id,q.inside.id],[q.inside.id,q.aisle.id],
   [q.pass.id,q.till.id],[q.pass.id,q.guest.id],[q.aisle.id,q.till.id],[q.till.id,q.guest.id],
   [HOME.points.lamp.id,q.home.id],[HOME.points.companion.id,q.home.id]];
