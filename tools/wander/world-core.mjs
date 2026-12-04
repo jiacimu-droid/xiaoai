@@ -116,7 +116,7 @@ export function createWanderWorld(layout) {
   // entering together is a separate explicit direction.
   const teaTraffic=layout.teaTraffic;
   const box=b=>Array.isArray(b)&&b.length===4&&b.every(finite)&&b[0]<b[1]&&b[2]<b[3];
-  const traffic=teaTraffic&&box(teaTraffic.zone)&&box(teaTraffic.room)&&nodes.has(teaTraffic.waitAt)?teaTraffic:null;
+  const traffic=teaTraffic&&box(teaTraffic.zone)?teaTraffic:null;
   const within=([x0,x1,z0,z1],a)=>a.x>=x0&&a.x<=x1&&a.z>=z0&&a.z<=z1;
   const actors={};
   for(const role of ["player","companion"]){
@@ -306,16 +306,21 @@ export function createWanderWorld(layout) {
     const dt=Math.min(seconds,0.1);
     if(advancePair(dt))return;
     const p=actors.player,c=actors.companion;
+    const walkingHome=mode==="follow"&&traffic&&within(traffic.zone,p);
+    if(walkingHome){
+      // Hold on the present side of the gate. Routing to another outside
+      // waypoint can itself run through the shared throat and deadlock.
+      if(!c.yieldTarget&&(c.route.length||c.drive)){
+        c.offPath=distance(c,get(c.node))>.00001;
+        c.route=[];c.drive=null;
+      }
+    }
     advance("player",dt);
-    if(mode==="follow"&&!(spacing&&(c.yieldTarget||p.blockedByActor&&stepAside(p,c)))){
+    const yielding=mode==="follow"&&spacing&&(c.yieldTarget||p.blockedByActor&&stepAside(p,c));
+    if(mode==="follow"&&!walkingHome&&!yielding){
       // Choose a reachable preceding waypoint rather than crossing walls directly.
       let goal=p.node;
-      const porch=!!traffic&&within(traffic.zone,p);
-      const stayInside=porch&&within(traffic.room,c);
-      if(porch){
-        goal=stayInside?null:traffic.waitAt;
-        if(stayInside&&c.route.length)stop("companion");
-      }else if(spacing){
+      if(spacing){
         // Prefer a place beside the player rather than sending both actors
         // to the same waypoint. Nearby nodes still use the authored graph.
         const forwardX=Math.sin(p.yaw),forwardZ=Math.cos(p.yaw);
@@ -327,7 +332,7 @@ export function createWanderWorld(layout) {
           if(fit<score){score=fit;goal=n.id;}
         }
       }
-      if(goal&&(porch||distance(p,c)>2.4)&&c.route.at(-1)!==goal&&c.node!==goal)route("companion",goal);
+      if(goal&&distance(p,c)>2.4&&c.route.at(-1)!==goal&&c.node!==goal)route("companion",goal);
       if(!spacing&&distance(p,c)<1.1)stop("companion");
     }
     advance("companion",dt);
