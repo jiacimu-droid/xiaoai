@@ -102,6 +102,18 @@ final class WanderPackStore {
         Set<String> paths=new HashSet<>();
         for(int i=0;i<chunks.length();i++)paths.add(chunks.getJSONObject(i).getString("url"));
         for(String role:new String[]{"player","companion"})paths.add(actors.getJSONObject(role).getString("url"));
+        JSONObject appearance=json.optJSONObject("appearance");
+        if(appearance!=null&&appearance.has("residents")){
+            JSONArray residents=appearance.optJSONArray("residents");
+            if(residents==null||residents.length()!=4)throw new IOException("居民资源清单不完整");
+            Set<String> expected=new HashSet<>(Arrays.asList("xiaohua","xiaoyan","ximen","yeyan"));
+            for(int i=0;i<residents.length();i++){
+                JSONObject resident=residents.getJSONObject(i);
+                String id=resident.getString("id"),url=resident.getString("url");
+                if(!expected.remove(id)||!url.equals("models/resident-"+id+".glb")||!paths.add(url))
+                    throw new IOException("居民模型位置或编号无效");
+            }
+        }
         for(String p:paths)if(!modelPath(p))throw new IOException("模型位置无效");
         return paths;
     }

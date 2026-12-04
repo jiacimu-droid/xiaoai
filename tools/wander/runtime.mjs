@@ -1,3 +1,4 @@
+import {stageResidents} from './residents.mjs';
 import {buildHomeRoom} from './home-room-scene.mjs';
 import {inHome} from './home-room.mjs';
 import {makeParcelProp} from './parcel-prop.mjs';
@@ -51,6 +52,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   if(promenade)scene.add(promenade.group);
   const readingRoom=manifest.layout.riverHome?buildHomeRoom(THREE):null;
   if(readingRoom)scene.add(readingRoom.group);
+  const residents=stageResidents({THREE,scene,loader,plan:manifest.residentPlan});
+  let residentProbe=1,residentChunks=[];
   // Nearby fixtures contribute real warm light. A reusable pair bounds the
   // GPU work regardless of how many street fixtures are installed in the map.
   const lampPositions=(list,cap)=>Array.isArray(list)?list.slice(0,cap)
@@ -221,7 +224,13 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(photoTask?.pendingGPU){last=t;raf=requestAnimationFrame(loop);return;}
     if(last===0||t-last>=1000/30-1){
       const dt=last===0?0:(t-last)/1000;
-      updateLight(dt);view.frame(dt);last=t;
+      updateLight(dt);
+      if(residents){
+        residentProbe+=dt;
+        if(residentProbe>.25){residentProbe=0;residentChunks=view.status().loaded;}
+        residents.update(world.snapshot().player,residentChunks,dt);
+      }
+      view.frame(dt);last=t;
     }
     raf=requestAnimationFrame(loop);
   }
@@ -303,7 +312,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     document.removeEventListener("visibilitychange",visibility);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
-    cancelTeaCups();view.dispose();parcel?.dispose();parcel=null;markerGeometry.dispose();markerMaterial.dispose();sky.dispose();promenade?.dispose();readingRoom?.dispose();sun.shadow.dispose();renderer.dispose();
+    cancelTeaCups();view.dispose();parcel?.dispose();parcel=null;markerGeometry.dispose();markerMaterial.dispose();sky.dispose();promenade?.dispose();readingRoom?.dispose();residents?.dispose();sun.shadow.dispose();renderer.dispose();
   }
   try{
     resize();observer.observe(canvas);
@@ -311,7 +320,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command,routeMeters:world.routeMeters,followCourseCompanion:view.followCourseCompanion,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),homeReady:!!readingRoom}),setHomeLamp:on=>readingRoom?.set(on),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    return {command,routeMeters:world.routeMeters,followCourseCompanion:view.followCourseCompanion,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit:view.orbit,zoom:view.zoom,inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),homeReady:!!readingRoom,residents:residents?.loaded()??[]}),setHomeLamp:on=>readingRoom?.set(on),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),selectLight,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }
 

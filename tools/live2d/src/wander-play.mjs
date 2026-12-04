@@ -1,3 +1,5 @@
+import {withResidents} from '../../wander/residents.mjs';
+import {mountResidents} from '../../wander/residents-ui.mjs';
 import {homeLayout} from '../../wander/home-room.mjs';
 import {mountHomeRoom} from '../../wander/home-room-ui.mjs';
 import {tofuPlan} from '../../wander/tofu-postcard.mjs';
@@ -47,7 +49,7 @@ const storyKey='wander-pocket-letter-v1';
 let save={};try{save=JSON.parse(localStorage.getItem(storyKey)||'{}')||{};}catch{}
 let actor='player',running=false,lighting='amber';
 try{lighting=savedLight(localStorage.getItem(lightKey));}catch{}
-const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).then(m=>({...m,layout:homeLayout(riverLayout(m.layout))})).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
+const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).then(m=>withResidents({...m,layout:homeLayout(riverLayout(m.layout))})).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
@@ -701,6 +703,7 @@ if(config)try{
  // by the local map and must refer to nodes verified by the game.
  const ids=new Set(config.layout.nodes.map(n=>n.id));
  const places=new Map(metro?[[metro.entrance.id,'地铁西口外']]:[]);
+ for(const r of config.residentPlan??[])places.set(r.meet.id,r.area+' · '+r.name);
  const routeButtons=$('.routeButtons');
  if(Array.isArray(config.layout.destinations)&&routeButtons){
   for(const item of config.layout.destinations.slice(0,config.layout.riverWalk?5:4)){
@@ -1277,6 +1280,15 @@ if(config)try{
    if(role==='companion')invalidateCompanion();return runtime.command(role,{type:'move',node:id});
   },
  }):null;
+ const residentUI=mountResidents(document,{
+  plan:config.residentPlan,runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
+  walk(id){
+   if(actor!=='player')document.querySelector('[data-role="player"]').click();
+   stopDrive();stopMetroGlance();cancelHands(true);metroIntent=false;stopIntent=false;mailIntent=false;
+   parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();houseUI?.pause();
+   return runtime.command('player',{type:'move',node:id});
+  },
+ });
  const activityBoard=mountActivityBoard(document,{menu:explore,read(){
   const {side}=read(),status=runtime.status();
   const available=Object.fromEntries(['photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute','parcelRoute','orientRoute','tofuRoute','homeRoute'].map(id=>{
@@ -1612,7 +1624,9 @@ if(config)try{
   if(orienteerUI?.goal())$('#goal').textContent=orienteerUI.goal();
   tofuUI?.refresh(!sitting&&!arcadeOn&&!southUI?.isOpen()&&!status.vendingFocus&&!book.open,{view:snap,chapter:part?.index,status});
   if(tofuUI?.goal())$('#goal').textContent=tofuUI.goal();
-  houseUI?.refresh({view:snap,status,chapter:part?.index,visible:!sitting&&!arcadeOn&&!status.vendingFocus&&!book.open&&!document.hidden});
+  const ordinaryStreet=!sitting&&!arcadeOn&&!status.vendingFocus&&!book.open&&!document.hidden;
+  houseUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet});
+  residentUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet});
   if(houseUI?.goal())$('#goal').textContent=houseUI.goal();
   runtime.mark(sitting||$('#chrome').classList.contains('clean')?null:arcadeOn?(av?null:!ag.playerAt?arcade.player:!ag.partnerAt?arcade.companion:null):houseUI?.marker()??tofuUI?.marker()??orienteerUI?.marker()??parcelUI?.marker()??teaMark??eastMark??metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
     posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(guideState?.node??part?.node)));
