@@ -9,13 +9,24 @@ esac
 case "${1-}" in
   guard) exit 0 ;;
   stage)
-    [[ "${WANDER_PACK_PIN-}" =~ ^[a-f0-9]{64}$ ]]
+    store="tools/wander/distribution/private"
+    IFS= read -r fixed_pin < "$store/pack.sha256"
+    [[ "$fixed_pin" =~ ^[a-f0-9]{64}$ ]]
+    [[ -z "${WANDER_PACK_PIN-}" || "$WANDER_PACK_PIN" == "$fixed_pin" ]]
+    IFS= read -r count < "$store/parts.count"
+    [[ "$count" =~ ^[1-9][0-9]?$ && "$count" -le 60 ]]
+    shopt -s nullglob
+    parts=("$store"/part-*)
+    [[ "${#parts[@]}" -eq "$count" ]]
     umask 077
     staging="$(mktemp -d "$RUNNER_TEMP/wander.XXXXXX")"
-    gh release download wander-assets-private --repo "$GITHUB_REPOSITORY" \
-      --pattern city-pack.zip --dir "$staging"
+    for ((i=0; i<count; i++)); do
+      printf -v suffix '%02d' "$i"
+      [[ -f "$store/part-$suffix" && ! -L "$store/part-$suffix" ]]
+      cat "$store/part-$suffix"
+    done > "$staging/city-pack.zip"
     export WANDER_AUTHORIZED_PRIVATE_PACK="$staging/city-pack.zip"
-    export WANDER_AUTHORIZED_PRIVATE_SHA256="$WANDER_PACK_PIN"
+    export WANDER_AUTHORIZED_PRIVATE_SHA256="$fixed_pin"
     python3 tools/wander/prepare_distribution.py
     printf '%s\n' "WANDER_AUTHORIZED_PRIVATE_PACK=$WANDER_AUTHORIZED_PRIVATE_PACK" \
       "WANDER_AUTHORIZED_PRIVATE_SHA256=$WANDER_AUTHORIZED_PRIVATE_SHA256" >> "$GITHUB_ENV"
