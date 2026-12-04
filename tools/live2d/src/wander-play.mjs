@@ -1,3 +1,5 @@
+import {tofuPlan} from '../../wander/tofu-postcard.mjs';
+import {mountTofuPostcard} from '../../wander/tofu-postcard-ui.mjs';
 import {RELAY_CHOICES} from '../../wander/parcel-invite.mjs';
 import {orienteerPlan,orienteerLayout} from '../../wander/south-orienteer.mjs';
 import {mountOrienteer} from '../../wander/south-orienteer-ui.mjs';
@@ -52,7 +54,8 @@ if(config)try{
  let loader=new GLTFLoader();
  loader.setPath(base);
  const native=makeRoleRequests(window.WanderRoleNative);
- let southUI=null,parcelUI=null,orienteerUI=null;
+ let southUI=null,parcelUI=null,orienteerUI=null,tofuUI=null;
+ const storefront=tofuPlan(config);
  const course=orienteerPlan(config);
  let requestGeneration=0, awaiting=false, arrival=null, stationPending=null,teaPending=null,teaManualFallback=false;
  let seatOffer=null,seatTravel=null,seatLine=null,seatManual=false;
@@ -1157,13 +1160,13 @@ if(config)try{
  toggle.onclick=()=>{orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(routes.hidden);};
  const activityBoard=mountActivityBoard(document,{menu:explore,read(){
   const {side}=read(),status=runtime.status();
-  const available=Object.fromEntries(['photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute','parcelRoute','orientRoute'].map(id=>{
+  const available=Object.fromEntries(['photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute','parcelRoute','orientRoute','tofuRoute'].map(id=>{
    const button=document.getElementById(id);
-   return [id,!!button&&(!button.hidden||id==='southRoute'&&!!southUI||id==='mailRoute'&&!!mail)&&!button.disabled];
+   return [id,!!button&&(!button.hidden||id==='southRoute'&&!!southUI||id==='mailRoute'&&!!mail||id==='tofuRoute'&&!!storefront)&&!button.disabled];
   }));
   return {ready:status.ready&&status.loaded.length>0,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
    earned:{photo:!!album,tea:!!teaBook.last,metro:metroRecord.done,east:eastRecord.done,arcade:arcadeSaved.plays>0,
-    south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done(),orient:!!orienteerUI?.done()}};
+    south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done(),orient:!!orienteerUI?.done(),tofu:!!tofuUI?.done()}};
  },pickMain(){
   const target=[guideMove,guideLocal,action].find(b=>!b.hidden&&!b.disabled);
   (target??toggle).focus();
@@ -1173,6 +1176,7 @@ if(config)try{
   if(actor!=='player')document.querySelector('[data-role="player"]').click();
   if(id!=='parcelRoute')parcelUI?.pause();
   if(id!=='orientRoute')orienteerUI?.pause();
+  if(id!=='tofuRoute')tofuUI?.pause();
   control.click();
  }});
  explore.onclick=()=>{orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);activityBoard.open();};
@@ -1189,7 +1193,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
  southUI=mountSouthStreet({plan:southPlan(config),runtime,read,unlocked:()=>eastRecord.done,select,native,session,voice,roleNotice,
   beforeWalk(){stopDrive();cancelHands(true);runtime.inspectEast();stopMetroGlance();},
   hideRoutes:()=>showRoutes(false),openBook(){showBook('story');}});
@@ -1219,6 +1223,10 @@ if(config)try{
    cameraYaw=towardsStreet;runtime.orbit(delta,0);
   },
   walk(role,id){stopDrive();return runtime.command(role,{type:'move',node:id});}
+ });
+ tofuUI=mountTofuPostcard({doc:document,plan:storefront,runtime,read,notice:roleNotice,
+  unlocked:()=>!!southUI?.hasSaved(),hideRoutes:()=>{orienteerUI?.pause();parcelUI?.pause();showRoutes(false);},
+  walk(role,id){stopDrive();stopMetroGlance();cancelHands(true);if(role==='player')runtime.command('companion',{type:'wait'});else invalidateCompanion();return runtime.command(role,{type:'move',node:id});}
  });
  function updateHUD(){
   if(document.hidden)return;
@@ -1467,7 +1475,9 @@ if(config)try{
     {view:snap,chapter:part?.index,loaded:status.loaded,selection:actor,yaw:cameraYaw});
   runtime.followCourseCompanion(!!orienteerUI?.active()&&actor==='companion');
   if(orienteerUI?.goal())$('#goal').textContent=orienteerUI.goal();
-  runtime.mark(sitting||$('#chrome').classList.contains('clean')?null:arcadeOn?(av?null:!ag.playerAt?arcade.player:!ag.partnerAt?arcade.companion:null):orienteerUI?.marker()??parcelUI?.marker()??teaMark??eastMark??metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
+  tofuUI?.refresh(!sitting&&!arcadeOn&&!southUI?.isOpen()&&!status.vendingFocus&&!book.open,{view:snap,chapter:part?.index,status});
+  if(tofuUI?.goal())$('#goal').textContent=tofuUI.goal();
+  runtime.mark(sitting||$('#chrome').classList.contains('clean')?null:arcadeOn?(av?null:!ag.playerAt?arcade.player:!ag.partnerAt?arcade.companion:null):tofuUI?.marker()??orienteerUI?.marker()??parcelUI?.marker()??teaMark??eastMark??metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
     posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(guideState?.node??part?.node)));
   document.body.dataset.chapter=String(part?.index??-1);
   $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';

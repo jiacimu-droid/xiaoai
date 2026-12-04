@@ -1,4 +1,5 @@
 const outings=[
+ ['tofuRoute','豆腐屋明信片','沿南街往西找红白店招；两个人到齐，用现场画面做一张明信片。','独立保存的店招明信片','tofu','south'],
  ['orientRoute','南街双人定向','走到原住宅门前，再由你操作同伴沿另一条路返回。两段都用摇杆。','本轮用时 · 最好成绩','orient'],
  ['parcelRoute','街角接力送包','从老屋取蓝布包，在路口交接，再把它送到贩卖机旁。','送件回执 · 可再玩','parcel'],
  ['photoRoute','街灯合影','在街灯下各站一边，拍一张真正的双人合影。','照片 · 漫游章','photo'],
@@ -13,11 +14,11 @@ const outings=[
 export function activityChoices({chapter,available={},earned={}}){
  if(chapter!==4)return [];
  return outings.filter(([route])=>available[route]===true).map(([route,title,hint,reward,key,need])=>{
-  const locked=need&&!earned[need], unlock=need==='photo'?'photoRoute':'eastRoute';
-  const status=locked?(need==='photo'?'先拍一张街灯合影':'先完成东广场街牌'):
+  const locked=need&&!earned[need], unlock=need==='photo'?'photoRoute':need==='south'?'southRoute':'eastRoute';
+  const status=locked?(need==='photo'?'先拍一张街灯合影':need==='south'?'先一起点亮南街灯墙':'先完成东广场街牌'):
    earned[key]?(key==='arcade'?'已留票 · 可以再玩':key==='orient'?'已有成绩 · 可以再跑':'已有记录'):'可以出发';
   return {route,title,hint,reward,status,go:locked?(available[unlock]?unlock:null):route,
-   button:locked?(need==='photo'?'先去合影':'先找街牌'):'走过去'};
+   button:locked?(need==='photo'?'先去合影':need==='south'?'先去灯町':'先找街牌'):'走过去'};
  });
 }
 

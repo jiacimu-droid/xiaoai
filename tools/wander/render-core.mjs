@@ -13,6 +13,7 @@ import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {bindTeaSeatPose} from './tea-seat-pose.mjs';
 import {eastPlan,eastParked,eastPairLens} from './east-square.mjs';
 import {arcadePlan,inArcade,arcadeParked} from './arcade.mjs';
+import {tofuPlan,tofuWindow,tofuVisible} from './tofu-postcard.mjs';
 import {SOUTH_FIXTURES,southPlan,southParked} from './south-lights.mjs';
 import {createArcadeDisplay} from './arcade-display.mjs';
 import {bindTeaCup,teaCupDuration,teaCupObjects,colorTeaCups} from './tea-cup-pose.mjs';
@@ -117,7 +118,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return arcadeDisplay.pick(camera,side==='left'?0:1,(clientX-s.left)*2/s.width-1,1-(clientY-s.top)*2/s.height);
   }
   const arcade=arcadePlan(manifest),arcadeDisplay=arcade&&THREE.CanvasTexture?createArcadeDisplay(THREE,scene,arcade):null;
-  const south=southPlan(manifest);
+  const south=southPlan(manifest),tofu=tofuPlan(manifest);
+  let tofuRestricted=false;
   const outdoorChase=south&&makeChaseOcclusion(THREE);
   let southMask=0,southFocus=false;
   const southMeshes=()=>records.get(south?.chunk)?.southMeshes;
@@ -307,7 +309,11 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
           if(Math.hypot(v.x-b.x,v.y-b.y,v.z-b.z)<.16)rec.eastBoards[b.name]=obj;
         }
       }
-      if(rec.id===south?.chunk&&outdoorChase)rec.outdoorSolids=outdoorChase.makeIndex(rec.root);
+      if((rec.id===south?.chunk||rec.id===tofu?.chunk)&&outdoorChase)rec.outdoorSolids=outdoorChase.makeIndex(rec.root);
+      if(rec.id===tofu?.chunk){
+        rec.tofuSign=false;
+        rec.root.traverse(o=>{if(o.isMesh&&o.name===tofu.display)rec.tofuSign=true;});
+      }
       if((rec.id===hall||rec.id===tea?.chunk||rec.id===arcade?.chunk)&&occlusion){
         rec.cameraSolids=[];
         rec.root.traverse(o=>{
@@ -347,7 +353,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   function updateChunks(player=world.snapshot().player){
     // Rendering follows the player and current camera. The companion's
     // complete navigation/terrain remains resident in the simulation.
-    const wanted=new Map(world.visibleChunksFrom([player,camera.position],radius).map(c=>[c.id,c]));
+    tofuRestricted=!!tofu&&tofuWindow(player,tofuRestricted);
+    const wanted=new Map(tofuVisible(world.visibleChunksFrom([player,camera.position],radius),tofuRestricted).map(c=>[c.id,c]));
     for(const [id,c] of wanted){
       let rec=records.get(id);
       if(!rec){
@@ -361,7 +368,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     for(const [id,rec] of records){
       if(wanted.has(id))continue;
       rec.wanted=false;
-      if(rec.status!=="queued"&&time-rec.lastWanted<unloadDelay)continue;
+      if(!tofuRestricted&&rec.status!=="queued"&&time-rec.lastWanted<unloadDelay)continue;
       if(rec.id===tea?.chunk){cancelTeaCups();teaCups=null;}
       if(rec.root){scene.remove(rec.root);disposeTree(rec.root);if(hasShadows)renderer.shadowMap.needsUpdate=true;}
       records.delete(id);errors.delete(id);
@@ -459,7 +466,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     let ty=p.y+h+Math.sin(pitch)*distance;
     let tz=p.z+Math.cos(cameraYaw)*Math.cos(pitch)*distance;
     let blend=1-Math.exp(-dt*10);
-    const outsideSouth=records.get(south?.chunk);
+    const outsideSouth=records.get(tofu&&p.x<119.1?tofu.chunk:south?.chunk);
     if(indoors){
       const {head,line,ray,hits}=occlusion;
       head.set(p.x,p.y+h,p.z);
@@ -589,7 +596,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     teaFocus=pos;return true;
   }
   function leaveTeaFocus(){teaFocus=null;}
-  function status(){return {ready,closed,drinkTableReady:!!getTable(),drinkTableVisible:!!getTable()?.visible,drinkTableFocus:tableFocus,vendingReady:!!getVending(),vendingFocus,vendingCount:getVending()?.count()??0,vendingPicks:getVending()?.picks()??0,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
+  function status(){return {tofuSign:!!records.get(tofu?.chunk)?.tofuSign,ready,closed,drinkTableReady:!!getTable(),drinkTableVisible:!!getTable()?.visible,drinkTableFocus:tableFocus,vendingReady:!!getVending(),vendingFocus,vendingCount:getVending()?.count()??0,vendingPicks:getVending()?.picks()??0,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     const shot=new THREE.PerspectiveCamera(photoLens(camera.aspect),camera.aspect,.10,110);
