@@ -178,7 +178,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       root.scale.setScalar(config.scale??1);
       scene.add(root);
       flagShadows(root,true);
-      actors.set(role,{root,role,mixer,actions,state:null,yawOffset:config.yawOffset??0,arms:bindHoldingArms(root,role),legs:legPose||seatMap?bindWalkingLegs(root,role):null});
+      actors.set(role,{root,role,mixer,actions,state:null,yawOffset:config.yawOffset??0,arms:config.customAvatar?null:bindHoldingArms(root,role),legs:!config.customAvatar&&(legPose||seatMap)?bindWalkingLegs(root,role):null});
     }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
   }
   function syncActor(role,pose,dt,facing,dropGoal=0,seat={kind:"idle",fold:0}){

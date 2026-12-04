@@ -65,7 +65,7 @@ final class WanderPackStore {
 
     private static boolean modelPath(String s) { return s.matches("models/[A-Za-z0-9_-]{1,64}\\.glb"); }
     static boolean isPackFile(String s) { return s.equals("manifest.json") || modelPath(s); }
-    private static boolean validModel(File path) throws Exception {
+    static boolean validModel(File path) throws Exception {
         // GLB 2 and an embedded JSON chunk. Refuse external buffer/image URLs.
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(path)))) {
             if (in.readInt()!=0x676c5446 || Integer.reverseBytes(in.readInt())!=2 ||

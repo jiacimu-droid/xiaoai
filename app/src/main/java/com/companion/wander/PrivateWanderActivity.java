@@ -14,6 +14,9 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
+import java.nio.charset.StandardCharsets;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.Executors;
@@ -23,12 +26,18 @@ import org.json.JSONObject;
 /** Isolated offline WebView. Imported packs contain only local JSON and binary models, never executable pages. */
 public final class PrivateWanderActivity extends Activity {
     private static final int PICK_PACK = 71;
+    private static final int PICK_AVATARS = 72;
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String START = ORIGIN + "/assets/wander/index.html";
     private static final Set<String> APP_FILES = new HashSet<>(Arrays.asList(
         "index.html", "play.js"));
     private static final ExecutorService PACK_IO = Executors.newSingleThreadExecutor();
     private WanderPackStore local, bundled;
+    private WanderAvatarStore avatars;
+    private boolean avatarsReady, avatarsEmbedded;
+    private Spinner playerAvatar, companionAvatar;
+    private Button avatarPicker;
+    private TextView avatarNotice;
     private boolean bundleEmbedded,bundleFailed,bundledReady,localReady;
     private Button retryBundle;
     private WebView web;
@@ -43,15 +52,39 @@ public final class PrivateWanderActivity extends Activity {
         super.onCreate(state);
         local=new WanderPackStore(getFilesDir(),false);
         bundled=new WanderPackStore(getFilesDir(),true);
-        try{local.recover();bundled.recover();}catch(IOException ignored){}
+        avatars=new WanderAvatarStore(getFilesDir());
+        try{local.recover();bundled.recover();avatars.recover();}catch(IOException ignored){}
+        avatarsReady=avatars.ready();
+        try(InputStream modelPack=getAssets().open(WanderAvatarStore.EMBEDDED)){avatarsEmbedded=modelPack.read()>=0;}catch(IOException absent){avatarsEmbedded=false;}
         try(InputStream marker=getAssets().open("wander/self-use.marker")){
             bundleEmbedded=marker.read()>=0;
         }catch(IOException absent){bundleEmbedded=false;}
         bundledReady=bundled.canPlay();localReady=local.canPlay();
         showPicker();
         if(bundleEmbedded) prepareBundle(state==null);
+        else if(avatarsEmbedded&&!avatarsReady) prepareAvatarsOnly();
     }
 
+    // Keep a locally imported valid roster across ordinary updates. A bundled
+    // roster is installed independently from the map, with its own transaction.
+    private boolean installEmbeddedAvatars(){
+        if(avatars.ready())return true;
+        if(!avatarsEmbedded)return false;
+        try(InputStream in=getAssets().open(WanderAvatarStore.EMBEDDED)){
+            avatars.install(in);return avatars.ready();
+        }catch(Exception invalid){return false;}
+    }
+    private void prepareAvatarsOnly(){
+        if(busy())return;
+        importing=true;refreshControls();
+        PACK_IO.execute(()->{
+            final boolean installed=installEmbeddedAvatars();
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                importing=false;avatarsReady=installed;refreshAvatarOptions();refreshControls();
+            });
+        });
+    }
     private void prepareBundle(boolean enter){
         if(!bundleEmbedded||busy())return;
         preparingBundle=true;
@@ -68,11 +101,12 @@ public final class PrivateWanderActivity extends Activity {
             }catch(Exception e){ok=false;}
             final boolean ready=ok;
             final boolean retained=bundled.canPlay();
+            final boolean installedAvatars=installEmbeddedAvatars();
             runOnUiThread(()->{
                 if(isFinishing()||isDestroyed())return;
-                preparingBundle=false;bundleFailed=!ready;bundledReady=retained;
-                refreshControls();
-                if(ready&&enter&&!importing){openGame(bundled);return;}
+                preparingBundle=false;bundleFailed=!ready;bundledReady=retained;avatarsReady=installedAvatars;
+                refreshAvatarOptions();refreshControls();
+                if(ready&&enter&&!importing&&!avatarsReady&& !avatarsEmbedded){openGame(bundled);return;}
                 if(importing)return;
                 description.setText(ready?"内置街区已准备好。":retained
                     ?"这次的内置素材没有更新成功。可以继续玩本机保留的版本，纪念册不受影响。"
@@ -88,6 +122,9 @@ public final class PrivateWanderActivity extends Activity {
         playLocal.setEnabled(!busy()&&localReady);
         retryBundle.setVisibility(bundleEmbedded&&(bundleFailed||!bundledReady)&&!busy()?android.view.View.VISIBLE:android.view.View.GONE);
         picker.setEnabled(!busy());
+        avatarPicker.setEnabled(!busy());
+        playerAvatar.setEnabled(!busy()&&avatarsReady);
+        companionAvatar.setEnabled(!busy()&&avatarsReady);
     }
 
     private void showPicker() {
@@ -105,6 +142,15 @@ public final class PrivateWanderActivity extends Activity {
             :bundledReady?"当前是普通版 APK，但上次验证好的内置地图还在本机。"
             :"当前是普通版 APK，不含内置素材。可打开已导入的本地地图；纪念册不受影响。");
         panel.addView(description);
+        avatarNotice=new TextView(this);
+        panel.addView(avatarNotice);
+        TextView playerLabel=new TextView(this);playerLabel.setText("我的三维形象");panel.addView(playerLabel);
+        playerAvatar=new Spinner(this);panel.addView(playerAvatar);
+        TextView companionLabel=new TextView(this);companionLabel.setText("同伴的三维形象");panel.addView(companionLabel);
+        companionAvatar=new Spinner(this);panel.addView(companionAvatar);
+        avatarPicker=new Button(this);avatarPicker.setText("导入九柱人物 ZIP");
+        avatarPicker.setOnClickListener(v->chooseFile(PICK_AVATARS));panel.addView(avatarPicker);
+        refreshAvatarOptions();
         playBundled = new Button(this); playBundled.setText("进入内置街区");
         playBundled.setOnClickListener(v -> openGame(bundled)); panel.addView(playBundled);
         retryBundle=new Button(this);retryBundle.setText("重新准备内置素材");
@@ -122,15 +168,37 @@ public final class PrivateWanderActivity extends Activity {
         setContentView(scroll);
     }
 
-    private void choosePack() {
+    private void refreshAvatarOptions(){
+        ArrayList<String> labels=new ArrayList<>();
+        labels.add("原有形象");
+        if(avatarsReady)Collections.addAll(labels,WanderAvatarStore.LABELS);
+        for(Spinner spinner:new Spinner[]{playerAvatar,companionAvatar}){
+            ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            spinner.setAdapter(adapter);
+            String key=spinner==playerAvatar?"player":"companion";
+            String saved=getSharedPreferences("wander-avatar-selection",MODE_PRIVATE).getString(key,"");
+            int index=avatarsReady?Arrays.asList(WanderAvatarStore.IDS).indexOf(saved):-1;
+            spinner.setSelection(index+1);
+        }
+        avatarNotice.setText(avatarsReady?"九柱形象已就绪，可独立选择双方外观。基础行走动画；特殊双人动作使用原有形象。":
+            avatarsEmbedded?"正在准备内置人物；若失败可重新导入。":"可选：导入九柱人物包，不替换城市、角色记忆或原有形象。");
+    }
+    private String avatarChoice(Spinner spinner){
+        int index=spinner.getSelectedItemPosition()-1;
+        return avatarsReady&&index>=0&&index<WanderAvatarStore.IDS.length?WanderAvatarStore.IDS[index]:"";
+    }
+    private void choosePack(){chooseFile(PICK_PACK);}
+    private void chooseFile(int request){
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
-        try { startActivityForResult(pick, PICK_PACK); }
+        try { startActivityForResult(pick, request); }
         catch (ActivityNotFoundException e) { description.setText("找不到系统文件选择器。"); }
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code,result,data);
-        if (code != PICK_PACK || result != RESULT_OK || data == null || data.getData() == null || importing) return;
+        if ((code != PICK_PACK&&code!=PICK_AVATARS) || result != RESULT_OK || data == null || data.getData() == null || busy()) return;
+        if(code==PICK_AVATARS){importAvatars(data.getData());return;}
         Uri uri = data.getData();
         importing = true; refreshControls(); description.setText("正在校验并导入到本地地图…");
         PACK_IO.execute(() -> {
@@ -149,12 +217,28 @@ public final class PrivateWanderActivity extends Activity {
         });
     }
 
+    private void importAvatars(Uri uri){
+        importing=true;refreshControls();description.setText("正在校验并安装九柱人物…");
+        PACK_IO.execute(()->{
+            boolean ok=false;
+            try(InputStream in=getContentResolver().openInputStream(uri)){
+                if(in==null)throw new IOException("无法读取人物包");
+                avatars.install(in);ok=true;
+            }catch(Exception invalid){}
+            final boolean installed=avatars.ready(),success=ok;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                importing=false;avatarsReady=installed;refreshAvatarOptions();refreshControls();
+                description.setText(success?"九柱已导入。请选择双方形象后进入街区。":"人物导入失败，原有地图和人物未被替换。");
+            });
+        });
+    }
     private static String mime(String s) {
         return s.endsWith(".html")?"text/html":s.endsWith(".json")?"application/json":
             s.endsWith(".glb")?"model/gltf-binary":"text/javascript";
     }
 
-    private WebResourceResponse loadResource(Uri uri, File selected) {
+    private WebResourceResponse loadResource(Uri uri, File selected, byte[] manifestOverride) {
         if("https".equals(uri.getScheme())&&"appassets.androidplatform.net".equals(uri.getHost())&&(uri.getPort()==-1||uri.getPort()==443)) {
             String path=uri.getPath();
             try {
@@ -163,6 +247,13 @@ public final class PrivateWanderActivity extends Activity {
                     if(APP_FILES.contains(name))return new WebResourceResponse(mime(name),"UTF-8",getAssets().open("wander/"+name));
                 } else if(path!=null&&path.startsWith("/wanderpack/")) {
                     String name=path.substring("/wanderpack/".length());
+                    if(name.equals("manifest.json")&&manifestOverride!=null)
+                        return new WebResourceResponse("application/json","UTF-8",new ByteArrayInputStream(manifestOverride));
+                    if(name.startsWith("avatars/")&&name.endsWith(".glb")){
+                        String id=name.substring("avatars/".length(),name.length()-4);
+                        File model=avatars.model(id);
+                        if(model!=null&&model.isFile())return new WebResourceResponse("model/gltf-binary",null,new FileInputStream(model));
+                    }
                     if(WanderPackStore.isPackFile(name))return new WebResourceResponse(mime(name),name.endsWith(".json")?"UTF-8":null,new FileInputStream(new File(selected,name)));
                 }
             } catch(IOException ignored){}
@@ -191,12 +282,28 @@ public final class PrivateWanderActivity extends Activity {
             return;
         }
         final File selectedDirectory=selected.directory();
+        final String player=avatarChoice(playerAvatar),companion=avatarChoice(companionAvatar);
+        getSharedPreferences("wander-avatar-selection",MODE_PRIVATE).edit()
+            .putString("player",player).putString("companion",companion).apply();
+        byte[] override=null;
+        if(!player.isEmpty()||!companion.isEmpty()){
+            try{
+                File manifestFile=new File(selectedDirectory,"manifest.json");
+                byte[] bytes=new byte[(int)manifestFile.length()];
+                try(DataInputStream in=new DataInputStream(new FileInputStream(manifestFile))){in.readFully(bytes);}
+                JSONObject manifest=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
+                override=WanderAvatarStore.select(manifest,player,companion).toString().getBytes(StandardCharsets.UTF_8);
+            }catch(Exception bad){
+                description.setText("无法应用人物选择，原地图仍保留。请改回原有形象再试。");return;
+            }
+        }
+        final byte[] manifestOverride=override;
         web=new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
         web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
         web.setWebViewClient(new WebViewClient() {
-            @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req) {return loadResource(req.getUrl(),selectedDirectory);}
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req) {return loadResource(req.getUrl(),selectedDirectory,manifestOverride);}
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req) {return !START.equals(req.getUrl().toString());}
             @Override public void onReceivedError(WebView view,WebResourceRequest req,android.webkit.WebResourceError error) {
                 if(req.isForMainFrame()&&view==web&&!isFinishing()&&!isDestroyed()){

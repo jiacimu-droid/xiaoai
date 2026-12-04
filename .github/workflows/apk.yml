@@ -31,6 +31,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WANDER_PACK_PIN: ${{ inputs.wander_pack_sha256 }}
         run: bash tools/wander/private-ci.sh stage
+      - name: Stage optional verified Hashira avatar pack
+        run: python3 tools/wander/hashira-avatar-ci.py
       - name: Choose lightweight or accessibility regression mode
         id: mode
         shell: bash
@@ -106,6 +108,7 @@ jobs:
           apk=apk-artifacts/XiaoAi.apk
           set -o pipefail
           python3 tools/wander/prepare_distribution.py --verify-apk "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 tools/wander/hashira-avatar-ci.py --verify-apk "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
           python3 - "$apk" <<'PY'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as z:
