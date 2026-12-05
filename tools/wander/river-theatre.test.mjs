@@ -1,9 +1,62 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRiverTheatre,theatreMask,theatreReceipt,THEATRE_POINTS as P} from './river-theatre.mjs';
-const stand=(role)=>({...P[role],moving:false,target:null});
+import {canInviteTheatre,createRiverTheatre,theatreInvitationDecision,theatreMask,theatreReceipt,THEATRE_POINTS as P} from './river-theatre.mjs';
+import {mountRiverTheatre} from './river-theatre-ui.mjs';
+const stand=(role)=>({...P[role],node:P[role].id,moving:false,target:null});
 const pair=()=>({player:stand('player'),companion:stand('companion')});
 const several=(t,v,count,dt=.125)=>{for(let n=0;n<count;n++)t.tick(v,dt);};
+
+test('only a fresh, reachable invitation accepted by the same role permits the companion trip',()=>{
+ const v={...pair(),companion:{...stand('companion'),node:'porch',x:-44}};
+ assert(canInviteTheatre(v,6));
+ assert(!canInviteTheatre(v,null));
+ const ticket={role:'local-real-role',view:v},accept={actionId:'roam0'};
+ const outcome=(v,role='local-real-role',reply=accept,meters=6)=>theatreInvitationDecision(ticket,v,role,reply,meters);
+ assert.equal(outcome(v),'accept');
+ assert.equal(outcome(v,'other-role'),'stale');
+ assert.equal(outcome(v,ticket.role,{actionId:'wait'}),'declined');
+ assert.equal(outcome(v,ticket.role,{actionId:'follow'}),'declined');
+ assert.equal(outcome(v,ticket.role,{actionId:'roam1'}),'unknown');
+ assert.equal(outcome(v,ticket.role,accept,null),'stale');
+ assert.equal(outcome({...v,companion:{...v.companion,z:v.companion.z+.2}}),'stale');
+ assert.equal(outcome({...v,player:{...v.player,moving:true}}),'stale');
+});
+
+test('the invitation UI neither forces a refusal nor awards a receipt before both physical arrivals',async()=>{
+ const buttons=new Map(),written=new Map(),cmd=[],asking=[],notes=[];
+ const doc={hidden:false,createElement(){return {};},addEventListener(){},
+  querySelector(selector){
+   if(selector==='dialog[open]')return null;
+   return {append(n){buttons.set(n.id,n);},prepend(){}};
+  },
+ };
+ const t=createRiverTheatre();
+ const v={...pair(),companion:{...stand('companion'),node:'porch',x:-44}};
+ let view=v,resolve;
+ const runtime={snapshot:()=>view,status:()=>({homeReady:true,theatre:t.status()}),armTheatre:t.arm,
+  routeMeters:()=>6,command(role,action){
+   cmd.push([role,action]);
+   if(action.type==='move')view={...view,companion:{...view.companion,target:action.node}};
+   return true;
+  }};
+ const ui=mountRiverTheatre(doc,{runtime,walk:()=>{throw Error('no direct companion impersonation');},
+  closeRoutes(){},pauseOthers(){},notice:x=>notes.push(x),
+  rolePort:{role:()=>'actor',available:()=>true,ask(role,world,options){asking.push([role,world,options]);return new Promise(r=>resolve=r);}},
+  storage:{getItem:k=>written.get(k),setItem:(k,x)=>written.set(k,x)},
+ });
+ const refresh=()=>ui.refresh({view,status:runtime.status(),chapter:4,visible:true});
+ const next=async()=>{await Promise.resolve();await Promise.resolve();};
+ refresh();buttons.get('theatreRoute').onclick();refresh();
+ const action=buttons.get('theatreStep');action.onclick();action.onclick();
+ assert.equal(asking.length,1);
+ resolve({actionId:'wait'});await next();
+ assert.match(notes.at(-1),/不想参加/);assert.deepEqual(cmd,[]);assert.equal(written.size,0);
+ action.onclick();resolve({actionId:'roam0'});await next();
+ assert.deepEqual(cmd,[['companion',{type:'move',node:P.companion.id,requireClear:true}]]);
+ several(t,view,30);refresh();assert.equal(written.size,0);assert.equal(cmd.length,1);
+ view=pair();several(t,view,23);refresh();assert.equal(written.size,0);
+ several(t,view,1);refresh();assert.equal(written.size,1);assert(ui.done());
+});
 
 test('one body, swapped footprints, another floor and a transit target cannot open the paper theatre',()=>{
  const v=pair(),t=createRiverTheatre();t.arm(true);

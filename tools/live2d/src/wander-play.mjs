@@ -1469,9 +1469,7 @@ if(config)try{
    return runtime.command(role,{type:'move',node:id,requireClear:true});
   },
  });
- recordUI=mountRecordShop(document,{
-  runtime,notice:roleNotice,clearNotice(){speech.hidden=true;speech.textContent='';},
-  rolePort:window.WanderRoleNative?{
+ const activityRolePort=window.WanderRoleNative?{
    role:()=>select.value,
    available:()=>!awaiting&&!roamTurn&&!arrival&&!arcadeGame&&!seatTravel&&!meetupUI?.active()&&
      actor==='player'&&!document.hidden&&viewState==='ready',
@@ -1486,7 +1484,11 @@ if(config)try{
      player:at(world.player),companion:at(world.companion),voiceForeground:true,options});}
     finally{awaiting=false;}
    },
-  }:null,
+   offerVoice:(role,receipt)=>voice.offer(role,receipt),
+  }:null;
+ recordUI=mountRecordShop(document,{
+  runtime,notice:roleNotice,clearNotice(){speech.hidden=true;speech.textContent='';},
+  rolePort:activityRolePort,
   pauseOthers(){invalidateCompanion();streetUI?.pause();houseUI?.pause();theatreUI?.pause();shopUI?.pause();
    tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();stopDrive();showRoutes(false);},
   walk(role,id){
@@ -1574,7 +1576,7 @@ if(config)try{
   },
  });
  const theatreUI=mountRiverTheatre(document,{
-  runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
+  runtime,notice:roleNotice,rolePort:activityRolePort,closeRoutes:()=>showRoutes(false),
   pauseOthers(){streetUI?.pause();houseUI?.pause();parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();},
   walk(role,id){
    if(actor!=='player')document.querySelector('[data-role="player"]').click();
@@ -2240,7 +2242,8 @@ if(config)try{
   if(status.teaSeat.site==='river')$('#goal').textContent=
    status.teaSeat.kind==='seated'?'在河畔歇一会儿。想继续走时，随时可以起身。':
    status.teaSeat.kind==='lowering'?'两个人正在各自坐下。':'先起身，再继续走。';
-  theatreUI.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!southUI?.isOpen()});
+  theatreUI.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!southUI?.isOpen(),
+   blocked:!!document.querySelector('dialog[open]')});
    homeSofaUI?.refresh(ordinaryStreet&&!theatreUI.active()&&!document.querySelector('dialog[open]'),status);
   document.body.dataset.homeSofa=status.teaSeat.site==='sofa'?status.teaSeat.kind:'idle';
   const benchTalk=status.teaSeat.site==='river'&&status.teaSeat.kind==='seated'&&!book.open&&!document.hidden;

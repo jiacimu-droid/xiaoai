@@ -1,6 +1,6 @@
-import {THEATRE_KEY,THEATRE_POINTS,onTheatrePad,theatreMask,theatreReceipt} from './river-theatre.mjs';
+import {THEATRE_KEY,THEATRE_POINTS,THEATRE_INVITATION,canInviteTheatre,onTheatrePad,theatreInvitationDecision,theatreMask,theatreReceipt} from './river-theatre.mjs';
 
-export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,notice,storage=localStorage}){
+export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,notice,rolePort,storage=localStorage}){
  const make=(parent,id,text)=>{
   const e=doc.createElement('button');e.type='button';e.id=id;e.hidden=true;e.textContent=text;
   doc.querySelector(parent).append(e);return e;
@@ -14,11 +14,55 @@ export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,noti
  let saved=false;
  try{saved=theatreReceipt(storage.getItem(THEATRE_KEY));}catch{}
  paper.hidden=!saved;
- let focus=false,failed=false,shown=false,frame=null,goal=null,marker=null;
- const reset=()=>{focus=failed=shown=false;runtime.armTheatre(false);};
+ let focus=false,failed=false,shown=false,frame=null,goal=null,marker=null,invite=null;
+ const pad=THEATRE_POINTS.companion.id;
+ const clearInvite=()=>{
+  const old=invite;invite=null;
+  if(old?.walking&&runtime.snapshot().companion.target===pad)runtime.command('companion',{type:'halt'});
+ };
+ const reset=()=>{clearInvite();focus=failed=shown=false;runtime.armTheatre(false);};
  function go(role){
   if(!walk(role,THEATRE_POINTS[role].id)){notice('先让一下门口，再走到踏板。');return false;}
   closeRoutes();return true;
+ }
+ const foreground=()=>focus&&frame?.visible&&frame.chapter===4&&!frame.blocked&&
+  !doc.hidden&&!doc.querySelector('dialog[open]')&&!runtime.status().recovering;
+ async function askCompanion(view){
+  const role=rolePort?.role();
+  if(!role){go('companion');return;}
+  if(!foreground()||invite||!rolePort.available())return;
+  const meters=()=>runtime.routeMeters('companion',pad);
+  if(!canInviteTheatre(view,meters())){notice('先等两个人站稳，给青色踏板留一条能走过去的路。');return;}
+  const current={role,view,walking:false};invite=current;
+  notice('等同伴决定要不要一起放纸船。');
+  refresh(frame);
+  try{
+   const reply=await rolePort.ask(role,view,THEATRE_INVITATION);
+   if(invite!==current)return;
+   if(!foreground()||!rolePort.available()){clearInvite();return;}
+   const outcome=theatreInvitationDecision(current,runtime.snapshot(),rolePort.role(),reply,meters());
+   if(outcome!=='accept'){
+    clearInvite();
+    if(outcome==='declined'){
+     notice('同伴这次不想参加。你们可以先去做别的。');
+     rolePort.offerVoice?.(role,reply.voiceReceipt);
+    }
+    else if(outcome==='unknown')notice('没收到同伴明确的选择，这次没有代同伴走过去。');
+    else notice('位置或同伴变了，这次邀请没有执行。');
+    return;
+   }
+   if(!runtime.command('companion',{type:'move',node:pad,requireClear:true})){
+    clearInvite();notice('同伴愿意一起玩，不过踏板旁暂时走不通。');return;
+   }
+   current.walking=true;notice('同伴答应了，等两个人站稳再放纸船。');
+   rolePort.offerVoice?.(role,reply.voiceReceipt);
+  }catch{
+   if(invite===current){clearInvite();notice('这次没收到同伴的回复，没有代同伴走过去。');}
+  }finally{
+   // The HUD sample predates the command. Using it here would mistake
+   // a newly assigned destination for a canceled trip and halt it.
+   if(frame)refresh({...frame,view:runtime.snapshot(),status:runtime.status()});
+  }
  }
  function refresh(f){
   frame=f;route.hidden=!(f?.chapter===4&&f?.status?.homeReady);
@@ -29,6 +73,11 @@ export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,noti
   if(!f.status.theatre.active&&!failed){reset();return;}
   stop.hidden=false;
   const v=f.view,p=onTheatrePad(v.player,'player'),c=onTheatrePad(v.companion,'companion'),s=f.status.theatre;
+  if(invite){
+   if(c)invite=null;
+   else if(!p||!foreground()||rolePort.role()!==invite.role||invite.walking&&v.companion.target!==pad&&
+    !(v.companion.moving&&v.companion.node===pad))clearInvite();
+  }
   if(s.complete&&theatreMask(runtime.snapshot())===3&&!failed&&!shown){
    try{
     if(!saved)storage.setItem(THEATRE_KEY,'{"riverTheatre":1}');
@@ -47,14 +96,15 @@ export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,noti
   }else if(!c){
    goal=s.broken?'有一块踏板松开了，拉门已经合上。':'到啦。请同伴站到青色踏板，然后都别走开。';
    marker=THEATRE_POINTS.companion;step.hidden=false;step.textContent='请同伴踏上青色板';
-   step.disabled=v.companion.target===marker.id;
+   if(invite)goal=invite.walking?'同伴正走向青色踏板，先站在暖色踏板等一下。':'在等同伴决定要不要加入。';
+   step.disabled=!!invite||v.companion.target===marker.id;
   }else if(s.complete)goal='你们站在两块踏板上，纸船已经穿过小河。抬脚就会收回。';
   else goal='两块踏板同时压住了。再等 '+Math.max(1,Math.ceil(3*(1-s.ratio)))+' 秒，别松开。';
   if(shown&&!s.complete&&s.ratio===0)shown=false;
  }
  route.onclick=()=>{
   if(route.hidden||!frame?.visible||doc.hidden)return;
-  pauseOthers();focus=true;failed=shown=false;runtime.armTheatre(true);
+  pauseOthers();clearInvite();focus=true;failed=shown=false;runtime.armTheatre(true);
   if(!onTheatrePad(runtime.snapshot().player,'player'))go('player');else closeRoutes();
  };
  step.onclick=()=>{
@@ -62,7 +112,7 @@ export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,noti
   if(failed){failed=false;runtime.armTheatre(true);}
   const v=runtime.snapshot();
   if(!onTheatrePad(v.player,'player'))go('player');
-  else if(!onTheatrePad(v.companion,'companion'))go('companion');
+  else if(!onTheatrePad(v.companion,'companion'))void askCompanion(v);
  };
  stop.onclick=()=>{reset();refresh(frame);};
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)reset();});
