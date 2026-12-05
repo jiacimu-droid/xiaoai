@@ -25,11 +25,16 @@ case "${1-}" in
       [[ -f "$store/part-$suffix" && ! -L "$store/part-$suffix" ]]
       cat "$store/part-$suffix"
     done > "$staging/city-pack.zip"
-    export WANDER_AUTHORIZED_PRIVATE_PACK="$staging/city-pack.zip"
-    export WANDER_AUTHORIZED_PRIVATE_SHA256="$fixed_pin"
+    # Only the manual private workflow may assemble the independent fitted mesh.
+    python3 tools/wander/private-casual-pack.py "$staging/city-pack.zip" \
+      "$store/casual.glb.gz" "$staging/city-pack-with-wardrobe.zip"
+    export WANDER_AUTHORIZED_PRIVATE_PACK="$staging/city-pack-with-wardrobe.zip"
+    WANDER_AUTHORIZED_PRIVATE_SHA256="$(sha256sum "$WANDER_AUTHORIZED_PRIVATE_PACK" | cut -d ' ' -f 1)"
+    export WANDER_AUTHORIZED_PRIVATE_SHA256
     python3 tools/wander/prepare_distribution.py
     printf '%s\n' "WANDER_AUTHORIZED_PRIVATE_PACK=$WANDER_AUTHORIZED_PRIVATE_PACK" \
       "WANDER_AUTHORIZED_PRIVATE_SHA256=$WANDER_AUTHORIZED_PRIVATE_SHA256" >> "$GITHUB_ENV"
     ;;
   *) exit 2 ;;
 esac
+
