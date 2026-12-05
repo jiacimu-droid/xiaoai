@@ -57,8 +57,8 @@ export function buildBedroom(T){
   const pull=part(cord,e-.185,1.49,mz,.036,.135,.034,windowGroup,soft);
   panels.push({side,geo,attr,pull});
  }
- const beam=new T.SpotLight(0xffe9c5,0,3.55,.67,.73,1.65);beam.name='BedroomWindowLight';
- beam.position.set(e-.17,1.73,mz);beam.target.position.set(e-3.25,.12,mz-.20);
+ const beam=new T.SpotLight(0xffe9c5,0,3.55,.67,.86,1.65);beam.name='BedroomWindowLight';
+ beam.position.set(e-.17,1.73,mz);beam.target.position.set(e-3.25,.72,mz-.20);
  windowGroup.add(beam,beam.target);
  let lastOpening=-1;
  function windowFrame(opening,keyI,keyColor,inside){

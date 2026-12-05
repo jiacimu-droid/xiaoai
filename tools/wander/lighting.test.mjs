@@ -18,3 +18,20 @@ test('smooth and bounded visible-frame transition never jumps after pause',()=>{
  let p=0;for(let i=0;i<65;i++)p=advanceLight(p,1/30);
  assert.equal(p,1);
 });
+
+import {HOME} from './home-room.mjs';
+import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
+import {cottageShelter} from './lighting.mjs';
+test('cottage entrance fades only on its actual door path and is reversible by position',()=>{
+ const p=(x,z=10.41,y=HOME.floor)=>({x,y,z});
+ const testAt=(q,inside=false)=>cottageShelter(q,HOME,BEDROOM,HOME_LOUNGE,inside);
+ const samples=Array.from({length:74},(_,i)=>testAt(p(HOME.west-.70+i*.02),i>=44));
+ assert.equal(samples[0],0);assert.equal(samples.at(-1),1);
+ assert(samples.every((v,i)=>i===0||v>=samples[i-1]&&v-samples[i-1]<.024));
+ assert(samples[34]>.43&&samples[34]<.53);
+ assert.equal(testAt(p(HOME.west,9)),0);
+ assert.equal(testAt(p(HOME.west,10.41,3)),0);
+ assert.equal(cottageShelter(p(HOME.west),null,null,null,false),0);
+ assert.equal(testAt(p(BEDROOM.west,10.42)),1);
+ assert.equal(testAt(p(-33.67,HOME_LOUNGE.south)),1);
+});

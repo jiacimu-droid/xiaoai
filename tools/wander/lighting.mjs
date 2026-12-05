@@ -19,3 +19,17 @@ export function advanceLight(elapsed,dt){
 export const nextLight=k=>lightNames[(lightNames.indexOf(savedLight(k))+1)%lightNames.length];
 export function lightBlend(t){const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);}
 
+
+// Blend only along the riverside cottage's real doorway. Connecting doors
+// stay indoors; walking beside a closed wall leaves the street palette alone.
+export function cottageShelter(p,home,bed,lounge,inside){
+ if(!p||!home||Math.abs(p.y-home.floor)>=.16)return inside?1:0;
+ if(p.z>=home.doorSouth&&p.z<=home.doorNorth&&Math.abs(p.x-home.west)<.76){
+  const edge=lightBlend(Math.min(p.z-home.doorSouth,home.doorNorth-p.z)/.22);
+  const base=inside?1:0;
+  return base+(lightBlend((p.x-home.west+.68)/1.42)-base)*edge;
+ }
+ if(bed&&Math.abs(p.x-bed.west)<.19&&p.z>=bed.doorSouth&&p.z<=bed.doorNorth)return 1;
+ if(lounge&&Math.abs(p.z-lounge.south)<.19&&p.x>=lounge.opening[0]&&p.x<=lounge.opening[1])return 1;
+ return inside?1:0;
+}

@@ -14,7 +14,7 @@ import {buildHomeMeal} from './home-meal-scene.mjs';
 import {inShop} from './corner-shop.mjs';
 import {buildCornerShop} from './corner-shop-scene.mjs';
 import {RIVER_JOG,atJogPad,buildJogMarks} from './river-jog.mjs';
-import {BEDROOM,BEDROOM_KEY,atBedroom,cabinFurnitureBlocks,createBedroomRest,inBedroom,inHomeLounge,readBedroom} from './home-bedroom.mjs';
+import {BEDROOM,HOME_LOUNGE,BEDROOM_KEY,atBedroom,cabinFurnitureBlocks,createBedroomRest,inBedroom,inHomeLounge,readBedroom} from './home-bedroom.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
 import {createBedroomDecor} from './bedroom-decor.mjs';
 import {createWindowCurtain,windowReady} from './bedroom-window.mjs';
@@ -24,12 +24,12 @@ import {stageResidents} from './residents.mjs';
 import {makePlateProps} from './street-errand-props.mjs';
 import {makeOpeningLetterProps} from './street-story.mjs';
 import {buildHomeRoom} from './home-room-scene.mjs';
-import {inHome} from './home-room.mjs';
+import {HOME,inHome} from './home-room.mjs';
 import {makeParcelProp} from './parcel-prop.mjs';
 import {createWanderWorld,createWalkSurface} from "./world-core.mjs";
 import {createWanderRenderer} from "./render-core.mjs";
 import {validateWanderManifest} from "./manifest.mjs";
-import {lightStudy,lightBlend,validLight,advanceLight} from './lighting.mjs';
+import {lightStudy,lightBlend,validLight,advanceLight,cottageShelter} from './lighting.mjs';
 import {photoCrop} from "./photo-readback.mjs";
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {createStreetSky} from './street-sky.mjs';
@@ -307,11 +307,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       theatreScene.frame(pose,theatre.status(),dt);
     }
     if(parcel)parcel.update(snapshot,view.parcelGrip,dt);
-    const inGames=inArcade(arcade,pose),inside=mall&&inMall(pose)||inGames||tea&&insideTeaRoom(tea.interior,pose)||readingRoom&&inHome(pose)||bedroomScene&&(inBedroom(pose)||inHomeLounge(pose))||cornerShop&&inShop(pose);
+    const inGames=inArcade(arcade,pose);
+    const insideOther=mall&&inMall(pose)||tea&&insideTeaRoom(tea.interior,pose)||cornerShop&&inShop(pose);
     if(tea||arcade){
-      hemi.intensity=activeTone.hemi*(inGames?.77:inside?.84:1);
-      sun.intensity=activeTone.keyI*(inGames?.15:inside?.22:1);
-      rim.intensity=activeTone.rimI*(inGames?.30:inside?.45:1);
+      const insideCottage=readingRoom&&inHome(pose)||bedroomScene&&(inBedroom(pose)||inHomeLounge(pose));
+      const shelter=insideOther?1:cottageShelter(pose,readingRoom&&HOME,bedroomScene&&BEDROOM,bedroomScene&&HOME_LOUNGE,insideCottage);
+      hemi.intensity=activeTone.hemi*(inGames?.77:1-.16*shelter);
+      sun.intensity=activeTone.keyI*(inGames?.15:1-.78*shelter);
+      rim.intensity=activeTone.rimI*(inGames?.30:1-.55*shelter);
     }
     const cellX=Math.round(pose.x/3)*3,cellZ=Math.round(pose.z/3)*3,key=cellX+":"+cellZ;
     if(key!==lastFocus){
