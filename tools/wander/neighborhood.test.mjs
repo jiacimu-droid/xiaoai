@@ -77,3 +77,25 @@ test('invited residents follow a continuous trail and return to their original s
  assert.deepEqual(walk.read().position,site.p);
  assert.equal(walk.read().mode,null);
 });
+
+test('returning a commission is scoped to the recorded job, pays nothing, and leaves shopping and display intact',()=>{
+ const storage=saveStore();
+ const act=(action,id,person,more={})=>economyAction(storage,{action,id,person,...more});
+ act('accept','swatches','xiaohua');
+ act('deliver','swatches','xiaoyan');
+ act('buy','vase',null,{mallReady:true,player:MALL.home});
+ act('display','vase',null,{homeReady:true,player:HOME.points.lamp});
+ const afterShopping=readEconomy(storage);
+ act('accept','tickets','yeyan');
+ const withTickets=storage.getItem(ECONOMY_KEY);
+ assert.equal(act('return','swatches',null),null);
+ assert.throws(()=>economyAction({...storage,setItem:()=>{throw Error('quota');}},{action:'return',id:'tickets'}),/quota/);
+ assert.equal(storage.getItem(ECONOMY_KEY),withTickets);
+ assert.deepEqual(act('return','tickets',null),afterShopping);
+ assert.equal(act('return','tickets',null),null);
+ assert.equal(act('deliver','tickets','xiaohua'),null);
+ assert.equal(act('accept','battery','xiaoyan').job,'battery');
+ assert.equal(act('return','tickets',null),null);
+ assert.equal(act('deliver','battery','ximen').coins,34);
+ assert.equal(readEconomy(storage).deliveries,2);
+});

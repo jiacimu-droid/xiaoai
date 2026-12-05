@@ -31,6 +31,10 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    if(state.job||!job||job.from!==person)return null;
    state.job=id;
    break;
+  case 'return':
+   if(!job||state.job!==id)return null;
+   state.job=null;
+   break;
   case 'deliver':
    if(!job||state.job!==id||job.to!==person||!count(state.coins+job.pay)||!count(state.deliveries+1))return null;
    state.job=null;state.coins+=job.pay;state.deliveries++;

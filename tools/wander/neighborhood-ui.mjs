@@ -15,16 +15,17 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  dialog.setAttribute('aria-labelledby','neighborhoodTitle');
  const title=add('h2',dialog);title.id='neighborhoodTitle';
  const balance=add('p',dialog),list=add('section',dialog),error=add('p',dialog);
+ dialog.addEventListener('close',()=>{if(!dialog.open)returning=null;});
  error.setAttribute('role','status');
  button(dialog,'回到街上',()=>dialog.close());
- let frame=null,mode=null,record=null;
+ let frame=null,mode=null,record=null,returning=null;
  function load(){
   try{return readEconomy(storage);}catch{return null;}
  }
  function apply(action,id,person){
   const status=runtime.status(),{player}=runtime.snapshot();
   const next=economyAction(storage,{action,id,person,player,mallReady:status.mallReady,homeReady:status.homeReady});
-  if(next){record=next;runtime.setHomeKeepsake(next.display);}
+  if(next){record=next;if(action==='display')runtime.setHomeKeepsake(next.display);}
   return next;
  }
  function row(name,detail,label,click){
@@ -44,14 +45,31 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   const {player}=runtime.snapshot(),status=runtime.status();
   if(mode==='jobs'){
    title.textContent='街坊委托';
+   balance.textContent+=' · 已完成 '+record.deliveries+' 趟';
    if(record.job){
     const job=JOBS[record.job],to=find(job.to);
     row(job.title,'进行中 · 交给'+(to?.name??'收件人')+' · '+job.pay+' 枚',to?'去找'+to.name:null,()=>{
      dialog.close();openResident(to);
     });
+    if(returning===record.job){
+     const putBack=row('确定退回这份委托？','不会扣零钱，也不会结算这份跑腿酬劳。','确认退回',()=>{
+      const id=returning;
+      if(!id||id!==record?.job)return;
+      try{
+       const updated=apply('return',id);
+       returning=null;render();
+       error.textContent=updated?'委托已退回，可以另接一份。':'这份委托已经变了，请重新查看。';
+      }catch{error.textContent='这次没能退回，委托仍在账本上。';}
+     });
+     putBack.dataset.returnJob='';
+     button(putBack.parentElement,'继续跑这一趟',()=>{returning=null;render();});
+    }else row('暂时不做这份？','退回后就能接别的街坊委托。','退回委托',()=>{
+     returning=record.job;render();
+     list.querySelector('[data-return-job]')?.focus();
+    });
    }else for(const job of Object.values(JOBS)){
     const from=find(job.from);
-    if(from&&find(job.to))row(job.title,from.name+' · '+from.area+' · '+job.pay+' 枚','去找'+from.name,()=>{
+    if(from&&find(job.to))row(job.title,from.name+'（'+from.area+'） → '+find(job.to).name+'（'+find(job.to).area+'） · '+job.pay+' 枚','去找'+from.name,()=>{
      dialog.close();openResident(from);
     });
    }
@@ -95,7 +113,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  }
  function open(next){
   if(!frame?.visible||doc.querySelector('dialog[open]'))return;
-  stopDrive();mode=next;render();dialog.showModal();
+  stopDrive();mode=next;returning=null;render();dialog.showModal();
  }
  const shop=button(deck,'逛百货',()=>open('mall')),home=button(deck,'布置书桌',()=>{
   const p=runtime.snapshot().player,n=HOME.points.lamp;
