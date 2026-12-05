@@ -472,3 +472,38 @@ test('each installed Hashira visitor and companion uses the matching profile; Sa
  assert.equal(requests,before);
  assert.equal(chars.length,1);
 });
+
+test('all saved game APIs are listed, using the app default when no model was named, without exposing provider details',async()=>{
+ let reply,stored=null,sent=null;
+ const configs=[
+  {name:'First',model:'named-model',url:'https://first.invalid',key:'first-secret'},
+  {name:'Second',url:'https://second.invalid',key:'second-secret'},
+  {name:'Third',model:'other-model',url:'https://third.invalid',key:'third-secret'},
+  {name:'Needs key',model:'not-ready',url:'https://fourth.invalid',key:' '},
+ ];
+ const ctx={
+  APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  DB:{get:()=>stored,set:(k,row)=>{stored=row;return true;}},
+  window:{PhoneNative:{postMessage(raw){reply=JSON.parse(raw).result;}}},
+  chars:[{id:'one',name:'本机角色'}],apis:configs,activeApi:()=>configs[0],buildSys:()=> 'original role',
+  async sendChatRaw(cfg){sent=cfg;return '在街角等你。';},
+  AbortController,setTimeout,clearTimeout,
+ };
+ vm.runInNewContext(code,ctx);
+ const req={session,portId,voiceForeground:true};
+ const send=async patch=>{reply=null;await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...req,...patch}));return reply;};
+ const list=await send({type:'gameModels'});
+ assert.deepEqual(list.models.map(m=>m.id),['0','1','2','3']);
+ assert.match(list.models[1].label,/应用默认模型/);
+ assert.equal(list.models[3].disabled,true);
+ assert.doesNotMatch(JSON.stringify(list),/secret|https:/);
+ assert.ok((await send({type:'setGameModel',model:'3'})).error);
+ assert.equal(stored,null);
+ assert.equal(sent,null);
+ assert.equal((await send({type:'setGameModel',model:'1'})).saved,true);
+ assert.equal((await send({type:'gameModels'})).selected,'1');
+ assert.equal((await send({type:'gameChat',speaker:'companion',role:'one',message:'你在哪？',scene:'老街',recent:[]})).speech,'在街角等你。');
+ assert.equal(sent,configs[1]);
+ configs.splice(0,1);
+ assert.equal((await send({type:'gameModels'})).selected,'0','reordering a uniquely named API keeps the correct credential source');
+});

@@ -115,24 +115,29 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    const result=await native.call({type:'gameModels',session});
    if(!settings.open||rev!==modelRequest)return;
    for(const item of result.models??[]){
-    if(typeof item?.id==='string'&&typeof item.label==='string')model.append(new Option(item.label,item.id));
+    if(typeof item?.id!=='string'||typeof item.label!=='string')continue;
+    const option=new Option(item.label,item.id);option.disabled=item.disabled===true;model.append(option);
    }
-   if(!model.options.length){modelStatus.textContent='请先到应用的 API 设置添加一个文字模型，再回这里选择。';return;}
-   if([...model.options].some(o=>o.value===result.selected)){
+   const usable=[...model.options].filter(o=>!o.disabled);
+   if(!model.options.length){modelStatus.textContent='请先到应用的 API 设置添加接口，再回这里选择。';return;}
+   if(!usable.length){model.selectedIndex=-1;model.disabled=false;modelStatus.textContent='保存的接口还没有填完整，请回应用的 API 设置补齐地址和密钥。';return;}
+   const count='（'+usable.length+' / '+model.options.length+' 个接口可选）';
+   if(usable.some(o=>o.value===result.selected)){
     model.value=result.selected;
-    modelStatus.textContent='当前使用 '+model.selectedOptions[0].textContent;
+    modelStatus.textContent='当前使用 '+model.selectedOptions[0].textContent+' '+count;
    }else{
     model.prepend(new Option('选择一个模型',''));
-    model.value='';modelStatus.textContent='请选择要用的游戏模型。';
+    model.value='';modelStatus.textContent='请选择要用的游戏模型。'+count;
    }
    model.disabled=false;save.disabled=!model.value;
   }catch(e){if(settings.open&&rev===modelRequest)modelStatus.textContent=e.message;}
  }
  modelButton.onclick=models;
- model.onchange=()=>{save.disabled=!model.value;};
+ const chosenModel=()=>!!model.value&&model.selectedOptions[0]?.disabled!==true;
+ model.onchange=()=>{save.disabled=!chosenModel();};
  save.onclick=async()=>{
   const rev=modelRequest,id=model.value;
-  if(save.disabled||!id)return;
+  if(save.disabled||!chosenModel())return;
   save.disabled=model.disabled=true;
   try{
    await native.call({type:'setGameModel',session,model:id});

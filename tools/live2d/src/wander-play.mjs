@@ -1802,8 +1802,20 @@ if(config)try{
   if(b.dataset.node)b.onclick=()=>{stopMetroGlance();metroIntent=false;stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
  }
  $('#follow').onclick=()=>{
-  if(select.value){messageCompanion();return;}
-  stopDrive();invalidateCompanion();runtime.command('companion',{type:'follow'});showRoutes(false);
+  const lane=handStations.walk,{view,side}=read(),status=runtime.status();
+  if(!lane){roleNotice('这张地图没有安全的并肩散步路线。');return;}
+  if(side?.index!==4){roleNotice('先完成开场街灯故事，再去灯下牵手散步。');return;}
+  if(['held','aligning','walking'].includes(status.handStatus)||invitation.pending()){
+   cancelHands(false);showRoutes(false);updateHUD();return;
+  }
+  const spots=hands(view,side.index,status,'walk');
+  if(spots?.ready){inviteHands('walk');return;}
+  if(!spots?.player){
+   if(!guideTo({...lane.player,name:'灯下牵手散步起点'}))roleNotice('现在走不到牵手起点，先到宽一点的路上。');
+   return;
+  }
+  if(!spots.companion){approachHands('walk');return;}
+  roleNotice('两人已经到起点，等人物和路面加载好再邀请。');
  };
  const wheel=$('#sprint'),motion=$('#motionChoices');
  const restOption=document.createElement('button');

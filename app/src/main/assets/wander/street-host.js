@@ -64,9 +64,15 @@
  };
  // Only model labels and selection IDs cross the WebView bridge.
  const apiSlot='wanderGameApi';
- const gameApis=()=>typeof apis==='undefined'?[]:apis.map((cfg,i)=>({cfg,id:String(i)}))
-   .filter(o=>o.cfg?.url&&o.cfg?.key&&o.cfg?.model);
- const apiRef=o=>[o.id,o.cfg.url,o.cfg.model,o.cfg.name??''];
+ const savedApiEntries=()=>typeof apis==='undefined'||!Array.isArray(apis)?[]:apis.flatMap((cfg,i)=>{
+  if(!cfg||typeof cfg!=='object')return [];
+  const ready=!!(clean(cfg.url,2048)&&clean(cfg.key,4096));
+  const name=clean(cfg.name,45)||'接口 '+(i+1),model=clean(cfg.model,90);
+  // A preset without a specific model still follows sendChatRaw's normal default.
+  return [{cfg,id:String(i),ready,label:name+' · '+(ready?(model||'应用默认模型'):'缺地址或密钥')}];
+ });
+ const gameApis=()=>savedApiEntries().filter(o=>o.ready);
+ const apiRef=o=>[o.id,o.cfg.url,o.cfg.model??'',o.cfg.name??''];
  const selectedGameApi=(list=gameApis())=>{
   const saved=DB.get?.(apiSlot,null);
   if(!Array.isArray(saved))return list.find(o=>o.cfg===activeApi())||list[0];
@@ -156,9 +162,9 @@
   }
   if(data.type==='gameModels'||data.type==='setGameModel'){
    if(!validSession(data)||data.voiceForeground!==true){finish({error:'游戏会话已经结束。'});return;}
-   const entries=gameApis();
+   const saved=savedApiEntries(),entries=saved.filter(o=>o.ready);
    if(data.type==='gameModels'){
-    finish({selected:selectedGameApi(entries)?.id??'',models:entries.map(({cfg,id})=>({id,label:clean(cfg.name,45)?clean(cfg.name,45)+' · '+clean(cfg.model,90):clean(cfg.model,90)}))});
+    finish({selected:selectedGameApi(entries)?.id??'',models:saved.map(({id,label,ready})=>({id,label,...(!ready?{disabled:true}:{})}))});
    }else{
     const choice=entries.find(o=>o.id===data.model);
     if(!choice){finish({error:'找不到这个文字模型。'});return;}
