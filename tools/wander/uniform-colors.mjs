@@ -1,3 +1,4 @@
+import {PLAYER_HAIR_KEY} from './player-hair.mjs';
 import {PLAYER_OUTFIT_KEY} from './player-outfit.mjs';
 const swatches=[
  {id:'original',label:'原版校服',tint:null},
@@ -33,12 +34,14 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  };
  const dialog=add('dialog',doc.body);dialog.id='wanderWardrobe';dialog.className='wander-sheet';
  dialog.setAttribute('aria-labelledby','wanderWardrobeTitle');
- const title=add('h2',dialog,'换装');title.id='wanderWardrobeTitle';
- const details=add('p',dialog,'在这里管理主角的装扮。');
+ const bar=add('header',dialog);
+ const title=add('h2',bar,'换装');title.id='wanderWardrobeTitle';
+ const barActions=add('div',bar);
+ const details=add('p',dialog);details.hidden=true;
  const cut=add('section',dialog);add('h3',cut,'服装款式');
  const cuts=add('div',cut);cuts.id='wanderOutfitChoices';cuts.setAttribute('role','group');cuts.setAttribute('aria-label','服装款式');
  const supportedCut=runtime.playerOutfits?.()===true;
- const cutHint=add('p',cut,supportedCut?'短袖衬衫与长裤是另一套真实衣服。':'当前安装的素材只有原版校服。');
+ if(!supportedCut)add('p',cut,'当前安装的素材只有原版校服。');
  const styles={uniform:'校服',casual:'短袖衬衫 · 长裤'};
  for(const [id,text] of Object.entries(styles)){
   if(id!=='uniform'&&!supportedCut)continue;
@@ -46,18 +49,35 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  }
  const label=add('h3',dialog,'校服配色');
  const choices=add('div',dialog);choices.id='wanderUniformChoices';choices.setAttribute('role','group');choices.setAttribute('aria-label','校服配色');
- const hair=add('section',dialog);add('h3',hair,'发型');add('p',hair,'原人物只有一套发型，暂无可换的款式。');
+ const hair=add('section',dialog);add('h3',hair,'发型');
+ const hairChoices=add('div',hair);hairChoices.id='wanderHairChoices';hairChoices.setAttribute('role','group');
+ hairChoices.setAttribute('aria-label','发型');
+ const hairStyles={original:'原版短发',swept:'露额侧分'};
+ const hasHair=runtime.playerHairStyles?.()===true;
+ let chosenHair='original';
+ try{if(hasHair&&storage.getItem(PLAYER_HAIR_KEY)==='swept'&&runtime.setPlayerHair('swept'))chosenHair='swept';}catch{}
+ if(hasHair)for(const [id,label] of Object.entries(hairStyles)){
+  const b=add('button',hairChoices,label);b.type='button';b.dataset.hairstyle=id;
+  b.setAttribute('aria-pressed',String(id===chosenHair));
+ }else add('p',hair,'当前人物没有可换发型。');
  const feedback=add('p',dialog);feedback.setAttribute('role','status');feedback.hidden=true;
- const back=add('button',dialog,'返回街景');back.type='button';back.onclick=()=>dialog.close();
+ const turn=add('button',barActions,'转身预览');turn.type='button';turn.hidden=true;turn.onclick=()=>runtime.turnWardrobe?.();
+ const back=add('button',barActions,'返回街景');back.type='button';back.onclick=()=>dialog.close();
+ dialog.addEventListener('close',()=>{runtime.wardrobePreview?.(false);delete dialog.dataset.preview;});
  const css=add('style',doc.head);
  css.textContent=`
  #wanderWardrobe{inset:var(--top) var(--right) var(--bottom) auto;width:clamp(225px,46vw,340px);
   max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);height:max-content;margin:0;overflow:auto}
- #wanderWardrobe h2{margin:0 0 8px}#wanderWardrobe p{font-size:13px;line-height:1.5;margin:7px 0}
+ body:has(#wanderWardrobe[open][data-preview=true]) #chrome{visibility:hidden}
+ #wanderWardrobe header{position:sticky;top:-12px;z-index:1;background:#211e2b;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0 5px;margin-bottom:4px}
+ #wanderWardrobe header div{display:flex;gap:4px}
+ #wanderWardrobe h2{margin:0;font-size:20px}#wanderWardrobe p{font-size:13px;line-height:1.5;margin:7px 0}
  #wanderWardrobe{padding:12px;border:1px solid #dfd1c87e;border-radius:12px;background:#211e2bf5;color:#fff3e9}
  #wanderWardrobe::backdrop{background:#0d0e1655}
- #wanderWardrobe h3{margin:8px 0 4px;font-size:14px}#wanderUniformChoices,#wanderOutfitChoices{display:flex;flex-wrap:wrap;gap:6px}
+ #wanderWardrobe[data-preview=true]::backdrop{background:transparent}
+ #wanderWardrobe h3{margin:8px 0 4px;font-size:14px}#wanderUniformChoices,#wanderOutfitChoices,#wanderHairChoices{display:flex;flex-wrap:wrap;gap:6px}
  #wanderWardrobe button{min-height:36px}#wanderWardrobe button[aria-pressed=true]{border-color:#ffe0aa;background:#f3d39d;color:#342218}
+ @media (orientation:portrait){#wanderWardrobe[data-preview=true]{inset:auto 8px 8px;width:auto;max-height:52dvh;max-width:none}}
  .uniformChip{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #fff9;margin-right:4px;background:var(--outfit-tint)}
  `;
  function owned(){
@@ -86,7 +106,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  let current=options(stored);
  const supported=runtime.setUniformColor(current);
  hair.hidden=cut.hidden=!supported;updateStyle();
- if(!supported)details.textContent='当前主角模型不支持校服配色；原有选择没有被改动。';
+ if(!supported){details.textContent='当前主角模型不支持校服配色；原有选择没有被改动。';details.hidden=false;}
  function wear(id){
   if(!supported||!allSwatches.some(option=>option.id===id)||
      (mallSwatches.some(option=>option.id===id)&&!owned().includes(id)))return false;
@@ -96,6 +116,15 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
   for(const button of choices.children)button.setAttribute('aria-pressed',String(button.dataset.uniform===id));
   return true;
  }
+ hairChoices.addEventListener('click',e=>{
+  const id=e.target.closest('button')?.dataset.hairstyle;
+  if(!hasHair||!Object.hasOwn(hairStyles,id)||id===chosenHair||!runtime.setPlayerHair(id))return;
+  try{storage.setItem(PLAYER_HAIR_KEY,id);}catch{
+   runtime.setPlayerHair(chosenHair);feedback.textContent='发型没存住，已保留上一款。';feedback.hidden=false;return;
+  }
+  chosenHair=id;
+  for(const b of hairChoices.children)b.setAttribute('aria-pressed',String(b.dataset.hairstyle===id));
+ });
  cuts.addEventListener('click',e=>{
   const id=e.target.closest('button')?.dataset.outfit;
   if(!supportedCut||!Object.hasOwn(styles,id)||id===style||!runtime.setPlayerOutfit(id))return;
@@ -113,7 +142,9 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
   label:()=>style==='casual'?styles.casual:supported?allSwatches.find(s=>s.id===current)?.label??'':'',
   open(prepare){
    if(dialog.open||doc.querySelector('dialog[open]'))return false;
-   prepare?.();options(current);updateStyle();feedback.hidden=true;dialog.showModal();return true;
+   prepare?.();options(current);updateStyle();feedback.hidden=true;dialog.showModal();
+   const preview=runtime.wardrobePreview?.(true)===true;
+   turn.hidden=!preview;if(preview)dialog.dataset.preview="true";return true;
   }
  };
 }

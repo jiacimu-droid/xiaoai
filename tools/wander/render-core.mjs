@@ -1,3 +1,4 @@
+import {bindPlayerHair} from './player-hair.mjs';
 import {bindPlayerOutfit} from './player-outfit.mjs';
 import {batchStreetMeshes} from './street-batches.mjs';
 import {bindOldStreetDetail,oldStreetBarrier} from './old-street-detail.mjs';
@@ -272,7 +273,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       flagShadows(root,true);
       const stock=!config.customAvatar&&config.url===`models/${role}.glb`;
       const arms=bindHoldingArms(root,role);
-      actors.set(role,{root,role,mixer,actions,outfit:role==='player'?bindPlayerOutfit(root,config):null,uniformColor:role==='player'?createUniformColors(root,config):null,calibratedGait:!!gait,
+      actors.set(role,{root,role,mixer,actions,hair:role==='player'?bindPlayerHair(THREE,root,config):null,outfit:role==='player'?bindPlayerOutfit(root,config):null,uniformColor:role==='player'?createUniformColors(root,config):null,calibratedGait:!!gait,
         jogRig:(role==='player'&&config.url==='models/player.glb'&&!config.customAvatar&&!!bindWalkingLegs(root,role)||
                 role==='companion'&&!!gait)&&(config.scale??1)===1,
         relaxedHands:stock?bindRelaxedHands(THREE,root,role):null,
@@ -512,6 +513,42 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     })();
     return start.promise;
   }
+  let wardrobeView=false,wardrobeAngle=0,wardrobeCamera=null;
+  const wardrobeBackdrop=new THREE.Color(0x292630);
+  function wardrobePreview(on){
+    if(!on){if(wardrobeView&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true;wardrobeView=false;return true;}
+    if(closed||!ready||!actors.has('player')||world.teaSeatStatus?.().kind!=='idle'||
+      bedroomRest?.busy('player')||handPhase!=='idle'||mealPlay)return false;
+    wardrobeAngle=0;wardrobeView=true;return true;
+  }
+  function turnWardrobe(){
+    if(!wardrobeView)return false;
+    wardrobeAngle=(wardrobeAngle+1)%4;return true;
+  }
+  function drawWardrobe(snap){
+    const actor=actors.get('player')?.root;
+    if(!wardrobeView||!actor||!actor.visible||world.teaSeatStatus?.().kind!=='idle'||
+      bedroomRest?.busy('player')||handPhase!=='idle'||mealPlay)return false;
+    wardrobeCamera??=new THREE.PerspectiveCamera(34,1,.05,10);
+    const el=renderer.domElement,w=el.width,h=el.height;
+    if(!w||!h)return false;
+    const wide=w>=h;wardrobeCamera.setViewOffset(w,h,wide?Math.round(w*.23):0,wide?0:Math.round(h*.255),w,h);
+    const p=snap.player,yaw=actor.rotation.y+wardrobeAngle*Math.PI/2,range=wide?3.14:5.75;
+    wardrobeCamera.position.set(p.x+Math.sin(yaw)*range,p.y+1.12,p.z+Math.cos(yaw)*range);
+    wardrobeCamera.lookAt(p.x,p.y+.86,p.z);
+    const hide=scene.children.filter(o=>o!==actor&&o.visible&&!o.isLight);
+    const background=scene.background;scene.background=wardrobeBackdrop;
+    const shadow=renderer.shadowMap?.autoUpdate;
+    if(renderer.shadowMap)renderer.shadowMap.autoUpdate=false;
+    try{
+      for(const o of hide)o.visible=false;
+      renderer.render(scene,wardrobeCamera);return true;
+    }finally{
+      for(const o of hide)o.visible=true;
+      scene.background=background;
+      if(renderer.shadowMap)renderer.shadowMap.autoUpdate=shadow;
+    }
+  }
   let companionConversation=false,residentCamera=null;
   function setCompanionConversation(value){companionConversation=value===true;}
   let courseFollow=false;
@@ -522,6 +559,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     time+=dt;world.tick(dt);
     const snap=world.snapshot();bedroomRest?.step(snap,dt);
     handPose?.clearFrame();legPose?.clearFrame();
+    actors.get("player")?.hair?.clear();
     for(const a of actors.values()){a.relaxedHands?.clear();a.standingArms?.clear();}
     const station=stations[handMode],pair=world.pairStatus?.()??{kind:"idle"};
     if(handPhase==="walking"&&pair.kind!=="walking"){
@@ -597,6 +635,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         a.standingArms?.apply(a.state,dt);a.relaxedHands?.apply(a.state);
       }else a.standingArms?.reset();
     }
+    actors.get("player")?.hair?.apply();
     const p=courseFollow?snap.companion:snap.player,h=1.23-seat.fold*.47;
     frameLighting(p,snap,dt,seconds);
     const oldStreet=records.get("center")?.oldStreet;
@@ -842,6 +881,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       residentCamera.lookAt(companion.x,companion.y+1.16,companion.z);
       finalCamera=residentCamera;readingActor=actors.get('player')?.root;
     }
+    if(drawWardrobe(snap))return;
     const visible=readingActor?.visible;
     if(readingActor)readingActor.visible=false;
     const soften=finalCamera===camera?oldStreet:null;
@@ -931,7 +971,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
   const parcelGrip=(role,target)=>actors.get(role)?.grip?.(target)===true;
-  return {start,frame,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit:id=>actors.get('player')?.outfit?.(id)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit:id=>actors.get('player')?.outfit?.(id)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }
 
 
