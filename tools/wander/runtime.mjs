@@ -1,3 +1,4 @@
+import {memoirFrameGate} from './memoir-frame.mjs';
 import {REHEARSAL,createRehearsal,inRehearsal,rehearsalMode,rehearsalReady} from './street-rehearsal.mjs';
 import {buildRehearsal} from './street-rehearsal-scene.mjs';
 import {lockSceneryMatrices} from './static-scenery.mjs';
@@ -428,6 +429,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     return world.command(role,cmd);
   }
   let closed=false,paused=false,raf=0,last=0,contextLost=false,recovering=false;
+  const reader=memoirFrameGate(),book=document.getElementById('book');
   let photoTask=null,fastPhoto=true;
   function resize(){
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
@@ -438,7 +440,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     // Do not queue new GPU draws in front of the photograph's readback.
     // DOM/UI still paints, and we do not fast-forward physics afterwards.
     if(photoTask?.pendingGPU){last=t;raf=requestAnimationFrame(loop);return;}
-    if(last===0||t-last>=1000/30-1){
+    const overlay=reader.frame(t,book?.open===true&&book.classList.contains('winterMemoir'));
+    if(overlay.reading?overlay.draw:overlay.changed||last===0||t-last>=1000/30-1){
       const dt=last===0?0:(t-last)/1000;
       updateLight(dt);
       if(residents){
@@ -539,7 +542,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(photoTask===task)photoTask=null;
     });
   }
-  function stop(){cancelAnimationFrame(raf);last=0;}
+  function stop(){cancelAnimationFrame(raf);last=0;reader.reset();}
   function setPaused(value){
     if(closed)return;paused=!!value;if(paused){rain?.suspend();stopRiverJog();residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
