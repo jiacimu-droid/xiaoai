@@ -1,6 +1,6 @@
 // A reversible seated overlay for the two calibrated rig topologies.
 export function bindTeaSeatPose(T,actor,site="tea"){
- const bench=site==="river";
+ const bench=site==="river"||site==="sofa",sofa=site==="sofa";
  const {root,legs,arms}=actor;
  if(!root||!legs?.length||!arms?.length)return null;
  const V=()=>new T.Vector3(),Q=()=>new T.Quaternion();
@@ -58,7 +58,7 @@ export function bindTeaSeatPose(T,actor,site="tea"){
   const footLift=bench?.006*Math.sin(Math.PI*t)+(actor.role==='companion'?.022*a:.021*a):Math.max(0,Math.sin(footPitch)*.133-.067)+T.MathUtils.lerp(sole[i],sole[i+1],tick-i);
   const vectors=leg0.map(({H,upper,lower})=>{
    const s=Math.sign(right.dot(H.clone().sub(pos(root))))||1;
-   const hi=forward.clone().addScaledVector(down,bench?(actor.role==='companion'?.044:.09):.37).addScaledVector(right,s*.03).normalize();
+   const hi=forward.clone().addScaledVector(down,bench?(sofa?-.31:actor.role==='companion'?.044:.09):.37).addScaledVector(right,s*.03).normalize();
    const lo=(bench?down.clone().addScaledVector(forward,.068):forward.clone().negate().addScaledVector(down,.19)).addScaledVector(right,s*.018).normalize();
    return {u:upper.clone().normalize().lerp(hi,a).normalize().multiplyScalar(upper.length()),
     l:lower.clone().normalize().lerp(lo,a).normalize().multiplyScalar(lower.length())};

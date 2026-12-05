@@ -1,3 +1,4 @@
+import {homeSofaLayout,mountHomeSofa} from '../../wander/home-sofa.mjs';
 import {MAP_HOME,mountMiniMap} from '../../wander/minimap.mjs';
 import {mountWanderMenu,readWanderPrefs,WANDER_PREFS} from '../../wander/wander-menu.mjs';
 import {mountClearHud} from '../../wander/clear-hud.mjs';
@@ -85,7 +86,7 @@ let actor='player',running=false,lighting='amber';
 try{lighting=savedLight(localStorage.getItem(lightKey));}catch{}
 let streetWeather='dry';
 try{streetWeather=readWeather(localStorage.getItem(WEATHER_KEY));}catch{}
-const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).then(m=>lostLayout(swatchLayout(rehearsalLayout(withStreetErrand(withResidents({...m,layout:recordLayout(homeMealLayout(shopLayout(bedroomLayout(homeLayout(riverJogLayout(riverBenchLayout(riverLayout(eastAvenueLayout(southLaneLoop(m.layout))))))))))})))))).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
+const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).then(m=>lostLayout(swatchLayout(rehearsalLayout(withStreetErrand(withResidents({...m,layout:recordLayout(homeMealLayout(shopLayout(homeSofaLayout(bedroomLayout(homeLayout(riverJogLayout(riverBenchLayout(riverLayout(eastAvenueLayout(southLaneLoop(m.layout)))))))))))})))))).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
@@ -1447,7 +1448,7 @@ if(config)try{
   const opened=conversations?.open({speaker:'companion',role,name:select.selectedOptions[0].textContent,
    current:()=>canTalkToPartner(role),onClose:()=>runtime.setCompanionConversation(false),scene:()=>{
     const {player}=runtime.snapshot(),seat=runtime.status().teaSeat;
-    const at=seat?.site==='river'&&seat.kind==='seated'?'河畔长椅。你们正并排坐着看河面':places.get(player.node)??'东京街区';
+    const at=seat?.site==='river'&&seat.kind==='seated'?'河畔长椅。你们正并排坐着看河面':seat?.site==='sofa'&&seat.kind==='seated'?'河畔小屋的临水客厅。你们正并排坐在沙发上':places.get(player.node)??'东京街区';
     return at+'。你的三维形象'+(body||'当前同伴')+'和玩家在同一地点。'+
      (outfits.label()?'玩家现在穿着'+outfits.label()+'。':'');
    }});
@@ -1594,6 +1595,16 @@ if(config)try{
    return runtime.command(role,{type:'move',node:id,requireClear:true});
   },
  });
+ const homeSofaUI=config.layout.homeSofaSeats?mountHomeSofa(document,{
+  layout:config.layout,runtime,notice:roleNotice,remember:()=>saveStandingCheckpoint(runtime.status(),true),
+  walk(role,id){
+   if(actor!=='player')document.querySelector('[data-role="player"]').click();
+   stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);
+   if(role==='companion')invalidateCompanion();
+   else if(runtime.snapshot().companionMode==='follow')runtime.command('companion',{type:'wait'});
+   return runtime.command(role,{type:'move',node:id,requireClear:true});
+  },
+ }):null;
  const riverBenchUI=config.layout.riverBenchSeats?mountRiverBench(document,{
   runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
   walk(role,id){
@@ -1647,7 +1658,7 @@ if(config)try{
  }});
  explore.onclick=()=>{orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);activityBoard.open();};
  $('#hideHud').onclick=()=>{stopDrive();showRoutes(false);$('#chrome').classList.add('clean');runtime.mark(null);$('#restore').hidden=false;$('#restore').focus();};
- const mapPlaces=[[MAP_HOME,'家 · 河畔小屋'],['s5','西街灯'],['n7','老街中央'],['n9','东街灯'],['n12','鸟居'],
+ const mapPlaces=[[MAP_HOME,'家 · 河畔小屋'],['river_lounge_rug','家 · 临水客厅'],['s5','西街灯'],['n7','老街中央'],['n9','东街灯'],['n12','鸟居'],
    ['tea_street','茶间'],['river_view','河畔步道'],['metro_mouth','地铁西口'],['newstreet_0','银灯街口']]
   .flatMap(([id,name])=>nodes.has(id)?[{id,name,point:nodes.get(id)}]:[]);
  const mapPane=document.createElement('dialog');mapPane.id='xiaoWanderMap';mapPane.setAttribute('aria-label','街区地图');
@@ -1998,14 +2009,17 @@ if(config)try{
    status.teaSeat.kind==='seated'?'在河畔歇一会儿。想继续走时，随时可以起身。':
    status.teaSeat.kind==='lowering'?'两个人正在各自坐下。':'先起身，再继续走。';
   theatreUI.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!southUI?.isOpen()});
+   homeSofaUI?.refresh(ordinaryStreet&&!theatreUI.active()&&!document.querySelector('dialog[open]'),status);
+  document.body.dataset.homeSofa=status.teaSeat.site==='sofa'?status.teaSeat.kind:'idle';
   const benchTalk=status.teaSeat.site==='river'&&status.teaSeat.kind==='seated'&&!book.open&&!document.hidden;
+  const sofaTalk=status.teaSeat.site==='sofa'&&status.teaSeat.kind==='seated'&&!book.open&&!document.hidden;
   const canPortrait=benchTalk&&!document.querySelector('dialog[open]')&&!!riverPortraitFrame(snap,status);
   if(portraitReady&&!canPortrait)portraitEpoch++;
   portraitReady=canPortrait;
   riverShutter.hidden=!canPortrait;
   riverShutter.disabled=portraitBusy||shooting;
 
-  talkPartner.hidden=!conversations||!(ordinaryStreet||benchTalk)||theatreUI.active()||!canTalkToPartner(select.value);
+  talkPartner.hidden=!conversations||!(ordinaryStreet||benchTalk||sofaTalk)||theatreUI.active()||!canTalkToPartner(select.value);
   conversations?.refresh();
   houseUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!theatreUI.active()});
   residentUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet});
