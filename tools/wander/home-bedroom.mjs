@@ -14,7 +14,7 @@ export const BEDROOM=Object.freeze({
   mid:node('mid',-38.45,10.53),player:node('you',-37.45,9.96),
   companion:node('partner',-36.31,10.96),north:node('north',-37.80,10.96),
   furnish:node('furnish',-36.37,9.99),
-  cross:node('cross',-34.34,10.42),window:node('window',-33.16,10.42),
+  cross:node('cross',-34.34,10.42),bedAisle:node('bed_aisle',-36.01,10.42),window:node('window',-33.16,10.42),
  }),
  slots:Object.freeze({
   south:Object.freeze([-35.65,-35.08,9.60,10.06]),
@@ -105,7 +105,8 @@ export function bedroomLayout(layout){
   [q.hall.id,q.door.id],[h.points.threshold.id,q.loungeNorth.id],[q.loungeNorth.id,q.wallSide.id],
   [q.wallSide.id,q.entryFar.id],[q.entryFar.id,q.door.id],[q.door.id,q.mid.id],[q.mid.id,q.player.id],[q.mid.id,q.north.id],
   [q.north.id,q.companion.id],[q.player.id,q.furnish.id],[q.furnish.id,q.companion.id],
-  [q.mid.id,q.cross.id],[q.cross.id,q.window.id],[q.cross.id,j.door.id],
+  [q.mid.id,q.cross.id],[q.cross.id,q.bedAisle.id],[q.bedAisle.id,q.player.id],[q.bedAisle.id,q.companion.id],
+  [q.cross.id,q.window.id],[q.cross.id,j.door.id],
   [j.door.id,j.entry.id],[j.entry.id,j.rug.id],[j.rug.id,j.player.id],
   [j.rug.id,j.aisle.id],[j.aisle.id,j.companion.id]];
  const added=[...Object.values(q),...Object.values(j)],nodes=[...layout.nodes,...added],by=new Map(nodes.map(n=>[n.id,n]));
