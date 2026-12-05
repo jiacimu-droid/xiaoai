@@ -1754,6 +1754,9 @@ if(config)try{
   if(id!=='rehearsalRoute')rehearsalUI?.pause();
   if(id!=='swatchRoute')swatchUI?.pause();
   if(id!=='lostRoute')lostUI?.pause();
+  // Closing the activity sheet is synchronous but outing controls cache the
+  // last HUD sample, where an open dialogue still blocks their route.
+  updateHUD();
   control.click();
  }});
  $('#activityPotion').onclick=explore.onclick=()=>{orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);activityBoard.open();};

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {activityChoices,boardActivities} from './activity-board.mjs';
+import {activityChoices,boardActivities,mountActivityBoard,visibleActivities} from './activity-board.mjs';
 const routes=['photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute'];
 const available=Object.fromEntries(routes.map(r=>[r,true]));
 const lookup=(choices,route)=>choices.find(c=>c.route===route);
@@ -49,4 +49,61 @@ test('the orbit uses actual game activities and preserves their prerequisite rou
  assert.equal(lookup(unlocked,'arcadeRoute').visited,true);
  assert.equal(lookup(unlocked,'mailRoute').go,'photoRoute');
  assert.deepEqual(boardActivities({chapter:1}),[]);
+});
+
+test('first-time filter excludes tried activities, prerequisites and entrances without a completion record',()=>{
+ const fresh=state=>visibleActivities(boardActivities(state),'还没玩过');
+ const first={chapter:4,available,jobs:true,mall:true,earned:{photo:true}};
+ assert.deepEqual(fresh(first).map(item=>item.route),['teaRoute','metroRoute','eastRoute','stopRoute','mailRoute']);
+ assert.deepEqual(fresh({...first,earned:{...first.earned,east:true}}).map(item=>item.route),
+  ['teaRoute','metroRoute','arcadeRoute','southRoute','stopRoute','mailRoute']);
+ assert.deepEqual(fresh({chapter:2,available,main:true}),[]);
+ assert.equal(visibleActivities(boardActivities(first),'全部').find(item=>item.route==='photoRoute').visited,true);
+ assert.equal(visibleActivities(boardActivities(first),'小活动').find(item=>item.route==='arcadeRoute').go,'eastRoute');
+});
+
+test('board suggests a first outing, honours a chosen tab, and rejects stale launch targets',()=>{
+ class Node {
+  constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.open=false;this.textContent='';}
+  append(node){this.children.push(node);}
+  replaceChildren(){this.children=[];}
+  setAttribute(name,value){this.attrs[name]=value;}
+  addEventListener(){}
+  getContext(){return null;}
+  showModal(){this.open=true;}
+  close(){this.open=false;}
+  nodes(){return [this,...this.children.flatMap(n=>n.nodes())];}
+ }
+ const previous=globalThis.ResizeObserver, previousFrame=globalThis.requestAnimationFrame;
+ globalThis.ResizeObserver=class { observe(){} };
+ globalThis.requestAnimationFrame=()=>1;
+ let state={ready:true,main:true,jobs:true,chapter:1,available};
+ const launched=[],doc={body:new Node('body'),createElement:tag=>new Node(tag)};
+ const board=mountActivityBoard(doc,{menu:new Node('button'),read:()=>state,pickMain:()=>launched.push('main'),goTo:id=>launched.push(id)});
+ const find=match=>board.dialog.nodes().find(match);
+ const tab=text=>find(n=>n.tag==='button'&&n.textContent===text);
+ try{
+  board.open();
+  assert.equal(tab('还没玩过').hidden,true);
+  tab('查看当前步骤').onclick();
+  assert.deepEqual(launched,['main']);
+  state={ready:true,chapter:4,available:{photoRoute:true,arcadeRoute:true}};
+  board.open();
+  assert.equal(tab('还没玩过').attrs['aria-pressed'],'true');
+  assert.equal(find(n=>n.id==='activityName').textContent,'街灯合影');
+  state.earned={photo:true};
+  tab('走过去').onclick();
+  assert.deepEqual(launched,['main']);
+  assert.equal(board.dialog.open,true);
+  assert.equal(find(n=>n.id==='activityName').textContent,'暂时没有新的活动');
+  tab('全部').onclick();
+  assert.equal(tab('全部').attrs['aria-pressed'],'true');
+  tab('走过去').onclick();
+  assert.deepEqual(launched,['main','photoRoute']);
+  board.open();
+  assert.equal(tab('全部').attrs['aria-pressed'],'true');
+ }finally{
+  if(previous===undefined)delete globalThis.ResizeObserver;else globalThis.ResizeObserver=previous;
+  if(previousFrame===undefined)delete globalThis.requestAnimationFrame;else globalThis.requestAnimationFrame=previousFrame;
+ }
 });

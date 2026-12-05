@@ -48,6 +48,7 @@ const groups=[
 ];
 const symbols={故事:'灯',打工:'信',散步:'径',小活动:'星'};
 const pageSize=7;
+const firstTime='还没玩过';
 
 export function boardActivities(state){
  const items=[];
@@ -61,6 +62,14 @@ export function boardActivities(state){
   if(group)items.push({...item,group:group[0],visited:state.earned?.[key]===true});
  }
  return items;
+}
+
+export function visibleActivities(items,filter){
+ if(filter==='全部')return items;
+ // A detour to unlock a different outing is not the outing itself. Generic
+ // entrances (jobs, mall) don't have a completion record and stay in 全部.
+ if(filter===firstTime)return items.filter(item=>item.visited===false&&item.go===item.route);
+ return items.filter(item=>item.group===filter);
 }
 
 export function mountActivityBoard(doc,{menu,read,pickMain,goTo}){
@@ -88,20 +97,24 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo}){
  const detail=make('article',null,board);detail.className='activityDetail';
  const category=make('small',null,detail);
  const name=make('h3',null,detail);name.id='activityName';name.setAttribute('aria-live','polite');
- const hint=make('p',null,detail),status=make('small',null,detail),reward=make('small',null,detail);
+ // Keep the real action immediately below the title, above descriptions that
+ // can run below the fold on short landscape phone displays.
  const go=button('',detail,()=>{
   if(!chosen?.go)return;
-  const id=chosen.go;
+  const fresh=visibleActivities(boardActivities(read()),active).find(item=>item.route===chosen.route);
+  if(!fresh?.go||fresh.go!==chosen.go){render();return;}
+  const id=fresh.go;
   dialog.close();
   if(id==='main')pickMain();else goTo(id);
  });
+ const hint=make('p',null,detail),status=make('small',null,detail),reward=make('small',null,detail);
  const steps=make('div',null,side);steps.className='activityPages';
  const prev=button('上一组',steps,()=>{page--;render();});
  const pageStatus=make('small',null,steps);pageStatus.setAttribute('aria-live','polite');
  const next=button('下一组',steps,()=>{page++;render();});
- let active='全部',chosen=null,visible=[],page=0,yaw=0,tilt=.70,frame=0;
- const filters=['全部',...groups.map(([label])=>label)].map(label=>[label,button(label,tabs,()=>{
-  active=label;page=0;chosen=null;render();
+ let active='全部',chosen=null,visible=[],page=0,yaw=0,tilt=.70,frame=0,filterPicked=false;
+ const filters=['全部',firstTime,...groups.map(([label])=>label)].map(label=>[label,button(label,tabs,()=>{
+  filterPicked=true;active=label;page=0;chosen=null;render();
  })]);
  const ctx=canvas.getContext('2d');
  function schedule(){
@@ -148,19 +161,24 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo}){
   chosen=item;
   for(const entry of visible)entry.node.setAttribute('aria-pressed',String(entry.item===item));
   category.hidden=!item;category.textContent=item?.group??'';
-  name.textContent=item?.title??'这一类活动还没开放';
-  hint.textContent=item?.hint??'可以先选其他活动，或沿街继续探索。';
+  name.textContent=item?.title??(active===firstTime?'暂时没有新的活动':'这一类活动还没开放');
+  hint.textContent=item?.hint??(active===firstTime?'去「全部」看看还能重玩什么，或查看尚未解锁的路线。':'可以先选其他活动，或沿街继续探索。');
   status.hidden=!item?.status;status.textContent=item?.status??'';
   reward.hidden=!item?.reward;reward.textContent=item?.reward??'';
   go.hidden=!item?.go;go.textContent=item?.button??'';
   schedule();
  }
- function render(){
-  const items=boardActivities(read()).filter(item=>active==='全部'||item.group===active);
+ function render(state=read()){
+  const all=boardActivities(state);
+  if(state.chapter!==4&&active===firstTime){active='全部';page=0;}
+  const items=visibleActivities(all,active);
   const maxPage=Math.max(0,Math.ceil(items.length/pageSize)-1);
   page=Math.max(0,Math.min(page,maxPage));
   const segment=items.slice(page*pageSize,(page+1)*pageSize);
-  filters.forEach(([label,tab])=>tab.setAttribute('aria-pressed',String(label===active)));
+  filters.forEach(([label,tab])=>{
+   tab.hidden=label===firstTime&&state.chapter!==4;
+   tab.setAttribute('aria-pressed',String(label===active));
+  });
   points.replaceChildren();
   visible=segment.map(item=>{
    const node=button('',points,()=>choose(item));node.className='orbitNode';
@@ -190,7 +208,13 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo}){
  menu.textContent='玩什么';
  menu.setAttribute('aria-haspopup','dialog');menu.setAttribute('aria-controls','activityBoard');
  return {dialog,open(){
-  if(dialog.open||!read().ready)return;
-  dialog.showModal();render();
+  if(dialog.open)return;
+  const state=read();
+  if(!state.ready)return;
+  if(!filterPicked&&state.chapter===4){
+   const next=visibleActivities(boardActivities(state),firstTime).length?firstTime:'全部';
+   if(next!==active){active=next;page=0;chosen=null;}
+  }
+  dialog.showModal();render(state);
  }};
 }
