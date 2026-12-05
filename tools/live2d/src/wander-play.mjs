@@ -1,3 +1,4 @@
+import {southLaneLoop,SOUTH_LANE_WALK} from '../../wander/south-lane-loop.mjs';
 import {rehearsalLayout} from '../../wander/street-rehearsal.mjs';
 import {mountStreetRehearsal} from '../../wander/street-rehearsal-ui.mjs';
 import {recordLayout} from '../../wander/record-shop.mjs';
@@ -71,7 +72,7 @@ const storyKey='wander-pocket-letter-v1';
 let save={};try{save=JSON.parse(localStorage.getItem(storyKey)||'{}')||{};}catch{}
 let actor='player',running=false,lighting='amber';
 try{lighting=savedLight(localStorage.getItem(lightKey));}catch{}
-const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).then(m=>lostLayout(swatchLayout(rehearsalLayout(withStreetErrand(withResidents({...m,layout:recordLayout(homeMealLayout(shopLayout(bedroomLayout(homeLayout(riverLayout(m.layout))))))})))))).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
+const config=await fetch(base+'manifest.json').then(r=>{if(!r.ok)throw new Error('没有找到资源包');return r.json()}).then(m=>lostLayout(swatchLayout(rehearsalLayout(withStreetErrand(withResidents({...m,layout:recordLayout(homeMealLayout(shopLayout(bedroomLayout(homeLayout(riverLayout(southLaneLoop(m.layout)))))))})))))).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
 if(config)try{
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
@@ -743,7 +744,9 @@ if(config)try{
  for(const r of config.residentPlan??[])places.set(r.meet.id,r.area+' · '+r.name);
  const routeButtons=$('.routeButtons');
  if(Array.isArray(config.layout.destinations)&&routeButtons){
-  for(const item of config.layout.destinations.slice(0,config.layout.riverWalk?5:4)){
+  const listed=config.layout.destinations.filter(p=>p?.id!==SOUTH_LANE_WALK.id).slice(0,config.layout.riverWalk?5:4);
+  if(config.layout.southRearLoop)listed.push(SOUTH_LANE_WALK);
+  for(const item of listed){
    if(!item||typeof item.label!=='string'||item.label.trim().length===0||item.label.length>12||!ids.has(item.id)||places.has(item.id))continue;
    places.set(item.id,item.label.trim());
    const b=document.createElement('button');
@@ -1889,7 +1892,8 @@ if(config)try{
   $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';
   document.body.dataset.stage=String(stage);
   const here=places.get(snap.player.node);
-  if(here&&snap.player.target===null&&!snap.player.moving){
+  if(here&&snap.player.target===null&&!snap.player.moving&&
+     (snap.player.node!==SOUTH_LANE_WALK.id||status.loaded.includes('south_street'))){
    $('#status').textContent='已到达：'+here;
    document.body.dataset.landmark=snap.player.node;
   }else delete document.body.dataset.landmark;
