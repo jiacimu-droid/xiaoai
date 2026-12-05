@@ -1,3 +1,4 @@
+import {mountWinterMemoir} from '../../wander/winter-memoir.mjs';
 import {RIVER_PHOTO_KEY,riverPortraitFrame} from '../../wander/river-portrait.mjs';
 import {riverBenchLayout} from '../../wander/river-bench.mjs';
 import {WEATHER_KEY,readWeather,weatherLabel} from '../../wander/street-weather.mjs';
@@ -67,7 +68,9 @@ import {ARCADE_KEY,ARCADE_ICONS,arcadePlan,arcadeState,readArcade,createArcadePa
 import {southPlan} from '../../wander/south-lights.mjs';
 import {mountSouthStreet} from '../../wander/south-light-ui.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
+import {decorateRainHud} from '../../wander/rain-hud.mjs';
 async function playLocalStreet(){
+ decorateRainHud(document);
 const $=s=>document.querySelector(s),canvas=$('#view'),controls=[...document.querySelectorAll('button')];
 controls.forEach(b=>b.disabled=true);
 const base=window.location.pathname.startsWith('/assets/wander/')?'/wanderpack/':'./';
@@ -1006,6 +1009,7 @@ if(config)try{
  function nearStop(view,chapter){
   return stopState(stop,view,{chapter,photo:!!album,record:stopRecord,loaded:runtime.status().loaded});
  }
+ const winterMemoir=mountWinterMemoir(document,showBook);
  function showBook(page){
   takeToRoom.hidden=page!=='stop'||!tea||!heldForTable()||placedDrinks();
   $('#bookTeaMoment').hidden=!teaMoment;
@@ -1054,6 +1058,9 @@ if(config)try{
   showStory.hidden=!show&&!showReceipt&&!showLetter&&!showMetro;showMail.hidden=showLetter||!mailRecord;showPhoto.hidden=show&&!riverside||!album;showRiverPhoto.hidden=show&&riverside||!riverPhoto;showStop.hidden=showReceipt||!stopRecord;
   book.classList.toggle('photo',show||showLetter);
   if(!book.open)book.showModal();
+  winterMemoir?.sync(show?(riverside?'river-photo':'photo'):showReceipt?'stop':showLetter?'mail':showMetro?'station':'story',{
+   story:read().side?.index===4,photo:!!album,'river-photo':!!riverPhoto,stop:!!stopRecord,mail:!!mailRecord,station:metroRecord.done,
+  });
  }
  journal.onclick=()=>{cancelHands(true);stopDrive();showBook('story');};
  showPhoto.onclick=()=>showBook('photo');
