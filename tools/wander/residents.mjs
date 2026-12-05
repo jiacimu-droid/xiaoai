@@ -155,6 +155,19 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   slot.gaze?.stop();slot.gaze=null;slot.mixer.stopAllAction();slot.mixer.uncacheRoot(slot.root);disposeModel(slot.root);
   slot.root=null;slot.mixer=null;slot.stride=null;
  }
+ function localSurface(slot){
+  if(!terrain)return null;
+  const p=slot.r.p;
+  return slot.surface??=createWalkSurface({...terrain,obstacles:(terrain.obstacles??[]).filter(o=>
+   !(o[0]===p.x-.34&&o[1]===p.x+.34&&o[2]===p.z-.34&&o[3]===p.z+.34))});
+ }
+ function talkYaw(slot,pose,player,speaker){
+  if(speaker!==slot.r.id||pose.moved>0||!point(player)||player.moving||player.target!==null||
+    Math.abs(player.y-pose.position.y)>=.25)return null;
+  const dx=player.x-pose.position.x,dz=player.z-pose.position.z,d2=dx*dx+dz*dz;
+  if(d2<.59**2||d2>=1.95**2||!localSurface(slot)?.clearLine(pose.position,player))return null;
+  return Math.atan2(dx,dz);
+ }
  function load(slot){
   slot.pending=true;inFlight++;
   loader.loadAsync(slot.r.url).then(({scene:body,animations})=>{
@@ -173,9 +186,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
    slot.root=body;slot.mixer=mixer;
    if(Object.hasOwn(WALKING_RESIDENTS,slot.r.id)||slot.r.patrol)slot.stride=bindResidentStride(THREE,body,slot.r.id);
    if(slot.r.patrol&&terrain){
-    const p=slot.r.p,clear=createWalkSurface({...terrain,obstacles:terrain.obstacles.filter(o=>
-     !(o[0]===p.x-.34&&o[1]===p.x+.34&&o[2]===p.z-.34&&o[3]===p.z+.34))});
-    slot.patrol??=residentPatrol(slot.r,slot.r.patrol,clear);
+    slot.patrol??=residentPatrol(slot.r,slot.r.patrol,localSurface(slot));
     const pose=slot.patrol.read();body.position.set(pose.position.x,pose.position.y,pose.position.z);body.rotation.y=pose.yaw;
    }
    slot.gaze=makeResidentGaze({THREE,body,site:slot.r,surface});
@@ -192,10 +203,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   lead(id,player){
    const here=nearbyResident(locations(),player,visible());
    if(closed||outing||here?.id!==id||!Object.hasOwn(WALKING_RESIDENTS,id)||!terrain)return false;
-   const slot=all.find(s=>s.r.id===id),p=slot.r.p;
-   // This resident can leave their own standing footprint.
-   const clear=createWalkSurface({...terrain,obstacles:terrain.obstacles.filter(o=>
-    !(o[0]===p.x-.34&&o[1]===p.x+.34&&o[2]===p.z-.34&&o[3]===p.z+.34))});
+   const slot=all.find(s=>s.r.id===id),clear=localSurface(slot);
    // Start at the current patrol pose, not the resident's original stand.
    // The suspended patrol resumes from this same point after walking back.
    if(!clear.clearLine(here.p,player))return false;
@@ -204,15 +212,13 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
    outing=slot;return true;
   },
   dismiss(){outing?.walk.dismiss();},
-  update(player,loaded,dt,companion){
+  update(player,loaded,dt,companion,speaker){
    if(closed)return;
    const elapsed=Number.isFinite(dt)&&dt>0?Math.min(dt,.10):0;time+=elapsed;
    if(outing){
     outing.walk.step(player,companion,elapsed);
     const pose=outing.walk.read();
-    outing.root.position.set(pose.position.x,pose.position.y,pose.position.z);
-    outing.root.rotation.y=pose.yaw;
-    if(!pose.mode){outing.walk=null;outing=null;}
+    if(!pose.mode){outing.root.position.set(pose.position.x,pose.position.y,pose.position.z);outing.walk=null;outing=null;}
    }
    const wanted=new Set(all.filter(s=>s!==outing&&((s.r.visitor||s.r.zone==='mall')?loaded.length>0:s.r.zone==='food'?loaded.includes('new_street_surface')||loaded.includes('new_street_facades'):loaded.includes(s.r.chunk))&&distance(player,s.r.p)<(s.desired?23:18))
     .sort((a,b)=>distance(player,a.r.p)-distance(player,b.r.p)).slice(0,outing?1:2));
@@ -224,13 +230,19 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
      s.root.visible=s.desired;
      if(s.desired){
       s.stride?.clear();s.gaze?.beforeIdle();s.mixer.update(elapsed);
-      if(s.walk){const pose=s.walk.read();s.stride?.draw(pose.moved,pose.yaw);}
-      else if(s.patrol){
-       s.patrol.step(player,companion,elapsed);
-       const pose=s.patrol.read();
-       s.root.position.set(pose.position.x,pose.position.y,pose.position.z);
-       s.root.rotation.y=pose.yaw;s.stride?.draw(pose.moved,pose.yaw);
-      }else s.gaze?.afterIdle(player,elapsed);
+      const motion=s.walk??s.patrol;
+      if(!s.walk)s.patrol?.step(player,companion,elapsed);
+      const pose=motion?.read()??{position:s.r.p,yaw:s.r.yaw,moved:0};
+      if(motion)s.root.position.set(pose.position.x,pose.position.y,pose.position.z);
+      const talk=talkYaw(s,pose,player,speaker);
+      if(talk!==null||s.turning){
+       const delta=(talk??pose.yaw)-s.root.rotation.y;
+       const error=Math.atan2(Math.sin(delta),Math.cos(delta));
+       s.root.rotation.y+=error*(1-Math.exp(-12*elapsed));
+       s.turning=talk!==null||Math.abs(error)>.012;
+      }else s.root.rotation.y=pose.yaw;
+      if(motion)s.stride?.draw(pose.moved,pose.yaw);
+      else s.gaze?.afterIdle(s.turning?null:player,elapsed);
      }else s.gaze?.stop();
      if(!s.desired&&time-s.seen>7)drop(s);
     }else if(s.desired&&!s.pending&&time>=s.retryAt&&inFlight<1)load(s);

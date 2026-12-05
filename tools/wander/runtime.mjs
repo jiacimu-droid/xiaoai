@@ -466,7 +466,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         residentProbe+=dt;
         if(residentProbe>.25){residentProbe=0;residentChunks=view.status().loaded;}
         const snap=world.snapshot();
-        residents.update(snap.player,residentChunks,dt,snap.companion);
+        residents.update(snap.player,residentChunks,dt,snap.companion,residentConversationId);
       }
       decorFrame=curtainFrame=null;view.frame(dt);
       if(jogPending){

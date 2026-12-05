@@ -138,3 +138,28 @@ test('a patrol invitation begins at the visible resident and dismissal resumes t
  assert.ok(level.locations()[0].p.z<anchor.z,'original patrol continues after returning');
  level.dispose();
 });
+
+test('the active resident turns from a rear approach and releases the facing without changing places',async()=>{
+ const pt=(x,z,y=.14)=>({x,y,z,target:null,moving:false});
+ const home=pt(0,0),site={id:'yeyan',chunk:'center',url:'models/resident-yeyan.glb',p:home,
+   meet:{...pt(0,1.2),id:'meet'},yaw:0,patrol:[home,pt(0,1.2),pt(0,4)]};
+ const terrain={walkable:[[-8,8,-5,8]],obstacles:[[-.34,.34,-.34,.34],[.65,.76,-2,2]]};
+ const scene=new three.Scene(),body=new three.Group();
+ const mesh=new three.Mesh(new three.BoxGeometry(.5,1.6,.4),new three.MeshBasicMaterial());
+ mesh.position.y=.8;body.add(mesh);
+ const idle=new three.AnimationClip('Idle',1,[new three.NumberKeyframeTrack('.rotation[x]',[0,1],[0,0])]);
+ const level=stageResidents({THREE:three,scene,loader:{loadAsync:async()=>({scene:body,animations:[idle]})},plan:[site],terrain});
+ const behind=pt(0,-1.45),step=(p,id)=>level.update(p,['center'],1/60,null,id);
+ const yaw=()=>body.rotation.y,face=()=>Math.cos(yaw());
+ step(behind);await new Promise(setImmediate);
+ for(let i=0;i<60;i++){step(pt(1.45,0),'yeyan');assert.equal(yaw(),0,'a wall blocks facing');}
+ for(const other of ['ximen',null]){step(behind,other);assert.equal(yaw(),0);}
+ step(behind,'yeyan');assert(face()<1&&face()>0,'turns smoothly instead of popping');
+ for(let i=0;i<50;i++)step(behind,'yeyan');
+ assert(face()<-.999,'talking to someone behind the resident reveals their face');
+ assert.deepEqual(body.position.toArray(),[home.x,home.y,home.z]);
+ assert.deepEqual(level.locations()[0].p,{x:home.x,y:home.y,z:home.z},'no change to the patrol point');
+ for(let i=0;i<60;i++)step(behind,null);
+ assert(face()>.999,'releasing dialogue restores patrol facing');
+ level.dispose();
+});

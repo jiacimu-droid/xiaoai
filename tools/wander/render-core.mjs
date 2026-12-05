@@ -578,9 +578,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const sink=handPhase==="walking"?.039*Math.min(1,pair.seconds/.26,pair.remaining/.24):0;
     const seat=world.teaSeatStatus?.()??{kind:"idle",fold:0};
     if(cupRun&&seat.kind!=="seated")cancelTeaCups();
-    syncActor("player",snap.player,dt,mealPlay?.mask&1?0:activeHands?station.yaw:null,sink,seat);
-    const canFace=companionConversation&&!activeHands&&seat.kind==="idle"&&!mealPlay&&!bedroomRest?.amount("companion");
+    const residentSpeaker=residentFocus(snap.player);
+    const canFace=companionConversation&&!residentSpeaker&&!activeHands&&seat.kind==="idle"&&!mealPlay&&!bedroomRest?.amount("companion");
     const look=canFace?dialogueFacing(snap.companion,snap.player):null;
+    const playerLook=!activeHands&&seat.kind==="idle"&&!mealPlay&&!bedroomRest?.amount("player")?
+      dialogueFacing(snap.player,residentSpeaker??(look===null?null:snap.companion)):null;
+    syncActor("player",snap.player,dt,mealPlay?.mask&1?0:activeHands?station.yaw:null,sink,seat,false,playerLook);
     const companionTurning=syncActor("companion",snap.companion,dt,mealPlay?.mask&2?0:activeHands?station.yaw:null,sink,seat,handPhase==="walking",look);
     if(bedroomRest)for(const role of ['player','companion']){
       const amount=bedroomRest.amount(role),a=actors.get(role);
@@ -878,7 +881,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         !(tea&&insideTeaRoom(tea.interior,actor))&&!inArcade(arcade,actor));
     }
     let finalCamera=camera;
-    const speaker=residentFocus(snap.player)??(look!==null?snap.companion:null);
+    const speaker=residentSpeaker??(look!==null?snap.companion:null);
     if(speaker){
       const player=snap.player;
       // A separate eye-level lens avoids moving gameplay's camera or the player.

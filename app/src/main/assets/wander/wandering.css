@@ -154,6 +154,18 @@ body.wander-talking #dismissResident{visibility:hidden}
  body.wander-talking :is(.stick,.bottomTools){visibility:hidden}
 }
 
+/* Keep the speaker's face clear on a horizontal phone. The street controls
+   return on close; the lower dialogue and the options are separate hit areas. */
+body:has(#residentTalk[open]) :is(.stick,.bottomTools){visibility:hidden}
+@media (orientation:landscape){
+ #residentTalk{width:min(1040px,calc(100vw - var(--left) - var(--right)));pointer-events:none}
+ #residentTalk .talkPanel{width:min(60%,560px);box-sizing:border-box;pointer-events:auto}
+ #residentTalk .talkActions{
+  position:absolute;right:0;bottom:2px;width:min(34%,290px);max-height:min(38dvh,156px);
+  box-sizing:border-box;margin:0;padding:2px 5px;pointer-events:auto
+ }
+}
+
 /* The street map keeps the selected stop and its action beside the model. */
 #routeAtlas{width:min(880px,94vw);background:linear-gradient(145deg,#191b2bd9,#2b2235eb)}
 #routeAtlas::backdrop{background:#11132156}
