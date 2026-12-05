@@ -1,3 +1,4 @@
+import {keepStreetDetail} from "./old-street-detail.mjs";
 // Batch only authored, immutable streets. Rooms, signs used for interaction,
 // collision ray sources, transparent glass, and replacement packs stay alone.
 const tiles={
@@ -27,6 +28,7 @@ export function batchStreetMeshes(T,id,url,gltf){
  const groups=new Map(),refs=new Map();
  root.traverse(n=>{if(n.geometry)refs.set(n.geometry,(refs.get(n.geometry)??0)+1);});
  root.traverseVisible(n=>{
+  if(keepStreetDetail(id,url,n))return;
   if(!n.isMesh||n.isInstancedMesh||n.isSkinnedMesh||n.children.length||!n.frustumCulled||n.layers.mask!==root.layers.mask||
    n.onBeforeRender!==T.Object3D.prototype.onBeforeRender||n.onAfterRender!==T.Object3D.prototype.onAfterRender)return;
   for(let p=n;p&&p!==root;p=p.parent)if(p.renderOrder!==0)return;

@@ -1,3 +1,4 @@
+import {bindOldStreetDetail,keepStreetDetail,paperLanternOpacity,shopWindowGlow} from './old-street-detail.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
@@ -47,4 +48,39 @@ test('sky shades gaps late without writing depth or covering transparent materia
  const sky=createStreetSky(T,lightStudy('amber'));
  assert(sky.mesh.material.depthTest&&!sky.mesh.material.depthWrite&&!sky.mesh.material.transparent);
  assert(sky.mesh.renderOrder>0);sky.dispose();
+});
+
+test('only the surveyed near-eye lantern fades; ordinary scenery and photo appearance survive',()=>{
+ const s=new T.Scene(),root=new T.Group();s.add(root);
+ const standard=new T.MeshStandardMaterial({map:new T.Texture()});standard.name='Street_M_storefront_traditional';
+ const g=new T.BoxGeometry(.33,.52,.33);g.setAttribute('position',new T.Float32BufferAttribute(
+  [...g.attributes.position.array,...Array(318*3-g.attributes.position.array.length).fill(0)],3));
+ const make=(name,x)=>{const item=new T.Mesh(g,standard);item.name=name;item.position.set(x,2.91,3.4);root.add(item);return item;};
+ const lamp=make('Cylinder072',-2.90),far=make('Cylinder072002',3.50),wrong=make('Cylinder072001',-1.40);
+ assert(keepStreetDetail('center','models/district_center.glb',lamp));
+ assert(!keepStreetDetail('center','models/custom.glb',lamp));
+ assert.equal(bindOldStreetDetail(T,'center','models/custom.glb',root),null);
+ const d=bindOldStreetDetail(T,'center','models/district_center.glb',root);
+ d.beforeMainCamera(new T.Vector3(-2.9,2.93,3.3));assert(!lamp.visible);
+ assert(far.visible&&wrong.visible);d.afterMainCamera();assert(lamp.visible&&lamp.material===standard);
+ d.beforeMainCamera(new T.Vector3(-2.90,2.93,3.90));
+ assert(lamp.visible&&lamp.material!==standard&&lamp.material.transparent&&!lamp.material.depthWrite);
+ assert(lamp.material.opacity>0&&lamp.material.opacity<1&&far.material===standard);
+ let disposed=0;lamp.material.addEventListener('dispose',()=>disposed++);
+ d.dispose();assert(lamp.visible&&lamp.material===standard);assert.equal(disposed,1);
+ assert(paperLanternOpacity(.16)===0&&paperLanternOpacity(.9)===1);
+});
+
+test('the original shop pane lights its own texture after dusk without new geometry or changing daytime',()=>{
+ const root=new T.Group(),holder=new T.Group();root.add(holder);holder.name='Object1284363';
+ const g=new T.PlaneGeometry(4.13,2.64,4,3),texture=new T.Texture(),m=new T.MeshStandardMaterial({map:texture});
+ m.name='Street_M_windows_residental';const mesh=new T.Mesh(g,m);mesh.name='Mesh006_8';
+ mesh.position.set(-4.99,1.34,-4.42);holder.add(mesh);
+ const d=bindOldStreetDetail(T,'center','models/district_center.glb',root);
+ assert(d&&mesh.material.emissiveMap===texture&&mesh.material!==m);
+ d.setLight(3);assert.equal(mesh.material.emissiveIntensity,0);
+ d.setLight(18);const dusk=mesh.material.emissiveIntensity;assert(dusk>0&&dusk<.30);
+ d.setLight(31);assert(mesh.material.emissiveIntensity>dusk&&shopWindowGlow(31)===mesh.material.emissiveIntensity);
+ let released=0;texture.addEventListener('dispose',()=>released++);
+ d.dispose();assert.equal(mesh.material,m);assert.equal(released,0);
 });

@@ -6,12 +6,12 @@ export function makeChaseOcclusion(THREE){
  const ray=new Raycaster(),head=new Vector3(),end=new Vector3(),line=new Vector3(),sweep=new Box3(),hit=[];
  const near=.09,padding=.24,minEye=.055;
  const clean=m=>m&&!m.transparent&&!(m.alphaTest>.01)&&m.visible!==false;
- const makeIndex=root=>{
+ const makeIndex=(root,include=()=>true)=>{
   const meshes=[];
   root.updateMatrixWorld(true);
   root.traverseVisible(o=>{
    const mats=Array.isArray(o.material)?o.material:[o.material];
-   if(!o.isMesh||!o.geometry||!mats.every(clean))return;
+   if(!o.isMesh||!o.geometry||!include(o)||!mats.every(clean))return;
    o.geometry.computeBoundingBox?.();
    if(!o.geometry.boundingBox)return;
    const bounds=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);

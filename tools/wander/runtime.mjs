@@ -343,7 +343,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     }
     onEvent(e);
   };
-  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,frameTheatre(lens,snapshot){
+  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,streetLightLevel:()=>activeTone.lampI,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,frameTheatre(lens,snapshot){
     const shot=rehearsalScene&&rehearsalLens?rehearsal.status().run:null;
     if(shot&&rehearsalReady(snapshot,shot.side)){
       const camera=REHEARSAL.camera[shot.side];lens.position.set(...camera.eye);lens.lookAt(...camera.aim);return true;

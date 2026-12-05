@@ -1,4 +1,5 @@
 import {batchStreetMeshes} from './street-batches.mjs';
+import {bindOldStreetDetail,oldStreetBarrier} from './old-street-detail.mjs';
 import {createLiveContact,streetAsphaltPads} from './live-contact.mjs';
 import {buildSwatch} from './tea-swatch-scene.mjs';
 import {swatchView,knownSwatch} from './tea-swatch.mjs';
@@ -45,7 +46,7 @@ function chunkDistance2(bounds,point){
 import {RECORD,inRecordShop} from './record-shop.mjs';
 import {lockPackScenery} from './static-scenery.mjs';
 
-export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},frameTheatre=()=>false,bedroomRest=null,homeMeal=null,roomCamera=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
+export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},streetLightLevel=()=>0,frameTheatre=()=>false,bedroomRest=null,homeMeal=null,roomCamera=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
   if(!THREE||!renderer||!scene||!camera||!loader||!world)throw new Error("Missing renderer dependency");
   if(!manifest?.actors?.player||!manifest?.actors?.companion)throw new Error("Two character assets are required");
   const validUrl=url=>typeof url==="string"&&/^[A-Za-z0-9_./-]+\.glb$/i.test(url)&&!url.startsWith("/")&&!url.split("/").some(p=>p===".."||p==="."||p==="");
@@ -145,7 +146,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   const south=southPlan(manifest),tofu=tofuPlan(manifest);
   let tofuRestricted=false;
   const avenueChunk=manifest.layout.eastAvenue?'east_candidate':null;
-  const outdoorChase=(south||avenueChunk)&&makeChaseOcclusion(THREE);
+  const originalCenter=manifest.layout.chunks?.some(c=>c.id==="center"&&c.url==="models/district_center.glb");
+  const outdoorChase=(south||avenueChunk||originalCenter)&&makeChaseOcclusion(THREE);
   let southMask=0,southFocus=false;
   const southMeshes=()=>records.get(south?.chunk)?.southMeshes;
   const southNames=()=>Object.keys(southMeshes()??{});
@@ -389,6 +391,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       rec.contactFloors=streetAsphaltPads(THREE,rec.id,rec.url,rec.root);
       batchStreetMeshes(THREE,rec.id,rec.url,gltf);
       lockPackScenery(rec.id,rec.url,gltf);
+      rec.oldStreet=bindOldStreetDetail(THREE,rec.id,rec.url,rec.root);
+      if(rec.oldStreet&&outdoorChase)rec.outdoorSolids=outdoorChase.makeIndex(rec.root,oldStreetBarrier);
       if(rec.id===vending?.id){
         rec.vending=vendingItems(THREE,rec.root,vending);
         rec.vending?.set(vendingOrder);
@@ -478,7 +482,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       rec.wanted=false;
       if(!tofuRestricted&&rec.status!=="queued"&&time-rec.lastWanted<unloadDelay)continue;
       if(rec.id===tea?.chunk){cancelTeaCups();teaCups=null;swatchPreview(null);rec.swatch?.dispose();}
-      if(rec.root){scene.remove(rec.root);disposeTree(rec.root);if(hasShadows)renderer.shadowMap.needsUpdate=true;}
+      if(rec.root){rec.oldStreet?.dispose();scene.remove(rec.root);disposeTree(rec.root);if(hasShadows)renderer.shadowMap.needsUpdate=true;}
       records.delete(id);errors.delete(id);
     }
     pump();
@@ -571,6 +575,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     const p=courseFollow?snap.companion:snap.player,h=1.23-seat.fold*.47;
     frameLighting(p,snap,dt,seconds);
+    const oldStreet=records.get("center")?.oldStreet;
+    oldStreet?.setLight(streetLightLevel());
     if(shadowCadence?.(dt,{
       changing:snap.player.moving||snap.companion.moving||movingCups||
         activeHands&&handPhase!=="held"||seat.kind==="lowering"||seat.kind==="rising",
@@ -597,7 +603,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     let tz=p.z+Math.cos(cameraYaw)*Math.cos(pitch)*distance;
     let blend=1-Math.exp(-dt*10);
     const onAvenue=avenueChunk&&p.x>=164.8&&p.x<=191.5&&p.z>=33.3&&p.z<=37.8;
-    const outdoorRecord=records.get(onAvenue?avenueChunk:tofu&&p.x<119.1?tofu.chunk:south?.chunk);
+    const oldCenter=oldStreet&&p.x>-10&&p.x<10&&Math.abs(p.z)<5.4;
+    const outdoorRecord=records.get(oldCenter?"center":onAvenue?avenueChunk:tofu&&p.x<119.1?tofu.chunk:south?.chunk);
     if(indoors){
       const {head,line,ray,hits}=occlusion;
       head.set(p.x,p.y+h,p.z);
@@ -791,10 +798,15 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         !(manifest.layout.recordShop&&inRecordShop(actor))&&
         !(tea&&insideTeaRoom(tea.interior,actor))&&!inArcade(arcade,actor));
     }
-    if(!readingActor)renderer.render(scene,camera);
-    else{
-      const visible=readingActor.visible;readingActor.visible=false;
-      try{renderer.render(scene,camera);}finally{readingActor.visible=visible;}
+    const visible=readingActor?.visible;
+    if(readingActor)readingActor.visible=false;
+    const soften=oldStreet;
+    try{
+      soften?.beforeMainCamera(camera.position);
+      renderer.render(scene,camera);
+    }finally{
+      soften?.afterMainCamera();
+      if(readingActor)readingActor.visible=visible;
     }
   }
   function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){swatchPreview(null);homeTicketUntil=0;teaFocus=null;eastFocus=null;southFocus=false;tableFocus=false;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
@@ -860,7 +872,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   function dispose(){
     cancelTeaCups();teaCups=null;
     if(closed)return;releaseHands(true);cancelHomeMeal();closed=true;ready=false;
-    for(const rec of records.values())if(rec.root){rec.swatch?.dispose();scene.remove(rec.root);disposeTree(rec.root);}
+    for(const rec of records.values())if(rec.root){rec.swatch?.dispose();rec.oldStreet?.dispose();scene.remove(rec.root);disposeTree(rec.root);}
     records.clear();arcadeDisplay?.dispose();liveContact?.dispose();photoContact?.dispose();photoContact=null;
     for(const a of actors.values()){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.root);scene.remove(a.root);disposeTree(a.root);}
     actors.clear();
