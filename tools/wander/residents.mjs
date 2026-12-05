@@ -125,10 +125,23 @@ export function withResidents(manifest){
  return {...manifest,residentPlan:sites,layout:{...layout,terrain,nodes:[...layout.nodes,...added],
   edges:[...layout.edges,...links]}};
 }
-export function nearbyResident(sites,player,visible){
+export function nearbyResident(sites,player,visible,preferredId=null){
  if(!point(player)||player.moving||player.target!==null)return null;
- return (sites??[]).filter(r=>visible?.includes(r.id)&&Math.abs(r.p.y-player.y)<.25&&
+ return (sites??[]).filter(r=>(preferredId===null||r.id===preferredId)&&visible?.includes(r.id)&&Math.abs(r.p.y-player.y)<.25&&
   distance(player,r.p)>=.59&&distance(player,r.p)<1.95&&!r.moving&&(r.roaming||distance(player,r.meet)<.92)).sort((a,b)=>distance(a.p,player)-distance(b.p,player))[0]??null;
+}
+// Use the speaker's model height, not the player's eye height, to frame head to waist.
+export function conversationLens(player,speaker,aspect=1){
+ const height=Number.isFinite(speaker.height)?Math.max(1.15,Math.min(2.65,speaker.height)):1.72;
+ const dx=player.x-speaker.x,dz=player.z-speaker.z;
+ const distance=Math.max(.30,Math.hypot(dx,dz));
+ const aimY=speaker.y+height*.73;
+ const eyeY=speaker.y+height*.87;
+ // Keep the face above the bottom dialogue panel and include the shoulders/waist.
+ // A narrow viewport also needs enough horizontal room for the shoulders.
+ const span=Math.max(height*.72,height*.42/Math.max(.35,aspect));
+ const fov=Math.max(20,Math.min(105,2*Math.atan(span/(2*distance))*180/Math.PI));
+ return {eye:[player.x,eyeY,player.z],aim:[speaker.x,aimY,speaker.z],fov};
 }
 function disposeModel(root){
  root.removeFromParent();
@@ -183,7 +196,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
    group.add(body);
    const mixer=new THREE.AnimationMixer(body);mixer.clipAction(idle).play();
    mixer.setTime((all.indexOf(slot)*.63)%idle.duration);
-   slot.root=body;slot.mixer=mixer;
+   slot.root=body;slot.mixer=mixer;slot.height=box.max.y;
    if(Object.hasOwn(WALKING_RESIDENTS,slot.r.id)||slot.r.patrol)slot.stride=bindResidentStride(THREE,body,slot.r.id);
    if(slot.r.patrol&&terrain){
     slot.patrol??=residentPatrol(slot.r,slot.r.patrol,localSurface(slot));
@@ -199,6 +212,12 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
  });
  return {
   locations,
+  dialogueTarget(id,player){
+   const person=nearbyResident(locations(),player,visible(),id);
+   if(!person)return null;
+   const slot=all.find(s=>s.r.id===id);
+   return {...person.p,height:slot?.height};
+  },
   following:()=>outing?.walk.read().mode==='follow'?outing.r.id:null,
   lead(id,player){
    const here=nearbyResident(locations(),player,visible());
@@ -216,7 +235,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
    if(closed)return;
    const elapsed=Number.isFinite(dt)&&dt>0?Math.min(dt,.10):0;time+=elapsed;
    if(outing){
-    outing.walk.step(player,companion,elapsed);
+    outing.walk.step(player,companion,outing.r.id===speaker?0:elapsed);
     const pose=outing.walk.read();
     if(!pose.mode){outing.root.position.set(pose.position.x,pose.position.y,pose.position.z);outing.walk=null;outing=null;}
    }
@@ -231,7 +250,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
      if(s.desired){
       s.stride?.clear();s.gaze?.beforeIdle();s.mixer.update(elapsed);
       const motion=s.walk??s.patrol;
-      if(!s.walk)s.patrol?.step(player,companion,elapsed);
+      if(!s.walk)s.patrol?.step(player,companion,s.r.id===speaker?0:elapsed);
       const pose=motion?.read()??{position:s.r.p,yaw:s.r.yaw,moved:0};
       if(motion)s.root.position.set(pose.position.x,pose.position.y,pose.position.z);
       const talk=talkYaw(s,pose,player,speaker);
@@ -250,7 +269,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   },
   loaded:visible,
   greet(id,player){
-   if(closed||nearbyResident(locations(),player,visible())?.id!==id)return false;
+   if(closed||nearbyResident(locations(),player,visible(),id)?.id!==id)return false;
    return all.find(s=>s.r.id===id)?.gaze?.greet(player)??false;
   },
   stopAttention(){for(const s of all)s.gaze?.stop();},

@@ -20,7 +20,7 @@ import {createBedroomDecor} from './bedroom-decor.mjs';
 import {createWindowCurtain,windowReady} from './bedroom-window.mjs';
 import {createRiverTheatre,theatreMask} from './river-theatre.mjs';
 import {buildRiverTheatre} from './river-theatre-scene.mjs';
-import {nearbyResident,stageResidents} from './residents.mjs';
+import {stageResidents} from './residents.mjs';
 import {makePlateProps} from './street-errand-props.mjs';
 import {buildHomeRoom} from './home-room-scene.mjs';
 import {inHome} from './home-room.mjs';
@@ -354,8 +354,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,streetLightLevel:()=>activeTone.lampI,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,
     residentFocus(player){
       if(!residentConversationId||!residents||paused||recovering||contextLost)return null;
-      const person=nearbyResident(residents.locations(),player,residents.loaded());
-      return person?.id===residentConversationId?person.p:null;
+      return residents.dialogueTarget(residentConversationId,player);
     },frameTheatre(lens,snapshot){
     const shot=rehearsalScene&&rehearsalLens?rehearsal.status().run:null;
     if(shot&&rehearsalReady(snapshot,shot.side)){
@@ -602,6 +601,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     return {command,residentLocations:()=>residents?.locations()??[],
     followingResident:()=>residents?.following()??null,
     focusResident(id){residentConversationId=id??null;},
+    focusedResident:()=>residentConversationId,
     setFramePreference(mode){cadence.setPreference(mode);},
     inviteResident:id=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden&&
       (residents?.lead(id,world.snapshot().player)??false),

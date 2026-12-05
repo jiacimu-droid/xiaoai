@@ -1,3 +1,4 @@
+import {conversationLens} from './residents.mjs';
 import {bindPlayerHair} from './player-hair.mjs';
 import {bindPlayerOutfit} from './player-outfit.mjs';
 import {batchStreetMeshes} from './street-batches.mjs';
@@ -274,7 +275,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       flagShadows(root,true);
       const stock=!config.customAvatar&&config.url===`models/${role}.glb`;
       const arms=bindHoldingArms(root,role);
-      actors.set(role,{root,role,mixer,actions,hair:role==='player'?bindPlayerHair(THREE,root,config):null,outfit:role==='player'?bindPlayerOutfit(root,config):null,uniformColor:role==='player'?createUniformColors(root,config):null,calibratedGait:!!gait,
+      const height=new THREE.Box3().setFromObject(root).max.y;
+      actors.set(role,{root,role,mixer,actions,height,hair:role==='player'?bindPlayerHair(THREE,root,config):null,outfit:role==='player'?bindPlayerOutfit(root,config):null,uniformColor:role==='player'?createUniformColors(root,config):null,calibratedGait:!!gait,
         jogRig:(role==='player'&&config.url==='models/player.glb'&&!config.customAvatar&&!!bindWalkingLegs(root,role)||
                 role==='companion'&&!!gait)&&(config.scale??1)===1,
         relaxedHands:stock?bindRelaxedHands(THREE,root,role):null,
@@ -881,17 +883,16 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         !(tea&&insideTeaRoom(tea.interior,actor))&&!inArcade(arcade,actor));
     }
     let finalCamera=camera;
-    const speaker=residentSpeaker??(look!==null?snap.companion:null);
+    const speaker=residentSpeaker??(look!==null?{...snap.companion,height:actors.get('companion')?.height}:null);
     if(speaker){
-      const player=snap.player;
-      // A separate eye-level lens avoids moving gameplay's camera or the player.
-      // Aim below the face so the resident stays above the subtitle strip.
+      const shot=conversationLens(snap.player,speaker,camera.aspect);
+      // Dedicated upper-body dialogue lens: no orbit/chase controls can overwrite it.
       residentCamera??=new THREE.PerspectiveCamera(49,1,.08,110);
-      if(residentCamera.aspect!==camera.aspect){
-        residentCamera.aspect=camera.aspect;residentCamera.updateProjectionMatrix();
+      if(residentCamera.aspect!==camera.aspect||residentCamera.fov!==shot.fov){
+        residentCamera.aspect=camera.aspect;residentCamera.fov=shot.fov;residentCamera.updateProjectionMatrix();
       }
-      residentCamera.position.set(player.x,player.y+1.47,player.z);
-      residentCamera.lookAt(speaker.x,speaker.y+1.16,speaker.z);
+      residentCamera.position.fromArray(shot.eye);
+      residentCamera.lookAt(...shot.aim);
       finalCamera=residentCamera;readingActor=actors.get('player')?.root;
     }
     if(drawWardrobe(snap))return;

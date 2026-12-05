@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as three from '../live2d/node_modules/three/build/three.module.js';
-import {withResidents,nearbyResident,stageResidents} from './residents.mjs';
+import {withResidents,nearbyResident,stageResidents,conversationLens} from './residents.mjs';
 import {residentPatrol} from './resident-follow.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
 
@@ -162,4 +162,23 @@ test('the active resident turns from a rear approach and releases the facing wit
  for(let i=0;i<60;i++)step(behind,null);
  assert(face()>.999,'releasing dialogue restores patrol facing');
  level.dispose();
+});
+
+test('dialogue keeps the chosen resident even when another is closer',()=>{
+ const p={x:0,y:0,z:0,target:null,moving:false};
+ const a={id:'a',p:{x:0,y:0,z:1.5},meet:p};
+ const b={id:'b',p:{x:0,y:0,z:1},meet:p};
+ assert.equal(nearbyResident([a,b],p,['a','b']).id,'b');
+ assert.equal(nearbyResident([a,b],p,['a','b'],'a').id,'a');
+ assert.equal(nearbyResident([a,b],p,['b'],'a'),null);
+});
+test('conversation lens tracks the actual speaker upper body and adapts to model size and distance',()=>{
+ const player={x:0,y:0,z:0};
+ const small=conversationLens(player,{x:0,y:0,z:1.5,height:1.5},2);
+ const tall=conversationLens(player,{x:0,y:0,z:1.5,height:2},2);
+ assert.ok(small.aim[1]>.75&&small.aim[1]<1.5);
+ assert.ok(tall.aim[1]>small.aim[1]&&tall.fov>small.fov);
+ assert.equal(tall.aim[2],1.5);
+ assert.ok(conversationLens(player,{x:0,y:0,z:.65,height:2},2).fov>tall.fov);
+ assert.ok(conversationLens(player,{x:0,y:0,z:1.5,height:2},.5).fov>tall.fov);
 });
