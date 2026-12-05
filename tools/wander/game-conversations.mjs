@@ -18,9 +18,17 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  :is(#wanderModelPicker,#wanderGameChat) h2{margin:0 0 8px;font-size:20px}
  :is(#wanderModelPicker,#wanderGameChat) :is(button,select,textarea){color:#332c22;background:#fff5e6;border:1px solid #aa9778;border-radius:8px}
  :is(#wanderModelPicker,#wanderGameChat) p{line-height:1.45}
+ #wanderGameChat{inset:auto auto var(--bottom) 50%;transform:translateX(-50%);margin:0;max-height:43dvh;padding:8px 12px}
+ #wanderGameChat::backdrop{background:#131a2524}
+ #wanderGameChat textarea{min-height:34px}
+ #wanderGameChat #gameChatLines{max-height:14dvh}
  #wanderGameChat form{display:flex;align-items:flex-end;gap:7px}
- #wanderGameChat textarea{width:100%;min-height:52px;max-height:20dvh;resize:vertical;padding:7px;font:inherit}
- #wanderGameChat #gameChatLines{max-height:38dvh;overflow:auto;margin:7px 0}
+ #wanderGameChat textarea{width:100%;min-height:34px;max-height:20dvh;resize:vertical;padding:7px;font:inherit}
+ #wanderGameChat #gameChatLines{max-height:14dvh;overflow:auto;margin:7px 0}
+ #wanderGameChat #gameChatLines:empty{display:none}
+ #wanderGameChat .bookNav button{min-height:32px;padding:3px 7px}
+ #wanderGameChat form button{min-height:35px}
+ #wanderGameChat h2{font-size:16px;margin-bottom:4px}
  #wanderGameChat #gameChatLines p{margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere}
  #wanderModelPicker select{max-width:100%;width:100%;margin-bottom:8px;padding:6px}
  `);
@@ -31,7 +39,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  const save=button('保存选择',panel),modelClose=button('返回',panel);
  const modelStatus=add('p',settings);modelStatus.setAttribute('role','status');
  modelClose.onclick=()=>settings.close();
- const names=add('h2',chat);names.id='gameChatTitle';
+ const names=add('h2',chat);names.id='gameChatTitle';names.tabIndex=-1;names.setAttribute('autofocus','');
  const transcript=add('div',chat);transcript.id='gameChatLines';transcript.setAttribute('aria-live','polite');
  const form=add('form',chat);
  const input=add('textarea',form);input.maxLength=300;input.placeholder='想说点什么？';input.setAttribute('aria-label','想说的话');
@@ -41,7 +49,10 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  const showSettings=button('游戏 API',chatRow),leave=button('回到街上',chatRow);
  leave.onclick=()=>chat.close();
  let openChat=null,modelRequest=0;
- chat.addEventListener('close',()=>{if(!chat.open)openChat=null;});
+ function clearChat(){
+  const previous=openChat;openChat=null;previous?.onClose?.();doc.body.classList.remove('wander-talking');
+ }
+ chat.addEventListener('close',()=>{if(!chat.open)clearChat();});
  function history(key){
   try{
    const list=JSON.parse(storage.getItem(key)??'[]');
@@ -114,17 +125,17 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   }
  };
  return {
-  open({speaker,person,role,name,persona='',seed=[],scene,current}){
+  open({speaker,person,role,name,persona='',seed=[],scene,current,onClose}){
    if(chat.open||!current()||doc.hidden)return false;
    stopDrive();
    const key='wander-game-chat-v1:'+speaker+':'+(speaker==='resident'?person:role);
    const openingLines=seed.flatMap((line,index)=>[
     ...(index>0?[{role:'user',text:line.ask}]:[]),{role:'assistant',text:line.reply}]);
-   openChat={speaker,person,role,name,persona,seed,scene,current,key,openingLines,lines:history(key),pending:false};
+   openChat={speaker,person,role,name,persona,seed,scene,current,onClose,key,openingLines,lines:history(key),pending:false};
    names.textContent=name;input.value='';status.textContent='';
-   render(openChat);chat.showModal();input.focus();return true;
+   render(openChat);chat.showModal();doc.body.classList.add('wander-talking');names.focus({preventScroll:true});return true;
   },
-  close(){if(settings.open)settings.close();if(chat.open)chat.close();openChat=null;},
+  close(){if(settings.open)settings.close();if(chat.open)chat.close();clearChat();},
   refresh(){if(chat.open&&openChat&&!openChat.current())chat.close();},
   get isOpen(){return chat.open||settings.open;},
  };

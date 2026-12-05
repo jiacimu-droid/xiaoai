@@ -145,6 +145,7 @@ export function buildBedroom(T){
    b.computeBoundingSphere();instances.push(b);parent.add(b);
   }
  }
+ const ceilingPanel=addCeiling(T,group,mats,B,2.42);
  const lounge=buildHomeLounge(T);group.add(lounge.group);
  const glow=new T.PointLight(0xffcb91,.7,2.25,2);glow.position.set(-.07,.82,0);cabinet.add(glow);
  function setGift(record){
@@ -173,7 +174,7 @@ export function buildBedroom(T){
  },windowLens(camera){
   camera.position.set(WINDOW.east-1.16,1.57,WINDOW.middle-.36);
   camera.lookAt(WINDOW.east,1.48,WINDOW.middle);
- },dispose(){group.removeFromParent();lounge.dispose();for(const p of panels)p.geo.dispose();gifts.forEach(g=>g.dispose());glow.dispose();beam.dispose();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
+ },dispose(){group.removeFromParent();lounge.dispose();ceilingPanel.dispose();for(const p of panels)p.geo.dispose();gifts.forEach(g=>g.dispose());glow.dispose();beam.dispose();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
 }
 
 // Original modular scenery sharing the cabin's scale and materials. The
@@ -258,10 +259,19 @@ export function buildHomeLounge(T){
   }
   out.computeBoundingSphere();out.receiveShadow=true;parent.add(out);instances.push(out);
  }
+ const ceilingPanel=addCeiling(T,group,mats,L,2.38);
  return {group,frame(q){
   group.visible=!!q&&q.x>w-14&&q.x<e+9&&q.z>s-15&&q.z<n+13;
   const inside=inHomeLounge(q,.02);
-  roof.visible=upper.visible=!inside;
+  roof.visible=!inside;upper.visible=!inside;
   light.visible=group.visible&&inside;
- },dispose(){group.removeFromParent();instances.forEach(x=>x.dispose());box.dispose();round.dispose();cyl.dispose();mats.forEach(x=>x.dispose());light.dispose();}};
+ },dispose(){group.removeFromParent();instances.forEach(x=>x.dispose());box.dispose();round.dispose();cyl.dispose();ceilingPanel.dispose();mats.forEach(x=>x.dispose());light.dispose();}};
+}
+
+function addCeiling(T,group,mats,b,height){
+ const mat=new T.MeshStandardMaterial({color:0xd5bc9e,roughness:.95});mats.push(mat);
+ const geometry=new T.PlaneGeometry(b.east-b.west-.15,b.north-b.south-.15);
+ const panel=new T.Mesh(geometry,mat);panel.name='InteriorCeiling';
+ panel.rotation.x=Math.PI/2;panel.position.set((b.east+b.west)/2,b.floor+height,(b.south+b.north)/2);
+ panel.receiveShadow=true;group.add(panel);return geometry;
 }

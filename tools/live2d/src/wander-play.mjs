@@ -1,3 +1,6 @@
+import {MAP_HOME,mountMiniMap} from '../../wander/minimap.mjs';
+import {mountWanderMenu,readWanderPrefs,WANDER_PREFS} from '../../wander/wander-menu.mjs';
+import {mountClearHud} from '../../wander/clear-hud.mjs';
 import {mountWinterMemoir} from '../../wander/winter-memoir.mjs';
 import {RIVER_PHOTO_KEY,riverPortraitFrame} from '../../wander/river-portrait.mjs';
 import {riverBenchLayout} from '../../wander/river-bench.mjs';
@@ -68,9 +71,8 @@ import {ARCADE_KEY,ARCADE_ICONS,arcadePlan,arcadeState,readArcade,createArcadePa
 import {southPlan} from '../../wander/south-lights.mjs';
 import {mountSouthStreet} from '../../wander/south-light-ui.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
-import {decorateRainHud} from '../../wander/rain-hud.mjs';
 async function playLocalStreet(){
- decorateRainHud(document);
+ 
 const $=s=>document.querySelector(s),canvas=$('#view'),controls=[...document.querySelectorAll('button')];
 controls.forEach(b=>b.disabled=true);
 const base=window.location.pathname.startsWith('/assets/wander/')?'/wanderpack/':'./';
@@ -1442,13 +1444,14 @@ if(config)try{
  talkPartner.onclick=()=>{
   const role=select.value;if(!canTalkToPartner(role))return;
   showRoutes(false);
-  conversations?.open({speaker:'companion',role,name:select.selectedOptions[0].textContent,
-   current:()=>canTalkToPartner(role),scene:()=>{
+  const opened=conversations?.open({speaker:'companion',role,name:select.selectedOptions[0].textContent,
+   current:()=>canTalkToPartner(role),onClose:()=>runtime.setCompanionConversation(false),scene:()=>{
     const {player}=runtime.snapshot(),seat=runtime.status().teaSeat;
     const at=seat?.site==='river'&&seat.kind==='seated'?'河畔长椅。你们正并排坐着看河面':places.get(player.node)??'东京街区';
     return at+'。你的三维形象'+(body||'当前同伴')+'和玩家在同一地点。'+
      (outfits.label()?'玩家现在穿着'+outfits.label()+'。':'');
    }});
+  if(opened)runtime.setCompanionConversation(true);
  };
  const residentUI=mountResidents(document,{
   plan:config.residentPlan,runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
@@ -1624,7 +1627,7 @@ if(config)try{
     south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done(),orient:!!orienteerUI?.done(),tofu:!!tofuUI?.done(),home:!!houseUI?.shared(),plates:!!streetUI?.done(),nightMap:!!residentUI?.done(),theatre:theatreUI.done(),cornerShop:!!shopUI?.done(),recordShop:!!recordUI?.done(),rehearsal:!!rehearsalUI?.done(),riverJog:!!riverJogUI?.done()}};
  },pickMain(){
   const target=[guideMove,guideLocal,action].find(b=>!b.hidden&&!b.disabled);
-  (target??toggle).focus();
+  if(hud.open())target?.focus();
  },goTo(id){
   const control=document.getElementById(id);
   if(!control||control.hidden||control.disabled)return;
@@ -1644,6 +1647,37 @@ if(config)try{
  }});
  explore.onclick=()=>{orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);activityBoard.open();};
  $('#hideHud').onclick=()=>{stopDrive();showRoutes(false);$('#chrome').classList.add('clean');runtime.mark(null);$('#restore').hidden=false;$('#restore').focus();};
+ const mapPlaces=[[MAP_HOME,'家 · 河畔小屋'],['s5','西街灯'],['n7','老街中央'],['n9','东街灯'],['n12','鸟居'],
+   ['tea_street','茶间'],['river_view','河畔步道'],['metro_mouth','地铁西口'],['newstreet_0','银灯街口']]
+  .flatMap(([id,name])=>nodes.has(id)?[{id,name,point:nodes.get(id)}]:[]);
+ const mapPane=document.createElement('dialog');mapPane.id='xiaoWanderMap';mapPane.setAttribute('aria-label','街区地图');
+ const mapHead=document.createElement('h2');mapHead.textContent='街区地图';mapPane.append(mapHead);
+ const mapNote=document.createElement('p');mapNote.setAttribute('role','status');
+ const picks=[];
+ for(const place of mapPlaces){
+  const b=document.createElement('button');b.type='button';b.textContent=place.name;mapPane.append(b);picks.push([place,b]);
+  b.onclick=()=>{
+   cancelHands(true);stopMetroGlance();stopDrive();
+   if(runtime.command('player',{type:'move',node:place.id,requireClear:true})){mapPane.close();roleNotice('正在前往'+place.name);}
+   else mapNote.textContent='暂时找不到通往'+place.name+'的路线。';
+  };
+ }
+ const dismissMap=document.createElement('button');dismissMap.type='button';dismissMap.textContent='返回街景';dismissMap.onclick=()=>mapPane.close();
+ mapPane.append(mapNote,dismissMap);document.body.append(mapPane);
+ function openMap(id){
+  if(mapPane.open||document.querySelector('dialog[open]'))return;
+  showRoutes(false);stopDrive();mapNote.textContent='';
+  mapPane.showModal();picks.find(([place])=>place.id===id)?.[1].focus();
+ }
+ const hud=mountClearHud(document,{talk:talkPartner,activities:explore,openActivities:()=>activityBoard.open(),
+  openMap:home=>openMap(home?MAP_HOME:undefined),prepare(){orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);}
+ });
+ const minimap=mountMiniMap(document,{layout:config.layout,places:mapPlaces,open:openMap,dock:hud.dock,panel:mapPane.id});
+ $('.top').classList.add('wander-compact');
+ let wanderPrefs=readWanderPrefs(null);
+ try{wanderPrefs=readWanderPrefs(localStorage.getItem(WANDER_PREFS));}catch{}
+ mountWanderMenu(document,{runtime,voice,outfits,prefs:wanderPrefs,prepare(){conversations?.close();stopDrive();showRoutes(false);},
+  closeMenu:()=>showRoutes(false),clean:()=>$('#hideHud').click()});
  $('#restore').onclick=()=>{$('#chrome').classList.remove('clean');$('#restore').hidden=true;$('#hideHud').focus();updateHUD();};
  for(const b of controls){
   if(b.dataset.role)b.onclick=()=>{cancelHands(true);stopDrive();if(b.dataset.role==='companion'){recordUI?.clearInvite();if(roamTurn||meetupUI?.active())invalidateCompanion();}actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
@@ -1706,6 +1740,7 @@ if(config)try{
   }else if(roamTurn?.follow&&snap.companionMode!=='follow'){
    roamTurn=null;stopRoam.hidden=true;
   }
+  minimap.refresh(snap.player,snap.player.target);
   freeRoam.hidden=!select.value;
   freeRoam.disabled=!canRoam(status)||awaiting||!!roamTurn||snap.companion.moving||!!snap.companion.target;
   if(stage!==lastStage){lastStage=stage;runtime.firstLanterns(stage);try{localStorage.setItem(key,String(stage));}catch{}}
@@ -1939,7 +1974,7 @@ if(config)try{
   document.body.dataset.teaFocus=String(!!status.teaFocus);
   const teaMark=teaOn&&ts.indoors&&!ts.player?tea.player:teaOn&&ts.indoors&&!ts.partner?tea.partner:null;
   $('#goal').textContent=teaOn?teaGoal:arcadeOn?arcadeGoal:eastOn?eastGoal:metroOn?metroGoal:mailOn?mailGoal:stopOn?stopGoal:tripOn?tripGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(guideState?.hint??part?.label??puzzle.label(stage));
-  explore.hidden=!status.ready||!status.loaded.length||!!arcadeGame||!!southUI?.isOpen();
+  explore.hidden=true;
   photoRoute.hidden=!posing;
   photoAction.hidden=!posing?.canShoot;
   photoHelp.hidden=!posing?.player||posing.partner;

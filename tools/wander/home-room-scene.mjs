@@ -86,6 +86,11 @@ export function buildHomeRoom(T,bedroom=false){
   part(oakDark,(w+e)/2,y+2.36,z,e-w,.10,.21);
   for(let x=w+.32;x<e-.15;x+=.42)part(siding,x,y+.41,z+(z<midZ?-.09:.09),.027,.72,.025);
  }
+ // The pitched shell can cut away for the chase camera. The real room
+ // still has an underside ceiling (FrontSide: invisible from above).
+ const ceilingGeometry=new T.PlaneGeometry(e-w-.16,n-s-.16);resources.push(ceilingGeometry);
+ const ceiling=new T.Mesh(ceilingGeometry,mat(0xd6bda1));ceiling.name='InteriorCeiling';
+ ceiling.rotation.x=Math.PI/2;ceiling.position.set(midX,y+h.ceiling-.025,midZ);body.add(ceiling);
  // Separate roof group: an actual pitched exterior; it can be hidden
  // while the player is inside without removing the doorway or the walls.
  const roofRise=.68,roofHalf=(n-s)/2+.23,angle=Math.atan(roofRise/roofHalf),roofRun=Math.hypot(roofHalf,roofRise);
