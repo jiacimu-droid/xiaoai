@@ -135,7 +135,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   const arcade=arcadePlan(manifest),arcadeDisplay=arcade&&THREE.CanvasTexture?createArcadeDisplay(THREE,scene,arcade):null;
   const south=southPlan(manifest),tofu=tofuPlan(manifest);
   let tofuRestricted=false;
-  const outdoorChase=south&&makeChaseOcclusion(THREE);
+  const avenueChunk=manifest.layout.eastAvenue?'east_candidate':null;
+  const outdoorChase=(south||avenueChunk)&&makeChaseOcclusion(THREE);
   let southMask=0,southFocus=false;
   const southMeshes=()=>records.get(south?.chunk)?.southMeshes;
   const southNames=()=>Object.keys(southMeshes()??{});
@@ -397,7 +398,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
           if(Math.hypot(v.x-b.x,v.y-b.y,v.z-b.z)<.16)rec.eastBoards[b.name]=obj;
         }
       }
-      if((rec.id===south?.chunk||rec.id===tofu?.chunk)&&outdoorChase)rec.outdoorSolids=outdoorChase.makeIndex(rec.root);
+      if((rec.id===south?.chunk||rec.id===tofu?.chunk||rec.id===avenueChunk)&&outdoorChase)rec.outdoorSolids=outdoorChase.makeIndex(rec.root);
       if(rec.id===tofu?.chunk){
         rec.tofuSign=false;
         rec.root.traverse(o=>{if(o.isMesh&&o.name===tofu.display)rec.tofuSign=true;});
@@ -576,7 +577,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     let ty=p.y+h+Math.sin(pitch)*distance;
     let tz=p.z+Math.cos(cameraYaw)*Math.cos(pitch)*distance;
     let blend=1-Math.exp(-dt*10);
-    const outsideSouth=records.get(tofu&&p.x<119.1?tofu.chunk:south?.chunk);
+    const onAvenue=avenueChunk&&p.x>=164.8&&p.x<=191.5&&p.z>=33.3&&p.z<=37.8;
+    const outdoorRecord=records.get(onAvenue?avenueChunk:tofu&&p.x<119.1?tofu.chunk:south?.chunk);
     if(indoors){
       const {head,line,ray,hits}=occlusion;
       head.set(p.x,p.y+h,p.z);
@@ -589,10 +591,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         // Don't ease through a nearby wall while the player crosses a doorway.
         blend=1;
       }
-    }else if(outsideSouth?.status==="loaded"&&outsideSouth.outdoorSolids?.length&&
-      p.x>=outsideSouth.chunk.minX&&p.x<=outsideSouth.chunk.maxX&&
-      p.z>=outsideSouth.chunk.minZ&&p.z<=outsideSouth.chunk.maxZ){
-      const solids=outsideSouth.outdoorSolids,eyeY=p.y+h;
+    }else if(outdoorRecord?.status==="loaded"&&outdoorRecord.outdoorSolids?.length&&
+      p.x>=outdoorRecord.chunk.minX&&p.x<=outdoorRecord.chunk.maxX&&
+      p.z>=outdoorRecord.chunk.minZ&&p.z<=outdoorRecord.chunk.maxZ){
+      const solids=outdoorRecord.outdoorSolids,eyeY=p.y+h;
       const clipped=outdoorChase.clip(solids,p.x,eyeY,p.z,tx,ty,tz);
       if(clipped){tx=clipped.x;ty=clipped.y;tz=clipped.z;blend=1;}
       else if(blend<1&&((camera.position.x-tx)**2+(camera.position.y-ty)**2+(camera.position.z-tz)**2)>.0004){
