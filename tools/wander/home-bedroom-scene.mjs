@@ -1,6 +1,8 @@
 import {BEDROOM as B,inBedroom} from './home-bedroom.mjs';
 import {inHome} from './home-room.mjs';
 import {cabinetCenter,drawerPose} from './bedroom-decor.mjs';
+import {GIFT_STYLES,giftStyles} from './bedside-gift.mjs';
+import {buildGiftLamp} from './bedside-gift-scene.mjs';
 import {WINDOW,curtainShape,windowLight} from './bedroom-window.mjs';
 
 export function buildBedroom(T){
@@ -112,12 +114,19 @@ export function buildBedroom(T){
  part(lip,0,.014,0,.063,.010,.063,vase,soft);
  for(const [x,z] of [[-.018,.016],[.021,-.014],[-.027,-.010]])
   part(white,x,.059,z,.012,.010,.012,vase,soft);
- part(walnut,0,.607,0,.20,.035,.18,cabinet);part(paper,0,.746,0,.23,.25,.22,cabinet,soft);
- for(const z of [-.098,.098])part(walnut,0,.748,z,.012,.26,.011,cabinet);
+ const originalLamp=new T.Group();
+ originalLamp.name='OriginalPaperLamp';cabinet.add(originalLamp);
+ part(walnut,0,.607,0,.20,.035,.18,originalLamp);part(paper,0,.746,0,.23,.25,.22,originalLamp,soft);
+ for(const z of [-.098,.098])part(walnut,0,.748,z,.012,.26,.011,originalLamp);
+ const gifts=new Map(giftStyles.map(style=>{
+  const lamp=buildGiftLamp(T,style);lamp.group.visible=false;
+  lamp.group.position.set(0,.5845,-.012);cabinet.add(lamp.group);
+  return [style,lamp];
+ }));
  // Batch repeated wood, floorboards and paper without changing geometry.
  // The cabinet is its own batch space, so moving it never rebuilds the room.
  const instances=[];
- for(const parent of [group,roof,cabinet]){
+ for(const parent of [group,roof,cabinet,originalLamp]){
   const batches=new Map();
   for(const mesh of [...parent.children]){
    if(!mesh.isMesh)continue;
@@ -132,20 +141,30 @@ export function buildBedroom(T){
   }
  }
  const glow=new T.PointLight(0xffcb91,.7,2.25,2);glow.position.set(-.07,.82,0);cabinet.add(glow);
+ function setGift(record){
+  const installed=record?.spot==='cabinet'&&gifts.has(record.style);
+  originalLamp.visible=!installed;
+  for(const [style,lamp] of gifts){
+   lamp.group.visible=installed&&style===record.style;lamp.light(lamp.group.visible&&record.lit);
+  }
+  glow.color.setHex(installed?GIFT_STYLES[record.style].glow:0xffcb91);
+  glow.intensity=installed?(record.lit?1.15:0):.7;
+ }
  function set(slot){const c=cabinetCenter(slot);if(c)cabinet.position.set(c[0],0,c[1]);}
  set('south');
- return {group,set,frame(player,ornament=false,run=null,opening=0,tone={}){
+ return {group,set,setGift,frame(player,ornament=false,run=null,opening=0,tone={}){
   const p=drawerPose(ornament,run);
   drawer.position.x=-p.pull;vase.position.set(p.x,p.y,p.z);
   group.visible=player.x>-57&&player.x<-27&&player.z>-1&&player.z<27;
   roof.visible=!(inBedroom(player,.02)||inHome(player,.02));
-  glow.visible=group.visible&&inBedroom(player,.02);
-  windowFrame(opening,tone.keyI,tone.key,glow.visible);
+  const inThisRoom=group.visible&&inBedroom(player,.02);
+  glow.visible=inThisRoom&&glow.intensity>0;
+  windowFrame(opening,tone.keyI,tone.key,inThisRoom);
  },lens(camera){
   const {x,z}=cabinet.position;camera.position.set(x-.90,1.08,z+.51);
   camera.lookAt(x-.096,.57,z+.053);
  },windowLens(camera){
   camera.position.set(WINDOW.east-1.16,1.57,WINDOW.middle-.36);
   camera.lookAt(WINDOW.east,1.48,WINDOW.middle);
- },dispose(){group.removeFromParent();for(const p of panels)p.geo.dispose();beam.dispose();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
+ },dispose(){group.removeFromParent();for(const p of panels)p.geo.dispose();gifts.forEach(g=>g.dispose());glow.dispose();beam.dispose();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
 }

@@ -1,6 +1,8 @@
 import {SHOP as S,inShop,readShop} from './corner-shop.mjs';
+import {giftStyles} from './bedside-gift.mjs';
+import {buildGiftLamp} from './bedside-gift-scene.mjs';
 import {inHome} from './home-room.mjs';
-export function buildCornerShop(T){
+export function buildCornerShop(T,giftReady=false){
  const group=new T.Group(),roof=new T.Group(),homeSnack=new T.Group(),stock=new T.Group();
  group.name='LampSideCornerShop';homeSnack.name='OnigiriOnHomeDesk';group.add(roof,stock);
  const box=new T.BoxGeometry(1,1,1),mats=[];
@@ -61,6 +63,10 @@ export function buildCornerShop(T){
  part(coffee,58.63,1.042,21.04,.38,.182,.28);
  part(lit,58.63,1.13,20.902,.27,.085,.008);
  homeSnack.position.set(S.snack.x,S.snack.y,S.snack.z);
+ const samples=(giftReady?giftStyles:[]).map((style,i)=>{
+  const item=buildGiftLamp(T,style);item.group.position.set(57.07+i*.25,.950,21.128);group.add(item.group);
+  return item;
+ });
  function snack(container,x,y,z,taste){
   const roll=part(rice,x,y,z,1,1,1,container,triangular);
   part(nori,x,y-.013,z-.006,.053,.055,.008,container);
@@ -102,5 +108,5 @@ export function buildCornerShop(T){
  return {group,homeSnack,set,frame(p){
    group.visible=p.x>36&&p.x<81&&p.z>-1&&p.z<40;
    roof.visible=!inShop(p,-.07);homeSnack.visible=record.stage==='home'&&inHome(p);
-  },dispose(){group.removeFromParent();homeSnack.removeFromParent();instances.forEach(o=>o.dispose());box.dispose();triangular.dispose();signTex?.dispose();mats.forEach(m=>m.dispose());}};
+  },dispose(){group.removeFromParent();homeSnack.removeFromParent();samples.forEach(o=>o.dispose());instances.forEach(o=>o.dispose());box.dispose();triangular.dispose();signTex?.dispose();mats.forEach(m=>m.dispose());}};
 }
