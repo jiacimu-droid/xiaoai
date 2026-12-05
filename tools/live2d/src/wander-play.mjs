@@ -51,7 +51,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mountWander} from '../../wander/runtime.mjs';
 import {createLanternWalk} from '../../wander/puzzle.mjs';
-import {firstWalk,mountFirstWalkHud} from '../../wander/first-walk.mjs';
+import {firstWalk,mountFirstWalkHud,openingPairDeparture} from '../../wander/first-walk.mjs';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from '../../wander/role-bridge.mjs';
 import {riverLayout} from '../../wander/river-walk.mjs';
 import {roamLandmarks,roamOptions,roamReplyFits,enactRoamChoice} from '../../wander/free-roam.mjs';
@@ -210,15 +210,20 @@ if(config)try{
  let guideState=null;
  function takeFirstStep(manual=false){
   if(!guideState||book.open||vending.open||envelope.open||document.hidden)return;
-  const step=firstStep(read());
+  const current=read(),step=firstStep(current);
   if(step?.kind!=='walk'||step.role!==guideState.role||step.node!==guideState.node)return;
   if(step.role==='companion'&&select.value&&!manual){
    askCompanion?.({guideNode:step.node});updateHUD();return;
   }
   stopDrive();showRoutes(false);
+  const pair=openingPairDeparture(current.view,current.stage,current.side,nodes,!!select.value&&!manual);
   if(step.role==='companion')invalidateCompanion();
   if(!runtime.command(step.role,{type:'move',node:step.node})){
    roleNotice(step.role==='player'?'这里暂时走不到标记，换个位置再试。':'同伴暂时走不到，先离开狭窄的位置再试。');
+  }else if(pair&&step.role==='player'&&step.node===pair.player){
+   invalidateCompanion();
+   const sent=runtime.command('companion',{type:'move',node:pair.companion});
+   roleNotice(sent?'你们一起出发了，到街尾各找半张信纸。':'你先出发。同伴暂时走不过来，到了还可以再试。');
   }
   updateHUD();
  }
@@ -1970,8 +1975,12 @@ if(config)try{
    if(guideTitle.textContent!==guideState.title)guideTitle.textContent=guideState.title;
    const canMove=guideState.kind==='walk',invite=canMove&&guideState.role==='companion'&&!!select.value;
    guideMove.hidden=!canMove;guideMove.disabled=!status.loaded.length||(invite&&awaiting);
-   guideLocal.hidden=!invite;guideLocal.disabled=!status.loaded.length;
-   const verb=guideState.role==='companion'?(invite?(awaiting?'正在等同伴回答…':'问同伴要不要过去'):'让同伴走到'+guideState.place):'走到'+guideState.place;
+   const departure=canMove&&guideState.role==='player'&&openingPairDeparture(snap,stage,part,nodes,false);
+   const manualPair=departure&&!!select.value;
+   guideLocal.hidden=!invite&&!manualPair;guideLocal.disabled=!status.loaded.length;
+   const localVerb=manualPair?'手动一起去街尾':'自己操作同伴';
+   if(guideLocal.textContent!==localVerb)guideLocal.textContent=localVerb;
+   const verb=departure&&!manualPair?'一起去街尾':guideState.role==='companion'?(invite?(awaiting?'正在等同伴回答…':'问同伴要不要过去'):'让同伴走到'+guideState.place):'走到'+guideState.place;
    if(guideMove.textContent!==verb)guideMove.textContent=verb;
   }
   const hs=hands(snap,part?.index,status),ws=hands(snap,part?.index,status,'walk'),phase=status.handStatus;

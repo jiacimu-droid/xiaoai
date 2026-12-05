@@ -2,7 +2,7 @@ import * as Three from '../live2d/node_modules/three/build/three.module.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createLanternWalk} from './puzzle.mjs';
-import {firstWalk} from './first-walk.mjs';
+import {firstWalk,openingPairDeparture} from './first-walk.mjs';
 import {createStreetStory,LETTER,makeOpeningLetterProps,openingNotes,storyText} from './street-story.mjs';
 
 const coords={start:[0,0],s5:[-7,2.34],n9:[7,0],n12:[19,0],s12:[19,2.34],north_12:[19,-2.34]};
@@ -75,4 +75,18 @@ test('a cold return can reread only clues actually earned in this opening',()=>{
   assert(!old.includes(storyText[n]));
   assert.equal(old,openingNotes(n),'idle refresh must not rebuild the note reader');
  }
+});
+
+test('the shared departure is local, optional and uses separate reviewed clue sites',()=>{
+ const story=createStreetStory([...nodes.values()],1);
+ const v=pair('n12','s12'),side=story.inspect(v,2);
+ const expect={player:LETTER.playerClue,companion:LETTER.partnerClue};
+ assert.deepEqual(openingPairDeparture(v,2,side,nodes,false),expect);
+ assert.deepEqual(openingPairDeparture(pair('n12','north_12'),2,side,nodes,false),expect);
+ assert.equal(openingPairDeparture(v,2,side,nodes,true),null,'never replaces a real role invitation');
+ assert.equal(openingPairDeparture(pair('n12','s5'),2,side,nodes,false),null);
+ assert.equal(openingPairDeparture({...v,companion:{...v.companion,target:'s5',moving:true}},2,side,nodes,false),null);
+ assert.equal(openingPairDeparture(v,1,side,nodes,false),null);
+ assert.equal(openingPairDeparture(v,2,{index:2},nodes,false),null);
+ assert.equal(story.serialize().progress,1);
 });

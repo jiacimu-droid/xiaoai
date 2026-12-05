@@ -3,6 +3,18 @@
 import {lanternAt} from './puzzle.mjs';
 import {LETTER} from './street-story.mjs';
 
+// Only the reviewed gate departure gets a two-person shortcut. Both actors
+// must be standing there, not routed from another activity or role selection.
+export function openingPairDeparture(view,stage,story,nodes,hasRole){
+ if(hasRole||stage!==2||story?.index!==1||!nodes.has(LETTER.playerClue)||!nodes.has(LETTER.partnerClue))return null;
+ const at=(body,id)=>{
+  const n=nodes.get(id);
+  return n&&body?.node===id&&!body.moving&&body.target===null&&Math.hypot(body.x-n.x,body.z-n.z)<.40;
+ };
+ return at(view.player,LETTER.gate)&&LETTER.partnerGates.some(id=>at(view.companion,id))
+  ?{player:LETTER.playerClue,companion:LETTER.partnerClue}:null;
+}
+
 export function firstWalk(view,stage,story,nodes){
  const {player,companion}=view;
  const walk=(role,node,title,place)=>{
