@@ -22,10 +22,11 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  function load(){
   try{return readEconomy(storage);}catch{return null;}
  }
- function apply(action,id,person){
+ const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null});
+ function apply(action,id,person,slot){
   const status=runtime.status(),{player}=runtime.snapshot();
-  const next=economyAction(storage,{action,id,person,player,mallReady:status.mallReady,homeReady:status.homeReady});
-  if(next){record=next;if(action==='display')runtime.setHomeKeepsake(next.display);}
+  const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady});
+  if(next){record=next;if(action==='display')arrange();}
   return next;
  }
  function row(name,detail,label,click){
@@ -101,13 +102,23 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    title.textContent='小屋的陈列';
    if(!record.owned.length)row('书桌还有空位','去雾汀百货挑一件喜欢的物品。');
    for(const id of record.owned){
-    const shown=record.display===id;
-    row(MALL_GOODS[id].name,shown?'正在书桌上陈列':'在你的收藏里',shown?'收起来':'放上书桌',()=>{
+    const placed=record.display===id?'left':record.displayRight===id?'right':null;
+    const names={left:'左边',right:'右边'};
+    const put=(slot,value)=>{
      try{
-      if(apply('display',shown?null:id))render();
-      else error.textContent='请先走到小屋书桌旁。';
+      if(apply('display',value,null,slot)){
+       render();
+       const replacement=list.querySelector('[data-shelf-item="'+id+'"]');
+       replacement?.focus();
+      }else error.textContent='请先走到小屋书桌旁。';
      }catch{error.textContent='陈列没有保存，物品留在原处。';}
-    });
+    };
+    const first=placed??'left';
+    const main=row(MALL_GOODS[id].name,placed?'正在书桌'+names[placed]:'在你的收藏里',
+     placed?'收起来':'摆到左边',()=>put(first,placed?null:id));
+    main.dataset.shelfItem=id;
+    const other=first==='left'?'right':'left';
+    button(main.parentElement,(placed?'移到':'摆到')+names[other],()=>put(other,id));
    }
   }
  }
@@ -122,7 +133,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  });
  shop.hidden=home.hidden=true;
  hud.onclick=()=>open('jobs');
- record=load();runtime.setHomeKeepsake(record?.display??null);
+ record=load();arrange();
  return {
   openJobs:()=>open('jobs'),
   residentChoices(person){

@@ -125,7 +125,7 @@ export function buildHomeRoom(T,bedroom=false){
  part(tan,rugX,y+.004,rugZ,1.58,.008,1.63);
  for(const k of [-.77,.77])part(olive,rugX,y+.009,rugZ+k,1.56,.005,.035);
  for(let i=0;i<8;i++){
-  const x=dx0+.14+i*.13,z=dz1-.20,hh=.17+i%3*.041;
+  const x=dx0+.14+i*.13,z=dz1-.12,hh=.17+i%3*.041;
   part([indigo,brick,olive,tan][i%4],x,y+.786+hh/2,z,.091,hh,.19);
   part(pages,x+.047,y+.786+hh/2,z,.005,hh-.022,.146);
  }
@@ -170,8 +170,8 @@ export function buildHomeRoom(T,bedroom=false){
  for(let i=0;i<3;i++)part(sage,w-.148,y+1.85+i*.053,h.doorSouth-.35,.008,.018,.28-i*.039);
  const collection=new Map();
  for(const [id,good] of Object.entries(MALL_GOODS)){
-  const stand=new T.Group();stand.visible=false;body.add(stand);collection.set(id,stand);
-  const x=-42.12,z=12.22,y=.836,opts={parent:stand};
+  const stand=new T.Group();stand.name='WanderDeskItem-'+id;stand.visible=false;body.add(stand);collection.set(id,stand);
+  const {x,y,z}=h.displaySpots.left,opts={parent:stand};
   part(oakDark,x,y+.012,z,.37,.024,.28,opts);
   if(good.uniform){
    const fabric=mat(good.uniform);
@@ -213,7 +213,14 @@ export function buildHomeRoom(T,bedroom=false){
  const light=new T.PointLight(0xffd393,0,4.7,2);light.position.set(lx-.06,lampY+1e-2,lz-.17);light.visible=false;group.add(light);
  let lit=false;
  return {group,wallPhoto,surfaces:{floor:plank,wall:[lime]},set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
-  setKeepsake(id){for(const [key,item] of collection)item.visible=key===id;},
+  setKeepsake(slots){
+   const {left,right}=h.displaySpots;
+   for(const [key,item] of collection){
+    const onRight=key===slots?.right;
+    item.visible=onRight||key===slots?.left||key===slots;
+    item.position.set(onRight?right.x-left.x:0,0,onRight?right.z-left.z:0);
+   }
+  },
   setTicket(displayed){ticketGroup.visible=displayed===true;},
   frame(view){
    const p=view.player,near=p.x>-59&&p.x<-29&&p.z>-.6&&p.z<24;

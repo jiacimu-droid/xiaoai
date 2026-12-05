@@ -10,6 +10,10 @@ export const HOME=Object.freeze({
   landing:[-45.62,-43.13,9.55,11.27],
   desk:[-42.46,-39.49,12.06,12.57],
   seat:[-40.28,-39.34,8.48,9.37],
+  displaySpots:Object.freeze({
+    left:Object.freeze({x:-42.12,y:.836,z:12.21}),
+    right:Object.freeze({x:-39.92,y:.836,z:12.31}),
+  }),
   ticket:Object.freeze({x:-40.88,y:.836,z:12.31,width:.37,depth:.24}),
   points:Object.freeze({
     branch:Object.freeze({id:'river_hut_branch',x:-45.98,y:.05,z:10.41}),

@@ -99,3 +99,28 @@ test('returning a commission is scoped to the recorded job, pays nothing, and le
  assert.equal(act('deliver','battery','ximen').coins,34);
  assert.equal(readEconomy(storage).deliveries,2);
 });
+
+test('two distinct decorations can be placed or moved without duplicating items or disrupting the legacy left display',()=>{
+ const storage=saveStore();
+ const initial={version:1,coins:4,job:null,deliveries:2,owned:['vase','lantern','ribbon'],display:'vase'};
+ storage.setItem(ECONOMY_KEY,JSON.stringify(initial));
+ const put=(id,slot,player=HOME.points.lamp)=>economyAction(storage,{action:'display',id,slot,player,homeReady:true});
+ assert.deepEqual(readEconomy(storage),initial);
+ assert.equal(put('ribbon','right',MALL.home),null);
+ assert.equal(put('missing','right'),null);
+ assert.equal(put('lantern','center'),null);
+ assert.deepEqual(put('lantern','right'),{...initial,displayRight:'lantern'});
+ assert.deepEqual(put('vase','right'),{...initial,display:null,displayRight:'vase'});
+ assert.deepEqual(put('lantern','left'),{...initial,display:'lantern',displayRight:'vase'});
+ assert.deepEqual(put(null,'right'),{...initial,display:'lantern'});
+ assert.equal(put(null,'right'),null);
+ assert.equal(readEconomy(storage).coins,4);
+ assert.deepEqual(readEconomy(storage).owned,initial.owned);
+ const slots=Object.values(HOME.displaySpots);
+ for(const p of slots){
+  assert.ok(p.x-.185>=HOME.desk[0]&&p.x+.185<=HOME.desk[1]);
+  assert.ok(p.z-.14>=HOME.desk[2]&&p.z+.14<=HOME.desk[3]);
+  assert.ok(Math.abs(p.x-HOME.ticket.x)>.42);
+ }
+ assert.ok(Math.abs(slots[0].x-slots[1].x)>.37);
+});

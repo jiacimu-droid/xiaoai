@@ -19,11 +19,12 @@ export function readEconomy(storage){
  const d=JSON.parse(raw);
  if(d?.version!==1||!count(d.coins)||!count(d.deliveries)||(d.job!==null&&!known(JOBS,d.job))||
     !Array.isArray(d.owned)||d.owned.some(id=>!known(MALL_GOODS,id))||
-    new Set(d.owned).size!==d.owned.length||(d.display!==null&&!d.owned.includes(d.display)))
+    new Set(d.owned).size!==d.owned.length||(d.display!==null&&!d.owned.includes(d.display))||
+    (Object.hasOwn(d,'displayRight')&&(!d.owned.includes(d.displayRight)||d.displayRight===d.display)))
   throw new Error('街坊账本暂时无法读取。');
  return d;
 }
-export function economyAction(storage,{action,id,person,player,mallReady,homeReady}){
+export function economyAction(storage,{action,id,person,player,mallReady,homeReady,slot='left'}){
  const state=readEconomy(storage);
  const job=known(JOBS,id)?JOBS[id]:null,good=known(MALL_GOODS,id)?MALL_GOODS[id]:null;
  switch(action){
@@ -43,12 +44,24 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    if(!mallReady||!good||mallCounter(player)!==good.department||state.owned.includes(id)||state.coins<good.price)return null;
    state.coins-=good.price;state.owned.push(id);
    break;
-  case 'display':
+  case 'display': {
    if(!homeReady||!inHome(player)||player.moving||player.target||
       Math.hypot(player.x-HOME.points.lamp.x,player.z-HOME.points.lamp.z)>.85||
-      (id!==null&&!state.owned.includes(id))||state.display===id)return null;
-   state.display=id;
+      (id!==null&&!state.owned.includes(id))||(slot!=='left'&&slot!=='right'))return null;
+   if(slot==='left'){
+    if(state.display===id)return null;
+    state.display=id;
+    if(state.displayRight===id)delete state.displayRight;
+   }else{
+    if((state.displayRight??null)===id)return null;
+    if(id===null)delete state.displayRight;
+    else{
+     state.displayRight=id;
+     if(state.display===id)state.display=null;
+    }
+   }
    break;
+  }
   default:return null;
  }
  storage.setItem(ECONOMY_KEY,JSON.stringify(state));
