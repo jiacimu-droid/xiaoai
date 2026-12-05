@@ -7,6 +7,7 @@ const pages=[
  ['mail','04','LETTER','给未来的我们','把那时的照片和你写的话封存起来。','来信'],
  ['station','05','STATION','西口见','沿不同的岔路，在同一个出口重逢。','车票'],
  ['river-photo','06','RIVERSIDE','河畔长椅的合影','在河边并肩坐下时拍的实景。','河畔'],
+ ['sofa-photo','07','AT HOME','客厅沙发的合影','回到家，在临水客厅并肩坐一会儿。','家'],
 ];
 const styles=`
 dialog#book.winterMemoir{
@@ -95,7 +96,7 @@ dialog#book.winterMemoir::backdrop{background:#030a15d9}
 #book.winterMemoir .postcard figcaption{color:#cfe2f1}
 #book.winterMemoir [hidden]{display:none!important}
 #book.winterMemoir .bookNav{justify-content:center;padding:5px 13px 11px}
-#book.winterMemoir :is(#showStation,#showMail,#showPhoto,#showRiverPhoto,#showStop,#showStory){display:none!important}
+#book.winterMemoir :is(#showStation,#showMail,#showPhoto,#showRiverPhoto,#showSofaPhoto,#showStop,#showStory){display:none!important}
 #book.winterMemoir .bookNav button:not(.memoirCard),#book.winterMemoir .memoirDetail button,#book.winterMemoir .memoirClose{
  color:#e9f4fe;background:#263e55;border:1px solid #c0d9f06b;border-radius:2px;
  margin-top:3px;white-space:normal}
