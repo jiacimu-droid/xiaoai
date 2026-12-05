@@ -16,6 +16,7 @@ import {buildCornerShop} from './corner-shop-scene.mjs';
 import {RIVER_JOG,atJogPad,buildJogMarks} from './river-jog.mjs';
 import {BEDROOM,HOME_LOUNGE,BEDROOM_KEY,atBedroom,cabinFurnitureBlocks,createBedroomRest,inBedroom,inHomeLounge,readBedroom} from './home-bedroom.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
+import {buildCottageFinish} from './cottage-materials.mjs';
 import {createBedroomDecor} from './bedroom-decor.mjs';
 import {createWindowCurtain,windowReady} from './bedroom-window.mjs';
 import {createRiverTheatre,theatreMask} from './river-theatre.mjs';
@@ -356,7 +357,12 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     }
     onEvent(e);
   };
-  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,districtDecor:promenade,streetLightLevel:()=>activeTone.lampI,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,
+  const cottageFinish=readingRoom?buildCottageFinish(THREE,[readingRoom.surfaces,bedroomScene?.surfaces]):null;
+  const districtDecor=cottageFinish?{
+    needsSource:p=>promenade?.needsSource(p)||cottageFinish.needsSource(p),
+    bindSource(root){promenade?.bindSource(root);cottageFinish.bindSource(root);},
+  }:promenade;
+  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,districtDecor,streetLightLevel:()=>activeTone.lampI,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,
     residentFocus(player){
       if(!residentConversationId||!residents||paused||recovering||contextLost)return null;
       return residents.dialogueTarget(residentConversationId,player);
@@ -595,7 +601,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     document.removeEventListener("visibilitychange",visibility);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
-    cancelTeaCups();view.dispose();parcel?.dispose();parcel=null;markerGeometry.dispose();markerMaterial.dispose();sky.dispose();rain?.dispose();promenade?.dispose();jogMarks?.dispose();mall?.dispose();theatreScene?.dispose();readingRoom?.dispose();homeMeal?.dispose();bedroomScene?.dispose();cornerShop?.dispose();lostScene?.dispose();residents?.dispose();streetPlates?.dispose();openingLetter?.dispose();sun.shadow.dispose();renderer.dispose();
+    cancelTeaCups();view.dispose();parcel?.dispose();parcel=null;markerGeometry.dispose();markerMaterial.dispose();sky.dispose();rain?.dispose();promenade?.dispose();jogMarks?.dispose();mall?.dispose();theatreScene?.dispose();readingRoom?.dispose();homeMeal?.dispose();bedroomScene?.dispose();cottageFinish?.dispose();cornerShop?.dispose();lostScene?.dispose();residents?.dispose();streetPlates?.dispose();openingLetter?.dispose();sun.shadow.dispose();renderer.dispose();
   }
   try{
     resize();observer.observe(canvas);

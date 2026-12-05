@@ -10,7 +10,7 @@ export function buildHomeRoom(T,bedroom=false){
  const resources=[],mats=[],batches=new Map();
  const mat=(color,extra={})=>{const m=new T.MeshStandardMaterial({color,roughness:.80,...extra});mats.push(m);return m;};
  const oak=mat(0x9c724e),oakDark=mat(0x5a4332),oakDust=mat(0xb18a63),oakHoney=mat(0xc29b70);
- const plank=[mat(0xbc9771),mat(0xb79672),mat(0xc0a27f),mat(0xb98e62)];
+ const plank=[mat(0xb89a7b),mat(0xb69979),mat(0xbca082),mat(0xb49676)];
  const tile=mat(0x44575b),roofRim=mat(0x59676a),lime=mat(0xe7d9c2),siding=mat(0xab9276);
  const olive=mat(0x617869),sage=mat(0x879b86),paper=mat(0xf2e5c9,{emissive:0xe9b663,emissiveIntensity:.05});
  const clay=mat(0x809290),pages=mat(0xf4dfb9),brick=mat(0x93554d),indigo=mat(0x44628c);
@@ -208,7 +208,7 @@ export function buildHomeRoom(T,bedroom=false){
  }
  const light=new T.PointLight(0xffd393,0,4.7,2);light.position.set(lx-.06,lampY+1e-2,lz-.17);light.visible=false;group.add(light);
  let lit=false;
- return {group,set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
+ return {group,surfaces:{floor:plank,wall:[lime]},set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
   setKeepsake(id){for(const [key,item] of collection)item.visible=key===id;},
   setTicket(displayed){ticketGroup.visible=displayed===true;},
   frame(view){

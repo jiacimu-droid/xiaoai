@@ -16,7 +16,7 @@ export function buildBedroom(T){
   pane=mat(0xb0cdde,{transparent:true,opacity:.12,depthWrite:false,roughness:.29,side:T.DoubleSide}),
   cord=mat(0xa27854),
   brass=mat(0xbc995d),leaf=mat(0x638b63),wool=mat(0x7a6a5e),paper=mat(0xf1d9af,{emissive:0xffcf8c,emissiveIntensity:.12});
- const paints=[oak,larch,mat(0xb69677)];
+ const paints=[mat(0xb29476),mat(0xb89a7c),mat(0xb59779)];
  function part(m,x,y,z,sx,sy,sz,parent=group,geometry=box){
   const o=new T.Mesh(geometry,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);parent.add(o);return o;
  }
@@ -159,7 +159,7 @@ export function buildBedroom(T){
  }
  function set(slot){const c=cabinetCenter(slot);if(c)cabinet.position.set(c[0],0,c[1]);}
  set('south');
- return {group,set,setGift,frame(player,ornament=false,run=null,opening=0,tone={}){
+ return {group,surfaces:{floor:[...paints,...lounge.surfaces.floor],wall:[white,...lounge.surfaces.wall]},set,setGift,frame(player,ornament=false,run=null,opening=0,tone={}){
   const p=drawerPose(ornament,run);
   drawer.position.x=-p.pull;vase.position.set(p.x,p.y,p.z);
   group.visible=player.x>-57&&player.x<-27&&player.z>-1&&player.z<29;
@@ -185,7 +185,7 @@ export function buildHomeLounge(T){
  const box=new T.BoxGeometry(1,1,1),round=new T.SphereGeometry(.5,12,8),cyl=new T.CylinderGeometry(.47,.5,1,12),mats=[],batches=new Map();
  const m=(color,opts={})=>{const value=new T.MeshStandardMaterial({color,roughness:.83,...opts});mats.push(value);return value;};
  const wood=m(0xa7815e),dark=m(0x594335),cream=m(0xe8ddc7),slate=m(0x4d6164),
-  boards=[m(0xbb9775),m(0xc7a789),m(0xb89472)],woven=m(0xb4a28b),seam=m(0xd2bf9d),
+  boards=[m(0xb89a7b),m(0xbca080),m(0xb49678)],woven=m(0xb4a28b),seam=m(0xd2bf9d),
   sage=m(0x788c79),indigo=m(0x4d6370),clay=m(0xb4816c),leaf=m(0x627e61),
   paper=m(0xf3dcb4,{emissive:0xe7aa66,emissiveIntensity:.23}),
   pane=m(0xcbe2df,{transparent:true,opacity:.14,roughness:.24,depthWrite:false});
@@ -260,7 +260,7 @@ export function buildHomeLounge(T){
   out.computeBoundingSphere();out.receiveShadow=true;parent.add(out);instances.push(out);
  }
  const ceilingPanel=addCeiling(T,group,mats,L,2.38);
- return {group,frame(q){
+ return {group,surfaces:{floor:boards,wall:[cream]},frame(q){
   group.visible=!!q&&q.x>w-14&&q.x<e+9&&q.z>s-15&&q.z<n+13;
   const inside=inHomeLounge(q,.02);
   roof.visible=!inside;upper.visible=!inside;
