@@ -27,22 +27,41 @@ export function createWalkSurface(terrain, permitted=()=>true) {
     return i===size?{...sample,cm}:null;
   }
   const surveys=[terrain?.sampled,terrain?.westSurvey,terrain?.eastSurvey,terrain?.farEastSurvey,terrain?.arcadeSurvey,terrain?.southPortSurvey,terrain?.tofuSurvey,terrain?.riverSurvey,terrain?.shopSurvey,terrain?.mallSurvey,terrain?.southStreetSurvey].map(survey).filter(Boolean);
+  const validCm=y=>Number.isInteger(y)&&y>=-500&&y<=500;
   function sampleHeight(x,z){
     if(!Number.isFinite(x)||!Number.isFinite(z))return null;
     for(const sample of surveys){
-      const u=(x-sample.x)/sample.step,v=(z-sample.z)/sample.step,i=Math.floor(u),j=Math.floor(v);
-      if(i<0||j<0||i+1>=sample.width||j+1>=sample.depth)continue;
+      // Reject a distant survey by one axis before touching its rows.
+      const u=(x-sample.x)/sample.step;
+      if(u<0||u>=sample.width-1)continue;
+      const v=(z-sample.z)/sample.step;
+      if(v<0||v>=sample.depth-1)continue;
+      const i=Math.floor(u),j=Math.floor(v);
       const k=j*sample.width+i,d=sample.cm;
       const a=d[k],b=d[k+1],c=d[k+sample.width],e=d[k+sample.width+1];
-      if(![a,b,c,e].every(y=>Number.isInteger(y)&&Math.abs(y)<=500))continue;
+      if(!validCm(a)||!validCm(b)||!validCm(c)||!validCm(e))continue;
       if(Math.max(a,b,c,e)-Math.min(a,b,c,e)>15)continue;
       const p=u-i,q=v-j;
       return ((1-q)*(a+(b-a)*p)+q*(c+(e-c)*p))/100;
     }
     return null;
   }
-  const allowed=(x,z)=>permitted(x,z)&&(!hasSouthCollision||!southSolid(x,z))&&(sampleHeight(x,z)!==null||walkable.some(([a,b,c,d])=>x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius))&&
-    !obstacles.some(([a,b,c,d])=>x>a-radius&&x<b+radius&&z>c-radius&&z<d+radius);
+  function allowed(x,z){
+    if(!permitted(x,z)||hasSouthCollision&&southSolid(x,z))return false;
+    if(sampleHeight(x,z)===null){
+      let inside=false;
+      for(let i=0;i<walkable.length;i++){
+        const [a,b,c,d]=walkable[i];
+        if(x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius){inside=true;break;}
+      }
+      if(!inside)return false;
+    }
+    for(let i=0;i<obstacles.length;i++){
+      const [a,b,c,d]=obstacles[i];
+      if(x>a-radius&&x<b+radius&&z>c-radius&&z<d+radius)return false;
+    }
+    return true;
+  }
   function clearLine(a,b){
     const steps=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.10));
     for(let i=1;i<=steps;i++)if(!allowed(a.x+(b.x-a.x)*i/steps,a.z+(b.z-a.z)*i/steps))return false;
@@ -60,7 +79,7 @@ export function createWalkSurface(terrain, permitted=()=>true) {
     if(i<0||j<0||i+1>=d.width||j+1>=d.depth)return null;
     const k=j*d.width+i,m=d.cm;
     const a=m[k],b=m[k+1],c=m[k+d.width],e=m[k+d.width+1];
-    if(![a,b,c,e].every(y=>Number.isInteger(y)&&Math.abs(y)<=500))return null;
+    if(!validCm(a)||!validCm(b)||!validCm(c)||!validCm(e))return null;
     const p=u-i,q=v-j;
     return ((1-q)*(a+(b-a)*p)+q*(c+(e-c)*p))/100;
   }

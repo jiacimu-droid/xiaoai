@@ -69,3 +69,25 @@ test('compact height runs retain floor and holes under the native manifest limit
   assert.equal(createWalkSurface({westSurvey:{...meta,cmRuns}}).heightAt(-11.8,-2.7),null);
  }
 });
+
+test('fast ground lookup keeps the original exact survey edge, holes, and fallback ordering',()=>{
+ const valid={x:0,z:0,step:.35,width:3,depth:2,cm:[14,15,32767,16,18,19]};
+ const backup={x:0,z:0,step:.35,width:3,depth:2,cmRuns:[6,20]};
+ const d={x:0,z:0,dx:.35,dz:.35,width:3,depth:2,cm:[35,35,35,35,35,35]};
+ const hit=createWalkSurface({sampled:valid,westSurvey:backup,deck:d,
+  walkable:[[1,3,1,3]],obstacles:[[1.6,1.9,1.9,2.1]]},x=>x!==2.6);
+ assert.equal(hit.heightAt(0,0),.14);
+ assert.equal(hit.heightAt(.175,.175),.1575);
+ assert.equal(hit.heightAt(.35,0),.20);
+ assert.equal(hit.heightAt(.6999999999,.2),.20);
+ assert.equal(hit.heightAt(.7,.2),null);
+ assert.equal(hit.heightAt(-.000001,.1),null);
+ assert.equal(hit.heightAt(NaN,0),null);
+ assert.equal(hit.heightAt(.2,Infinity),null);
+ const isolated=createWalkSurface({sampled:valid,deck:d});
+ assert.equal(isolated.heightAt(.4,.1),.35);
+ assert(!isolated.allowed(.4,.1),'display-only deck fallback is not walkability');
+ assert(hit.allowed(2.55,2.55));assert(!hit.allowed(2.6,2.55));assert(!hit.allowed(1.58,2));
+ const steep={...valid,cm:[14,40,16,16,14,14]};
+ assert.equal(createWalkSurface({sampled:steep}).heightAt(.01,.01),null);
+});
