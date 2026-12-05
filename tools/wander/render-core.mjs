@@ -1,3 +1,5 @@
+import {batchStreetMeshes} from './street-batches.mjs';
+import {createLiveContact,streetAsphaltPads} from './live-contact.mjs';
 import {buildSwatch} from './tea-swatch-scene.mjs';
 import {swatchView,knownSwatch} from './tea-swatch.mjs';
 import {shopMealId} from './corner-shop.mjs';
@@ -70,6 +72,13 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     renderer.shadowMap.needsUpdate=true;
   }
   const records=new Map(),actors=new Map();
+  function flatStreetHeight(x,z){
+    for(const r of records.values())for(const [a,b,c,d,h] of r.contactFloors??[]){
+      if(x>=a-.012&&x<=b+.012&&z>=c+.08&&z<=d-.08)return h;
+    }
+    return null;
+  }
+  const liveContact=!hasShadows?createLiveContact(THREE,scene,manifest.layout.terrain,flatStreetHeight):null;
   const shadowCadence=hasShadows?createShadowCadence():null;
   const chunkBounds=new Map(manifest.layout.chunks.map(c=>[c.id,c]));
   const stations={hold:handholdStation(manifest),walk:handholdStation(manifest,"walk")};
@@ -313,7 +322,14 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     a.seatIdle=false;
     a.drop=(a.drop??0)+(dropGoal-(a.drop??0))*Math.min(1,dt*13);
     if(a.drop<.0001)a.drop=0;
-    a.root.position.set(pose.x,pose.y-a.drop,pose.z);
+    // The opening street's navigation center is under the visible asphalt.
+    // Correct only the normal presentation pose, not the collision graph or
+    // the partner-contact scenes that already calibrate their own footing.
+    const asphalt=facing==null&&!mealPlay&&!bedroomRest?.amount(role)?flatStreetHeight(pose.x,pose.z):null;
+    const deltaY=asphalt===null?0:asphalt-pose.y;
+    const visual=deltaY>.013&&deltaY<.13?deltaY+.012:0;
+    a.footing=(a.footing??0)+(visual-(a.footing??0))*Math.min(1,dt*12);
+    a.root.position.set(pose.x,pose.y-a.drop+(facing!=null?0:a.footing),pose.z);
     const target=(facing??pose.yaw)+a.yawOffset;
     const delta=Math.atan2(Math.sin(target-a.root.rotation.y),Math.cos(target-a.root.rotation.y));
     a.root.rotation.y+=delta*Math.min(1,dt*12);
@@ -370,6 +386,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
       rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
       flagShadows(rec.root,false);
+      rec.contactFloors=streetAsphaltPads(THREE,rec.id,rec.url,rec.root);
+      batchStreetMeshes(THREE,rec.id,rec.url,gltf);
       lockPackScenery(rec.id,rec.url,gltf);
       if(rec.id===vending?.id){
         rec.vending=vendingItems(THREE,rec.root,vending);
@@ -761,6 +779,16 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         withoutActors(()=>renderer.render(scene,swatchCamera));swatchDrawn=swatchSide;return;
       }
     }
+    if(liveContact){
+      const visible=seat.kind==='idle'&&!inGames&&!eastFocus&&!southFocus&&!vendingFramed&&!tableFocus&&!swatchSide&&!homeTicketUntil;
+      liveContact.present([snap.player,snap.companion],actor=>visible&&
+        [...records.values()].some(r=>r.status==='loaded'&&r.chunk&&
+          actor.x>=r.chunk.minX&&actor.x<=r.chunk.maxX&&actor.z>=r.chunk.minZ&&actor.z<=r.chunk.maxZ)&&
+        !(manifest.layout.riverHome&&inHome(actor))&&!(manifest.layout.bedroom&&inBedroom(actor))&&
+        !(manifest.layout.mall&&inMall(actor))&&!(manifest.layout.cornerShop&&inShop(actor))&&
+        !(manifest.layout.recordShop&&inRecordShop(actor))&&
+        !(tea&&insideTeaRoom(tea.interior,actor))&&!inArcade(arcade,actor));
+    }
     if(!readingActor)renderer.render(scene,camera);
     else{
       const visible=readingActor.visible;readingActor.visible=false;
@@ -795,7 +823,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     shot.lookAt(frame.aim.x,frame.aim.y,frame.aim.z);
     const poses=frame.stillLife?[]:[...actors.values()].map(a=>[a,a.root.rotation.y]);
     const restore=[];
-    const stats={};
+    const stats={},oldContact=liveContact?.mesh.visible;
+    if(liveContact)liveContact.mesh.visible=false;
     try{
       // Gaze at the lens only for this captured frame; do not rotate physics actors.
       if(handPhase==="idle"&&!frame.riverSeated)for(const [a] of poses){
@@ -820,6 +849,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       return copy(renderer.domElement,stats);
     }finally{
       photoContact?.hide();
+      if(liveContact)liveContact.mesh.visible=oldContact;
       for(const [a,yaw] of poses)a.root.rotation.y=yaw;
       for(const reset of restore)reset();
       if(hasShadows)renderer.shadowMap.needsUpdate=true;
@@ -829,7 +859,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     cancelTeaCups();teaCups=null;
     if(closed)return;releaseHands(true);cancelHomeMeal();closed=true;ready=false;
     for(const rec of records.values())if(rec.root){rec.swatch?.dispose();scene.remove(rec.root);disposeTree(rec.root);}
-    records.clear();arcadeDisplay?.dispose();photoContact?.dispose();photoContact=null;
+    records.clear();arcadeDisplay?.dispose();liveContact?.dispose();photoContact?.dispose();photoContact=null;
     for(const a of actors.values()){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.root);scene.remove(a.root);disposeTree(a.root);}
     actors.clear();
   }

@@ -3,7 +3,7 @@
 export function createStreetSky(THREE,tone){
  const geometry=new THREE.SphereGeometry(1,36,20);
  const material=new THREE.ShaderMaterial({
-  depthWrite:false,depthTest:false,side:THREE.BackSide,fog:false,
+  depthWrite:false,depthTest:true,side:THREE.BackSide,fog:false,
   uniforms:{
    upper:{value:new THREE.Color(tone.upper)},horizon:{value:new THREE.Color(tone.horizon)},
    haze:{value:new THREE.Color(tone.fog)},stars:{value:tone.stars},cloud:{value:tone.cloud},
@@ -55,6 +55,6 @@ export function createStreetSky(THREE,tone){
     #include <colorspace_fragment>
   }`,
  });
- const mesh=new THREE.Mesh(geometry,material);mesh.renderOrder=-100;mesh.frustumCulled=false;
+ const mesh=new THREE.Mesh(geometry,material);mesh.renderOrder=1000;mesh.frustumCulled=false;
  return {mesh,uniforms:material.uniforms,dispose(){geometry.dispose();material.dispose();}};
 }
