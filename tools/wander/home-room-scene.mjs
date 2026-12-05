@@ -125,9 +125,9 @@ export function buildHomeRoom(T,bedroom=false){
  part(tan,rugX,y+.004,rugZ,1.58,.008,1.63);
  for(const k of [-.77,.77])part(olive,rugX,y+.009,rugZ+k,1.56,.005,.035);
  for(let i=0;i<8;i++){
-  const x=dx0+.14+i*.13,z=dz1-.12,hh=.17+i%3*.041;
-  part([indigo,brick,olive,tan][i%4],x,y+.786+hh/2,z,.091,hh,.19);
-  part(pages,x+.047,y+.786+hh/2,z,.005,hh-.022,.146);
+  const x=dx0+.24+i*.13,z=(dz0+dz1)/2,hh=.08+i%3*.026;
+  part([indigo,brick,olive,tan][i%4],x,y+.467+hh/2,z,.091,hh,.19);
+  part(pages,x+.047,y+.467+hh/2,z,.005,hh-.022,.146);
  }
  // A smaller framed leaf illustration uses geometry only; no extra pack
  // or external texture is needed to render the new indoor scene.
@@ -172,7 +172,7 @@ export function buildHomeRoom(T,bedroom=false){
  for(const [id,good] of Object.entries(MALL_GOODS)){
   const stand=new T.Group();stand.name='WanderDeskItem-'+id;stand.visible=false;body.add(stand);collection.set(id,stand);
   const {x,y,z}=h.displaySpots.left,opts={parent:stand};
-  part(oakDark,x,y+.012,z,.37,.024,.28,opts);
+  part(oakDark,x,y+.012,z,.37,.024,h.displayStandDepth,opts);
   if(good.uniform){
    const fabric=mat(good.uniform);
    part(fabric,x,y+.05,z,.23,.055,.18,opts);
@@ -197,8 +197,8 @@ export function buildHomeRoom(T,bedroom=false){
    part(clay,x,y+.095,z,.16,.16,.15,{...opts,g:pillow});
    part(clay,x,y+.166,z,.075,.06,.075,{...opts,g:cylinder});
    for(const side of [-1,1]){
-    part(olive,x+side*.02,y+.23,z,.012,.16,.012,{...opts,rz:side*.45});
-    part(paper,x+side*.065,y+.285,z,.055,.048,.054,{...opts,g:pillow});
+    part(olive,x+side*.02,y+.210,z,.012,.129,.012,{...opts,rz:side*.45});
+    part(paper,x+side*.065,y+.251,z,.055,.048,.054,{...opts,g:pillow});
    }
   }
  }

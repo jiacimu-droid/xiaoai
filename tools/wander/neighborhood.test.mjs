@@ -119,7 +119,7 @@ test('two distinct decorations can be placed or moved without duplicating items 
  const slots=Object.values(HOME.displaySpots);
  for(const p of slots){
   assert.ok(p.x-.185>=HOME.desk[0]&&p.x+.185<=HOME.desk[1]);
-  assert.ok(p.z-.14>=HOME.desk[2]&&p.z+.14<=HOME.desk[3]);
+  assert.ok(p.z-HOME.displayStandDepth/2>=HOME.desk[2]&&p.z+HOME.displayStandDepth/2<=HOME.desk[3]);
   assert.ok(Math.abs(p.x-HOME.ticket.x)>.42);
  }
  assert.ok(Math.abs(slots[0].x-slots[1].x)>.37);

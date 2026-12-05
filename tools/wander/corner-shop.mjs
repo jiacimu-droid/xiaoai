@@ -11,7 +11,8 @@ export const SHOP=Object.freeze({west:55.4,east:60.6,south:17.24,north:21.85,flo
   aisle:point('aisle',56.69,19.08),till:point('till',57.72,20.15),guest:point('guest',59.10,19.83),
   home:point('home',-39.92,11.55,HOME.floor),
  }),
- snack:{x:-39.79,y:.831,z:12.30},
+ // Keep the takeaway between the station ticket and the two place settings.
+ snack:{x:-40.41,y:HOME.displaySpots.left.y,z:12.27},
 });
 export const SHOP_KEY='wander-corner-shop-v1';
 export const SHIFT_KEY='wander-corner-shift-v1';

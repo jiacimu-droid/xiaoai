@@ -6,6 +6,8 @@ import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
 import {buildHomeRoom} from './home-room-scene.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
 import {buildRiverTheatre} from './river-theatre-scene.mjs';
+import {buildHomeMeal} from './home-meal-scene.mjs';
+import {buildCornerShop} from './corner-shop-scene.mjs';
 const center=b=>new T.Vector3((b.east+b.west)/2,1.6,(b.north+b.south)/2);
 test('home roof stays solid outside; interior cameras see ceilings from below, not an empty sky',()=>{
  const h=buildHomeRoom(T,true),b=buildBedroom(T);
@@ -59,4 +61,31 @@ test('the north camera limit stays on the room side of the real closed paper the
  assert.ok(HOME.north-.20>front);
  assert.ok(front-(HOME.north-HOME.cameraNorthInset)>.04);
  theatre.dispose();room.dispose();
+});
+
+
+test('two ornaments can stay on the real desk while a takeaway or two plated portions are displayed',()=>{
+ const house=buildHomeRoom(T,true),meal=buildHomeMeal(T),shop=buildCornerShop(T);
+ const theatre=buildRiverTheatre(T,house.group);
+ const at=center(HOME);at.y=HOME.floor;
+ house.frame({player:at});meal.set({stage:'plated',choice:'kelp',bites:0});meal.frame(at);
+ shop.set({stage:'home',choice:'kelp'});shop.frame(at);
+ theatre.frame(at,{active:false,mask:0,ratio:0,complete:false},0);
+ const mesh=(o)=>new T.Box3().setFromObject(o.updateWorldMatrix(true,true)||o,true);
+ const tabletop=mesh(meal.group);
+ const takeaway=mesh(shop.homeSnack);
+ const stage=mesh(house.group.getObjectByName('RiverPaperTheatre').children.find(o=>o.isGroup));
+ const ticket=mesh(house.group.getObjectByName('WestExitTicket'));
+ for(const item of ['vase','lantern','ribbon','brooch','lilac','cream']){
+  const model=house.group.getObjectByName('WanderDeskItem-'+item);
+  assert.ok(model,item);
+  for(const side of ['left','right']){
+   house.setKeepsake({[side]:item});
+   const b=mesh(model);
+   assert.ok(b.min.z>tabletop.max.z+.019,item+' '+side+' should clear the trays');
+   assert.ok(!b.intersectsBox(takeaway)&&!b.intersectsBox(ticket),item+' '+side+' should clear the snack and ticket');
+   assert.ok(!b.intersectsBox(stage),item+' '+side+' should clear the theatre case');
+  }
+ }
+ theatre.dispose();shop.dispose();meal.dispose();house.dispose();
 });
