@@ -21,6 +21,15 @@ export function mountClearHud(doc,{talk,activities,prepare,openActivities,openMa
  const body=add('section',dialog);body.className='wanderTaskBody';
  add('h3',body,'当前目标');
  for(const id of ['firstGuide','goal','storyHelp']){const e=$(id);if(e)body.append(e);}
+ const notes=add('details',body);notes.id='openingStoryNotes';notes.hidden=true;
+ add('summary',notes,'读过的线索');const noteList=add('ol',notes);
+ let renderedNotes=null;
+ function storyNotes(lines){
+  if(lines===renderedNotes)return;
+  renderedNotes=lines;notes.hidden=lines.length===0;
+  if(notes.hidden)notes.open=false;
+  noteList.replaceChildren();for(const line of lines)add('li',noteList,line);
+ }
  button(dialog,'查看全部任务',()=>{dialog.close();openActivities();}).id='allWanderTasks';
  if(activities)activities.hidden=true;
  const title=host.querySelector('.top h1');if(title)title.hidden=true;
@@ -60,6 +69,10 @@ export function mountClearHud(doc,{talk,activities,prepare,openActivities,openMa
  #wanderTasks button{min-height:36px;white-space:normal}
  .wanderTaskBody{border-block:1px solid #fff2;padding:8px 0;margin-bottom:8px}
  #wanderTasks #firstTitle{font-size:13px}
+ #openingStoryNotes{margin-top:8px;border-top:1px solid #fff2;padding-top:6px;color:#f5e1b9}
+ #openingStoryNotes summary{padding:6px 1px;cursor:pointer;font-size:13px}
+ #openingStoryNotes ol{margin:5px 0 3px;padding-inline-start:20px;color:#fcefed;font-size:13px}
+ #openingStoryNotes li+li{margin-top:7px}
  body.wander-talking #wanderMapDock,body[data-arcade-round]:not([data-arcade-round="idle"]) #wanderMapDock{visibility:hidden}
  #chromeContent .top.wander-compact{top:auto;bottom:calc(var(--bottom) + 52px);left:calc(var(--left) + 91px);width:min(39vw,255px);max-height:30dvh;overflow:auto}
  #chromeContent .top.wander-compact:not(:has(:is(#roleSpeech,#storyLine,#handStatus,#metroMessage,#teaMessage,#fault,#stopFreeRoam,#listenRole,#voiceStatus):not([hidden]))){visibility:hidden}
@@ -70,5 +83,5 @@ export function mountClearHud(doc,{talk,activities,prepare,openActivities,openMa
   if(dialog.open||doc.querySelector('dialog[open]'))return false;
   openingSeen=true;opening.hidden=true;prepare();dialog.showModal();return true;
  }
- return {dock,open,opening(active){const hidden=!active||openingSeen;if(opening.hidden!==hidden)opening.hidden=hidden;},ready(){original?.classList.add('wander-ready');}};
+ return {dock,open,storyNotes,opening(active){const hidden=!active||openingSeen;if(opening.hidden!==hidden)opening.hidden=hidden;},ready(){original?.classList.add('wander-ready');}};
 }

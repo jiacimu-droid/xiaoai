@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createLanternWalk} from './puzzle.mjs';
 import {firstWalk} from './first-walk.mjs';
-import {createStreetStory,LETTER,makeOpeningLetterProps} from './street-story.mjs';
+import {createStreetStory,LETTER,makeOpeningLetterProps,openingNotes,storyText} from './street-story.mjs';
 
 const coords={start:[0,0],s5:[-7,2.34],n9:[7,0],n12:[19,0],s12:[19,2.34],north_12:[19,-2.34]};
 Object.assign(coords,{[LETTER.entrance]:[25,0],[LETTER.playerClue]:[54,0],[LETTER.partnerClue]:[50,2]});
@@ -60,4 +60,15 @@ test('physical pages appear on the real chapter beats and never reveal future or
  props.show(2,4);assert.deepEqual(visible(),[]);
  props.dispose();assert.equal(scene.children.length,0);
  assert.equal(makeOpeningLetterProps(Three,scene,[...nodes.values()].slice(0,5)),null);
+});
+
+test('a cold return can reread only clues actually earned in this opening',()=>{
+ for(const stage of [undefined,0,4,5,-1,1.5,NaN])assert.deepEqual(openingNotes(stage),[]);
+ for(let n=1;n<=3;n++){
+  const story=createStreetStory([...nodes.values()],n);
+  const old=openingNotes(story.inspect(pair('n12','s12'),2).index);
+  assert.deepEqual(old,storyText.slice(0,n));
+  assert(!old.includes(storyText[n]));
+  assert.equal(old,openingNotes(n),'idle refresh must not rebuild the note reader');
+ }
 });

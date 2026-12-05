@@ -8,6 +8,16 @@ export const storyLabels=Object.freeze([
  '把拼好的夹页带回鸟居，两个人到齐后，把今晚写进纪念册。',
  '「第一盏为你留的灯」已收入纪念册。今晚的街仍然可以自由散步。',
 ]);
+export const storyText=Object.freeze([
+  '便签：如果今晚有人找到这页，请沿路走到最后一盏灯下。别一个人来。',
+  '信纸从中间撕开了。另一半就在不远处，可以分头找。',
+  '两张纸合在一起：「以后有谁经过这里，我都想给你留一盏灯。」',
+  '你们在纪念册写下了今晚的经过。街灯还亮着，要不要再走一会儿？',
+ ]);
+const collectedNotes=Object.freeze([0,1,2,3].map(n=>Object.freeze(storyText.slice(0,n))));
+export function openingNotes(index){
+ return Number.isInteger(index)&&index>=1&&index<=3?collectedNotes[index]:collectedNotes[0];
+}
 const verbs=['读便签','拾起夹页','一起拼合','写入纪念册'];
 export function createStreetStory(nodes, initial=0){
  const byId=new Map(nodes.map(n=>[n.id,n]));

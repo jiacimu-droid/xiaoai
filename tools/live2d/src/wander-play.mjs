@@ -58,7 +58,7 @@ import {roamLandmarks,roamOptions,roamReplyFits,enactRoamChoice} from '../../wan
 import {makeWanderVoice} from '../../wander/voice-controls.mjs';
 import {mountActivityBoard} from '../../wander/activity-board.mjs';
 import {createWanderMemory} from '../../wander/street-memory.mjs';
-import {createStreetStory} from '../../wander/street-story.mjs';
+import {createStreetStory,openingNotes,storyText} from '../../wander/street-story.mjs';
 import {MAIL_KEY,MAIL_NOTE_LIMIT,mailPlan,mailState,parseMail,fileMail} from '../../wander/street-mail.mjs';
 import {DRINKS,STOP_KEY,stopPlan,stopState,parseStopRecord,redeemStamp,collectDrink,STOP_ROLES,setDrinksDisplay,drinkDisplay} from '../../wander/street-stop.mjs';
 import {photoPlan,photoLayout,photoState,photoFrame,photoRecord,parsePhoto,PHOTO_KEY} from '../../wander/street-photo.mjs';
@@ -758,12 +758,7 @@ if(config)try{
   }
  }
  controls.forEach(b=>b.disabled=false);
- const storyText=[
-  '便签：如果今晚有人找到这页，请沿路走到最后一盏灯下。别一个人来。',
-  '信纸从中间撕开了。另一半就在不远处，可以分头找。',
-  '两张纸合在一起：「以后有谁经过这里，我都想给你留一盏灯。」',
-  '你们在纪念册写下了今晚的经过。街灯还亮着，要不要再走一会儿？',
- ];
+
  action.onclick=()=>{
   const {view,stage}=read();
   const next=story.advance(view,stage);
@@ -1956,6 +1951,7 @@ if(config)try{
   const part=story.inspect(snap,stage);
   runtime.setOpeningLetter?.(stage,part?.index);
   hud.opening(stage===0&&status.loaded.length>0);
+  hud.storyNotes(openingNotes(part?.index));
   guideState=firstStep({view:snap,stage,side:part});
   const atMall=status.mallReady&&inMall(snap.player);
   guide.hidden=!guideState||atMall;
