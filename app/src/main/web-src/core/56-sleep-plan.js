@@ -31,18 +31,17 @@ function sleepInWindow(c,d){
 }
 function charSleeping(c,d){try{return sleepInWindow(c,d)}catch(e){return false}}
 
-/* 給 AI 的睡眠說明：睡著了就真的在睡；但她來找他的時候，永遠是「她比較重要」。
-   時間感知關掉時不注入，免得角色忽然知道一個使用者刻意不給他的時間。 */
+/* Explicit role sleep settings are independent of the generic time-awareness option. */
 function sleepPromptOf(c){
  if(!c)return '';
  var p=sleepPlanGet(c);
  if(!p.on)return '';
- try{if(typeof timeAwareOn==='function'&&!timeAwareOn())return '';}catch(e){}
+ // Explicit character sleep settings determine state even when generic time awareness is disabled.
  var f=sleepHmToMin(p.from),t=sleepHmToMin(p.to);
  if(f===null||t===null||f===t)return '';
  var nm=c.name||'他';
  if(sleepInWindow(c)){
-  return '\n\n【睡眠中·他剛睡著】現在是 '+nm+' 的睡眠時間（'+p.from+' 到 '+p.to+'），他真的睡著了，不是在刷手機、也沒有在等她消息。但有一件事比睡意重要：她肯半夜來找他，是因為想他。\n'
+  return '\n\n【当前睡眠状态】現在是 '+nm+' 的睡眠時間（'+p.from+' 到 '+p.to+'），这是当前作息状态；若本轮对话仍在继续，可以已被叫醒，不要把每条消息都当作刚睡着。但有一件事比睡意重要：她肯半夜來找他，是因為想他。\n'
    +'1. 被叫醒時先迷迷糊糊應一聲——可以只有一兩個字、一句「嗯…」，帶點鼻音和睏意，這很真實；但不要冷淡、不要推開，'
    +'不要說「怎麼還不睡」「讓我睡吧」「明天再說」這種把人擋在門外的話。\n'
    +'2. 她要是繼續聊，就慢慢醒過來陪她：語氣從含糊變得清楚一點，可以撒嬌、可以抱怨兩句睏，但重心始終是「我在」「我陪妳」，'
@@ -51,28 +50,11 @@ function sleepPromptOf(c){
    +'4. 不要提「設定」「睡眠時間」「系統」這類字眼，就像真的被愛人半夜叫醒。\n'
    +'5. 絕對不要因為她半夜來找你就顯得不耐煩，或去教育她的作息——她不是打擾，她是在找你。';
  }
- return '\n\n【作息】'+nm+' 的睡眠時間是每天 '+p.from+' 到 '+p.to+'，其他時間醒著。'
-  +'現在不在睡眠時段，照常說話就好；只有話題自然帶到作息時才提，不要主動強調自己幾點睡。';
+ return '\n\n【当前作息状态·优先于旧消息和心声】'+nm+' 的睡眠時間是每天 '+p.from+' 到 '+p.to+'，其他時間醒著。'
+  +'现在已不在睡眠时段，角色已醒着。历史聊天、旧心声和上一次感知中的睡眠描述不代表当前状态，不要继续扮演刚睡着、没起床或被吵醒。除非对方明确提出新的临时作息或当前场景变化，照常清醒地交流。';
 }
 
-/* ---------- 把睡眠說明接到所有 AI 呼叫（聊天、通話、直播、組件都吃得到） ---------- */
-(function(){
- var orig=(typeof window!=='undefined')?window.buildSys:null;
- if(typeof orig!=='function')return;
- var inChat=function(){
-  try{var el=document.getElementById('chat');return !!(el&&el.classList&&el.classList.contains('on'));}catch(e){return false;}
- };
- window.buildSys=function(c,opts){
-  var p='';try{p=String(orig(c,opts)||'')}catch(e){return '';}
-  /* 只在聊天、語音通話、後台感知這三種「他本人在場」的情境裡注入；
-     直播、劇場、組件這些場合不硬塞睡眠設定，免得他在台上說自己剛睡著 */
-  try{
-   var own=(opts&&(opts.perception||opts.voiceCall))||inChat();
-   if(c&&own)p+=sleepPromptOf(c);
-  }catch(e){}
-  return p;
- };
-})();
+/* Sleep state is injected directly by buildSys for chat, calls and perception, including background replies. */
 
 /* ---------- 查手機通話時長：改用牆鐘，螢幕關著也不會少算 ---------- */
 function sleepPatchPch(){

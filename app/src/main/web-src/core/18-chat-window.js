@@ -235,7 +235,8 @@ else if(m.type==='file'){
   </div>`;
 }
 else if(m.type==='call'){
-  inner=`<div class="bub"><div class="card-call"><span>📞</span><span>${esc(m.content)}</span></div></div>`;
+  const hasDuration=typeof m.durationSeconds==='number'&&Number.isFinite(m.durationSeconds)&&m.durationSeconds>=0;
+  inner=hasDuration?`<div class="bub"><div class="card-call"><span>📞</span><span>通話時長 <strong style="font-variant-numeric:tabular-nums;white-space:nowrap">${esc(fmtDur(m.durationSeconds))}</strong></span></div></div>`:`<div class="bub"><div class="card-call"><span>📞</span><span>${esc(m.content)}</span></div></div>`;
 }
 else{
   inner=`<div class="bub">${esc(cleanPunct(m.content))}</div>${quoteHtml}`;

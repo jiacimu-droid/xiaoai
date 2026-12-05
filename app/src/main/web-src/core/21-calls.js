@@ -161,20 +161,23 @@ function callExpand(){
  callPillOff();
 }
 function endCall(){
+ if(callPhase==='idle')return;
  clearInterval(callTimer);callTimer=null;
  callStopAudio();callBusy=false;
  var c=callChar||cur;
  var got=(callPhase==='connected');
- if(got)callDur=callDurNow();/* v1222：掛斷前用牆鐘結算一次，整晚的通話不會再只算到 04:00 */
+ if(got)callDur=callDurNow();
+ var duration=got?callDur:null;
  callPhase='idle';callCloseOverlay();
  if(c&&c.msgs){
   var t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-  c.msgs.push({role:'u',type:'call',content:got?('通話已結束 · 時長 '+fmtDur(callDur)):'未接通話',time:t});
+  c.msgs.push({role:'u',type:'call',content:got?('通話已結束 · 時長 '+fmtDur(duration)):'未接通話',durationSeconds:duration,time:t});
   try{save();}catch(e){}
   try{if(chatVisible(c))renderMsgs();}catch(e){}
  }
  try{var cb=document.getElementById('callSend');if(cb)cb.classList.remove('off');}catch(e){}
  callChar=null;callStartTs=0;
+ if(got&&typeof toast==='function')toast('通話已結束 · '+fmtDur(duration));
 }
 /* v1222：從背景回來、或螢幕重新亮起時，先把時長按牆鐘補上，
    免得掛斷前最後看到的那個數字還是舊的 */

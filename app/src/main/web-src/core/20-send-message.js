@@ -15,7 +15,7 @@ function buildChatHist(c){
   else if(m.type==='contact')cc=`[推薦了名片: ${m.content.name}]`;
   else if(m.type==='location')cc=`[分享了位置: ${m.content.title}]`;
   else if(m.type==='file')cc=`[發送了文件: ${m.content.name}]`;
-  else if(m.type==='call')cc='[語音通話已結束]';
+  else if(m.type==='call')cc='['+String(m.content||'語音通話記錄')+']';
   else if(m.type==='task')cc=(typeof xaTaskLine==='function')?xaTaskLine(m.content):'[幫你辦過一件事]';/* v1215：一單收成一行，讓他知道自己剛幹了什麼 */
   else if(m.type==='card')cc='[我發了一張'+((typeof CX_LABEL!=='undefined'&&CX_LABEL[m.kind])||'組件')+'給你]';
   cc=xaSanitize(cc);

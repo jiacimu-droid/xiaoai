@@ -92,7 +92,7 @@ async function pulse(event){
    +(regular?'\n【后续安排】keep 沿用当前节律；normal 再清醒至少一个五分钟；fast 在确实需要紧密跟进时每分钟感知；sleep 休息，可在 schedule.wakeMinutes 填自选的醒来间隔。没有特别需要可以保持当前安排。':'');
   const observation='【现场】'+facts;
   const content=image?[{type:'text',text:observation},{type:'image_url',image_url:{url:image}}]:observation;
-  const raw=await sendChatRaw(cfg,[{role:'system',content:buildSys(c,{perception:true})+instructions},
+  const raw=await sendChatRaw(cfg,[{role:'system',content:buildSys(c,{perception:true})+instructions+(typeof replyRangePrompt==='function'?replyRangePrompt(c):'')},
    ...hist,{role:'user',content}],{auxiliary:true,noDigest:true,maxTokens:700,signal:ctrl.signal});
   if(!await sync()||!stillCurrent())return;
   const parsed=JSON.parse(String(raw).trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi,''));
@@ -101,10 +101,8 @@ async function pulse(event){
   if(message){
    const time=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
    // Persist bubbles at delivery time, not when the conversation is opened.
-   const limit=typeof replyPartsOf==='function'?replyPartsOf(c):Number(c.replyParts||0);
    let texts=message.split(/\r?\n+/).map(x=>x.trim()).filter(Boolean);
-   if(limit===1)texts=[message];
-   else if(limit>1&&limit<8&&texts.length>limit)texts=texts.slice(0,limit-1).concat(texts.slice(limit-1).join('\n'));
+   if(typeof applyReplyRange==='function')texts=applyReplyRange(texts.map(content=>({type:'text',content})),c).map(p=>p.content);
    const replyBatch='perception-'+Date.now()+'-'+c.msgs.length;
    c.msgs.push(...texts.map(content=>({role:'a',type:'text',content,time,replyBatch})));
    if(!chatVisible(c)||document.hidden)c.unread=(c.unread||0)+texts.length;

@@ -49,6 +49,57 @@ function looksLikeVoiceOnly(t){
  return kana/(kana+han)>0.45;
 }
 function replyPartsOf(c){var n=parseInt(c&&c.replyParts,10);if(n===0)return 0;if(!(n>=1&&n<=8))n=2;return n;}
+function replyRangeOf(c){
+ const old=replyPartsOf(c),r=c&&c.replyRange;
+ const min=r&&Number.isFinite(Number(r.min))?Math.max(1,Math.min(30,Math.floor(Number(r.min)))):1;
+ const max=r&&Number.isFinite(Number(r.max))?Math.max(0,Math.min(30,Math.floor(Number(r.max)))):(old===0||old===8?0:old);
+ return {min,max:max?Math.max(min,max):0};
+}
+function replyRangePrompt(c){
+ const r=replyRangeOf(c);
+ return '\n\n【聊天气泡数量·硬性】本轮只要有聊天回复，至少发 '+r.min+' 条有实际内容的聊天气泡'+(r.max?'，最多 '+r.max+' 条':'，不设上限')+'。每条独立一行，按完整意思自然分条，不能用空行、重复话、单独的语气词凑数。语音也算一条，表情、红包、位置、功能卡片不算聊天句数。';
+}
+function applyReplyRange(parts,c){
+ const r=replyRangeOf(c),out=[];
+ const isSpeech=p=>p&&(p.type==='text'||p.type==='voice')&&typeof p.content==='string'&&p.content.trim();
+ for(const p of parts||[]){
+  if(!isSpeech(p)){out.push(p);continue;}
+  // Respect model-selected lines. A voice bubble remains a single audio item.
+  const ls=p.type==='text'?p.content.split(/\r?\n+/).map(x=>x.trim()).filter(Boolean):[p.content];
+  for(const s of ls)out.push({...p,content:s});
+ }
+ const count=()=>out.filter(isSpeech).length;
+ // Join surplus conversational bubbles rather than discard any words or cards.
+ while(r.max&&count()>r.max){
+  let a=-1,b=-1,prev=-1;
+  for(let i=0;i<out.length;i++)if(isSpeech(out[i])){
+   if(prev>=0){if(a<0){a=prev;b=i;}if(i===prev+1){a=prev;b=i;break;}}
+   prev=i;
+  }
+  if(a<0)break;
+  const first=out[a],second=out[b];
+  out[a]={...first,type:first.type===second.type?first.type:'text',content:first.content+'\n'+second.content};
+  out.splice(b,1);
+ }
+ // Only split at meaningful punctuation, never cut words or fabricate text.
+ while(count()<r.min){
+  let best=-1,at=-1,score=-1;
+  for(let i=0;i<out.length;i++){
+   const p=out[i];if(!isSpeech(p)||p.type!=='text')continue;
+   const s=p.content;
+   const re=/[。！？!?；;，,、…]+(?:[」』”）)]*)/g;let m;
+   while((m=re.exec(s))){
+    const k=m.index+m[0].length,left=s.slice(0,k).trim(),right=s.slice(k).trim();
+    if(left.replace(/[。！？!?；;，,、…\s]/g,'').length<2||right.length<2)continue;
+    const n=Math.min(left.length,right.length);
+    if(n>score){best=i;at=k;score=n;}
+   }
+  }
+  if(best<0)break;
+  const p=out[best];out.splice(best,1,{...p,content:p.content.slice(0,at).trim()},{...p,content:p.content.slice(at).trim()});
+ }
+ return out;
+}
 /* 依句末標點切句（不使用 lookbehind，iOS Safari 也支援） */
 function __splitSents(t){
  var out=[],buf='';
@@ -204,7 +255,7 @@ function xaSplitTrans(txt,c){
  return {body:body,tr:tr};
 }
 function parseReplyF(txt,c){
- var _tp=xaSplitTrans(txt,c||cur);txt=_tp.body;var r=cxGateSafe(c||cur,spreadParts(parseReply(txt),replyPartsOf(c||cur)),txt);var f=DB.get('voiceFreq','normal');if(f==='off')r.forEach(x=>{if(x.type==='voice')x.type='text'});else if(f==='often'){if(!r.some(x=>x.type==='voice')){var t=r.find(x=>x.type==='text');if(t)t.type='voice';}}try{if(_tp.tr&&r.length){var _ti=-1;for(var _z=r.length-1;_z>=0;_z--){if(r[_z]&&r[_z].type!=='card'){_ti=_z;break;}}if(_ti<0)_ti=r.length-1;r[_ti].tr=_tp.tr;}}catch(e){}
+ var _tp=xaSplitTrans(txt,c||cur);txt=_tp.body;var r=applyReplyRange(cxGateSafe(c||cur,xaFuseLead(parseReply(txt)),txt),c||cur);var f=DB.get('voiceFreq','normal');if(f==='off')r.forEach(x=>{if(x.type==='voice')x.type='text'});else if(f==='often'){if(!r.some(x=>x.type==='voice')){var t=r.find(x=>x.type==='text');if(t)t.type='voice';}}try{if(_tp.tr&&r.length){var _ti=-1;for(var _z=r.length-1;_z>=0;_z--){if(r[_z]&&r[_z].type!=='card'){_ti=_z;break;}}if(_ti<0)_ti=r.length-1;r[_ti].tr=_tp.tr;}}catch(e){}
 return r;}
 function parseReply(txt){
  const out=[];const src=String((typeof cxActNorm==='function')?cxActNorm(txt):(txt||''));
