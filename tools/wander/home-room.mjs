@@ -37,8 +37,8 @@ export function inHome(p,clearance=.18){
   p.z>=h.south+clearance&&p.z<=h.north-clearance&&Math.abs(p.y-h.floor)<.16;
 }
 const near=(p,n)=>(p?.target===null&&!p.moving&&Math.hypot(p.x-n.x,p.z-n.z)<.55);
-export function homeAction({storage,view,chapter,ready}){
- if(chapter!==4||ready!==true||!inHome(view?.player)||!near(view.player,HOME.points.lamp))
+export function homeAction({storage,view,ready}){
+ if(ready!==true||!inHome(view?.player)||!near(view.player,HOME.points.lamp))
   return null;
  const old=readHome(storage.getItem(HOME_KEY)),sharedHere=inHome(view.companion)&&view.companion.target===null&&!view.companion.moving;
  const version={...old,lit:!old.lit,shared:old.shared||sharedHere};

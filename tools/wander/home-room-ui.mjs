@@ -18,13 +18,13 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,storage=localStorag
  const p=HOME.points;
  const at=(person,point)=>person?.target===null&&!person.moving&&Math.hypot(person.x-point.x,person.z-point.z)<.55;
  function show(){
-  const ready=frame?.chapter===4&&frame.status.homeReady,can=ready&&frame.visible;
+  const ready=frame?.status?.homeReady===true,can=ready&&frame.visible&&!doc.hidden;
   const person=frame?.view?.player,other=frame?.view?.companion;
   const inside=inHome(person),otherIn=inHome(other),switchHere=inside&&at(person,p.lamp);
   const porch=!!person&&Math.hypot(person.x-p.branch.x,person.z-p.branch.z)<2.6;
   route.hidden=!ready;lamp.hidden=!can||!inside;
   lamp.disabled=!!(person?.moving||person?.target);lamp.textContent=!switchHere?'去台灯边':record.lit?'关掉台灯':'点亮台灯';
-  ticketButton.hidden=!can||!inside||!ticket.earned;
+  ticketButton.hidden=!can||!inside||frame.chapter!==4||!ticket.earned;
   ticketButton.disabled=lamp.disabled;
   ticketButton.textContent=!switchHere?'到书桌旁看车票':ticket.displayed?'把车票收回纪念册':'把车票放上书桌';
   invite.hidden=!can||!inside||otherIn;
@@ -57,7 +57,7 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,storage=localStorag
   if(!at(frame.view.player,p.lamp)){go('player',p.lamp);return;}
   // Recheck world state at commit time, not the last drawings on screen.
   try{
-   const result=homeAction({storage,view:runtime.snapshot(),chapter:frame.chapter,ready:runtime.status().homeReady});
+   const result=homeAction({storage,view:runtime.snapshot(),ready:runtime.status().homeReady});
    if(!result)return;
    record=result.record;runtime.setHomeLamp(record.lit);
    notice(result.firstShared?(record.lit?'你们一起点亮了小屋的灯。':'你们离开前，替小屋关好了灯。'):

@@ -25,7 +25,9 @@ function make(){
 test('the bed works before the story, and pressing once queues the real bedside action',()=>{
  const b=make();b.refresh();
  assert.equal(b.knobs.get('bedroomPlayer').hidden,false);
- assert.equal(b.knobs.get('bedroomCurtain').hidden,true);
+ assert.equal(b.knobs.get('bedroomCurtain').hidden,false);
+ assert.equal(b.knobs.get('bedroomFurniture').hidden,false);
+ assert.equal(b.knobs.get('bedroomOrnament').hidden,false);
  b.press('bedroomPlayer');b.refresh();
  assert.deepEqual(b.calls,['walk:player:bedroom_you']);
  b.data.player={...standing(B.points.player),moving:true};b.refresh();
@@ -40,4 +42,16 @@ test('diversion or hidden page cancels the pending action before arriving later'
  b.data.player=standing(B.points.player);b.refresh();assert.equal(b.calls.length,1);
  b.data.player=standing(B.points.cross);b.refresh();b.press('bedroomPlayer');b.doc.hidden=true;b.refresh();
  b.data.player=standing(B.points.player);b.doc.hidden=false;b.refresh();assert.equal(b.calls.length,2);
+});
+
+test('housekeeping stays hidden outside the bedroom and while the page is hidden',()=>{
+ const b=make();
+ b.refresh();
+ assert.equal(b.knobs.get('bedroomCurtain').hidden,false);
+ b.doc.hidden=true;b.refresh();
+ assert.equal(b.knobs.get('bedroomFurniture').hidden,true);
+ assert.equal(b.knobs.get('bedroomOrnament').hidden,true);
+ b.doc.hidden=false;b.data.player=standing(HOME_LOUNGE.points.companion);b.refresh();
+ assert.equal(b.knobs.get('bedroomCurtain').hidden,true);
+ assert.equal(b.knobs.get('bedroomEnter').hidden,false);
 });

@@ -46,12 +46,11 @@ test('persist a lamp only from the actual switch, remember together only with th
  const p=HOME.points,stand=n=>({...n,moving:false,target:null});
  const a={player:stand(p.lamp),companion:stand(p.companion)};
  let raw=null;const storage={getItem:()=>raw,setItem(k,v){assert.equal(k,HOME_KEY);raw=v;}};
- assert.equal(homeAction({storage,view:a,chapter:3,ready:true}),null);
  assert.equal(homeAction({storage,view:a,chapter:4,ready:false}),null);
  assert.equal(homeAction({storage,view:{...a,player:stand(p.porch)},chapter:4,ready:true}),null);
  const lost={getItem:storage.getItem,setItem(){throw Error('denied');}};
  assert.throws(()=>homeAction({storage:lost,view:a,chapter:4,ready:true}),/denied/);assert.equal(raw,null);
- assert.deepEqual(homeAction({storage,view:{...a,companion:stand(p.porch)},chapter:4,ready:true}),
+ assert.deepEqual(homeAction({storage,view:{...a,companion:stand(p.porch)},ready:true}),
   {record:{version:1,shared:false,lit:true},firstShared:false});
  assert.deepEqual(homeAction({storage,view:a,chapter:4,ready:true}),
   {record:{version:1,shared:true,lit:false},firstShared:true});

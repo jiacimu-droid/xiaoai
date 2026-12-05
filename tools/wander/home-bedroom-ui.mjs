@@ -72,14 +72,14 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
  return {refresh(f){
   frame=f;goal=marker=null;
   const v=f.view,s=f.status,inside=inBedroom(v.player,-.025),lounge=inHome(v.player)||inHomeLounge(v.player),
-   active=f.visible&&!doc.hidden&&s.bedroomReady,decorActive=active&&f.chapter===4;
+   active=f.visible&&!doc.hidden&&s.bedroomReady;
   doc.body.dataset.bedroom=inside?'inside':'outside';
   doc.body.dataset.bedroomCabinet=record.cabinet;
   doc.body.dataset.bedroomRest=String(s.resting);
   enter.hidden=!active||inside||!lounge;
   enter.disabled=!!v.player.target||v.player.moving;
   rest.hidden=other.hidden=back.hidden=!active||!inside;
-  cabinet.hidden=ornament.hidden=shade.hidden=!decorActive||!inside;
+  cabinet.hidden=ornament.hidden=shade.hidden=!active||!inside;
   if(!active||!inside){queued=null;pending=0;if(s.decoration)runtime.cancelDecor();if(s.curtain)runtime.cancelCurtain();return;}
   resumeRest();
   rest.disabled=!!queued||!s.restBusy.player&&(v.player.moving||!!v.player.target);
