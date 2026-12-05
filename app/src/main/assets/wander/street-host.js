@@ -55,7 +55,7 @@
    if(voiceJob!==job){if(url)URL.revokeObjectURL(url);return;}
    if(typeof url!=='string'||!url.startsWith('blob:'))throw Error('invalid audio source');
    job.url=url;
-   if(!chars.includes(line.role))throw Error('role removed');
+   if(!availableRole(line.role))throw Error('role removed');
    const audio=job.audio=new Audio(url);
    audio.onended=()=>finishVoice(job,{played:true});
    audio.onerror=()=>finishVoice(job,{error:'这句没能播出来，字幕还在。'});
@@ -74,18 +74,39 @@
   return matching.find(o=>o.id===saved[0])||(matching.length===1?matching[0]:null);
  };
  const gameApi=()=>selectedGameApi()?.cfg||(!DB.get?.(apiSlot,null)?activeApi():null);
+ const hashiraProfiles=new Map(Object.entries(window.WanderHashiraProfiles??{}).map(([model,profile])=>[
+  'hashira_'+model,{...profile,id:'hashira_'+model},
+ ]));
+ const builtIn=role=>!!role&&hashiraProfiles.get(role.id)===role;
+ const availableRole=role=>builtIn(role)||chars.includes(role);
+ const hashiraMemoryKey=role=>'wander-hashira-memory-v1:'+role.id;
+ const savedHashiraMemories=role=>DB.get?.(hashiraMemoryKey(role),[])??[];
+ const rolePrompt=role=>{
+  if(!builtIn(role))return typeof buildSys==='function'?String(buildSys(role)||''):'';
+  const memories=savedHashiraMemories(role);
+  return '你在扮演「'+role.name+'」。以以下档案为初始人设，在独立的漫游场景中生活。档案里的原作结局不是当前游戏里发生的事实，不主动剧透。\n'+
+   role.setting+(Array.isArray(memories)&&memories.length?'\n在这次漫游中确认过的经历：'+memories.map(x=>x.text).join('；'):'');
+ };
+ const findLocalRole=id=>chars.find(r=>r?.id!=null&&String(r.id)===id);
+ const sanemiNames=['不死川实弥','不死川实彌','不死川実弥','不死川實彌','实弥'];
+ function sanemiRole(id){
+  if(id)return findLocalRole(id);
+  const matching=chars.filter(r=>[r?.name,r?.remark].some(n=>sanemiNames.includes(clean(n,80))));
+  return matching.length===1?matching[0]:null;
+ }
  async function gameChat(data,role,finish){
-  const resident=data.speaker==='resident',message=clean(data.message,300),persona=clean(data.persona,900);
+  const visitor=data.speaker==='visitor',resident=data.speaker==='resident';
+  const message=clean(data.message,300),persona=clean(data.persona,900);
   const facts=clean(data.scene,420);
   const allowed=['xiaohua','xiaoyan','ximen','yeyan'];
   const history=Array.isArray(data.recent)?data.recent:null;
   const offered=data.options??[];
-  const validOptions=Array.isArray(offered)&&offered.length<=4&&(!resident||!offered.length)&&
+  const validOptions=Array.isArray(offered)&&offered.length<=4&&((!resident&&!visitor)||!offered.length)&&
    offered.every(o=>/^(?:follow|roam[0-2])$/.test(o?.id??'')&&typeof o.label==='string'&&clean(o.label,48)&&o.label.trim().length<=48)&&
    new Set(offered.map(o=>o.id)).size===offered.length;
   const boundResident=resident&&data.role!=null&&data.role!=='';
   if(data.voiceForeground!==true||!validSession(data)||!message||data.message.trim().length>300||
-     (resident?(!allowed.includes(data.person)||!persona||boundResident&&!role):data.speaker!=='companion'||!role)||!validOptions||
+     (visitor?!role:resident?(!allowed.includes(data.person)||!persona||boundResident&&!role):data.speaker!=='companion'||!role)||!validOptions||
      !history||history.length>8||history.some(m=>!['user','assistant'].includes(m?.role)||!clean(m.text,500)||m.text.trim().length>500)){
    finish({error:'对话内容不完整，或角色已经不在身边。'});return;
   }
@@ -97,7 +118,7 @@
   const timer=setTimeout(()=>controller.abort(),18000);
   try{
    const identity=resident&&!boundResident?'虚构的东京街区居民资料：'+persona:
-    (typeof buildSys==='function'?String(buildSys(role)||''):'');
+    rolePrompt(role);
    const behavior=offered.length?'只输出 JSON：{"speech":"自然发言","actionId":"给定动作或留空"}。可以只说话；只有本人确实想现在走才填给定 ID，不得声称已经走到。':
     '只输出要说的话，不补造已经发生的动作或剧情。';
    const context=offered.length?JSON.stringify({scene:facts,options:offered.map(o=>({id:o.id,label:o.label.trim()}))}):facts;
@@ -116,7 +137,7 @@
      if(offered.some(o=>o.id===proposal?.actionId))actionId=proposal.actionId;
     }catch{speech='';}
    }
-   if(issued!==voiceTurn||(!resident||boundResident)&&!chars.includes(role)){finish({error:'你已离开这段对话。'});return;}
+   if(issued!==voiceTurn||(!resident||boundResident)&&!availableRole(role)){finish({error:'你已离开这段对话。'});return;}
    finish(speech?{speech,...(actionId?{actionId}:{})}:{error:'角色这轮没有说话。'});
   }catch{finish({error:'游戏模型暂时没接通，请检查「游戏 API」。'});}
   finally{clearTimeout(timer);picking=false;}
@@ -125,7 +146,14 @@
   const finish=result=>window.PhoneNative?.postMessage(JSON.stringify({event:'wander_role_result',ticket,result}));
   let data;try{data=JSON.parse(raw);}catch{return;}
   if(!/^[a-f0-9-]{36}$/.test(ticket)||typeof chars==='undefined')return;
-  if(data.type==='roster'){finish({roles:chars.filter(r=>r?.id!=null).slice(0,80).map(r=>({id:String(r.id),name:clean(r.remark||r.name,75)||'角色'}))});return;}
+  const avatar=data.hashiraAvailable===true?hashiraProfiles.get('hashira_'+data.hashiraCompanion):null;
+  if(data.type==='roster'){
+   const roles=chars.filter(r=>r?.id!=null&&(!avatar||String(r.id)!==avatar.id)).slice(0,avatar?79:80)
+    .map(r=>({id:String(r.id),name:clean(r.remark||r.name,75)||'角色'}));
+   if(avatar)roles.unshift({id:avatar.id,name:avatar.name});
+   const existing=data.hashiraAvailable===true&&data.hashiraCompanion==='sanemi'?sanemiRole():null;
+   finish({roles,...(avatar?{defaultRole:avatar.id}:existing?{suggestedRole:String(existing.id)}:{})});return;
+  }
   if(data.type==='gameModels'||data.type==='setGameModel'){
    if(!validSession(data)||data.voiceForeground!==true){finish({error:'游戏会话已经结束。'});return;}
    const entries=gameApis();
@@ -141,7 +169,14 @@
    }
    return;
   }
-  const role=chars.find(r=>r?.id!=null&&String(r.id)===data.role);
+  const visitor=data.type==='gameChat'&&data.speaker==='visitor';
+  const forCompanion=data.type!=='gameChat'||data.speaker==='companion';
+  const role=visitor?(data.hashiraAvailable!==true?null:data.person==='hashira_sanemi'?
+   sanemiRole(data.role):hashiraProfiles.get(data.person)):
+   avatar&&forCompanion?(data.role===avatar.id?avatar:null):findLocalRole(data.role);
+  if(visitor&&data.person==='hashira_sanemi'&&data.hashiraAvailable===true&&!role){
+   finish({error:'请在「角色 API」给不死川实弥绑定你已有的 App 角色。'});return;
+  }
   if(data.type==='gameChat'){await gameChat(data,role,finish);return;}
   if(data.type==='listen'||data.type==='stopVoice'){
    const line=voiceLine;
@@ -162,8 +197,16 @@
    writing=true;
    let added=null;
    try{
-    memEnsure(role);
     const id='wander-'+proof.event;
+    if(builtIn(role)){
+     const key=hashiraMemoryKey(role),stored=savedHashiraMemories(role);
+     const memories=Array.isArray(stored)?stored:[];
+     if(!memories.some(m=>m?.id===id)&&!await DB.set(key,[...memories,{
+      id,text:proof.event==='south-lights'?southText:storyText,type:'game',at:Date.now(),
+     }],true))throw Error('memory write failed');
+     finish({saved:true});return;
+    }
+    memEnsure(role);
     if(!role.memories.some(m=>m?.id===id)){
      added={id,text:proof.event==='south-lights'?southText:storyText,type:'game',at:Date.now()};
      role.memories.push(added);
@@ -318,7 +361,7 @@
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),18000);
   try{
-   const existing=typeof buildSys==='function'?String(buildSys(role)||''):'';
+   const existing=rolePrompt(role);
    const handInstruction=handInvite?'这是一次可拒绝的牵手邀请。请按自己的意愿在 '+handChoice+' 与 wait 中选择。只有游戏确认手部接触并确实执行后才算成功。':'';
    const roamInstruction=roam?'由你自己决定去给出的地标、跟玩家走，或原地休息。只选择一个可用动作，等游戏真的执行以后才算走到。':'';
    const stationInstruction=station?'这是玩家在站里当面问的一次选择。只选给出的 wait、follow、street；不要假称已读到路牌或已会合。':'';
@@ -333,7 +376,7 @@
    const raw=await sendChatRaw(cfg,[{role:'system',content:system},{role:'user',content:JSON.stringify(facts)}],{auxiliary:true,maxTokens:300,signal:controller.signal});
    const value=JSON.parse(String(raw).trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
    if(!options.some(o=>o.id===value?.actionId)){finish({error:'角色没有选当前可用的动作'});return;}
-   if(!chars.includes(role)){finish({error:'这位角色已不在通讯录里'});return;}
+   if(!availableRole(role)){finish({error:'这位角色已不在通讯录里'});return;}
    if(meal&&issuedTurn!==voiceTurn){finish({error:'这次小屋吃饭邀请已取消'});return;}
    if(roam&&issuedTurn!==voiceTurn){finish({error:'这次自由探索已取消'});return;}
    if(station&&issuedTurn!==voiceTurn){finish({error:'这次站内选择已取消'});return;}

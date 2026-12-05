@@ -423,3 +423,52 @@ test('synced dialogue allows only offered navigation, preserves XiaoAi role iden
  assert.deepEqual(await send({speaker:'resident',person:'xiaoyan',persona:'旧街居民',role:null,options:[]}),{speech:'你好。'});
  assert.match(system,/旧街居民/);
 });
+
+test('each installed Hashira visitor and companion uses the matching profile; Sanemi uses the owner profile',async()=>{
+ const profileCode=readFileSync(new URL('../../app/src/main/assets/wander/hashira-personas.js',import.meta.url),'utf8');
+ const roster={
+  obanai:['伊黑小芭内','鏑丸'],tengen:['宇髄天元','雏鹤'],giyu:['富冈义勇','锖兔'],
+  gyomei:['悲鸣屿行冥','豆腐皮'],muichiro:['时透无一郎','有一郎'],
+  kyojuro:['炼狱杏寿郎','瑠火'],mitsuri:['甘露寺蜜璃','伊黑小芭内'],shinobu:['蝴蝶忍','香奈惠'],
+ };
+ const chars=[{id:'mine',name:'不死川实弥',remark:'老公',setting:'USER SANEMI PROFILE'}];
+ let answer,system,requests=0;
+ const ctx={
+  APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  DB:{},chars,activeApi:()=>({}),buildSys:role=>role.setting,
+  window:{PhoneNative:{postMessage(raw){answer=JSON.parse(raw).result;}}},
+  sendChatRaw:async(cfg,turns)=>{system=turns[0].content;requests++;return '你好。';},
+  AbortController,setTimeout,clearTimeout,
+ };
+ vm.runInNewContext(profileCode,ctx);
+ vm.runInNewContext(code,ctx);
+ const send=async patch=>{
+  answer=null;
+  await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({
+   type:'gameChat',speaker:'visitor',message:'你好',scene:'老街',recent:[],
+   session,portId,voiceForeground:true,hashiraAvailable:true,...patch,
+  }));
+  return answer;
+ };
+ assert.deepEqual(Object.keys(ctx.window.WanderHashiraProfiles).sort(),Object.keys(roster).sort());
+ for(const [model,[name,detail]] of Object.entries(roster)){
+  const id='hashira_'+model;
+  assert.equal((await send({person:id,persona:'UNTRUSTED PROFILE'})).speech,'你好。');
+  assert.ok(system.startsWith('你在扮演「'+name+'」'),id);
+  assert.ok(system.includes(detail),id);
+  assert.doesNotMatch(system,/UNTRUSTED PROFILE|USER SANEMI PROFILE/);
+  assert.equal((await send({type:'roster',hashiraCompanion:model})).defaultRole,id);
+  assert.equal((await send({speaker:'companion',hashiraCompanion:model,role:id})).speech,'你好。');
+  assert.ok(system.startsWith('你在扮演「'+name+'」'),id);
+  assert.ok((await send({speaker:'companion',hashiraCompanion:model,role:'mine'})).error);
+ }
+ assert.equal((await send({type:'roster',hashiraCompanion:'sanemi'})).suggestedRole,'mine');
+ assert.equal((await send({person:'hashira_sanemi'})).speech,'你好。');
+ assert.match(system,/USER SANEMI PROFILE/);
+ const before=requests;
+ assert.match((await send({person:'hashira_sanemi',role:'removed'})).error,/绑定/);
+ assert.ok((await send({person:'hashira_giyu',hashiraAvailable:false})).error);
+ assert.ok((await send({person:'hashira_missing'})).error);
+ assert.equal(requests,before);
+ assert.equal(chars.length,1);
+});

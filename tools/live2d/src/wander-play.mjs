@@ -646,8 +646,13 @@ if(config)try{
     const opt=document.createElement('option');opt.value=role.id;opt.textContent=role.name.slice(0,80);select.append(opt);
     if(aliases.includes(role.name.trim()))matching.push(role.id);
    }
+   if(data.defaultRole){
+    const option=[...select.options].find(o=>o.value===data.defaultRole);
+    if(option){option.dataset.builtin='true';select.value=option.value;select.disabled=true;return;}
+   }
    let bound=null;try{bound=localStorage.getItem(bodyKey);}catch{}
    if(bound!==null){if([...select.options].some(o=>o.value===bound))select.value=bound;}
+   else if([...select.options].some(o=>o.value===data.suggestedRole))select.value=data.suggestedRole;
    else if(matching.length===1)select.value=matching[0];
 
    if(select.options.length===1)roleNotice('还没有可供选择的应用角色。');
@@ -1481,7 +1486,7 @@ if(config)try{
   },
  });
  const outfits=mountUniformColors(document,runtime);
- const conversations=window.WanderRoleNative?mountGameConversations(document,{native,session,stopDrive,roleSelect:select,residents:config.residentPlan?.filter(p=>!p.visitor)}):null;
+ const conversations=window.WanderRoleNative?mountGameConversations(document,{native,session,stopDrive,roleSelect:select,residents:config.residentPlan?.filter(p=>!p.visitor||p.id==='hashira_sanemi')}):null;
  const talkPartner=$('#talkPartner'),messageHint=$('#messageHint');
  let messageHintTimer;
  function tellWhereToMessage(words){
@@ -1516,7 +1521,7 @@ if(config)try{
    },scene:()=>{
     const {player}=runtime.snapshot(),seat=runtime.status().teaSeat;
     const at=seat?.site==='river'&&seat.kind==='seated'?'河畔长椅。你们正并排坐着看河面':seat?.site==='sofa'&&seat.kind==='seated'?'河畔小屋的临水客厅。你们正并排坐在沙发上':places.get(player.node)??'东京街区';
-    return at+'。你的三维形象'+(body||'当前同伴')+'和玩家在同一地点。'+
+    return at+'。你的三维形象'+(body||select.selectedOptions[0].textContent)+'和玩家在同一地点。'+
      (outfits.label()?'玩家现在穿着'+outfits.label()+'。':'');
    }});
   if(opened)runtime.setCompanionConversation(true);

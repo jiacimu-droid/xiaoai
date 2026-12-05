@@ -154,7 +154,7 @@ public final class PrivateWanderActivity extends Activity {
         panel.addView(avatarNotice);
         TextView playerLabel=new TextView(this);playerLabel.setText("我的三维形象");panel.addView(playerLabel);
         playerAvatar=new Spinner(this);panel.addView(playerAvatar);
-        TextView companionLabel=new TextView(this);companionLabel.setText("同伴的三维形象");panel.addView(companionLabel);
+        TextView companionLabel=new TextView(this);companionLabel.setText("同伴的三维形象和初始人设");panel.addView(companionLabel);
         companionAvatar=new Spinner(this);panel.addView(companionAvatar);
         avatarPicker=new Button(this);avatarPicker.setText("导入九柱人物 ZIP");
         avatarPicker.setOnClickListener(v->chooseFile(PICK_AVATARS));panel.addView(avatarPicker);
@@ -294,8 +294,9 @@ public final class PrivateWanderActivity extends Activity {
         final String player=avatarChoice(playerAvatar),companion=avatarChoice(companionAvatar);
         getSharedPreferences("wander-avatar-selection",MODE_PRIVATE).edit()
             .putString("player",player).putString("companion",companion).apply();
+        final boolean hasHashira=avatarsReady&&avatars.ready();
         byte[] override=null;
-        if(avatarsReady||!player.isEmpty()||!companion.isEmpty()){
+        if(hasHashira||!player.isEmpty()||!companion.isEmpty()){
             try{
                 File manifestFile=new File(selectedDirectory,"manifest.json");
                 byte[] bytes=new byte[(int)manifestFile.length()];
@@ -303,7 +304,7 @@ public final class PrivateWanderActivity extends Activity {
                 JSONObject manifest=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
                 // Register visitors independently of choosing either player's skin.
                 // Only the installed, validated local avatar roster may enable them.
-                if(avatarsReady&&avatars.ready())manifest.put("hashiraLocal",true);
+                if(hasHashira)manifest.put("hashiraLocal",true);
                 else manifest.remove("hashiraLocal");
                 override=WanderAvatarStore.select(manifest,player,companion).toString().getBytes(StandardCharsets.UTF_8);
             }catch(Exception bad){
@@ -333,7 +334,7 @@ public final class PrivateWanderActivity extends Activity {
             }
         });
         if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)){
-            rolePort=new WanderRolePort(this);
+            rolePort=new WanderRolePort(this,hasHashira,companion);
             final WanderRolePort port=rolePort;
             androidx.webkit.WebViewCompat.addWebMessageListener(web,"WanderRoleNative",Collections.singleton(ORIGIN),
                 (view,msg,origin,main,reply)->{

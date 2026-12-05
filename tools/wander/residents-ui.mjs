@@ -91,6 +91,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   if(person.visitor){
    name.textContent=person.name;line.textContent=reply??person.line;
    progress.hidden=true;actions.replaceChildren();
+   if(online)button('发消息',actions).onclick=()=>message();
    const bye=button('回到街上',actions);bye.onclick=()=>dialog.close();
    return;
   }
@@ -159,7 +160,20 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  function message(nearbyAllowed=false){
   const here=nearby(),person=dialog.open?active:nearbyAllowed?here:null;
   if(!person||here?.id!==person.id)return false;
-  if(person.visitor){if(!dialog.open)open(person);return true;}
+  if(person.visitor){
+   if(!online){if(!dialog.open)open(person);return true;}
+   const bound=person.id==='hashira_sanemi'?online.boundRole(person.id):null;
+   pauseMovement();closeRoutes();
+   if(dialog.open)dialog.close();
+   const opened=online.open({speaker:'visitor',person:person.id,role:bound?.value,
+    name:person.name,seed:[{reply:person.line}],
+    current:()=>nearby()?.id===person.id,
+    scene:()=>person.area+'。你与玩家正在这里面对面聊天。',
+    onClose:()=>runtime.focusResident?.(null),
+   });
+   if(opened){runtime.greetResident?.(person.id);runtime.focusResident?.(person.id);}
+   return opened;
+  }
   if(!online)return false;
   const bound=online.boundRole(person.id);
   const opening=heardResidentOpening(record,person.id);

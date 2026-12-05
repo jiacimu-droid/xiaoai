@@ -22,7 +22,13 @@ public final class WanderRolePort {
         final WanderRolePort owner; final int id; final Consumer<JSONObject> reply;
         Pending(WanderRolePort owner,int id,Consumer<JSONObject> reply){this.owner=owner;this.id=id;this.reply=reply;}
     }
-    public WanderRolePort(Context unused){}
+    private final boolean hashiraAvailable;
+    private final String hashiraCompanion;
+
+    public WanderRolePort(Context unused, boolean hashiraAvailable, String companion) {
+        this.hashiraAvailable = hashiraAvailable;
+        hashiraCompanion = hashiraAvailable && WanderAvatarStore.known(companion) ? companion : "";
+    }
     public static void bindHost(WebView view){main=new WeakReference<>(view);}
     public static void unbindHost(WebView view){if(main.get()==view)main.clear();}
     private static void answer(Pending p,JSONObject data){
@@ -50,7 +56,8 @@ public final class WanderRolePort {
         if(foregroundOnly&&!foreground){answer(pending,error(paused));return;}
         if(view==null || active.size()>=4){answer(pending,error("请从小爱机桌面的《与你漫游》入口打开"));return;}
         String ticket=UUID.randomUUID().toString();active.put(ticket,pending);
-        try {data.put("portId",portId).put("voiceForeground",foreground);}catch(Exception e){active.remove(ticket);answer(pending,error("游戏会话无效"));return;}
+        try {data.put("portId",portId).put("voiceForeground",foreground)
+                 .put("hashiraAvailable",hashiraAvailable).put("hashiraCompanion",hashiraCompanion);}catch(Exception e){active.remove(ticket);answer(pending,error("游戏会话无效"));return;}
         String request=JSONObject.quote(data.toString()),token=JSONObject.quote(ticket);
         view.post(()->{
             if(closed||main.get()!=view)return;

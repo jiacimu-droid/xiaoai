@@ -27,6 +27,11 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  const model=add('select',settings);model.setAttribute('aria-label','游戏模型');
  const panel=add('div',settings);panel.className='bookNav';
  const save=button('保存选择',panel),modelClose=button('返回',panel);
+ const display=doc.defaultView?.WanderDisplayNative;
+ if(display){
+  const appearance=button('更换三维形象',panel);
+  appearance.onclick=()=>{settings.close();display.postMessage('appearance');};
+ }
  const bindings=add('div',settings);
  add('label',bindings,'同伴绑定的 App 角色').htmlFor=roleSelect.id;
  bindings.append(roleSelect);
@@ -37,11 +42,11 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   residentSelects.set(id,select);
  }
  const bindingsStatus=add('p',bindings);bindingsStatus.setAttribute('role','status');
- const bindingKey=id=>'wander-resident-role-v1:'+id;
+ const bindingKey=id=>id==='hashira_sanemi'?'wander-role-for-body-v1:avatars/sanemi.glb':'wander-resident-role-v1:'+id;
  const boundRole=id=>{
   try{
    const role=storage.getItem(bindingKey(id));
-   return [...roleSelect.options].find(option=>option.value&&option.value===role)??null;
+   return [...roleSelect.options].find(option=>option.value&&!option.dataset.builtin&&option.value===role)??null;
   }catch{return null;}
  };
  for(const [id,select] of residentSelects)select.onchange=()=>{
@@ -57,7 +62,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  function refreshBindings(){
   bindingsStatus.textContent='';
   for(const [id,select] of residentSelects){
-   select.replaceChildren(new Option('街坊原角色',''),...[...roleSelect.options].filter(o=>o.value).map(o=>new Option(o.textContent,o.value)));
+   select.replaceChildren(new Option('街坊原角色',''),...[...roleSelect.options].filter(o=>o.value&&!o.dataset.builtin).map(o=>new Option(o.textContent,o.value)));
    select.value=boundRole(id)?.value??'';
   }
  }
@@ -174,7 +179,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   open({speaker,person,role,name,persona='',seed=[],scene,current,choices,enact,onClose}){
    if(chat.open||!current()||doc.hidden)return false;
    stopDrive();
-   const key='wander-game-chat-v1:'+speaker+':'+(speaker==='resident'?person+(role?':'+role:''):role);
+   const key='wander-game-chat-v1:'+speaker+':'+(speaker==='companion'?role:person+(role?':'+role:''));
    const openingLines=seed.flatMap((line,index)=>[
     ...(index>0?[{role:'user',text:line.ask}]:[]),{role:'assistant',text:line.reply}]);
    openChat={speaker,person,role,name,persona,seed,scene,current,key,openingLines,lines:history(key),pending:false,choices,enact,onClose};
