@@ -125,10 +125,10 @@ export function withResidents(manifest){
  return {...manifest,residentPlan:sites,layout:{...layout,terrain,nodes:[...layout.nodes,...added],
   edges:[...layout.edges,...links]}};
 }
-export function nearbyResident(sites,player,visible,preferredId=null){
+export function nearbyResident(sites,player,visible,preferredId=null,canFace=()=>true){
  if(!point(player)||player.moving||player.target!==null)return null;
  return (sites??[]).filter(r=>(preferredId===null||r.id===preferredId)&&visible?.includes(r.id)&&Math.abs(r.p.y-player.y)<.25&&
-  distance(player,r.p)>=.59&&distance(player,r.p)<1.95&&!r.moving&&(r.roaming||distance(player,r.meet)<.92)).sort((a,b)=>distance(a.p,player)-distance(b.p,player))[0]??null;
+  distance(player,r.p)>=.59&&distance(player,r.p)<1.95&&!r.moving&&(r.roaming||distance(player,r.meet)<.92)&&canFace(r,player)).sort((a,b)=>distance(a.p,player)-distance(b.p,player))[0]??null;
 }
 // Use the speaker's model height, not the player's eye height, to frame head to waist.
 export function conversationLens(player,speaker,aspect=1){
@@ -174,11 +174,19 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   return slot.surface??=createWalkSurface({...terrain,obstacles:(terrain.obstacles??[]).filter(o=>
    !(o[0]===p.x-.34&&o[1]===p.x+.34&&o[2]===p.z-.34&&o[3]===p.z+.34))});
  }
+ function clearTalk(slot,from,player){
+  if(!terrain)return true;
+  const last=slot.talkSight;
+  if(last&&last.x===from.x&&last.z===from.z&&last.px===player.x&&last.pz===player.z)return last.clear;
+  const clear=localSurface(slot).clearLine(from,player);
+  slot.talkSight={x:from.x,z:from.z,px:player.x,pz:player.z,clear};
+  return clear;
+ }
  function talkYaw(slot,pose,player,speaker){
   if(speaker!==slot.r.id||pose.moved>0||!point(player)||player.moving||player.target!==null||
     Math.abs(player.y-pose.position.y)>=.25)return null;
   const dx=player.x-pose.position.x,dz=player.z-pose.position.z,d2=dx*dx+dz*dz;
-  if(d2<.59**2||d2>=1.95**2||!localSurface(slot)?.clearLine(pose.position,player))return null;
+  if(d2<.59**2||d2>=1.95**2||!clearTalk(slot,pose.position,player))return null;
   return Math.atan2(dx,dz);
  }
  function load(slot){
@@ -210,22 +218,28 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   const now=s.walk?.read()??s.patrol?.read();
   return now?{...s.r,p:now.position,yaw:now.yaw,roaming:true,walking:!!s.walk,moving:now.moved>0}:s.r;
  });
+ const byId=new Map(all.map(s=>[s.r.id,s]));
+ // Use the same physical segment for the prompt, the camera and the resident
+ // turning toward you. Their own standing collider is not a wall between you.
+ function nearby(player,id=null){
+  if(closed)return null;
+  return nearbyResident(locations(),player,visible(),id,(r,p)=>clearTalk(byId.get(r.id),r.p,p));
+ }
  return {
-  locations,
+  locations,nearby,
   dialogueTarget(id,player){
-   const person=nearbyResident(locations(),player,visible(),id);
+   const person=nearby(player,id);
    if(!person)return null;
-   const slot=all.find(s=>s.r.id===id);
+   const slot=byId.get(id);
    return {...person.p,height:slot?.height};
   },
   following:()=>outing?.walk.read().mode==='follow'?outing.r.id:null,
   lead(id,player){
-   const here=nearbyResident(locations(),player,visible());
+   const here=nearby(player,id);
    if(closed||outing||here?.id!==id||!Object.hasOwn(WALKING_RESIDENTS,id)||!terrain)return false;
-   const slot=all.find(s=>s.r.id===id),clear=localSurface(slot);
+   const slot=byId.get(id),clear=localSurface(slot);
    // Start at the current patrol pose, not the resident's original stand.
    // The suspended patrol resumes from this same point after walking back.
-   if(!clear.clearLine(here.p,player))return false;
    slot.gaze?.stop();
    slot.walk=residentWalk({...slot.r,p:here.p,yaw:here.yaw,meet:player},clear);
    outing=slot;return true;
@@ -269,8 +283,8 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   },
   loaded:visible,
   greet(id,player){
-   if(closed||nearbyResident(locations(),player,visible(),id)?.id!==id)return false;
-   return all.find(s=>s.r.id===id)?.gaze?.greet(player)??false;
+   if(nearby(player,id)?.id!==id)return false;
+   return byId.get(id)?.gaze?.greet(player)??false;
   },
   stopAttention(){for(const s of all)s.gaze?.stop();},
   dispose(){closed=true;for(const s of all)drop(s);group.removeFromParent();},

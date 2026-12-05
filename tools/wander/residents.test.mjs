@@ -152,7 +152,14 @@ test('the active resident turns from a rear approach and releases the facing wit
  const behind=pt(0,-1.45),step=(p,id)=>level.update(p,['center'],1/60,null,id);
  const yaw=()=>body.rotation.y,face=()=>Math.cos(yaw());
  step(behind);await new Promise(setImmediate);
- for(let i=0;i<60;i++){step(pt(1.45,0),'yeyan');assert.equal(yaw(),0,'a wall blocks facing');}
+ const across=pt(1.45,0);
+ assert.equal(nearbyResident([{...site,roaming:true}],across,['yeyan'])?.id,'yeyan','distance alone would select them');
+ assert.equal(level.nearby(across),null,'no on-screen invitation from behind the real obstacle');
+ assert.equal(level.dialogueTarget('yeyan',across),null,'do not aim the camera through the obstacle');
+ assert.equal(level.lead('yeyan',across),false);
+ assert.equal(level.nearby(behind)?.id,'yeyan','the normal route to the resident still works');
+ assert.ok(level.dialogueTarget('yeyan',behind));
+ for(let i=0;i<60;i++){step(across,'yeyan');assert.equal(yaw(),0,'a wall blocks facing');}
  for(const other of ['ximen',null]){step(behind,other);assert.equal(yaw(),0);}
  step(behind,'yeyan');assert(face()<1&&face()>0,'turns smoothly instead of popping');
  for(let i=0;i<50;i++)step(behind,'yeyan');

@@ -1,6 +1,5 @@
 import {mountSceneDialogue} from './scene-dialogue.mjs';
 import {WALKING_RESIDENTS} from './resident-follow.mjs';
-import {nearbyResident} from './residents.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes} from './resident-stories.mjs';
 
@@ -66,8 +65,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  }
  route.onclick=()=>{if(storyAvailable())list.hidden=!list.hidden;};
  function nearby(id=runtime.focusedResident?.()??null){
-  const status=runtime.status(),view=runtime.snapshot();
-  return street()&&nearbyResident(runtime.residentLocations(),view.player,status.residents,id);
+  return street()&&runtime.nearbyResident(runtime.snapshot().player,id);
  }
  function navigate(person){
   if(!person)return;
@@ -209,7 +207,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   frame=nextFrame;
   route.hidden=story.hidden=!storyAvailable();
   if(route.hidden||doc.querySelector('#routes').hidden)list.hidden=true;
-  const person=street()&&nearbyResident(runtime.residentLocations(),frame.view.player,frame.status.residents,runtime.focusedResident?.()??null);
+  const person=street()&&runtime.nearbyResident(frame.view.player,runtime.focusedResident?.()??null);
   greet.hidden=!person;
   if(person){
    const label='和'+person.name+(!person.visitor&&residentConversation(record,person.id,false).known?'聊聊':'打招呼');

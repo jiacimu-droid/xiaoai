@@ -610,6 +610,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
     return {command,residentLocations:()=>residents?.locations()??[],
+    nearbyResident:(player,id)=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden?
+      residents?.nearby(player,id)??null:null,
     followingResident:()=>residents?.following()??null,
     focusResident(id){residentConversationId=id??null;},
     focusedResident:()=>residentConversationId,
