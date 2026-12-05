@@ -69,16 +69,35 @@ export function makeOpeningLetterProps(T,scene,nodes){
   own.rotation.set(-Math.PI/2,0,angle);
   return own;
  }
+ // The returned letter belongs in a book, not on the original scrap.
+ const book=new T.Group();book.name='ToriGateJournal';group.add(book);
+ book.position.copy(new T.Vector3(sites[0].x-.50,sites[0].y+.087,sites[0].z-.31));
+ book.rotation.y=-.18;
+ const cover=new T.MeshStandardMaterial({color:0x753638,roughness:.88});
+ const binding=new T.MeshStandardMaterial({color:0xbc8952,roughness:.78});
+ const bookParts=[];
+ function slab(w,h,d,x,y,z,material){
+  const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),material);
+  mesh.position.set(x,y,z);book.add(mesh);bookParts.push(mesh);return mesh;
+ }
+ slab(.80,.034,.47,0,.021,0,cover);
+ slab(.035,.050,.45,0,.029,0,binding);
+ for(const side of [-1,1]){
+  const page=slab(.366,.024,.426,side*.193,.041,0,paper);
+  page.rotation.z=side*.023;
+  for(let i=0;i<4;i++)slab(.22-(i===3?.065:0),.001,.009,side*.193,.061,-.102+i*.056,ink);
+ }
+ const seal=slab(.073,.005,.076,.27,.065,.12,binding);seal.rotation.y=.22;
  const pieces=[sheet('ToriGateNote',sites[0],.18,.45,false),sheet('NearHalfLetter',sites[1],-.3,.40,true),
   sheet('FarHalfLetter',sites[2],.43,.38,true)];
  let stage=null,progress=null;
  function show(s,n){
   if(stage===s&&progress===n)return;stage=s;progress=n;
-  pieces[0].visible=s===2&&(n===0||n===3);
+  pieces[0].visible=s===2&&n===0;book.visible=s===2&&(n===3||n===4);seal.visible=n===4;
   pieces[1].visible=s===2&&n===1;
   pieces[2].visible=s===2&&(n===1||n===2);
  }
  show(-1,null);
- return {group,show,frame(p){group.visible=pieces.some((mesh,i)=>mesh.visible&&Math.hypot(p.x-sites[i].x,p.z-sites[i].z)<24);},
-  dispose(){group.removeFromParent();for(const root of pieces)root.children[0].geometry.dispose();paper.dispose();ink.dispose();stroke.dispose();}};
+ return {group,show,frame(p){group.visible=(book.visible&&Math.hypot(p.x-sites[0].x,p.z-sites[0].z)<24)||pieces.some((mesh,i)=>mesh.visible&&Math.hypot(p.x-sites[i].x,p.z-sites[i].z)<24);},
+  dispose(){group.removeFromParent();for(const root of pieces)root.children[0].geometry.dispose();for(const mesh of bookParts)mesh.geometry.dispose();cover.dispose();binding.dispose();paper.dispose();ink.dispose();stroke.dispose();}};
 }

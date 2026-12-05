@@ -56,8 +56,12 @@ test('physical pages appear on the real chapter beats and never reveal future or
  props.frame({x:0,z:0});assert.equal(props.group.visible,false);
  props.frame(nodes.get(LETTER.playerClue));assert.equal(props.group.visible,true);
  props.show(2,2);assert.deepEqual(visible(),['FarHalfLetter']);
- props.show(2,3);assert.deepEqual(visible(),['ToriGateNote']);
- props.show(2,4);assert.deepEqual(visible(),[]);
+ props.show(2,3);assert.deepEqual(visible(),['ToriGateJournal']);
+ const journal=props.group.getObjectByName('ToriGateJournal'), seal=journal.children.at(-1);
+ assert.equal(seal.visible,false);
+ props.show(2,4);assert.deepEqual(visible(),['ToriGateJournal']);assert.equal(seal.visible,true);
+ props.frame(nodes.get(LETTER.playerClue));assert.equal(props.group.visible,false);
+ props.frame(nodes.get(LETTER.gate));assert.equal(props.group.visible,true);
  props.dispose();assert.equal(scene.children.length,0);
  assert.equal(makeOpeningLetterProps(Three,scene,[...nodes.values()].slice(0,5)),null);
 });

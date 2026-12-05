@@ -1002,6 +1002,17 @@ if(config)try{
  function showBook(page){
   const written=read().side?.index===4;
   $('#bookFirstPage').hidden=!written;$('#bookUnwritten').hidden=written;
+  const first=$('#bookFirstPage');
+  let evidence=$('#bookOpeningClues');
+  if(written&&!evidence){
+   evidence=document.createElement('details');evidence.id='bookOpeningClues';
+   const title=document.createElement('summary');title.textContent='翻看原来的信纸';
+   const list=document.createElement('ol');
+   for(const clue of openingNotes(3)){
+    const entry=document.createElement('li');entry.textContent=clue;list.append(entry);
+   }
+   evidence.append(title,list);first.append(evidence);
+  }
   takeToRoom.hidden=page!=='stop'||!tea||!heldForTable()||placedDrinks();
   $('#bookTeaMoment').hidden=!teaMoment;
   $('#bookEastSquare').hidden=!eastRecord.done;
