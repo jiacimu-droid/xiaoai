@@ -252,7 +252,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       root.scale.setScalar(config.scale??1);
       scene.add(root);
       flagShadows(root,true);
-      actors.set(role,{root,role,mixer,actions,uniformColor:role==='player'?createUniformColors(root,config):null,calibratedGait:!!gait,grip:bindParcelGrip(THREE,root),state:null,yawOffset:config.yawOffset??0,arms:config.customAvatar?null:bindHoldingArms(root,role),legs:!config.customAvatar&&(legPose||seatMap)?bindWalkingLegs(root,role):null});
+      actors.set(role,{root,role,mixer,actions,uniformColor:role==='player'?createUniformColors(root,config):null,calibratedGait:!!gait,
+        jogRig:(role==='player'&&config.url==='models/player.glb'&&!config.customAvatar&&!!bindWalkingLegs(root,role)||
+                role==='companion'&&!!gait)&&(config.scale??1)===1,
+        grip:bindParcelGrip(THREE,root),state:null,yawOffset:config.yawOffset??0,arms:config.customAvatar?null:bindHoldingArms(root,role),legs:!config.customAvatar&&(legPose||seatMap)?bindWalkingLegs(root,role):null});
     }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
   }
   let mealPlay=null,mealReceipt=null;
@@ -780,7 +783,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(displayed===true&&manifest.layout.riverHome&&inHome(p)&&!p.moving&&p.target===null&&Math.hypot(p.x-s.x,p.z-s.z)<.55)
       homeTicketUntil=time+2.6;
   }
-  function status(){return {swatchReady:!!swatch(),swatchSide,swatchDrawn,mealBusy:!!mealPlay,mealReceipt,tofuSign:!!records.get(tofu?.chunk)?.tofuSign,ready,closed,drinkTableReady:!!getTable(),drinkTableVisible:!!getTable()?.visible,drinkTableSlots:getTable()?.slots??[],drinkTableSlot:getTable()?.slot??null,drinkTableFocus:tableFocus,vendingReady:!!getVending(),vendingFocus,vendingCount:getVending()?.count()??0,vendingPicks:getVending()?.picks()??0,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),riverBenchOK:canRiverBench(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
+  function status(){return {swatchReady:!!swatch(),swatchSide,swatchDrawn,mealBusy:!!mealPlay,mealReceipt,tofuSign:!!records.get(tofu?.chunk)?.tofuSign,ready,closed,drinkTableReady:!!getTable(),drinkTableVisible:!!getTable()?.visible,drinkTableSlots:getTable()?.slots??[],drinkTableSlot:getTable()?.slot??null,drinkTableFocus:tableFocus,vendingReady:!!getVending(),vendingFocus,vendingCount:getVending()?.count()??0,vendingPicks:getVending()?.picks()??0,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),riverBenchOK:canRiverBench(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),jogRigReady:actors.get("player")?.jogRig===true&&actors.get("companion")?.jogRig===true,handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     const shot=new THREE.PerspectiveCamera(photoLens(camera.aspect),camera.aspect,.10,110);

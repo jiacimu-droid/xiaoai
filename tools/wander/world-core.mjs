@@ -227,10 +227,22 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     return Math.max(0,Math.min(amount,(-b-Math.sqrt(discr))/vv-.0001));
   }
   let mode=restored&&savedCheckpoint.mode!=="follow"?"wait":"follow";
-  const pair=createPairMotion({surface:{allowed,clearLine,heightAt}});
-  let pairState={kind:"idle"};
+  const surface={allowed,clearLine,heightAt};
+  const pair=createPairMotion({surface}),jog=createPairMotion({surface,jog:true,speed:3.1});
+  let pairState={kind:"idle"},jogState={kind:"idle"};
+  function beginPairJog(lane){
+    if(!layout.riverJog||seated||pair.active()||!Object.values(actors).every(parked)||
+       !jog.begin(lane,snapshot(),true))return false;
+    mode="independent";jogState={kind:"walking",seconds:0};return true;
+  }
+  function stopPairJog(){
+    if(!jog.step(0,{interrupted:true}))return false;
+    jogState={kind:"cancelled"};
+    for(const a of Object.values(actors)){a.moving=false;a.animation="idle";}
+    return true;
+  }
   function beginPairWalk(lane){
-    if(seated||!Object.values(actors).every(parked)||!pair.begin(lane,snapshot(),true))return false;
+    if(seated||jog.active()||!Object.values(actors).every(parked)||!pair.begin(lane,snapshot(),true))return false;
     mode="independent";pairState={kind:"walking",seconds:0,remaining:Infinity};return true;
   }
   function stopPairWalk(){
@@ -240,8 +252,9 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     return true;
   }
   function advancePair(dt){
-    const step=pair.step(dt);if(!step)return false;
-    pairState={kind:step.kind,seconds:step.seconds??0,remaining:step.remaining??0};
+    const isJog=jog.active(),step=(isJog?jog:pair).step(dt);if(!step)return false;
+    const nextState={kind:step.kind,seconds:step.seconds??0,remaining:step.remaining??0};
+    if(isJog)jogState=nextState;else pairState=nextState;
     for(const [role,a] of Object.entries(actors)){
       if(step.poses){
         Object.assign(a,step.poses[role]);a.offPath=true;a.gaitRate=1;
@@ -252,7 +265,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
         if(closest)a.node=closest.id;
       }
       a.moving=step.kind==="walking"&&dt>0;
-      a.animation=step.kind==="walking"?"walk":"idle";
+      a.animation=step.kind==="walking"?(isJog?"run":"walk"):"idle";
     }
     return true;
   }
@@ -260,7 +273,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   let seated=null;
   function beginTeaSeats(site="tea"){
     const teaSeats=Object.hasOwn(seatSites,site)?seatSites[site]:null;
-    if(seated||pairState.kind==="walking"||!teaSeats)return false;
+    if(seated||jog.active()||pairState.kind==="walking"||!teaSeats)return false;
     const view=snapshot(),roles=Object.keys(actors);
     if(!roles.every(role=>parked(actors[role])&&atSeatReady(view[role],teaSeats[role])&&allowed(view[role].x,view[role].z)))return false;
     seated={site,slots:teaSeats,phase:0,direction:1,from:view,after:null};
@@ -357,7 +370,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
       if(!finite(cmd.x)||!finite(cmd.z))return false;
       const a=actors[role],n=Math.hypot(cmd.x,cmd.z);
       if(n<.01){a.drive=null;return true;}
-      stopPairWalk();
+      stopPairWalk();stopPairJog();
       a.drive={x:cmd.x/Math.max(n,1),z:cmd.z/Math.max(n,1)};
       a.yieldTarget=null;
       a.route=[];a.offPath=true;
@@ -366,21 +379,21 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     }
     if(cmd.type==="move"){
       if(!nodes.has(cmd.node))return false;
-      stopPairWalk();
+      stopPairWalk();stopPairJog();
       const ok=route(role,cmd.node,cmd.requireClear===true);
       if(ok&&role==="companion")mode="independent";
       return ok;
     }
-    if(cmd.type==="follow"&&role==="companion"){stopPairWalk();mode="follow";return true;}
+    if(cmd.type==="follow"&&role==="companion"){stopPairWalk();stopPairJog();mode="follow";return true;}
     if(cmd.type==="halt"&&role==="companion"){
-      stopPairWalk();
+      stopPairWalk();stopPairJog();
       const a=actors.companion;
       a.route=[];a.drive=null;a.yieldTarget=null;a.moving=false;a.animation="idle";
       a.offPath=distance(a,get(a.node))>.00001;mode="wait";
       return true;
     }
-    if(cmd.type==="wait"){stopPairWalk();stop(role);if(role==="companion")mode="wait";return true;}
-    if(cmd.type==="run"||cmd.type==="walk"){stopPairWalk();actors[role].speed=cmd.type==="run"?3.1:1.65;return true;}
+    if(cmd.type==="wait"){stopPairWalk();stopPairJog();stop(role);if(role==="companion")mode="wait";return true;}
+    if(cmd.type==="run"||cmd.type==="walk"){stopPairWalk();stopPairJog();actors[role].speed=cmd.type==="run"?3.1:1.65;return true;}
     return false;
   }
   function advance(role,dt){
@@ -486,7 +499,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   let checkpointStamp=null,checkpointMemo=null;
   function checkpoint(){
-    if(seated||pair.active()||roles.some(role=>{const a=actors[role];return a.moving||a.drive||a.route.length||a.yieldTarget;}))return null;
+    if(seated||pair.active()||jog.active()||roles.some(role=>{const a=actors[role];return a.moving||a.drive||a.route.length||a.yieldTarget;}))return null;
     const stamp=JSON.stringify([arcadeAccess,mode,...roles.map(role=>{const a=actors[role];return [a.x,a.y,a.z,a.yaw]})]);
     if(stamp===checkpointStamp)return checkpointMemo;
     checkpointStamp=stamp;checkpointMemo=null;
@@ -511,7 +524,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   // GPU interruption must not finish the current waypoint offscreen or
   // replay an arrival that the player never saw.
   function interruptMotion(){
-    stopPairWalk();
+    stopPairWalk();stopPairJog();
     mode="wait";
     for(const role of roles){
       const a=actors[role];
@@ -532,5 +545,5 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
-  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,tick,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,pairStatus:()=>({...pairState})};
+  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,tick,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
 }

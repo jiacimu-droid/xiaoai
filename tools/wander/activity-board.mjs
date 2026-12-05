@@ -1,6 +1,7 @@
 import {NIGHT_MAP_TITLE} from './resident-stories.mjs';
 
 const outings=[
+ ['riverJogRoute','河畔并肩跑','在步道两条线上站好，两个人沿各自路线同速跑到终点。','双人跑步记录 · 纪念册','riverJog'],
  ['rehearsalRoute','街坊短片 · 老街走位','延续街坊刚定的方案，和同伴在现场试 A、B 两个机位。只走位，不录影。','双机走位记录 · 纪念册','rehearsal'],
  ['recordShopRoute','河畔唱片铺','沿步道走进屋，在唱机两侧站好，任选一张本地原创唱片一起试听。','听完才留下的唱片记录 · 纪念册','recordShop'],
  ['lostRoute','地铁西厅 · 雨伞招领','进站厅小间，两人分工，把挂牌对应的雨伞放回原格。','实物归位 · 纪念册','lost'],
