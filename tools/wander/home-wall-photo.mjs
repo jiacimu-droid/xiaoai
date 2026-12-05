@@ -2,6 +2,12 @@ import {HOME,inHome} from './home-room.mjs';
 import {photoRecord} from './street-photo.mjs';
 
 export const HOME_WALL_PHOTO='wander-home-wall-photo-v1';
+// In the clear space between the rug and desk, facing the wall, not from
+// behind the player or a furnishing. This is the actual room camera pose.
+export const WALL_PHOTO_LENS=Object.freeze({
+ eye:Object.freeze([-40.54,1.53,10.91]),
+ aim:Object.freeze([-40.32,1.23,12.47]),
+});
 const titles=Object.freeze({sofa:'客厅合影',river:'河畔合影',street:'街灯合影'});
 export const wallPhotoTitle=kind=>titles[kind]??'合影';
 export const wallPhotoURL=record=>'data:image/jpeg;base64,'+record.jpeg;
@@ -62,6 +68,6 @@ export function buildWallPhoto(T,parent,illustration,at){
    }catch{end(null);}
   });
  }
- return {prepare,clear:()=>{if(!closed)replace(null);},
+ return {prepare,visible:()=>!closed&&face.visible,clear:()=>{if(!closed)replace(null);},
   dispose(){if(closed)return;closed=true;material.map?.dispose();material.dispose();geometry.dispose();face.removeFromParent();}};
 }

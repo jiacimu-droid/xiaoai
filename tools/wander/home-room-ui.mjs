@@ -8,7 +8,7 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
  const routes=doc.querySelector('.routeButtons'),actions=doc.querySelector('.chapterControls');
  const route=make('homeRoute','河畔小屋',routes),lamp=make('homeLamp','给小屋开灯',actions),
   invite=make('homeInvite','请同伴进小屋',actions),leave=make('homeLeave','走回步道',actions),
-  ticketButton=make('homeStationTicket','把车票放上书桌',actions),photoButton=make('homeWallPhoto','把合影放进相框',actions);
+  ticketButton=make('homeStationTicket','把车票放上书桌',actions),photoButton=make('homeWallPhoto','把合影放进相框',actions),photoView=make('homeWallPhotoView','近看合影',actions);
  let homePhoto=null,photoBusy=false,photoDrawn=false,photoEpoch=0;
  try{homePhoto=readWallPhoto(storage.getItem(HOME_WALL_PHOTO));}catch{}
  if(homePhoto){
@@ -41,6 +41,10 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
   photoButton.hidden=!can||!atWallPhoto(frame?.view)||!photo||!!doc.querySelector('dialog[open]');
   if(photoBusy&&photoButton.hidden)photoEpoch++;
   photoButton.disabled=photoBusy;
+  photoView.hidden=photoButton.hidden||!photoDrawn;
+  const focused=frame?.status?.wallPhotoFocus===true;
+  if(focused&&photoView.hidden)runtime.showWallPhoto(false);
+  photoView.textContent=focused?'回到原视角':'近看合影';
   photoButton.textContent=photoBusy?'正在放进相框…':homePhoto?'收起墙上的合影':'挂上'+wallPhotoTitle(photo?.kind);
   doc.body.dataset.homeWallPhoto=photoDrawn?homePhoto.kind:'none';
   invite.hidden=!can||!inside||otherIn;
@@ -93,6 +97,9 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
  };
  const mayHang=()=>frame?.visible&&!doc.hidden&&!doc.querySelector('dialog[open]')&&
   runtime.status().homeReady&&atWallPhoto(runtime.snapshot());
+ photoView.onclick=()=>{
+  if(!photoView.hidden&&photoDrawn&&mayHang())runtime.showWallPhoto(!runtime.status().wallPhotoFocus);
+ };
  photoButton.onclick=async()=>{
   if(photoButton.hidden||photoBusy||!mayHang())return;
   const turn=++photoEpoch;
@@ -114,7 +121,7 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
    storage.setItem(HOME_WALL_PHOTO,JSON.stringify(record));
    photoDrawn=prepared.apply();
    if(!photoDrawn){storage.removeItem(HOME_WALL_PHOTO);return;}
-   homePhoto=record;
+   homePhoto=record;runtime.showWallPhoto(true);
    notice('合影挂好了，下次回家还能看见。');
   }catch{notice('这次没存住，墙上的画没动。');}
   finally{prepared?.discard();photoBusy=false;show();}
@@ -131,5 +138,5 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
   if(active&&next.view?.player?.target!==p.player.id&&!inHome(next.view?.player))active=false;
   show();
  },shared:()=>record.shared,ticketOnDesk:()=>ticket.displayed,stationCompleted(){syncTicket();show();},
-  pause(){active=false;if(photoBusy)photoEpoch++;show();},marker:()=>aim,goal:()=>hint};
+  pause(){active=false;runtime.showWallPhoto(false);if(photoBusy)photoEpoch++;show();},marker:()=>aim,goal:()=>hint};
 }
