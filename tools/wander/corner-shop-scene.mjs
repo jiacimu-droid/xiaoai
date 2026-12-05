@@ -52,6 +52,7 @@ export function buildCornerShop(T,giftReady=false){
    slab(side,a,c,f,h,y,y+.06);
    for(let j=0;j<8;j++){
     const z=f+.12+j*(h-f-.25)/7;
+    if(y===1.27&&Math.abs(z-(b===S.shelf?19.56:19.83))<.42)continue;
     part([kelp,tuna,porcelain,cream][j%4],(a+c)/2,y+.16,z,.19,.20,.149);
    }
   }
@@ -81,6 +82,37 @@ export function buildCornerShop(T,giftReady=false){
  const shelfK=new T.Group(),shelfS=new T.Group();stock.add(shelfK,shelfS);
  snack(shelfK,56.22,1.058,18.72,'kelp');snack(shelfS,56.22,1.058,19.42,'salmon');
  const counter=modelBoth(stock,57.57,1.020,20.97),house=modelBoth(homeSnack,0,.062,0);
+ // Two actual display bays. Leave the original customer samples in place.
+ const bays=new T.Group();bays.name='CornerShopShiftBays';group.add(bays);
+ const pantry=new T.Group(),fridge=new T.Group();bays.add(pantry,fridge);
+ pantry.position.set(55.985,1.332,19.56);pantry.rotation.y=Math.PI/2;
+ fridge.position.set(59.912,1.332,19.83);fridge.rotation.y=-Math.PI/2;
+ const labels=[];
+ const cartons=[['kelp',pantry],['salmon',fridge]].map(([taste,bin])=>{
+  const edge=taste==='kelp'?kelp:tuna;
+  part(edge,0,.026,0,.54,.041,.26,bin);
+  for(const x of [-.257,.257])part(edge,x,.064,0,.023,.052,.25,bin);
+  part(edge,0,.063,.122,.54,.051,.023,bin);
+  if(canv){
+   const label=document.createElement('canvas');label.width=128;label.height=32;
+   const ctx=label.getContext('2d');
+   if(ctx){
+    ctx.fillStyle=taste==='kelp'?'#5c773c':'#b76b54';ctx.fillRect(0,0,128,32);
+    ctx.fillStyle='#fff7df';ctx.font='bold 23px sans-serif';ctx.textAlign='center';
+    ctx.fillText(taste==='kelp'?'昆布':'三文鱼',64,24);
+    const tex=new T.CanvasTexture(label);tex.colorSpace=T.SRGBColorSpace;labels.push(tex);
+    part(mat(0xffffff,{map:tex}),0,.066,.135,.29,.078,.003,bin);
+   }
+  }
+  const food=new T.Group();food.name=taste==='kelp'?'RestockedKelp':'RestockedSalmon';bin.add(food);
+  for(const x of [-.163,0,.163])snack(food,x,.099,-.018,taste);
+  return food;
+ });
+ function setShift(next){
+  bays.visible=next?.stage==='sorting'||next?.stage==='done';
+  cartons.forEach((o,i)=>{o.visible=!!(next?.stock&(1<<i));});
+ }
+ setShift(null);
  let record=readShop(null);
  function set(next){
   record=next;
@@ -105,8 +137,8 @@ export function buildCornerShop(T,giftReady=false){
    o.computeBoundingSphere();instances.push(o);parent.add(o);
   }
  }
- return {group,homeSnack,set,frame(p){
+ return {group,homeSnack,set,setShift,frame(p){
    group.visible=p.x>36&&p.x<81&&p.z>-1&&p.z<40;
    roof.visible=!inShop(p,-.07);homeSnack.visible=record.stage==='home'&&inHome(p);
-  },dispose(){group.removeFromParent();homeSnack.removeFromParent();samples.forEach(o=>o.dispose());instances.forEach(o=>o.dispose());box.dispose();triangular.dispose();signTex?.dispose();mats.forEach(m=>m.dispose());}};
+  },dispose(){group.removeFromParent();homeSnack.removeFromParent();samples.forEach(o=>o.dispose());instances.forEach(o=>o.dispose());box.dispose();triangular.dispose();signTex?.dispose();labels.forEach(t=>t.dispose());mats.forEach(m=>m.dispose());}};
 }

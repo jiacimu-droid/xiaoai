@@ -1892,7 +1892,7 @@ if(config)try{
    blocked:!!document.querySelector('dialog[open]')});
   meetupUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!southUI?.isOpen()&&!theatreUI.active()&&!conversations?.isOpen});
   shopUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen});
-  giftUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen&&!theatreUI.active()});
+  giftUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen&&!theatreUI.active()&&!shopUI?.working()});
   mealUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen&&!theatreUI.active()});
   swatchUI?.refresh({view:snap,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen&&
    !southUI?.isOpen()&&!theatreUI.active()&&!document.querySelector('dialog[open]')&&

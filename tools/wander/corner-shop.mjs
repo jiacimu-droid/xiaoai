@@ -14,6 +14,36 @@ export const SHOP=Object.freeze({west:55.4,east:60.6,south:17.24,north:21.85,flo
  snack:{x:-39.79,y:.831,z:12.30},
 });
 export const SHOP_KEY='wander-corner-shop-v1';
+export const SHIFT_KEY='wander-corner-shift-v1';
+const noShift=Object.freeze({version:1,stage:'off',stock:0});
+export function readShift(raw){
+ if(raw==null)return noShift;
+ if(typeof raw!=='string'||raw.length>120)return null;
+ try{
+  const v=JSON.parse(raw);
+  if(v?.version===1&&Number.isInteger(v.stock)&&
+    (v.stage==='sorting'&&v.stock>=0&&v.stock<=3||v.stage==='done'&&v.stock===3))
+   return {version:1,stage:v.stage,stock:v.stock};
+ }catch{}
+ return null;
+}
+export function changeShift(storage,{action,role,choice,view,chapter,ready,loaded}){
+ if(chapter!==4||!ready||!view?.player||!view.companion||!loaded?.some(id=>id==='new_street_surface'||id==='new_street_facades'))return null;
+ const prev=readShift(storage.getItem(SHIFT_KEY)),meal=parseShop(storage.getItem(SHOP_KEY));
+ if(!prev||!meal||meal.stage==='selected'||prev.stage==='done')return null;
+ const here=shopScope(view),both=here.shelf&&here.partner;
+ let stage=prev.stage,stock=prev.stock;
+ if(action==='start'&&stage==='off'&&here.till)stage='sorting';
+ else if(action==='stock'&&stage==='sorting'&&both&&stock<3){
+  const bit=role==='player'&&choice==='kelp'?1:role==='companion'&&choice==='salmon'?2:0;
+  if(!bit||stock&bit)return null;
+  stock|=bit;
+ }else if(action==='finish'&&stage==='sorting'&&stock===3&&here.till&&here.partner)stage='done';
+ else return null;
+ const next={version:1,stage,stock};
+ storage.setItem(SHIFT_KEY,JSON.stringify(next));
+ return next;
+}
 export const SHOP_ITEMS=Object.freeze({kelp:'昆布饭团',salmon:'三文鱼饭团'});
 const good=k=>typeof k==='string'&&Object.hasOwn(SHOP_ITEMS,k);
 const empty=Object.freeze({version:1,choice:null,stage:'empty'});
@@ -61,9 +91,10 @@ export const shopMealId=r=>shopHistory(r).visits;
 export function shopBalance(storage){
  const row=parseShop(storage.getItem(SHOP_KEY));
  if(!row)return null;
- // The first visit is on the house; every additional credit is a completed
- // arcade receipt. The receipt is not removed from anyone's scrapbook.
- return Math.max(0,1+readArcade(storage.getItem(ARCADE_KEY)).plays-shopHistory(row).visits);
+ // The first visit is on the house; further credits come from arcade
+ // receipts and one optional stock shift. Both histories remain intact.
+ const wage=readShift(storage.getItem(SHIFT_KEY))?.stage==='done'?1:0;
+ return Math.max(0,1+wage+readArcade(storage.getItem(ARCADE_KEY)).plays-shopHistory(row).visits);
 }
 export const canShopSelect=r=>['empty','selected','eaten'].includes(r.stage);
 export function shopScope(view){
