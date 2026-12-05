@@ -153,3 +153,23 @@ test('a real floor break or gate is not bypassed by local map guidance',()=>{
   assert.equal(w.command('player',{type:'move',node:'home',requireClear:true}),false);
  }
 });
+
+test('ordinary walking makes the same safe progress at 5 FPS without catching up a suspended gap',()=>{
+ const setup=()=>{
+  const w=createWanderWorld(layout);
+  assert(w.command('companion',{type:'move',node:'s5'}));
+  return w;
+ };
+ const fast=setup(),slow=setup(),busy=setup(),paused=setup();
+ for(let i=0;i<60;i++)fast.tickRoamFrame(1/30);
+ for(let i=0;i<10;i++){
+  assert.equal(slow.tickRoamFrame(.20),.20);
+  assert.equal(busy.tickRoamFrame(.20,false),.10,'scripted motion must not be advanced by several frames');
+ }
+ assert(Math.abs(fast.snapshot().companion.x-slow.snapshot().companion.x)<1e-6);
+ assert(slow.snapshot().companion.x>busy.snapshot().companion.x*1.9);
+ assert.equal(paused.tickRoamFrame(180),.10);
+ assert(paused.snapshot().companion.x<.2);
+ for(let i=0;i<50;i++)slow.tickRoamFrame(.20);
+ assert.deepEqual(slow.drainEvents(),[{type:'arrived',role:'companion',node:'s5'}]);
+});

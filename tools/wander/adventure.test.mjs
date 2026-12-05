@@ -13,7 +13,7 @@ test('free movement cannot tunnel through a street blocker on a delayed frame',(
  world.command('companion',{type:'wait'});
  assert(world.command('player',{type:'drive',x:1,z:0}));
  assert(world.command('player',{type:'run'}));
- world.tick(5);step(world,40);
+ world.tickRoamFrame(5);for(let i=0;i<20;i++)world.tickRoamFrame(.20);
  assert(world.snapshot().player.x>=.15&&world.snapshot().player.x<=.30);
  assert.equal(world.snapshot().player.moving,false);
  assert(world.command('player',{type:'drive',x:0,z:-1}));step(world,6);

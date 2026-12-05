@@ -317,7 +317,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     a.bedFit=fitBedroomAvatar(THREE,a.root,a.yawOffset,role);
     return !!a.bedFit;
   }
-  function syncActor(role,pose,dt,facing,dropGoal=0,seat={kind:"idle",fold:0},paired=false,dialogueYaw=null){
+  function syncActor(role,pose,dt,facing,dropGoal=0,seat={kind:"idle",fold:0},paired=false,dialogueYaw=null,motionDt=dt){
     const a=actors.get(role);if(!a)return;
     if(a.beforeBedroom!==undefined){a.root.rotation.set(0,a.beforeBedroom,0);delete a.beforeBedroom;}
     if(seat.kind==="seated"&&a.seatAtRest)return;
@@ -365,7 +365,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       a.gaitRate=(a.gaitRate??1)+(rate-(a.gaitRate??1))*(1-Math.exp(-dt*14));
       a.actions.get(state).setEffectiveTimeScale(a.gaitRate);
     }else a.gaitRate=1;
-    if(!bedroomRest?.amount(role)&&!mealPlay?.runs.some(r=>r.role===role))a.mixer.update(dt);
+    if(!bedroomRest?.amount(role)&&!mealPlay?.runs.some(r=>r.role===role))a.mixer.update(state==='walk'||state==='run'?motionDt:dt);
     return Math.abs(delta)>.008;
   }
   function applyTeaPicture(rec){
@@ -566,7 +566,11 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   function frame(seconds){
     if(closed||!ready)return;
     const dt=Number.isFinite(seconds)?Math.min(Math.max(0,seconds),.1):0;
-    time+=dt;world.tick(dt);
+    time+=dt;
+    const ordinary=(handPhase==="idle"||handPhase==="unreachable")&&!mealPlay&&!cupRun&&
+      !bedroomRest?.amount("player")&&!bedroomRest?.amount("companion");
+    const motionDt=world.tickRoamFrame?world.tickRoamFrame(Number.isFinite(seconds)?Math.max(0,seconds):0,ordinary):dt;
+    if(!world.tickRoamFrame)world.tick(dt);
     const snap=world.snapshot();bedroomRest?.step(snap,dt);
     handPose?.clearFrame();legPose?.clearFrame();
     actors.get("player")?.hair?.clear();
@@ -591,8 +595,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const look=canFace?dialogueFacing(snap.companion,snap.player):null;
     const playerLook=!activeHands&&seat.kind==="idle"&&!mealPlay&&!bedroomRest?.amount("player")?
       dialogueFacing(snap.player,residentSpeaker??(look===null?null:snap.companion)):null;
-    syncActor("player",snap.player,dt,mealPlay?.mask&1?0:activeHands?station.yaw:null,sink,seat,false,playerLook);
-    const companionTurning=syncActor("companion",snap.companion,dt,mealPlay?.mask&2?0:activeHands?station.yaw:null,sink,seat,handPhase==="walking",look);
+    syncActor("player",snap.player,dt,mealPlay?.mask&1?0:activeHands?station.yaw:null,sink,seat,false,playerLook,motionDt);
+    const companionTurning=syncActor("companion",snap.companion,dt,mealPlay?.mask&2?0:activeHands?station.yaw:null,sink,seat,handPhase==="walking",look,motionDt);
     if(bedroomRest)for(const role of ['player','companion']){
       const amount=bedroomRest.amount(role),a=actors.get(role);
       if(amount>0&&a?.bedFit){
