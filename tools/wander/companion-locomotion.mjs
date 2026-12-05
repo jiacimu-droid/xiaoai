@@ -5,26 +5,104 @@ import {bindHoldingArms} from './hand-pose.mjs';
 // controller clips do not reach its hip, knee or ankle. Bake a small local
 // cycle against the *deform* bones once, then use the normal mixer.
 const gait={
- walk:{duration:.90,stance:.58,speed:1.65,lift:.077,drop:.090,bob:.013,sway:.012,lean:.035,arm:.30,elbow:.18},
- run:{duration:.66,stance:.40,speed:3.1,lift:.184,drop:.113,bob:.029,sway:.016,lean:.125,arm:.51,elbow:.63},
+ walk:{duration:.99,stance:.62,speed:1.65,lift:.086,drop:.089,bob:.018,sway:.014,lean:.046,arm:.35,elbow:.29},
+ run:{duration:.59,stance:.39,speed:3.1,lift:.228,drop:.129,bob:.055,sway:.018,lean:.200,arm:.66,elbow:.96},
 };
 const tau=2*Math.PI;
 // Stance travels opposite the character's travel. A Hermite swing returns
 // the foot without a velocity discontinuity at lift-off or touchdown.
 function footCycle(u,p){
  const stride=p.duration*p.speed,half=stride*p.stance*.5;
- if(u<=p.stance)return {distance:half-stride*u,arc:0,pitch:0};
+ if(p.legacyFoot&&u<=p.stance)return {distance:half-stride*u,arc:0,pitch:0};
+ if(u<=p.stance){
+  const part=u/p.stance,heel=Math.max(0,1-part/.25),toe=Math.max(0,(part-.66)/.34);
+  return {distance:half-stride*u,arc:0,pitch:toe*.31-heel*.18,rock:toe*.037+heel*.010};
+ }
  const t=(u-p.stance)/(1-p.stance),arc=Math.sin(Math.PI*t);
  const eased=t*t*(3-2*t),tangent=-stride*(1-p.stance);
  return {distance:-half+2*half*eased+tangent*t*(1-t)*(1-2*t),arc,
-  pitch:-.30*arc+.12*Math.sin(tau*t)};
+  pitch:p.legacyFoot?-.30*arc+.12*Math.sin(tau*t):-.28*arc+.31*(1-t)**3-.18*t**4,rock:.037*(1-t)**3+.010*t**4};
+}
+function airborneLift(phase,stance){
+ const t=(phase*2)%1,ground=2*stance;
+ return ground<1&&t>ground?Math.sin(Math.PI*(t-ground)/(1-ground)):0;
 }
 export function selectAvatarGait(THREE,root,config){
  if((config.scale??1)!==1)return null;
+ if(!config.customAvatar&&config.url==='models/player.glb')return buildPlayerLocomotion(THREE,root);
  if(!config.customAvatar&&config.url==='models/companion.glb')return buildCompanionLocomotion(THREE,root);
  if(config.customAvatar&&config.url==='avatars/sanemi.glb')return buildSanemiLocomotion(THREE,root);
  return null;
 }
+// The basemesh uses twist helpers between limb joints. Rotate the actual
+// hierarchical deform chain; leave its translations and skin weights alone.
+export function buildPlayerLocomotion(THREE,root){
+ const pelvis=root.getObjectByName('pelvis'),spine=root.getObjectByName('spine_02');
+ const legs=bindWalkingLegs(root,'player'),arms=bindHoldingArms(root,'player');
+ if(!pelvis?.isBone||!spine?.isBone||!legs||!arms||arms.some(arm=>arm.flat))return null;
+ const {Vector3,Quaternion}=THREE,v=(x=0,y=0,z=0)=>new Vector3(x,y,z),q=()=>new Quaternion();
+ const forward=v(0,0,1),axisX=v(1),axisY=v(0,1),get=o=>o.getWorldPosition(v()),ori=o=>o.getWorldQuaternion(q());
+ root.updateMatrixWorld(true);
+ const ref=legs.map(([hip,knee,foot])=>({point:get(foot),rot:ori(foot),a:get(hip).distanceTo(get(knee)),b:get(knee).distanceTo(get(foot))}));
+ if(ref.some(({point,a,b})=>point.y<.04||point.y>.12||a<.26||a>.47||b<.24||b>.45))return null;
+ const joints=[pelvis,spine,...legs.flatMap(l=>l.slice(0,3)),...arms.flatMap(a=>a.joints.slice(0,2))];
+ const rest=joints.map(j=>({j,p:j.position.clone(),r:j.quaternion.clone()}));
+ const restore=()=>{for(const {j,p,r} of rest){j.position.copy(p);j.quaternion.copy(r);}root.updateMatrixWorld(true);};
+ function turn(j,rotation){
+  j.quaternion.copy(ori(j.parent).invert().multiply(rotation));
+  j.updateWorldMatrix(false,true);
+ }
+ function steer(j,from,to){
+  if(from.lengthSq()<1e-8||to.lengthSq()<1e-8)return;
+  turn(j,ori(j).premultiply(q().setFromUnitVectors(from.normalize(),to.normalize())));
+ }
+ const profiles={
+  walk:{duration:.98,stance:.62,speed:1.65,lift:.086,drop:.072,bob:.014,lean:.052,arm:.33,elbow:.34,width:.071},
+  run:{duration:.59,stance:.39,speed:3.1,lift:.242,drop:.123,bob:.052,lean:.216,arm:.64,elbow:.94,width:.068},
+ };
+ function bake(state,p){
+  const times=[],hips=[],rotations=joints.map(()=>[]),count=Math.ceil(p.duration*60);
+  for(let i=0;i<=count;i++){
+   const phase=(i%count)/count,w=phase*tau,run=state==='run';restore();
+   times.push(i/count*p.duration);
+   const flight=run?airborneLift(phase,p.stance):(.5-.5*Math.cos(2*w));
+   pelvis.position.y-=p.drop-p.bob*flight;
+   pelvis.position.x+=.012*Math.sin(w);
+   pelvis.quaternion.multiply(q().setFromAxisAngle(axisY,.072*Math.sin(w)));
+   spine.quaternion.multiply(q().setFromAxisAngle(axisX,p.lean+.023*Math.sin(2*w)))
+    .multiply(q().setFromAxisAngle(axisY,-.125*Math.sin(w)));
+   root.updateMatrixWorld(true);
+   for(const [i,[hip,knee,foot]] of legs.entries()){
+    const side=i?-1:1,r=ref[i],u=(phase+i*.5)%1;
+    const {distance,arc,pitch,rock}=footCycle(u,p);
+    const anchor=get(hip);
+    const end=v(side*p.width,r.point.y+p.lift*Math.pow(arc,1.28)+rock+(run?.011:.008),r.point.z+distance);
+    const dir=end.sub(anchor),reach=Math.max(Math.abs(r.a-r.b)+.007,Math.min(dir.length(),r.a+r.b-.006));
+    dir.normalize();
+    const bend=forward.clone().addScaledVector(dir,-forward.dot(dir)).normalize();
+    const along=(r.a*r.a-r.b*r.b+reach*reach)/(2*reach);
+    const k=anchor.clone().addScaledVector(dir,along).addScaledVector(bend,Math.sqrt(Math.max(0,r.a*r.a-along*along)));
+    const f=anchor.clone().addScaledVector(dir,reach);
+    steer(hip,get(knee).sub(anchor),k.clone().sub(anchor));
+    steer(knee,get(foot).sub(get(knee)),f.sub(k));
+    turn(foot,r.rot.clone().premultiply(q().setFromAxisAngle(axisX,pitch)));
+    const {joints:[upper,elbow,wrist]}=arms[i];
+    const swing=p.arm*Math.cos(tau*u);
+    const elbowFlex=p.elbow+(run?.18:.15)*Math.sin(tau*u-.6);
+    steer(upper,get(elbow).sub(get(upper)),v(side*.22,-1,0).applyAxisAngle(axisX,swing-(run?.11:.02)));
+    steer(elbow,get(wrist).sub(get(elbow)),v(side*.08,-1,.07).applyAxisAngle(axisX,swing-elbowFlex));
+   }
+   hips.push(...pelvis.position.toArray());
+   for(const [j,bone] of joints.entries())rotations[j].push(...bone.quaternion.toArray());
+  }
+  return new THREE.AnimationClip('basemesh-'+state,p.duration,[
+   new THREE.VectorKeyframeTrack(pelvis.name+'.position',times,hips),
+   ...joints.map((bone,i)=>new THREE.QuaternionKeyframeTrack(bone.name+'.quaternion',times,rotations[i])),
+  ]).optimize();
+ }
+ try{return {walk:bake('walk',profiles.walk),run:bake('run',profiles.run)};}finally{restore();}
+}
+
 export function buildCompanionLocomotion(THREE,root){
  const rig=root.getObjectByName('KazuhaRig');
  const legs=bindWalkingLegs(root,'companion'),arms=bindHoldingArms(root,'companion');
@@ -90,18 +168,18 @@ export function buildCompanionLocomotion(THREE,root){
    rig.quaternion.premultiply(lean);
    rig.position.add(pivot.clone().sub(pivot.applyQuaternion(lean)));
    rig.position.x+=p.sway*Math.sin(z);
-   rig.position.y-=p.drop+p.bob*osc;
+   rig.position.y-=p.drop-p.bob*(state==='run'?airborneLift(phase,p.stance):(.5-.5*osc));
    root.updateMatrixWorld(true);
    const run=state==='run';
    for(let side=0;side<2;side++){
-    const u=(phase+side*.5)%1,{distance,arc,pitch}=footCycle(u,p);
+    const u=(phase+side*.5)%1,{distance,arc,pitch,rock}=footCycle(u,p);
     const foot=ankles[side].clone();
     // Original boot skin extends 2.2 cm below the exported ground plane.
-    foot.y+=.022+p.lift*Math.pow(arc,1.30);
+    foot.y+=.022+p.lift*Math.pow(arc,1.30)+rock;
     foot.z+=distance;
     placeLeg(legs[side],foot,pitch);
     const swing=p.arm*Math.cos(tau*u);
-    placeArm(arms[side],swing,p.elbow+Math.max(0,swing)*.15,side?-1:1,run);
+    placeArm(arms[side],swing-(run?.09:0),p.elbow+Math.sin(tau*u-.6)*.15,side?-1:1,run);
    }
    for(const [i,{o}] of allRest.entries()){
     values[i][0].push(...o.position.toArray());values[i][1].push(...o.quaternion.toArray());
@@ -146,8 +224,8 @@ function buildSanemiLocomotion(THREE,root){
   root.updateMatrixWorld(true);
  }
  const calibration={
-  walk:{duration:.96,stance:.59,speed:1.65,lift:.098,drop:.103,bob:.014,sway:.016,width:.162,lean:.065,arm:.34,elbow:.29},
-  run:{duration:.68,stance:.40,speed:3.1,lift:.205,drop:.121,bob:.031,sway:.019,width:.135,lean:.158,arm:.57,elbow:.81},
+  walk:{legacyFoot:true,duration:.96,stance:.59,speed:1.65,lift:.098,drop:.103,bob:.014,sway:.016,width:.162,lean:.065,arm:.34,elbow:.29},
+  run:{legacyFoot:true,duration:.68,stance:.40,speed:3.1,lift:.205,drop:.121,bob:.031,sway:.019,width:.135,lean:.158,arm:.57,elbow:.81},
  };
  function bake(state,p){
   const count=Math.ceil(p.duration*60),times=[],height=[],rotations=joints.map(()=>[]);
