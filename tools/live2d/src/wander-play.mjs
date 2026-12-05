@@ -1418,7 +1418,7 @@ if(config)try{
   orienteerUI?.pause();parcelUI?.pause();tofuUI?.pause();stopMetroGlance();stopDrive();cancelHands(true);
   if(!runtime.command('player',{type:'move',node:place.id,requireClear:true}))return false;
   showRoutes(false);
-  guidedRoute={place,point,last:runtime.snapshot().player,progress:performance.now(),preview:runtime.routePreview('player',place.id)};
+  guidedRoute={place,point,last:runtime.snapshot().player,progress:performance.now()};
   routeText.textContent='前往'+place.name;routeToast.hidden=false;cancelRoute.hidden=false;
   return true;
  }
@@ -1779,7 +1779,8 @@ if(config)try{
   openMap:home=>atlas.open(home?'river_hut_reader':undefined),
   prepare(){closeStreetDialogue();gameMenu?.close();orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);}
  });
- const minimap=mountMiniMap(document,{layout:config.layout,places:mappedPlaces,open:id=>atlas.open(id),dock:hud.dock});
+ const minimap=mountMiniMap(document,{layout:config.layout,places:mappedPlaces,open:id=>atlas.open(id),dock:hud.dock,
+  remainingRoute:id=>runtime.routePreview('player',id)});
  const jar=$('#hideHud'),potionMenu=$('#potionMenu');
  let jarTimer=null,jarHeld=false;
  function showPotions(show){
@@ -1980,7 +1981,7 @@ if(config)try{
    roamTurn=null;stopRoam.hidden=true;
   }
   guidanceStatus(snap.player);
-  minimap.refresh(snap.player,guidedRoute?.place.id,guidedRoute?.preview);
+  minimap.refresh(snap.player,guidedRoute?.place.id);
   if(status.loaded.length)hud.ready();
   if(stage!==lastStage){lastStage=stage;runtime.firstLanterns(stage);try{localStorage.setItem(key,String(stage));}catch{}}
   const part=story.inspect(snap,stage);

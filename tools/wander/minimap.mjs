@@ -25,7 +25,7 @@ export function mapPoint(player,point,w,h){
  const scale=Math.min(w,h)/(2*RADIUS);
  return [w/2+(point.x-player.x)*scale,h/2+(point.z-player.z)*scale];
 }
-export function mountMiniMap(doc,{layout,places,open,dock,panel='routeAtlas'}){
+export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,panel='routeAtlas'}){
  const host=dock;
  if(!host||!places.length)return {refresh(){}};
  const create=(tag,parent,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;parent.append(n);return n;};
@@ -39,8 +39,8 @@ export function mountMiniMap(doc,{layout,places,open,dock,panel='routeAtlas'}){
  const nodes=new Map(layout.nodes.map(node=>[node.id,node]));
  const roads=layout.edges.map(([a,b])=>[nodes.get(a),nodes.get(b)]).filter(([a,b])=>a&&b);
  const ctx=canvas.getContext('2d');
- let previous=null,near=null,seenW=0,seenH=0;
- map.onclick=()=>open(near?.id);
+ let previous=null,near=null,routeTarget=null,seenW=0,seenH=0;
+ map.onclick=()=>open(places.find(p=>p.id===routeTarget)?.id??near?.id);
  const css=create('style',doc.head);
  css.textContent=`
  #miniMap{pointer-events:auto}
@@ -52,8 +52,9 @@ export function mountMiniMap(doc,{layout,places,open,dock,panel='routeAtlas'}){
  #atlasMarkers .atlas-pin.map-home-pin::before{content:'⌂';transform:none;display:grid;place-items:center;width:21px;height:21px;border-radius:5px;background:#6a4b31;color:#ffecc2;font-weight:700;border-color:#ffe6ab}
  #atlasMarkers .atlas-pin[data-map-label]::after{content:attr(data-map-label);position:absolute;top:31px;left:50%;transform:translateX(-50%);font-size:10px;line-height:1.2;white-space:nowrap;padding:2px 4px;border-radius:4px;background:#161c2be0;color:#fff0d3;pointer-events:none}
  `;
- return {refresh(player,target,preview){
+ return {refresh(player,target){
   if(!player||!ctx)return;
+  routeTarget=target&&player.target===target?target:null;
   const clean=doc.getElementById('chrome')?.classList.contains('clean');
   if(clean)return;
   if(mini.hidden)mini.hidden=false;
@@ -61,10 +62,10 @@ export function mountMiniMap(doc,{layout,places,open,dock,panel='routeAtlas'}){
   if(label.textContent!==loc.name)label.textContent=loc.name;
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
-  if(previous&&seenW===w&&seenH===h&&target===previous.target&&
+  if(previous&&seenW===w&&seenH===h&&routeTarget===previous.target&&
     Math.hypot(player.x-previous.x,player.z-previous.z)<.42&&Math.abs(player.y-previous.y)<.35&&
     Math.abs((player.yaw??0)-previous.yaw)<.18)return;
-  previous={x:player.x,y:player.y,z:player.z,yaw:player.yaw??0,target};seenW=w;seenH=h;
+  previous={x:player.x,y:player.y,z:player.z,yaw:player.yaw??0,target:routeTarget};seenW=w;seenH=h;
   const dpr=Math.min(1.5,globalThis.devicePixelRatio||1);
   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
@@ -80,6 +81,9 @@ export function mountMiniMap(doc,{layout,places,open,dock,panel='routeAtlas'}){
    ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));
   }
   ctx.stroke();
+  // Read just the remaining waypoints, only when the small canvas redraws.
+  // A route saved at departure would keep drawing the streets already walked.
+  const preview=routeTarget?remainingRoute?.(routeTarget):null;
   if(preview?.length>1){
    ctx.strokeStyle='#ffd590';ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(...xy(preview[0]));
    for(const p of preview.slice(1))ctx.lineTo(...xy(p));
