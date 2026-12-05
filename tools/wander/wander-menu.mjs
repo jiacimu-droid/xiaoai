@@ -35,6 +35,11 @@ export function mountWanderMenu(doc,{runtime,voice,prefs,prepare,closeMenu,clean
   wardrobe.setAttribute('aria-haspopup','dialog');wardrobe.setAttribute('aria-controls','wanderWardrobe');
   wardrobe.onclick=()=>{shell.close();outfits.open(prepare);};
  }
+ const display=globalThis.WanderDisplayNative;
+ if(display?.postMessage){
+  const appearance=btn(addGroup('资源与角色'),'切换角色外观或本地地图');
+  appearance.onclick=()=>{shell.close();display.postMessage('appearance');};
+ }
  const controls=addGroup('操作','左手摇杆移动，右手拖动转镜头，双指可缩放。');
  controls.append(q('routes').querySelector('[data-role="player"]').parentElement,q('follow'),q('zoomIn'),q('zoomOut'));
  q('follow').addEventListener('click',()=>shell.close(),{capture:true});

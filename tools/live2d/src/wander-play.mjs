@@ -1,3 +1,4 @@
+import {atlasPlaces,mountRouteAtlas} from '../../wander/route-atlas.mjs';
 import {homeSofaLayout,mountHomeSofa} from '../../wander/home-sofa.mjs';
 import {MAP_HOME,mountMiniMap} from '../../wander/minimap.mjs';
 import {mountWanderMenu,readWanderPrefs,WANDER_PREFS} from '../../wander/wander-menu.mjs';
@@ -1217,7 +1218,7 @@ if(config)try{
  function applyDrive(){
   let x=analog.x,z=analog.z;for(const [dx,dz] of keys.values()){x+=dx;z+=dz;}
   const active=Math.hypot(x,z)>.01;
-  if(active&&!manual){recordUI?.clearInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
+  if(active&&!manual){cancelMapRoute();recordUI?.clearInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
  }
@@ -1387,7 +1388,6 @@ if(config)try{
 
  const routes=$('#routes'),toggle=$('#routesToggle');
  function showRoutes(show){routes.hidden=!show;toggle.setAttribute('aria-expanded',String(show));}
- toggle.onclick=()=>{orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(routes.hidden);};
  const houseUI=config.layout.riverHome?mountHomeRoom(document,{
   runtime,notice:roleNotice,
   pause(){parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();streetUI?.pause();},
@@ -1658,32 +1658,47 @@ if(config)try{
  }});
  explore.onclick=()=>{orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);activityBoard.open();};
  $('#hideHud').onclick=()=>{stopDrive();showRoutes(false);$('#chrome').classList.add('clean');runtime.mark(null);$('#restore').hidden=false;$('#restore').focus();};
- const mapPlaces=[[MAP_HOME,'家 · 河畔小屋'],['river_lounge_rug','家 · 临水客厅'],['s5','西街灯'],['n7','老街中央'],['n9','东街灯'],['n12','鸟居'],
-   ['tea_street','茶间'],['river_view','河畔步道'],['metro_mouth','地铁西口'],['newstreet_0','银灯街口']]
-  .flatMap(([id,name])=>nodes.has(id)?[{id,name,point:nodes.get(id)}]:[]);
- const mapPane=document.createElement('dialog');mapPane.id='xiaoWanderMap';mapPane.setAttribute('aria-label','街区地图');
- const mapHead=document.createElement('h2');mapHead.textContent='街区地图';mapPane.append(mapHead);
- const mapNote=document.createElement('p');mapNote.setAttribute('role','status');
- const picks=[];
- for(const place of mapPlaces){
-  const b=document.createElement('button');b.type='button';b.textContent=place.name;mapPane.append(b);picks.push([place,b]);
-  b.onclick=()=>{
-   cancelHands(true);stopMetroGlance();stopDrive();
-   if(runtime.command('player',{type:'move',node:place.id,requireClear:true})){mapPane.close();roleNotice('正在前往'+place.name);}
-   else mapNote.textContent='暂时找不到通往'+place.name+'的路线。';
-  };
+ const mapPlaces=atlasPlaces(config.layout,config.residentPlan??[]);
+ const routeLine=document.createElement('p');routeLine.id='xiaoRouteNotice';routeLine.hidden=true;routeLine.setAttribute('role','status');
+ const routeWords=document.createElement('span'),cancelMap=document.createElement('button');
+ cancelMap.type='button';cancelMap.textContent='停止';routeLine.append(routeWords,cancelMap);$('#chromeContent').append(routeLine);
+ let mapRoute=null;
+ function cancelMapRoute(){
+  if(!mapRoute)return;
+  if(runtime.snapshot().player.target===mapRoute.id)runtime.command('player',{type:'halt'});
+  mapRoute=null;routeLine.hidden=true;
  }
- const dismissMap=document.createElement('button');dismissMap.type='button';dismissMap.textContent='返回街景';dismissMap.onclick=()=>mapPane.close();
- mapPane.append(mapNote,dismissMap);document.body.append(mapPane);
- function openMap(id){
-  if(mapPane.open||document.querySelector('dialog[open]'))return;
-  showRoutes(false);stopDrive();mapNote.textContent='';
-  mapPane.showModal();picks.find(([place])=>place.id===id)?.[1].focus();
+ cancelMap.onclick=cancelMapRoute;
+ function mapRouteStatus(player){
+  if(!mapRoute)return;
+  if(player.target===mapRoute.id){
+   if(Math.hypot(player.x-mapRoute.x,player.z-mapRoute.z)>.10){
+    mapRoute.x=player.x;mapRoute.z=player.z;mapRoute.since=performance.now();
+   }else if(performance.now()-mapRoute.since>6200){cancelMapRoute();roleNotice('路被挡住了，已停止导航。');}
+   return;
+  }
+  if(!player.target&&Math.hypot(player.x-mapRoute.point.x,player.z-mapRoute.point.z)<.38){
+   routeWords.textContent='已到达 · '+mapRoute.name;cancelMap.hidden=true;
+   saveStandingCheckpoint(runtime.status(),true);
+   mapRoute=null;setTimeout(()=>{if(!mapRoute)routeLine.hidden=true;},2800);
+  }else{mapRoute=null;routeLine.hidden=true;}
  }
+ function atlasGuide(place){
+  if(actor!=='player')document.querySelector('[data-role="player"]').click();
+  parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();cancelHands(true);stopMetroGlance();stopDrive();
+  if(!runtime.command('player',{type:'move',node:place.id,requireClear:true}))return false;
+  const p=runtime.snapshot().player;mapRoute={...place,x:p.x,z:p.z,since:performance.now(),preview:runtime.routePreview('player',place.id)};
+  routeWords.textContent='前往'+place.name;cancelMap.hidden=false;routeLine.hidden=false;return true;
+ }
+ const atlas=mountRouteAtlas(document,{layout:config.layout,places:mapPlaces,runtime,walk:atlasGuide,
+  prepare(mode){orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(mode==='controls');}
+ });
+ const openMap=id=>atlas.open(id);
+ toggle.setAttribute('aria-controls','routeAtlas');toggle.setAttribute('aria-haspopup','dialog');toggle.onclick=()=>openMap();
  const hud=mountClearHud(document,{talk:talkPartner,activities:explore,openActivities:()=>activityBoard.open(),
   openMap:home=>openMap(home?MAP_HOME:undefined),prepare(){orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);}
  });
- const minimap=mountMiniMap(document,{layout:config.layout,places:mapPlaces,open:openMap,dock:hud.dock,panel:mapPane.id});
+ const minimap=mountMiniMap(document,{layout:config.layout,places:mapPlaces,open:openMap,dock:hud.dock});
  $('.top').classList.add('wander-compact');
  let wanderPrefs=readWanderPrefs(null);
  try{wanderPrefs=readWanderPrefs(localStorage.getItem(WANDER_PREFS));}catch{}
@@ -1701,7 +1716,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!e.repeat&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!placement.open&&!residentUI?.dialog.open&&!conversations?.isOpen&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){portraitEpoch++;recordUI?.pause();mealUI?.cancel();meetupUI?.cancel();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();conversations?.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){portraitEpoch++;cancelMapRoute();recordUI?.pause();mealUI?.cancel();meetupUI?.cancel();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();conversations?.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;}});
  southUI=mountSouthStreet({plan:southPlan(config),runtime,read,unlocked:()=>eastRecord.done,select,native,session,voice,roleNotice,
   beforeWalk(){stopDrive();cancelHands(true);runtime.inspectEast();stopMetroGlance();},
   hideRoutes:()=>showRoutes(false),openBook(){showBook('story');}});
@@ -1751,7 +1766,8 @@ if(config)try{
   }else if(roamTurn?.follow&&snap.companionMode!=='follow'){
    roamTurn=null;stopRoam.hidden=true;
   }
-  minimap.refresh(snap.player,snap.player.target);
+  mapRouteStatus(snap.player);
+  minimap.refresh(snap.player,mapRoute?.id,mapRoute?.preview);
   freeRoam.hidden=!select.value;
   freeRoam.disabled=!canRoam(status)||awaiting||!!roamTurn||snap.companion.moving||!!snap.companion.target;
   if(stage!==lastStage){lastStage=stage;runtime.firstLanterns(stage);try{localStorage.setItem(key,String(stage));}catch{}}

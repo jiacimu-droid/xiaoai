@@ -1,3 +1,4 @@
+import {frameBudget} from './frame-budget.mjs';
 import {memoirFrameGate} from './memoir-frame.mjs';
 import {REHEARSAL,createRehearsal,inRehearsal,rehearsalMode,rehearsalReady} from './street-rehearsal.mjs';
 import {buildRehearsal} from './street-rehearsal-scene.mjs';
@@ -51,11 +52,12 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     extraPermit:(x,z)=>!manifest.layout.bedroom||(!cabinFurnitureBlocks(bedroom.cabinet,x,z)&&!decor.blocks(x,z)),
   });
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:"low-power"});
-  renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio||1,1.5));
+  const memory=globalThis.navigator?.deviceMemory??4;
+  const cadence=frameBudget({weak:memory<=3});
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure=tone.exposure;
-  const shadows=(globalThis.navigator?.deviceMemory??4)>2;
+  const shadows=memory>2;
   renderer.shadowMap.enabled=shadows;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
@@ -433,15 +435,21 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   let photoTask=null,fastPhoto=true;
   function resize(){
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
-    camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);
+    camera.aspect=w/h;camera.updateProjectionMatrix();
+    const scale=cadence.size(w,h,globalThis.devicePixelRatio||1);
+    if(renderer.getPixelRatio()!==scale)renderer.setPixelRatio(scale);
+    renderer.setSize(w,h,false);
   }
   function loop(t){
     if(closed||paused||contextLost||renderer.getContext().isContextLost())return;
     // Do not queue new GPU draws in front of the photograph's readback.
     // DOM/UI still paints, and we do not fast-forward physics afterwards.
-    if(photoTask?.pendingGPU){last=t;raf=requestAnimationFrame(loop);return;}
+    if(photoTask?.pendingGPU){cadence.reset();last=t;raf=requestAnimationFrame(loop);return;}
     const overlay=reader.frame(t,book?.open===true&&book.classList.contains('winterMemoir'));
-    if(overlay.reading?overlay.draw:overlay.changed||last===0||t-last>=1000/30-1){
+    if(overlay.changed)cadence.reset();
+    const decision=overlay.reading?overlay:cadence.frame(t);
+    if(decision.changed&&!overlay.reading)renderer.setPixelRatio(decision.scale);
+    if(decision.draw){
       const dt=last===0?0:(t-last)/1000;
       updateLight(dt);
       if(residents){
@@ -542,7 +550,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(photoTask===task)photoTask=null;
     });
   }
-  function stop(){cancelAnimationFrame(raf);last=0;reader.reset();}
+  function stop(){cancelAnimationFrame(raf);last=0;reader.reset();cadence.reset();}
   function setPaused(value){
     if(closed)return;paused=!!value;if(paused){rain?.suspend();stopRiverJog();residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
@@ -580,7 +588,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command,greetResident(id){
+    return {command,setFramePreference(mode){cadence.setPreference(mode);},greetResident(id){
       return !closed&&!paused&&!recovering&&!contextLost&&!document.hidden&&
         (residents?.greet(id,world.snapshot().player)??false);
     },beginRehearsal,stopRehearsal,canSaveRehearsal,setRehearsalMode(mode){rehearsalPlan=mode;},
@@ -598,7 +606,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       const keep=curtainLens;
       if(!setBedroom(record))return false;
       if(keep){curtainLens=true;curtainUntil=performance.now()+1600;}return true;
-    },lostAction,lostCount:n=>{lostLens=false;return lostRoom.set(n);},swatchPreview:view.swatchPreview,captureSwatch(side){return takePhoto(view.swatchFrame(side));},setUniformColor:view.setUniformColor,wardrobePreview:view.wardrobePreview,turnWardrobe:view.turnWardrobe,playerHairStyles:view.playerHairStyles,setPlayerHair:view.setPlayerHair,playerOutfits:view.playerOutfits,setPlayerOutfit:view.setPlayerOutfit,routeMeters:world.routeMeters,followCourseCompanion:view.followCourseCompanion,setCompanionConversation:view.setCompanionConversation,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,beginHomeSofa(){
+    },lostAction,lostCount:n=>{lostLens=false;return lostRoom.set(n);},swatchPreview:view.swatchPreview,captureSwatch(side){return takePhoto(view.swatchFrame(side));},setUniformColor:view.setUniformColor,wardrobePreview:view.wardrobePreview,turnWardrobe:view.turnWardrobe,playerHairStyles:view.playerHairStyles,setPlayerHair:view.setPlayerHair,playerOutfits:view.playerOutfits,setPlayerOutfit:view.setPlayerOutfit,routeMeters:world.routeMeters,routePreview:world.routePreview,followCourseCompanion:view.followCourseCompanion,setCompanionConversation:view.setCompanionConversation,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,beginHomeSofa(){
       return !closed&&!paused&&!contextLost&&!recovering&&!!bedroomScene&&world.teaSeatStatus().kind==='idle'&&
         !rest.busy('player')&&!rest.busy('companion')&&view.beginHomeSofa();
     },beginRiverBench(){

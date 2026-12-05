@@ -396,6 +396,13 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     const clear=find(stationary);
     return clear??(stationary&&(!requireClear||canYield)?find(false):null);
   }
+  function routePreview(role,dest){
+    const actor=actors[role];
+    if(!actor)return null;
+    const plan=actor?.route.at(-1)===dest?actor.route:planRoute(role,dest,true);
+    if(plan===null)return null;
+    return [actor,...plan.map(routePoint)].map(({x,y,z})=>({x,y,z}));
+  }
   function routeMeters(role,dest){
     const plan=planRoute(role,dest,true);
     if(plan===null)return null;
@@ -624,5 +631,5 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
-  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,tick,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
+  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,routePreview,tick,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
 }

@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.webkit.WebResourceRequest;
@@ -12,6 +14,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.FrameLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Spinner;
@@ -45,7 +49,7 @@ public final class PrivateWanderActivity extends Activity {
     private TextView description;
     private Button picker;
     private Button playLocal, playBundled;
-    private boolean preparingBundle, importing;
+    private boolean preparingBundle, importing, transitioning;
     private boolean busy(){return preparingBundle||importing;}
 
     @Override public void onCreate(Bundle state) {
@@ -61,8 +65,9 @@ public final class PrivateWanderActivity extends Activity {
         }catch(IOException absent){bundleEmbedded=false;}
         bundledReady=bundled.canPlay();localReady=local.canPlay();
         showPicker();
-        if(bundleEmbedded) prepareBundle(state==null);
+        if(bundleEmbedded){showLoading();prepareBundle(true);}
         else if(avatarsEmbedded&&!avatarsReady) prepareAvatarsOnly();
+        else if(bundledReady||localReady) openGame(bundledReady?bundled:local);
     }
 
     // Keep a locally imported valid roster across ordinary updates. A bundled
@@ -106,8 +111,11 @@ public final class PrivateWanderActivity extends Activity {
                 if(isFinishing()||isDestroyed())return;
                 preparingBundle=false;bundleFailed=!ready;bundledReady=retained;avatarsReady=installedAvatars;
                 refreshAvatarOptions();refreshControls();
-                if(ready&&enter&&!importing&&!avatarsReady&& !avatarsEmbedded){openGame(bundled);return;}
+                if(enter&&!importing&&(bundledReady||localReady)){
+                    openGame(bundledReady?bundled:local);return;
+                }
                 if(importing)return;
+                if(enter)showPicker();
                 description.setText(ready?"内置街区已准备好。":retained
                     ?"这次的内置素材没有更新成功。可以继续玩本机保留的版本，纪念册不受影响。"
                     :"内置素材没有解包成功。请先留出一些手机存储，再点「重新准备内置素材」。纪念册不会被清除。");
@@ -275,7 +283,7 @@ public final class PrivateWanderActivity extends Activity {
     }
 
     private void openGame(WanderPackStore selected) {
-        if(busy()||web!=null)return;
+        if(busy()||web!=null||transitioning)return;
         if(!selected.canPlay()){
             if(selected==bundled){bundledReady=false;refreshControls();if(bundleEmbedded)prepareBundle(true);}
             else {localReady=false;refreshControls();description.setText("本地地图文件不完整，纪念册没有被清除。");}
@@ -294,7 +302,7 @@ public final class PrivateWanderActivity extends Activity {
                 JSONObject manifest=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
                 override=WanderAvatarStore.select(manifest,player,companion).toString().getBytes(StandardCharsets.UTF_8);
             }catch(Exception bad){
-                description.setText("无法应用人物选择，原地图仍保留。请改回原有形象再试。");return;
+                showPicker();description.setText("无法应用人物选择，原地图仍保留。请改回原有形象再试。");return;
             }
         }
         final byte[] manifestOverride=override;
@@ -332,12 +340,57 @@ public final class PrivateWanderActivity extends Activity {
                     });}catch(Exception ignored){}
                 });
         }
-        setContentView(web);
+        if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)){
+            androidx.webkit.WebViewCompat.addWebMessageListener(web,"WanderDisplayNative",Collections.singleton(ORIGIN),
+                (view,msg,origin,main,reply)->{
+                    if(main&&view==web&&"https".equals(origin.getScheme())&&"appassets.androidplatform.net".equals(origin.getHost())&&
+                        (origin.getPort()==-1||origin.getPort()==443)&&"appearance".equals(msg.getData()))leaveGame(true);
+                });
+        }
+        FrameLayout container=new FrameLayout(this);
+        container.addView(web,new FrameLayout.LayoutParams(-1,-1));
+        Button exit=new Button(this);
+        exit.setAllCaps(false);exit.setText("退出游戏");exit.setTextColor(Color.WHITE);exit.setTextSize(12);
+        exit.setPadding(dp(10),0,dp(10),0);
+        GradientDrawable border=new GradientDrawable();
+        border.setColor(0xEE222222);border.setCornerRadius(dp(9));border.setStroke(dp(1),0x66FFFFFF);
+        exit.setBackground(border);exit.setOnClickListener(v->leaveGame(false));
+        FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(dp(84),dp(44),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        params.topMargin=dp(6);container.addView(exit,params);
+        setContentView(container);
         web.loadUrl(START);
     }
 
     @Override protected void onPause(){ if(rolePort!=null)rolePort.setForeground(false); if(web!=null)web.onPause(); super.onPause(); }
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();if(rolePort!=null)rolePort.setForeground(true);}
-    @Override public void onBackPressed(){if(web!=null)showPicker();else super.onBackPressed();}
+    private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    private void showLoading(){
+        LinearLayout shell=new LinearLayout(this);
+        shell.setGravity(Gravity.CENTER);shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(Color.WHITE);shell.addView(new ProgressBar(this));
+        TextView text=new TextView(this);text.setTextColor(Color.DKGRAY);text.setPadding(0,dp(12),0,dp(12));
+        text.setText("正在进入与你漫游…");shell.addView(text);
+        Button close=new Button(this);close.setText("返回游戏大厅");close.setOnClickListener(v->leaveGame(false));
+        shell.addView(close);setContentView(shell);
+    }
+    private void leaveGame(boolean appearance){
+        if(transitioning||isFinishing()||isDestroyed())return;
+        final WebView current=web;
+        if(current==null){if(!appearance)finish();return;}
+        transitioning=true;
+        final Runnable done=()->{
+            if(!transitioning)return;
+            transitioning=false;
+            if(isFinishing()||isDestroyed())return;
+            if(appearance)showPicker();else finish();
+        };
+        current.postDelayed(done,400);
+        try{
+            current.evaluateJavascript("window.dispatchEvent(new Event('pagehide'))",result->{
+                current.removeCallbacks(done);done.run();
+            });
+        }catch(RuntimeException ignored){done.run();}
+    }
+    @Override public void onBackPressed(){leaveGame(false);}
     @Override protected void onDestroy(){closeRolePort();destroyWeb();super.onDestroy();}
 }

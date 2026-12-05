@@ -1,0 +1,203 @@
+import {createWalkSurface} from './world-core.mjs';
+import {orbitGestures} from './orbit-gestures.mjs';
+import {MAP_HOME,miniMapLocation} from './minimap.mjs';
+import {EAST_AVENUE} from './east-avenue.mjs';
+import {SHOP} from './corner-shop.mjs';
+import {RECORD} from './record-shop.mjs';
+import {HOME} from './home-room.mjs';
+import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
+
+const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+const initialYaw=-.16,initialPitch=.63;
+const streetStops=[
+ ['s5','西街灯','老街西侧第一盏灯。可以从这里开始找信纸。'],
+ ['n9','东街灯','街的另一头。站近街灯就能照亮路面。'],
+ ['n7','老街中央','两盏街灯之间的主街，沿街可以遇到这边的居民。'],
+ ['n12','旧鸟居','老街东端的鸟居，可以在这里把首段故事收入纪念册。'],
+ ['tea_street','西边茶间','木门后有茶桌和相框。可以坐下，和同伴喝杯热茶。'],
+ ['river_view','河畔步道','沿河往前走，尽头是能看水的观景台。'],
+ [MAP_HOME,'家 · 河畔小屋','你们在这条街的家。可以歇脚、点灯，把买到的东西摆上书桌。'],
+ [BEDROOM.points.player.id,'家 · 卧室','走进小屋的卧室；两张床可分别休息。'],
+ [HOME_LOUNGE.points.rug.id,'家 · 临水客厅','从旧客厅经过卧室，进门就是看得见河的宽客厅。'],
+ [RECORD.points.foyer.id,'河畔唱片铺','沿河步行到店门，从门口走进去。'],
+ [SHOP.points.inside.id,'街角食品饮品店','银灯街里的小店，进门可以挑饭团或一起补货。'],
+ ['newstreet_0','银灯街口','从老街走进新街，街角有贩卖机和老屋信箱。'],
+ ['vending_wait','街角贩卖机','银灯街转角，可以买饮料、歇一会儿。'],
+ ['mail_front','老屋信箱','可以把街灯合影和一句话封在这里。'],
+ ['next_street_15','灯下路口','新街尽头的长路，适合一起散步。'],
+ ['metro_mouth','地铁西口','站外有黄色出口牌，可以看到不同出口的导视。'],
+ ['arcade_entry','东广场街机房','东广场的两台街机。认完广场上的街牌就能进店。'],
+ [EAST_AVENUE.id,EAST_AVENUE.label,'从地铁东口出来，沿广场北边的长街走到街尾，可以从另一侧绕回。'],
+ ['south_rear_court','南街后巷','绕到灯町背面，一条更安静的旧街。'],
+];
+export function atlasPlaces(layout,residents=[]){
+ const nodes=new Map(layout.nodes.map(n=>[n.id,n]));
+ const destinations=Array.isArray(layout.destinations)?layout.destinations.filter(d=>typeof d?.label==='string'&&d.label.trim().length&&d.label.trim().length<=12):[];
+ const seen=new Set();
+ return [...streetStops,...destinations.map(d=>[d.id,d.label.trim(),'沿街步行到这个地点。']),
+  ...residents.map(r=>[r.meet.id,r.name,'通常能在'+r.area+'遇见这位街坊。',true])]
+  .filter(([id])=>nodes.has(id)&&!seen.has(id)&&seen.add(id))
+  .map(([id,name,description,resident=false])=>({id,name,description,resident,point:nodes.get(id)}));
+}
+export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
+ const dialog=doc.getElementById('routeAtlas'),plot=doc.getElementById('atlasPlot');
+ const canvas=doc.getElementById('atlasDrawing'),map=doc.getElementById('atlasMarkers');
+ const list=doc.getElementById('atlasPlaces'),name=doc.getElementById('atlasPlaceName');
+ const description=doc.getElementById('atlasDescription'),distance=doc.getElementById('atlasDistance');
+ const go=doc.getElementById('atlasGo'),ctx=canvas.getContext('2d');
+ const byNode=new Map(layout.nodes.map(n=>[n.id,n]));
+ const roads=layout.edges.map(([a,b])=>[byNode.get(a),byNode.get(b)]);
+ const keySpots=new Set([MAP_HOME,HOME_LOUNGE.points.rug.id,'n7','n12','river_view',RECORD.points.foyer.id,SHOP.points.inside.id,'metro_mouth','arcade_entry','south_rear_court',EAST_AVENUE.id]);
+ const bounds=layout.nodes.reduce((b,n)=>({
+  west:Math.min(b.west,n.x),east:Math.max(b.east,n.x),south:Math.min(b.south,n.z),north:Math.max(b.north,n.z),
+ }),{west:Infinity,east:-Infinity,south:Infinity,north:-Infinity});
+ const surface=createWalkSurface(layout.terrain),ground=[];
+ const buildings=[
+  [layout.riverHome,HOME,HOME.floor,HOME.ceiling+.7],
+  [layout.bedroom,BEDROOM,HOME.floor,HOME.ceiling+.7],
+  [layout.riverHomeLounge,HOME_LOUNGE,HOME.floor,3.10],
+  [layout.cornerShop,SHOP,SHOP.floor,2.42],
+  [layout.recordShop,RECORD,RECORD.floor,RECORD.ceiling],
+ ].filter(([built])=>built).map(([,box,floor,height])=>({box,floor,height}));
+ const currentPosition=doc.createElement('span');
+ const legend=plot.querySelector('.atlasLegend');
+ if(legend){legend.replaceChildren(doc.createElement('i'),currentPosition);}
+ let current=places[0],zoom=1,yaw=initialYaw,pitch=initialPitch,center=null,preview=null,player=null,frame=0;
+ for(const [a,b] of roads){
+  const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
+  if(length<1.1)continue;
+  for(let step=.6;step<length;step+=1.8){
+   const t=step/length;
+   for(const side of [-3.2,-1.5,1.5,3.2]){
+    const x=a.x+dx*t-dz*side/length,z=a.z+dz*t+dx*side/length;
+    if(surface.allowed(x,z))ground.push({x,z,y:surface.heightAt(x,z)??a.y,color:'#aabbd4'});
+   }
+  }
+ }
+ if(layout.riverWalk)for(let x=-38;x<=-24;x+=2)for(let z=12;z<=56;z+=2)
+  ground.push({x,z,y:-.88,color:'#638fc4'});
+ function schedule(){
+  if(!frame&&dialog.open)frame=requestAnimationFrame(()=>{frame=0;draw();});
+ }
+ function draw(){
+  const w=plot.clientWidth,h=plot.clientHeight;
+  if(!w||!h||!ctx)return;
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const focus=center??{x:(bounds.west+bounds.east)/2,z:(bounds.south+bounds.north)/2};
+  const east=bounds.east-bounds.west,north=bounds.north-bounds.south;
+  const scale=Math.min((w-70)/Math.max(1,Math.abs(cy)*east+Math.abs(sy)*north),
+   (h-54)/Math.max(1,(Math.abs(sy)*east+Math.abs(cy)*north)*sp))*zoom;
+  const xy=p=>{
+   const x=p.x-focus.x,z=p.z-focus.z,depth=z*cy-x*sy;
+   const perspective=1+depth/(Math.max(180,east+north)*2.8);
+   return [w/2+(x*cy+z*sy)*scale*perspective,h/2+(depth*sp-p.y*cp*1.7)*scale*perspective];
+  };
+  const dpi=Math.min(window.devicePixelRatio||1,2);
+  if(canvas.width!==Math.round(w*dpi)||canvas.height!==Math.round(h*dpi)){
+   canvas.width=Math.round(w*dpi);canvas.height=Math.round(h*dpi);
+  }
+  ctx.setTransform(dpi,0,0,dpi,0,0);ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='#acbdde26';
+  for(let y=10;y<h;y+=13)for(let x=10;x<w;x+=13)ctx.fillRect(x,y,1,1);
+  for(const p of ground){
+   const [x,y]=xy(p);
+   if(x<0||x>w||y<0||y>h)continue;
+   ctx.fillStyle=p.color;ctx.globalAlpha=p.color==='#638fc4'?.58:.37;
+   ctx.fillRect(x,y,1.5,1.5);
+  }
+  ctx.globalAlpha=1;
+  ctx.strokeStyle='#aab8d083';ctx.lineWidth=1.15;ctx.beginPath();
+  for(const [a,b] of roads){
+   const p=xy(a),q=xy(b);ctx.moveTo(...p);ctx.lineTo(...q);
+  }
+  ctx.stroke();
+  for(const {box,floor,height} of buildings){
+   const corners=[[box.west,box.south],[box.east,box.south],[box.east,box.north],[box.west,box.north]];
+   const roof=corners.map(([x,z])=>xy({x,z,y:floor+height}));
+   ctx.fillStyle='#71668245';ctx.strokeStyle='#d8c7dc85';ctx.lineWidth=1;ctx.beginPath();
+   ctx.moveTo(...roof[0]);for(const p of roof.slice(1))ctx.lineTo(...p);
+   ctx.closePath();ctx.fill();ctx.stroke();
+   ctx.beginPath();
+   corners.forEach(([x,z],i)=>{ctx.moveTo(...xy({x,z,y:floor}));ctx.lineTo(...roof[i]);});
+   ctx.stroke();
+  }
+  if(preview?.length>1){
+   ctx.strokeStyle='#f5c1d4';ctx.lineWidth=2.6;ctx.lineJoin='round';ctx.beginPath();
+   ctx.moveTo(...xy(preview[0]));for(const p of preview.slice(1))ctx.lineTo(...xy(p));
+   ctx.stroke();
+  }
+  if(player){
+   ctx.fillStyle='#81d3d5';ctx.beginPath();ctx.arc(...xy(player),4.5,0,Math.PI*2);ctx.fill();
+  }
+  const occupied=[];
+  for(const [place,button] of points.slice().sort(([a],[b])=>Number(b.id===MAP_HOME)-Number(a.id===MAP_HOME)||Number(b===current)-Number(a===current))){
+   const [gx,gy]=xy(place.point),[x,y]=xy({...place.point,y:place.point.y+2.4});
+   button.hidden=x<15||x>w-15||y<15||y>h-15||
+    (!keySpots.has(place.id)&&place!==current&&zoom===1);
+   button.style.left=x+'px';button.style.top=y+'px';
+   if(!button.hidden){
+    ctx.strokeStyle=place===current?'#f5c1d4b0':'#c0bbd277';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(gx,gy);ctx.lineTo(x,y);ctx.stroke();
+   }
+   if(!button.hidden&&y<h-31&&x>=30&&x<=w-30&&
+      (place.id===MAP_HOME||place===current||keySpots.has(place.id))&&
+      !occupied.some(([a,b])=>Math.abs(x-a)<58&&Math.abs(y-b)<28)){
+    button.dataset.mapLabel=place.id===MAP_HOME?'家':place.name;occupied.push([x,y]);
+   }else delete button.dataset.mapLabel;
+  }
+ }
+ function select(place){
+  if(!place)return;
+  current=place;player=runtime.snapshot().player;
+  currentPosition.textContent='当前位置：'+miniMapLocation(player,places).name;
+  preview=runtime.routePreview('player',place.id);
+  const meters=preview?.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-preview[i].x,p.y-preview[i].y,p.z-preview[i].z),0);
+  name.textContent=place.name;description.textContent=place.description;
+  distance.textContent=meters===undefined?'当前位置暂时走不通':meters<.4?'你就在这里':'步行约 '+Math.ceil(meters)+' 米';
+  go.disabled=meters===undefined||meters<.4;
+  for(const [item,button] of [...points,...tabs])button.setAttribute('aria-pressed',String(item===place));
+  if(zoom>1)center=place.point;
+  schedule();
+ }
+ function buttons(where,items,marker){
+  return items.map(place=>{
+   const button=doc.createElement('button');button.type='button';
+   if(marker){button.className='atlas-pin';button.setAttribute('aria-label',place.name+' · 地图标记');button.title=place.name;button.dataset.atlasNode=place.id;
+    if(place.id===MAP_HOME)button.classList.add('map-home-pin');}
+   else button.textContent=place.name;
+   button.onclick=()=>select(place);where.append(button);return [place,button];
+  });
+ }
+ const points=buttons(map,places,true),tabs=buttons(list,places,false);
+ function setZoom(value){zoom=clamp(value,1,3.5);center=zoom===1?null:current?.point;schedule();}
+ function reset(){yaw=initialYaw;pitch=initialPitch;zoom=1;center=null;schedule();}
+ function rotate(dx,dy){
+  yaw=(yaw+dx*.009)%(2*Math.PI);pitch=clamp(pitch+dy*.007,.28,1.30);schedule();
+ }
+ orbitGestures(plot,{rotate,zoom(factor){setZoom(zoom*factor);}});
+ plot.tabIndex=0;plot.setAttribute('aria-label','街区沙盘，拖动或用方向键旋转');
+ plot.addEventListener('keydown',event=>{
+  const angle={ArrowLeft:[-18,0],ArrowRight:[18,0],ArrowUp:[0,16],ArrowDown:[0,-16]}[event.key];
+  if(!angle||event.target!==plot)return;
+  event.preventDefault();rotate(...angle);
+ });
+ doc.getElementById('atlasReset').onclick=reset;
+ doc.getElementById('atlasZoomIn').onclick=()=>setZoom(zoom*1.45);
+ doc.getElementById('atlasZoomOut').onclick=()=>setZoom(zoom/1.45);
+ doc.getElementById('atlasClose').onclick=()=>dialog.close();
+ doc.getElementById('atlasControls').onclick=()=>{dialog.close();prepare('controls');};
+ plot.addEventListener('wheel',event=>{event.preventDefault();setZoom(zoom*(event.deltaY<0?1.2:1/1.2));},{passive:false});
+ new ResizeObserver(schedule).observe(plot);
+ go.onclick=()=>{
+  if(!current||go.disabled)return;
+  const result=walk(current);
+  if(result)dialog.close();
+  else distance.textContent='路线被挡住了，挪到宽一点的地方再试。';
+ };
+ return {dialog,open(id){
+  if(dialog.open||doc.querySelector('dialog[open]'))return;
+  prepare();dialog.showModal();
+  reset();
+  select(places.find(place=>place.id===id)??miniMapLocation(runtime.snapshot().player,places).place??current);
+ }};
+}

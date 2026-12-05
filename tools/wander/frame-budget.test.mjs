@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {frameBudget} from './frame-budget.mjs';
+import {MAP_HOME,mapPoint,miniMapLocation} from './minimap.mjs';
+import {HOME} from './home-room.mjs';
+
+test('capability headroom paints sixty slots on stable 60Hz and no more than 61 on 120Hz',()=>{
+ for(const hz of [60,90,120]){
+  let paints=0,request=frameBudget();request.size(760,352,2);
+  for(let i=0;i<hz;i++)paints+=Number(request.frame(i*1000/hz).draw);
+  assert(paints>=58&&paints<=61,{hz,paints});
+ }
+});
+test('sustained slow frames reduce 3D resolution with a floor; pause and resume do not pulse quality',()=>{
+ const b=frameBudget();const original=b.size(760,352,2);
+ let t=0,o;for(let i=0;i<260;i++)o=b.frame(t+=31);
+ assert(o.scale<original&&o.scale>=.74);assert.equal(o.goal,30);
+ const low=o.scale;b.reset();assert(b.frame(88890).draw);assert.equal(b.size(760,352,2),low);
+ for(let j=0;j<460;j++)o=b.frame(t=88890+j*1000/60);
+ assert.equal(o.goal,60);
+});
+test('weak rendering area and high-DPI buffers are bounded without changing map coordinates',()=>{
+ const weak=frameBudget({weak:true});
+ assert(weak.size(900,400,3.25)<=1.15);
+ assert.deepEqual(mapPoint({x:5,z:7},{x:5,z:7},120,75),[60,37.5]);
+ const [x,y]=mapPoint({x:0,z:0},{x:9,z:-5},120,75);assert(x>60&&y<37.5);
+});
+test('home is an actual interior and street locations are labeled without using resident names',()=>{
+ const home={name:'家 · 河畔小屋',id:MAP_HOME,point:HOME.points.player};
+ const resident={name:'小花',id:'r',point:{x:0,y:0,z:0},resident:true};
+ const street={name:'老街中央',id:'n7',point:{x:1,y:0,z:0}};
+ const places=[home,resident,street];
+ assert.equal(miniMapLocation(HOME.points.player,places).name,'家 · 河畔小屋');
+ assert.equal(miniMapLocation({x:0,y:0,z:0},places).place.id,'n7');
+ assert.equal(miniMapLocation({x:0,y:-30,z:0},places).name,'东京街区');
+});
+
+test('saved battery mode never promotes itself above thirty display slots',()=>{
+ const budget=frameBudget();budget.size(720,350,2);budget.setPreference('battery');
+ let paints=0;
+ for(let n=0;n<600;n++)paints+=Number(budget.frame(n*1000/60).draw);
+ assert(paints>=299&&paints<=301);
+ budget.setPreference('auto');
+ let fast=0;for(let n=600;n<660;n++)fast+=Number(budget.frame(n*1000/60).draw);
+ assert.equal(fast,60);
+});
