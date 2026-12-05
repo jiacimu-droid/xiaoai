@@ -103,3 +103,38 @@ test('shop handover keeps the names and assets tied to people, and old navigatio
  assert.deepEqual(map.nodes.find(n=>n.id==='town_resident_ximen'),{id:'town_resident_ximen',x:40,y:.14,z:1.5});
  assert.equal(map.nodes.filter(n=>n.id===merchant.meet.id).length,1);
 });
+
+test('a patrol invitation begins at the visible resident and dismissal resumes the same patrol point',async()=>{
+ const pt=(x,z)=>({x,y:.14,z,yaw:0,target:null,moving:false});
+ const home=pt(0,0),mid=pt(0,3),far=pt(0,7);
+ const site={id:'xiaohua',chunk:'center',url:'models/resident-xiaohua.glb',p:home,meet:{...mid,id:'meet'},yaw:0,patrol:[home,mid,far]};
+ const terrain={walkable:[[-12,12,-4,17]],obstacles:[[-.34,.34,-.34,.34],[-1,-.85,6.5,7.5]]};
+ const scene=new three.Scene(),body=new three.Group();
+ const mesh=new three.Mesh(new three.BoxGeometry(.5,1.6,.4),new three.MeshBasicMaterial());mesh.position.y=.8;body.add(mesh);
+ const idle=new three.AnimationClip('Idle',1,[new three.NumberKeyframeTrack('.rotation[x]',[0,1],[0,0])]);
+ const level=stageResidents({THREE:three,scene,loader:{loadAsync:async()=>({scene:body,animations:[idle]})},plan:[site],terrain});
+ const visible=['center'],step=(player,dt=.1)=>level.update(player,visible,dt,null);
+ step(pt(8,6));await new Promise(setImmediate);
+ for(let i=0;i<160;i++)step(pt(8,6));
+ let player=pt(1.4,7);step(player);
+ const anchor={...level.locations()[0].p};
+ assert.ok(anchor.z>6.8);
+ assert.equal(level.lead("xiaohua",pt(-1.4,7)),false,"proximity cannot start a walk through a physical barrier");
+ assert.equal(level.lead('xiaohua',player),true);
+ assert.equal(level.following(),'xiaohua');
+ assert.ok(Math.hypot(body.position.x-anchor.x,body.position.z-anchor.z)<.01,'no pop when inviting a resident on patrol');
+ assert.deepEqual(level.locations()[0].p,anchor);
+ step(player);assert.deepEqual(level.locations()[0].p,anchor);
+ for(let i=1;i<=20;i++){player=pt(1.4,7+i*.2);step(player);}
+ for(let i=0;i<46;i++)step(player);
+ const walked=level.locations()[0].p;
+ assert.ok(walked.z>8,'resident goes along the actual walk, not from the old spawn');
+ level.dismiss();
+ assert.equal(level.following(),null);
+ for(let i=0;i<100&&level.locations()[0].walking;i++)step(player);
+ assert.equal(level.locations()[0].walking,false);
+ assert.deepEqual(level.locations()[0].p,anchor);
+ for(let i=0;i<130;i++)step(pt(8,7));
+ assert.ok(level.locations()[0].p.z<anchor.z,'original patrol continues after returning');
+ level.dispose();
+});

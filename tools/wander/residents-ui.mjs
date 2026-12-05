@@ -132,7 +132,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   if(runtime.followingResident()===person.id){
    button('在这里道别',actions).onclick=()=>{
     if(nearby()?.id!==person.id)return;
-    runtime.dismissResident();dialog.close();notice(person.name+'沿来路回去了。');
+    runtime.dismissResident();dialog.close();notice(person.name+'正沿来路往回走。');
    };
   }else if(!bound&&mayFollow(person)){
    button('要不要一起走？',actions).onclick=()=>{
@@ -155,7 +155,8 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   actions.scrollTop=scroll;line.scrollTop=0;
  }
  function mayFollow(person){
-  return Object.hasOwn(WALKING_RESIDENTS,person.id)&&!runtime.followingResident()&&!nearby()?.roaming;
+  const here=nearby();
+  return here?.id===person.id&&!here.walking&&!runtime.followingResident()&&Object.hasOwn(WALKING_RESIDENTS,person.id);
  }
  function message(nearbyAllowed=false){
   const here=nearby(),person=dialog.open?active:nearbyAllowed?here:null;

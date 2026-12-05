@@ -184,7 +184,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
  const visible=()=>all.filter(s=>s.desired&&s.root?.visible).map(s=>s.r.id);
  const locations=()=>all.map(s=>{
   const now=s.walk?.read()??s.patrol?.read();
-  return now?{...s.r,p:now.position,yaw:now.yaw,roaming:true,moving:now.moved>0}:s.r;
+  return now?{...s.r,p:now.position,yaw:now.yaw,roaming:true,walking:!!s.walk,moving:now.moved>0}:s.r;
  });
  return {
   locations,
@@ -196,8 +196,12 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
    // This resident can leave their own standing footprint.
    const clear=createWalkSurface({...terrain,obstacles:terrain.obstacles.filter(o=>
     !(o[0]===p.x-.34&&o[1]===p.x+.34&&o[2]===p.z-.34&&o[3]===p.z+.34))});
-   if(!clear.clearLine(p,slot.r.meet))return false;
-   slot.gaze?.stop();slot.walk=residentWalk(slot.r,clear);outing=slot;return true;
+   // Start at the current patrol pose, not the resident's original stand.
+   // The suspended patrol resumes from this same point after walking back.
+   if(!clear.clearLine(here.p,player))return false;
+   slot.gaze?.stop();
+   slot.walk=residentWalk({...slot.r,p:here.p,yaw:here.yaw,meet:player},clear);
+   outing=slot;return true;
   },
   dismiss(){outing?.walk.dismiss();},
   update(player,loaded,dt,companion){
