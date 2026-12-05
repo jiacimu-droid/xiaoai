@@ -68,3 +68,45 @@ test('joystick travel reduces the walk or run clip rate, and full press restores
  step(world,1);
  assert(Math.abs(world.snapshot().player.gaitRate-1)<1e-9);
 });
+
+test('guidance turns a walkable corner before rejoining the surveyed map network',()=>{
+ const map={nodes:[point('start',1,1),point('bend',6,4),point('home',9,4),point('friend',9,6)],
+  edges:[['bend','home']],spawn:{player:'start',companion:'friend'},
+  terrain:{walkable:[[0,5,0,2],[3.4,5,1.3,5],[3.4,10,3.2,7]]}};
+ const world=createWanderWorld(map);
+ world.command('companion',{type:'wait'});
+ world.command('player',{type:'drive',x:1,z:0});step(world,5);world.command('player',{type:'drive',x:0,z:0});
+ const from=world.snapshot().player;
+ if(world.routePreview){
+  const line=world.routePreview('player','home');
+  assert(line?.length>=4);assert.deepEqual(line[0],{x:from.x,y:from.y,z:from.z});
+ }
+ assert(world.routeMeters('player','home')>8);
+ assert(world.command('player',{type:'move',node:'home',requireClear:true}));
+ step(world,15);assert.equal(world.snapshot().player.target,'home');
+ assert(world.command('player',{type:'halt'}));const paused=world.snapshot().player;
+ step(world,8);assert.deepEqual(world.snapshot().player,paused);
+ assert(world.command('player',{type:'move',node:'home',requireClear:true}));
+ for(let i=0;i<145&&world.snapshot().player.target;i++){
+  world.tick(.1);const p=world.snapshot().player;
+  assert(p.x>=3.65||p.z<1.76,'must use the real bend rather than cut across the wall');
+ }
+ assert.equal(world.snapshot().player.node,'home');
+ assert.deepEqual(world.drainEvents().filter(e=>e.role==='player'),[{type:'arrived',role:'player',node:'home'}]);
+});
+
+test('a real floor break or gate is not bypassed by local map guidance',()=>{
+ const base={nodes:[point('start',1,1),point('road',5,1),point('home',8,1),point('friend',8,3)],
+  edges:[['road','home']],spawn:{player:'start',companion:'friend'}};
+ for(const law of [
+  {terrain:{walkable:[[0,3,0,4],[4,9,0,4]]}},
+  {terrain:{walkable:[[0,9,0,4]]},arcadeGate:[3,4,0,4]},
+  {terrain:{walkable:[[0,9,0,4]],obstacles:[[3,4,0,4]]}},
+ ]){
+  const w=createWanderWorld({...base,...law});
+  w.command('companion',{type:'wait'});w.command('player',{type:'drive',x:1,z:0});
+  step(w,4);w.command('player',{type:'drive',x:0,z:0});
+  assert.equal(w.routeMeters('player','home'),null);
+  assert.equal(w.command('player',{type:'move',node:'home',requireClear:true}),false);
+ }
+});
