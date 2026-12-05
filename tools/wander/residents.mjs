@@ -6,7 +6,7 @@ import {inShop} from './corner-shop.mjs';
 
 const cast=Object.freeze({
  xiaohua:['小花','老街','n7','center'],
- xiaoyan:['黄晓烟','鸟居附近','n12','east'],
+ xiaoyan:['岑灯','鸟居附近','n12','east'],
  ximen:['西门','贩卖机附近','vending_wait','new_street_surface'],
  yeyan:['叶言','地铁西口外','metro_mouth','new_street_vista'],
 });

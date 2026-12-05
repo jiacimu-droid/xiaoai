@@ -1488,7 +1488,7 @@ if(config)try{
   messageHint.textContent=words;messageHint.hidden=false;
   messageHintTimer=setTimeout(()=>{messageHint.hidden=true;},3300);
  }
- $('#apiPotion').onclick=()=>conversations?conversations.openSettings():tellWhereToMessage('请从小爱机打开角色 API 来选择模型和绑定角色。');
+ $('#apiPotion').onclick=()=>conversations?conversations.openSettings():tellWhereToMessage('请在应用里打开角色 API 来选择模型和绑定角色。');
 
  $('#bookPotion').onclick=()=>{stopDrive();showRoutes(false);showBook('story');};
  function canTalkToPartner(role){
@@ -1525,7 +1525,7 @@ if(config)try{
   if(document.querySelector('dialog[open]:not(.sceneConversation)'))return;
   messageHint.hidden=true;
   gameMenu?.close();
-  if(!conversations){tellWhereToMessage('在小爱机里可以给角色发消息。');return;}
+  if(!conversations){tellWhereToMessage('可以在应用里给角色发消息。');return;}
   if(residentUI?.dialog.open){
    residentUI.message();
    return;

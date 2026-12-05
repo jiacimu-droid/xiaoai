@@ -4,7 +4,7 @@ import {HOME,inHome} from './home-room.mjs';
 export const ECONOMY_KEY='wander-neighborhood-economy-v1';
 export const JOBS={
  swatches:{title:'送一叠色卡',from:'xiaohua',to:'xiaoyan',pay:24,
-  offer:'把这叠布料色卡带给黄晓烟吧。她在街角食品饮品店，等着定镜头里的颜色。'},
+  offer:'把这叠布料色卡带给岑灯吧。她在街角食品饮品店，等着定镜头里的颜色。'},
  battery:{title:'送一块备用电池',from:'xiaoyan',to:'ximen',pay:28,
   offer:'这里还有一块充满的电池。能帮我带给在雾汀百货值班的西门吗？'},
  tickets:{title:'送两张戏票',from:'yeyan',to:'xiaohua',pay:20,
