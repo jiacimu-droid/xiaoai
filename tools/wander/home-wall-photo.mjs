@@ -1,0 +1,67 @@
+import {HOME,inHome} from './home-room.mjs';
+import {photoRecord} from './street-photo.mjs';
+
+export const HOME_WALL_PHOTO='wander-home-wall-photo-v1';
+const titles=Object.freeze({sofa:'客厅合影',river:'河畔合影',street:'街灯合影'});
+export const wallPhotoTitle=kind=>titles[kind]??'合影';
+export const wallPhotoURL=record=>'data:image/jpeg;base64,'+record.jpeg;
+
+export function wallPhotoRecord(kind,entry){
+ if(typeof kind!=='string'||!Object.hasOwn(titles,kind)||entry?.version!==1||typeof entry.jpeg!=='string')return null;
+ const pic=photoRecord(wallPhotoURL(entry));
+ return pic?{...pic,kind}:null;
+}
+export function readWallPhoto(raw){
+ if(typeof raw!=='string'||raw.length>310000)return null;
+ try{const parsed=JSON.parse(raw);return wallPhotoRecord(parsed?.kind,parsed);}catch{return null;}
+}
+export function atWallPhoto(view){
+ const p=view?.player,q=HOME.points.lamp;
+ return !!p&&p.target===null&&!p.moving&&inHome(p)&&Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<.53;
+}
+// A choice from existing album pages, never a new shoot or an export.
+export function chooseWallPhoto(sofa,river,street){
+ return sofa?{kind:'sofa',record:sofa}:river?{kind:'river',record:river}:street?{kind:'street',record:street}:null;
+}
+
+export function buildWallPhoto(T,parent,illustration,at){
+ const wide=.604,high=.354,geometry=new T.PlaneGeometry(1,1);
+ const material=new T.MeshStandardMaterial({color:0xffffff,roughness:.98});
+ const face=new T.Mesh(geometry,material);
+ face.name='CottageWallPortrait';
+ face.position.set(...at);face.rotation.y=Math.PI;face.visible=false;parent.add(face);
+ let closed=false;
+ function replace(map){
+  material.map?.dispose();material.map=map;material.needsUpdate=true;
+  illustration.visible=!map;face.visible=!!map;
+  if(map){
+   const aspect=map.image.width/map.image.height;
+   face.scale.set(Math.min(wide,high*aspect),Math.min(high,wide/aspect),1);
+  }
+ }
+ function prepare(record){
+  const safe=wallPhotoRecord(record?.kind,record);
+  if(!safe||closed)return Promise.resolve(null);
+  return new Promise(resolve=>{
+   let finished=false,url=null;
+   const timeout=setTimeout(()=>end(null),5000);
+   function end(result){if(finished)return;finished=true;clearTimeout(timeout);if(url)URL.revokeObjectURL(url);resolve(result);}
+   try{
+    // Both Android hosts allow local blob images, not data: images.
+    url=URL.createObjectURL(new Blob([Uint8Array.from(atob(safe.jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
+    new T.TextureLoader().load(url,map=>{
+     const {width=0,height=0}=map.image??{};
+     if(finished||closed||!width||!height||width>1600||height>1200||width/height<.65||width/height>3.2){
+      map.dispose();end(null);return;
+     }
+     map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
+     let fresh=true;
+     end({apply(){if(!fresh)return false;fresh=false;if(closed){map.dispose();return false;}replace(map);return true;},
+      discard(){if(fresh){fresh=false;map.dispose();}}});
+    },undefined,()=>end(null));
+   }catch{end(null);}
+  });
+ }
+ return {prepare,clear:()=>{if(!closed)replace(null);},
+  dispose(){if(closed)return;closed=true;material.map?.dispose();material.dispose();geometry.dispose();face.removeFromParent();}};
+}

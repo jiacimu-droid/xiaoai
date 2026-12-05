@@ -1,6 +1,7 @@
 import {HOME,inHome} from './home-room.mjs';
 import {MALL_GOODS} from './mall.mjs';
 import {BEDROOM,inBedroom} from './home-bedroom.mjs';
+import {buildWallPhoto} from './home-wall-photo.mjs';
 
 export function buildHomeRoom(T,bedroom=false){
  const h=HOME,w=h.west,e=h.east,s=h.south,n=h.north,y=h.floor,midX=(w+e)/2,midZ=(s+n)/2;
@@ -131,9 +132,12 @@ export function buildHomeRoom(T,bedroom=false){
  // A smaller framed leaf illustration uses geometry only; no extra pack
  // or external texture is needed to render the new indoor scene.
  part(oakDark,-40.32,y+1.18,n-h.wall-.035,.69,.44,.055);
- part(paper,-40.32,y+1.18,n-h.wall-.066,.614,.366,.009);
+ // Keep the existing illustrated art until a local photo is really present.
+ const leafPanel=new T.Group();body.add(leafPanel);
+ part(paper,-40.32,y+1.18,n-h.wall-.066,.614,.366,.009,{parent:leafPanel});
  for(let i=0;i<7;i++)
-  part(i%2?sage:olive,-40.46+i*.044,y+1.18+.075*Math.sin(i*.71),n-h.wall-.073,.12,.056,.01,{rz:.67-i*.12,g:pillow});
+  part(i%2?sage:olive,-40.46+i*.044,y+1.18+.075*Math.sin(i*.71),n-h.wall-.073,.12,.056,.01,{rz:.67-i*.12,g:pillow,parent:leafPanel});
+ const wallPhoto=buildWallPhoto(T,body,leafPanel,[-40.32,y+1.18,n-h.wall-.075]);
  // Switch and the light it controls on the actual north table, close to
  // the player's lamp mark. A real light is enabled only while indoors.
  const lx=h.points.lamp.x, lz=(dz0+dz1)/2;
@@ -208,14 +212,14 @@ export function buildHomeRoom(T,bedroom=false){
  }
  const light=new T.PointLight(0xffd393,0,4.7,2);light.position.set(lx-.06,lampY+1e-2,lz-.17);light.visible=false;group.add(light);
  let lit=false;
- return {group,surfaces:{floor:plank,wall:[lime]},set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
+ return {group,wallPhoto,surfaces:{floor:plank,wall:[lime]},set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
   setKeepsake(id){for(const [key,item] of collection)item.visible=key===id;},
   setTicket(displayed){ticketGroup.visible=displayed===true;},
   frame(view){
    const p=view.player,near=p.x>-59&&p.x<-29&&p.z>-.6&&p.z<24;
    group.visible=near;const inside=inHome(p,.07);roof.visible=!(inside||bedroom&&inBedroom(p,.03));
    light.visible=near&&inside;light.intensity=light.visible&&lit?4.2:0;
-  },dispose(){group.removeFromParent();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
+  },dispose(){wallPhoto.dispose();group.removeFromParent();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
    for(const g of resources)g.dispose();for(const m of mats)m.dispose();},
  };
 }

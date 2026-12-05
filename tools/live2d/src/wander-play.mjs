@@ -3,6 +3,7 @@ import {mountClearHud} from '../../wander/clear-hud.mjs';
 import {mountWinterMemoir} from '../../wander/winter-memoir.mjs';
 import {mountWanderMenu,readWanderPrefs,WANDER_PREFS} from '../../wander/wander-menu.mjs';
 import {RIVER_PHOTO_KEY,SOFA_PHOTO_KEY,riverPortraitFrame,sofaPortraitFrame} from '../../wander/river-portrait.mjs';
+import {chooseWallPhoto} from '../../wander/home-wall-photo.mjs';
 import {mallLayout,inMall,MALL,MALL_NAME} from '../../wander/mall.mjs';
 import {mountMiniMap} from '../../wander/minimap.mjs';
 import {atlasPlaces,mountRouteAtlas} from '../../wander/route-atlas.mjs';
@@ -1452,7 +1453,7 @@ if(config)try{
  });
  toggle.onclick=()=>atlas.open();
  const houseUI=config.layout.riverHome?mountHomeRoom(document,{
-  runtime,notice:roleNotice,
+  runtime,notice:roleNotice,photos:()=>chooseWallPhoto(sofaPhoto,riverPhoto,album),
   pause(){parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();streetUI?.pause();},
   walk(role,id){
    stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);metroIntent=false;

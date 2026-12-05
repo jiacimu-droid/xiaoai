@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {HOME} from './home-room.mjs';
+import {atWallPhoto,wallPhotoRecord,readWallPhoto,chooseWallPhoto,buildWallPhoto} from './home-wall-photo.mjs';
+
+const sofa={kind:'sofa',version:1,jpeg:'/9j/UVAA'};
+const river={...sofa,kind:'river',jpeg:'/9j/RkAA'};
+
+test('only real local album record formats, no external URLs or broken pictures in saved state',()=>{
+ assert.deepEqual(readWallPhoto(JSON.stringify(sofa)),sofa);
+ assert.deepEqual(wallPhotoRecord('river',river),river);
+ assert.equal(wallPhotoRecord('https://elsewhere',river),null);
+ assert.equal(wallPhotoRecord('river',{...river,jpeg:'http://elsewhere'}),null);
+ assert.equal(readWallPhoto(JSON.stringify({...sofa,version:2})),null);
+ assert.equal(readWallPhoto('{no'),null);
+ assert.equal(chooseWallPhoto(sofa,river,null).kind,'sofa');
+ assert.equal(chooseWallPhoto(null,river,null).kind,'river');
+ assert.equal(chooseWallPhoto(null,null,null),null);
+});
+test('changing the image requires the actual player to stand at the existing desk mark',()=>{
+ const p={...HOME.points.lamp,moving:false,target:null};
+ assert(atWallPhoto({player:p}));
+ for(const q of [{...p,moving:true},{...p,target:'new'},{...p,y:2},{...p,z:0},HOME.points.companion])assert(!atWallPhoto({player:q}));
+});
+test('decoded snapshots apply once, fit the physical frame and release on remove',async()=>{
+ let pending=null;
+ const spare={};
+ const T={SRGBColorSpace:'srgb',LinearFilter:'linear',
+  PlaneGeometry:class{dispose(){spare.geo=true;}},
+  MeshStandardMaterial:class{dispose(){spare.mat=true;}},
+  Mesh:class{constructor(){this.position={set(){}};this.rotation={};this.scale={set:(...a)=>this.size=a};}removeFromParent(){}},
+  TextureLoader:class{load(url,ok,progress,fail){assert.match(url,/^blob:/);pending={ok,fail};}}
+ };
+ let face;const leaf={visible:true},parent={add(x){face=x;}};
+ const art=buildWallPhoto(T,parent,leaf,[0,1,2]);
+ const ready=art.prepare(sofa);assert(leaf.visible&&!face.visible);
+ let released=0;
+ pending.ok({image:{width:568,height:320},dispose(){released++;}});
+ const proof=await ready;assert(leaf.visible&&!face.visible);
+ assert(proof.apply());assert(!proof.apply());proof.discard();
+ assert(face.visible&&!leaf.visible);assert.equal(face.size[0],.604);
+ assert(Math.abs(face.size[0]/face.size[1]-568/320)<1e-8);assert.equal(released,0);
+ art.clear();assert(leaf.visible&&!face.visible);assert.equal(released,1);
+
+ const invalid=art.prepare(river);pending.ok({image:{width:4000,height:320},dispose(){released++;}});assert.equal(await invalid,null);
+ const late=art.prepare(river);art.dispose();pending.ok({image:{width:568,height:320},dispose(){released++;}});assert.equal(await late,null);
+ assert.equal(released,3);assert.deepEqual(spare,{mat:true,geo:true});
+});

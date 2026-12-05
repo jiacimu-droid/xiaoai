@@ -1,13 +1,23 @@
 import {HOME,HOME_KEY,inHome,homeAction,readHome,homeStationTicket,placeHomeTicket} from './home-room.mjs';
+import {HOME_WALL_PHOTO,atWallPhoto,readWallPhoto,wallPhotoRecord,wallPhotoTitle} from './home-wall-photo.mjs';
 
-export function mountHomeRoom(doc,{runtime,walk,pause,notice,storage=localStorage}){
+export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,storage=localStorage}){
  const make=(id,text,where)=>{
   const b=doc.createElement('button');b.type='button';b.id=id;b.textContent=text;b.hidden=true;where.append(b);return b;
  };
  const routes=doc.querySelector('.routeButtons'),actions=doc.querySelector('.chapterControls');
  const route=make('homeRoute','河畔小屋',routes),lamp=make('homeLamp','给小屋开灯',actions),
   invite=make('homeInvite','请同伴进小屋',actions),leave=make('homeLeave','走回步道',actions),
-  ticketButton=make('homeStationTicket','把车票放上书桌',actions);
+  ticketButton=make('homeStationTicket','把车票放上书桌',actions),photoButton=make('homeWallPhoto','把合影放进相框',actions);
+ let homePhoto=null,photoBusy=false,photoDrawn=false,photoEpoch=0;
+ try{homePhoto=readWallPhoto(storage.getItem(HOME_WALL_PHOTO));}catch{}
+ if(homePhoto){
+  const saved=homePhoto;
+  runtime.prepareWallPhoto?.(saved).then(prepared=>{
+   if(homePhoto===saved&&photoEpoch===0){photoDrawn=prepared?.apply()===true;show();}
+   else prepared?.discard();
+  });
+ }
  let record=readHome(null),ticket={earned:false,displayed:false},frame=null,active=false,aim=null,hint=null;
  function syncTicket(){
   try{ticket=homeStationTicket(storage,record);}catch{ticket={earned:false,displayed:false};}
@@ -27,6 +37,12 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,storage=localStorag
   ticketButton.hidden=!can||!inside||frame.chapter!==4||!ticket.earned;
   ticketButton.disabled=lamp.disabled;
   ticketButton.textContent=!switchHere?'到书桌旁看车票':ticket.displayed?'把车票收回纪念册':'把车票放上书桌';
+  const photo=homePhoto??photos();
+  photoButton.hidden=!can||!atWallPhoto(frame?.view)||!photo||!!doc.querySelector('dialog[open]');
+  if(photoBusy&&photoButton.hidden)photoEpoch++;
+  photoButton.disabled=photoBusy;
+  photoButton.textContent=photoBusy?'正在放进相框…':homePhoto?'收起墙上的合影':'挂上'+wallPhotoTitle(photo?.kind);
+  doc.body.dataset.homeWallPhoto=photoDrawn?homePhoto.kind:'none';
   invite.hidden=!can||!inside||otherIn;
   invite.disabled=!!(other?.moving||other?.target);
   leave.hidden=!can||!(inside||porch&&otherIn);
@@ -75,6 +91,34 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,storage=localStorag
   }catch{notice('这次没存住，车票留在原处。');}
   show();
  };
+ const mayHang=()=>frame?.visible&&!doc.hidden&&!doc.querySelector('dialog[open]')&&
+  runtime.status().homeReady&&atWallPhoto(runtime.snapshot());
+ photoButton.onclick=async()=>{
+  if(photoButton.hidden||photoBusy||!mayHang())return;
+  const turn=++photoEpoch;
+  if(homePhoto){
+   try{
+    storage.removeItem(HOME_WALL_PHOTO);homePhoto=null;photoDrawn=false;
+    runtime.clearWallPhoto();notice('墙上的照片收起来了，纪念册里的原照还在。');
+   }catch{notice('没能收起，照片仍留在墙上。');}
+   show();return;
+  }
+  const choice=photos(),record=wallPhotoRecord(choice?.kind,choice?.record);
+  if(!record)return;
+  photoBusy=true;show();
+  let prepared=null;
+  try{
+   prepared=await runtime.prepareWallPhoto(record);
+   if(turn!==photoEpoch||!mayHang())return;
+   if(!prepared){notice('没能读出这张合影，原来的画没动。');return;}
+   storage.setItem(HOME_WALL_PHOTO,JSON.stringify(record));
+   photoDrawn=prepared.apply();
+   if(!photoDrawn){storage.removeItem(HOME_WALL_PHOTO);return;}
+   homePhoto=record;
+   notice('合影挂好了，下次回家还能看见。');
+  }catch{notice('这次没存住，墙上的画没动。');}
+  finally{prepared?.discard();photoBusy=false;show();}
+ };
  invite.onclick=()=>{if(!invite.hidden&&!invite.disabled&&!doc.hidden)go('companion',p.companion);};
  leave.onclick=()=>{
   if(leave.hidden||leave.disabled||doc.hidden)return;
@@ -87,5 +131,5 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,storage=localStorag
   if(active&&next.view?.player?.target!==p.player.id&&!inHome(next.view?.player))active=false;
   show();
  },shared:()=>record.shared,ticketOnDesk:()=>ticket.displayed,stationCompleted(){syncTicket();show();},
-  pause(){active=false;show();},marker:()=>aim,goal:()=>hint};
+  pause(){active=false;if(photoBusy)photoEpoch++;show();},marker:()=>aim,goal:()=>hint};
 }
