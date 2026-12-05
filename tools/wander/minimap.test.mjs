@@ -1,6 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mapPoint,mountMiniMap} from './minimap.mjs';
+import {MAP_BEDROOM,mapPoint,miniMapLocation,mountMiniMap} from './minimap.mjs';
+import {atlasPlaces} from './route-atlas.mjs';
+import {HOME} from './home-room.mjs';
+import {BEDROOM} from './home-bedroom.mjs';
 
 test('minimap follows only the active remaining route and reopens its destination',()=>{
  const calls=[],traces=[],opened=[];
@@ -36,4 +39,19 @@ test('minimap follows only the active remaining route and reopens its destinatio
  button.onclick();
  assert.deepEqual(opened,['b','a']);
  assert.deepEqual(calls,['b','b']);
+});
+
+test('the actual bedroom supplies its own map entry and nearby selection; old packs do not advertise it',()=>{
+ const home=HOME.points.player,bed=BEDROOM.points.player;
+ const old={nodes:[home,bed],destinations:[{id:MAP_BEDROOM,label:'旧资源假卧室'}]};
+ assert(!atlasPlaces(old).some(p=>p.id===MAP_BEDROOM));
+ assert.equal(miniMapLocation(bed,atlasPlaces(old)).place.id,home.id);
+ const added=atlasPlaces({...old,bedroom:true});
+ assert.deepEqual(added.slice(0,2).map(p=>p.id),[home.id,bed.id]);
+ const entry=added.find(p=>p.id===MAP_BEDROOM);
+ assert.equal(entry.point,bed);
+ assert.equal(entry.name,'家 · 卧室');
+ assert.match(entry.description,/躺下休息/);
+ assert.equal(miniMapLocation(bed,added).place,entry);
+ assert.equal(miniMapLocation(home,added).place.id,home.id);
 });

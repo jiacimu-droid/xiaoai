@@ -1,6 +1,6 @@
 import {createWalkSurface} from './world-core.mjs';
 import {orbitGestures} from './orbit-gestures.mjs';
-import {MAP_HOME,miniMapLocation} from './minimap.mjs';
+import {MAP_BEDROOM,MAP_HOME,miniMapLocation} from './minimap.mjs';
 import {EAST_AVENUE} from './east-avenue.mjs';
 import {SHOP} from './corner-shop.mjs';
 import {RECORD} from './record-shop.mjs';
@@ -11,14 +11,15 @@ import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const initialYaw=-.16,initialPitch=.63;
 const streetStops=[
+ [MAP_HOME,'家 · 河畔小屋','你们在这条街的家。可以歇脚、点灯，把买到的东西摆上书桌。'],
+ [MAP_BEDROOM,'家 · 卧室','沿河进小屋，再穿过客厅走到自己的床边。到后点「躺下休息」就能躺下。'],
+ [HOME_LOUNGE.points.rug.id,'河畔小屋 · 临水客厅','从旧客厅经过卧室，进门就是看得见河的宽客厅。'],
  ['s5','西街灯','老街西侧第一盏灯。可以从这里开始找信纸。'],
  ['n9','东街灯','街的另一头。站近街灯就能照亮路面。'],
  ['n7','老街中央','两盏街灯之间的主街，小花常在这一带看橱窗。'],
  ['n12','旧鸟居','老街东端的鸟居，可以在这里把首段故事收入纪念册。'],
  ['tea_street','西边茶间','木门后有茶桌和相框。可以坐下，和同伴喝杯热茶。'],
  ['river_view','河畔步道','沿河往前走，尽头是能看水的观景台。'],
- [MAP_HOME,'家 · 河畔小屋','你们在这条街的家。可以歇脚、点灯，把买到的东西摆上书桌。'],
- [HOME_LOUNGE.points.rug.id,'河畔小屋 · 临水客厅','从旧客厅经过卧室，进门就是看得见河的宽客厅。'],
  [MALL.lobby.id,MALL_NAME,'穿过河畔的玻璃门厅，里面有衣饰、珠宝和家居三个柜台。'],
  [RECORD.points.foyer.id,'河畔唱片铺','沿河步行到店门，从门口走进去。'],
  [SHOP.points.inside.id,'街角食品饮品店','银灯街里的小店，进门可以挑饭团或一起补货。'],
@@ -37,7 +38,7 @@ export function atlasPlaces(layout,residents=[]){
  const seen=new Set();
  return [...streetStops,...destinations.map(d=>[d.id,d.label.trim(),'沿街步行到这个地点。']),
   ...residents.map(r=>[r.meet.id,r.name,'通常能在'+r.area+'遇见这位街坊。',true])]
-  .filter(([id])=>nodes.has(id)&&!seen.has(id)&&seen.add(id))
+  .filter(([id])=>nodes.has(id)&&(id!==MAP_BEDROOM||layout.bedroom)&&!seen.has(id)&&seen.add(id))
   .map(([id,name,description,resident=false])=>({id,name,description,resident,point:nodes.get(id)}));
 }
 export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
@@ -48,7 +49,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  const go=doc.getElementById('atlasGo'),ctx=canvas.getContext('2d');
  const byNode=new Map(layout.nodes.map(n=>[n.id,n]));
  const roads=layout.edges.map(([a,b])=>[byNode.get(a),byNode.get(b)]);
- const keySpots=new Set([MAP_HOME,HOME_LOUNGE.points.rug.id,'n7','n12','river_view',MALL.lobby.id,RECORD.points.foyer.id,SHOP.points.inside.id,'metro_mouth','arcade_entry','south_rear_court',EAST_AVENUE.id]);
+ const keySpots=new Set([MAP_HOME,MAP_BEDROOM,HOME_LOUNGE.points.rug.id,'n7','n12','river_view',MALL.lobby.id,RECORD.points.foyer.id,SHOP.points.inside.id,'metro_mouth','arcade_entry','south_rear_court',EAST_AVENUE.id]);
  const bounds=layout.nodes.reduce((b,n)=>({
   west:Math.min(b.west,n.x),east:Math.max(b.east,n.x),south:Math.min(b.south,n.z),north:Math.max(b.north,n.z),
  }),{west:Infinity,east:-Infinity,south:Infinity,north:-Infinity});

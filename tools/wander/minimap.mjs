@@ -1,15 +1,19 @@
 import {MALL,MALL_NAME,inMall} from './mall.mjs';
 import {HOME,inHome} from './home-room.mjs';
-import {HOME_LOUNGE,inBedroom,inHomeLounge} from './home-bedroom.mjs';
+import {BEDROOM,HOME_LOUNGE,inBedroom,inHomeLounge} from './home-bedroom.mjs';
 
 export const MAP_HOME=HOME.points.player.id;
+export const MAP_BEDROOM=BEDROOM.points.player.id;
 const RADIUS=23;
 export function miniMapLocation(player,places){
  if(!player)return {name:'街区地图',place:null};
  const home=places.find(p=>p.id===MAP_HOME),mall=places.find(p=>p.id===MALL.lobby.id);
  const lounge=places.find(p=>p.id===HOME_LOUNGE.points.rug.id);
  if(lounge&&inHomeLounge(player))return {name:'家 · 临水客厅',place:lounge};
- if(home&&inBedroom(player))return {name:'家 · 卧室',place:home};
+ if(inBedroom(player)){
+  const bed=places.find(p=>p.id===MAP_BEDROOM);
+  if(bed||home)return {name:'家 · 卧室',place:bed??home};
+ }
  if(home&&inHome(player))return {name:'家 · 河畔小屋',place:home};
  if(mall&&inMall(player))return {name:MALL_NAME,place:mall};
  let nearest=null,best=24;
