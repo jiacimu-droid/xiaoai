@@ -12,6 +12,9 @@ export function mountClearHud(doc,{talk,activities,prepare,openActivities,openMa
  const task=button(bar,'任务',open);task.id='miniMapTasks';task.setAttribute('aria-haspopup','dialog');
  task.setAttribute('aria-controls','wanderTasks');
  bar.insertBefore(home,talk);
+ const opening=button(dock,'先去点亮两盏灯',open);opening.id='openingStreetCue';opening.hidden=true;
+ opening.setAttribute('aria-controls','wanderTasks');
+ let openingSeen=false;
  const dialog=add('dialog',doc.body);dialog.id='wanderTasks';dialog.setAttribute('aria-labelledby','wanderTasksTitle');
  const head=add('header',dialog);add('h2',head,'任务').id='wanderTasksTitle';
  button(head,'返回',()=>dialog.close());
@@ -30,6 +33,9 @@ export function mountClearHud(doc,{talk,activities,prepare,openActivities,openMa
  miniStyle.textContent=`
  #wanderMapDock{position:absolute;z-index:4;left:var(--left);top:var(--top);width:clamp(107px,17vw,143px);pointer-events:none}
  #wanderMapDock #miniMap{position:relative;top:auto;left:auto;right:auto;width:100%;z-index:auto}
+ #openingStreetCue{margin-top:5px;min-height:33px;max-width:100%;padding:4px 8px;
+  border:1px solid #dbc68f9e;border-radius:8px;background:#201d29ef;color:#f8e2ad;font-size:12px;pointer-events:auto}
+ body.wander-talking #openingStreetCue{visibility:hidden}
  #wanderMapActions{margin-top:4px;display:flex;align-items:center;gap:4px;pointer-events:auto}
  #wanderMapActions button{min-height:36px;min-width:36px;padding:3px 6px;background:#211e2be8;color:#fff3e9;border:1px solid #dfd1c87e;border-radius:8px;font-size:12px;justify-content:center}
  #wanderMapActions #talkPartner{min-height:36px}
@@ -62,7 +68,7 @@ export function mountClearHud(doc,{talk,activities,prepare,openActivities,openMa
  body.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled)dialog.close();});
  function open(){
   if(dialog.open||doc.querySelector('dialog[open]'))return false;
-  prepare();dialog.showModal();return true;
+  openingSeen=true;opening.hidden=true;prepare();dialog.showModal();return true;
  }
- return {dock,open,ready(){original?.classList.add('wander-ready');}};
+ return {dock,open,opening(active){const hidden=!active||openingSeen;if(opening.hidden!==hidden)opening.hidden=hidden;},ready(){original?.classList.add('wander-ready');}};
 }

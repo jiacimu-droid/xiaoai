@@ -33,3 +33,42 @@ export function createStreetStory(nodes, initial=0){
    return inspect(view,lanternStage);
  },serialize:()=>({progress})};
 }
+
+// The two halves in the street are the things the story actually asks you
+// to find. Render them only after the correct chapter has made them real.
+export function makeOpeningLetterProps(T,scene,nodes){
+ const by=new Map(nodes.map(n=>[n.id,n]));
+ const sites=[LETTER.gate,LETTER.playerClue,LETTER.partnerClue].map(id=>by.get(id));
+ if(sites.some(p=>!p||![p.x,p.y,p.z].every(Number.isFinite)))return null;
+ const group=new T.Group();group.name='OpeningLetterProps';group.visible=false;scene.add(group);
+ const paper=new T.MeshStandardMaterial({color:0xffdea2,roughness:.92,emissive:0x43250f,emissiveIntensity:.2,side:T.DoubleSide});
+ const ink=new T.MeshBasicMaterial({color:0x694938,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1});
+ const stroke=new T.PlaneGeometry(1,1);
+ function sheet(name,site,angle,width,ripped){
+  const shape=new T.Shape();
+  shape.moveTo(-width/2,-.153);shape.lineTo(width/2,-.153);
+  if(ripped){shape.lineTo(width/2-.036,-.07);shape.lineTo(width/2,.025);shape.lineTo(width/2-.043,.090);}
+  shape.lineTo(width/2,.153);shape.lineTo(-width/2,.153);shape.closePath();
+  const mesh=new T.Mesh(new T.ShapeGeometry(shape),paper),own=new T.Group();own.name=name;own.add(mesh);group.add(own);
+  for(let i=0;i<4;i++){
+   const mark=new T.Mesh(stroke,ink);mark.position.set(-.008,.079-i*.048,.003);
+   mark.scale.set(width*(i===3?.52:.69),.012,1);own.add(mark);
+  }
+  // The old street's node lies just under the visible asphalt.
+  own.position.set(site.x-.46,site.y+(site.id===LETTER.gate?.103:.082),site.z-.30);
+  own.rotation.set(-Math.PI/2,0,angle);
+  return own;
+ }
+ const pieces=[sheet('ToriGateNote',sites[0],.18,.45,false),sheet('NearHalfLetter',sites[1],-.3,.40,true),
+  sheet('FarHalfLetter',sites[2],.43,.38,true)];
+ let stage=null,progress=null;
+ function show(s,n){
+  if(stage===s&&progress===n)return;stage=s;progress=n;
+  pieces[0].visible=s===2&&(n===0||n===3);
+  pieces[1].visible=s===2&&n===1;
+  pieces[2].visible=s===2&&(n===1||n===2);
+ }
+ show(-1,null);
+ return {group,show,frame(p){group.visible=pieces.some((mesh,i)=>mesh.visible&&Math.hypot(p.x-sites[i].x,p.z-sites[i].z)<24);},
+  dispose(){group.removeFromParent();for(const root of pieces)root.children[0].geometry.dispose();paper.dispose();ink.dispose();stroke.dispose();}};
+}

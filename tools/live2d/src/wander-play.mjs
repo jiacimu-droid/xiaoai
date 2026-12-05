@@ -1954,6 +1954,8 @@ if(config)try{
   if(status.loaded.length)hud.ready();
   if(stage!==lastStage){lastStage=stage;runtime.firstLanterns(stage);try{localStorage.setItem(key,String(stage));}catch{}}
   const part=story.inspect(snap,stage);
+  runtime.setOpeningLetter?.(stage,part?.index);
+  hud.opening(stage===0&&status.loaded.length>0);
   guideState=firstStep({view:snap,stage,side:part});
   const atMall=status.mallReady&&inMall(snap.player);
   guide.hidden=!guideState||atMall;

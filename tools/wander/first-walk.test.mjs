@@ -1,8 +1,9 @@
+import * as Three from '../live2d/node_modules/three/build/three.module.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createLanternWalk} from './puzzle.mjs';
 import {firstWalk} from './first-walk.mjs';
-import {createStreetStory,LETTER} from './street-story.mjs';
+import {createStreetStory,LETTER,makeOpeningLetterProps} from './street-story.mjs';
 
 const coords={start:[0,0],s5:[-7,2.34],n9:[7,0],n12:[19,0],s12:[19,2.34],north_12:[19,-2.34]};
 Object.assign(coords,{[LETTER.entrance]:[25,0],[LETTER.playerClue]:[54,0],[LETTER.partnerClue]:[50,2]});
@@ -40,4 +41,23 @@ test('story guide does not grant progress and only asks for the missing characte
  v=pair('n12','s12');assert.equal(story.advance(v,2).index,4);
  assert.equal(firstWalk(v,2,story.inspect(v,2),nodes),null);
  assert.equal(firstWalk(v,0,null,new Map()),null);
+});
+
+test('physical pages appear on the real chapter beats and never reveal future or re-collected clues',()=>{
+ const scene=new Three.Scene(),world=[...nodes.values()].map(n=>({...n,y:.14}));
+ const props=makeOpeningLetterProps(Three,scene,world);
+ assert.ok(props);
+ const visible=()=>props.group.children.filter(c=>c.visible).map(c=>c.name);
+ assert.deepEqual(visible(),[]);
+ props.show(1,0);assert.deepEqual(visible(),[]);
+ props.show(2,0);assert.deepEqual(visible(),['ToriGateNote']);
+ props.frame({x:0,z:0});assert.equal(props.group.visible,true);
+ props.show(2,1);assert.deepEqual(visible(),['NearHalfLetter','FarHalfLetter']);
+ props.frame({x:0,z:0});assert.equal(props.group.visible,false);
+ props.frame(nodes.get(LETTER.playerClue));assert.equal(props.group.visible,true);
+ props.show(2,2);assert.deepEqual(visible(),['FarHalfLetter']);
+ props.show(2,3);assert.deepEqual(visible(),['ToriGateNote']);
+ props.show(2,4);assert.deepEqual(visible(),[]);
+ props.dispose();assert.equal(scene.children.length,0);
+ assert.equal(makeOpeningLetterProps(Three,scene,[...nodes.values()].slice(0,5)),null);
 });
