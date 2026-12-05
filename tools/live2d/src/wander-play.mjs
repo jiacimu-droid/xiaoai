@@ -33,6 +33,7 @@ import {mountBedroom} from '../../wander/home-bedroom-ui.mjs';
 import {mountRiverTheatre} from '../../wander/river-theatre-ui.mjs';
 import {mountGameConversations} from '../../wander/game-conversations.mjs';
 import {mountUniformColors} from '../../wander/uniform-colors.mjs';
+import {withHashiraResidents} from '../../wander/hashira-residents.mjs';
 import {withResidents} from '../../wander/residents.mjs';
 import {withStreetErrand} from '../../wander/street-errand.mjs';
 import {mountStreetErrand} from '../../wander/street-errand-ui.mjs';
@@ -95,7 +96,7 @@ const config=await fetch(base+'manifest.json').then(r=>{
 }).then(manifest=>{
  const layout=[southLaneLoop,eastAvenueLayout,riverLayout,riverBenchLayout,riverJogLayout,homeLayout,bedroomLayout,homeSofaLayout,shopLayout,homeMealLayout,recordLayout,mallLayout]
   .reduce((street,extend)=>extend(street),manifest.layout);
- return [withResidents,withStreetErrand,rehearsalLayout,swatchLayout,lostLayout]
+ return [withResidents,withHashiraResidents,withStreetErrand,rehearsalLayout,swatchLayout,lostLayout]
   .reduce((pack,extend)=>extend(pack),{...manifest,layout});
 }).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
 if(config)try{
@@ -1480,7 +1481,7 @@ if(config)try{
   },
  });
  const outfits=mountUniformColors(document,runtime);
- const conversations=window.WanderRoleNative?mountGameConversations(document,{native,session,stopDrive,roleSelect:select,residents:config.residentPlan}):null;
+ const conversations=window.WanderRoleNative?mountGameConversations(document,{native,session,stopDrive,roleSelect:select,residents:config.residentPlan?.filter(p=>!p.visitor)}):null;
  const talkPartner=$('#talkPartner'),messageHint=$('#messageHint');
  let messageHintTimer;
  function tellWhereToMessage(words){

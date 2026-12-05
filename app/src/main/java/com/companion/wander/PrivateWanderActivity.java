@@ -295,12 +295,16 @@ public final class PrivateWanderActivity extends Activity {
         getSharedPreferences("wander-avatar-selection",MODE_PRIVATE).edit()
             .putString("player",player).putString("companion",companion).apply();
         byte[] override=null;
-        if(!player.isEmpty()||!companion.isEmpty()){
+        if(avatarsReady||!player.isEmpty()||!companion.isEmpty()){
             try{
                 File manifestFile=new File(selectedDirectory,"manifest.json");
                 byte[] bytes=new byte[(int)manifestFile.length()];
                 try(DataInputStream in=new DataInputStream(new FileInputStream(manifestFile))){in.readFully(bytes);}
                 JSONObject manifest=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
+                // Register visitors independently of choosing either player's skin.
+                // Only the installed, validated local avatar roster may enable them.
+                if(avatarsReady&&avatars.ready())manifest.put("hashiraLocal",true);
+                else manifest.remove("hashiraLocal");
                 override=WanderAvatarStore.select(manifest,player,companion).toString().getBytes(StandardCharsets.UTF_8);
             }catch(Exception bad){
                 showPicker();description.setText("无法应用人物选择，原地图仍保留。请改回原有形象再试。");return;

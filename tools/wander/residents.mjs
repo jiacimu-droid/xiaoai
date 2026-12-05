@@ -159,9 +159,9 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   slot.pending=true;inFlight++;
   loader.loadAsync(slot.r.url).then(({scene:body,animations})=>{
    if(!body)return;
-   const idle=animations?.find(c=>c.name==='Idle'&&c.duration>.2),{x,y,z}=slot.r.p;
+   const idle=animations?.find(c=>c.name===(slot.r.visitor?'idle':'Idle')&&c.duration>.2),{x,y,z}=slot.r.p;
    const box=new THREE.Box3().setFromObject(body);
-   if(closed||!slot.desired||!idle||!Number.isFinite(box.max.y)||box.max.y>2.1||box.max.y<1.15){
+   if(closed||!slot.desired||!idle||!Number.isFinite(box.max.y)||box.max.y>(slot.r.visitor?2.65:2.1)||box.max.y<1.15){
     slot.retryAt=time+18;disposeModel(body);return;
    }
    body.name='Resident_'+slot.r.id;
@@ -210,7 +210,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
     outing.root.rotation.y=pose.yaw;
     if(!pose.mode){outing.walk=null;outing=null;}
    }
-   const wanted=new Set(all.filter(s=>s!==outing&&(s.r.zone==='mall'?loaded.length>0:s.r.zone==='food'?loaded.includes('new_street_surface')||loaded.includes('new_street_facades'):loaded.includes(s.r.chunk))&&distance(player,s.r.p)<(s.desired?23:18))
+   const wanted=new Set(all.filter(s=>s!==outing&&((s.r.visitor||s.r.zone==='mall')?loaded.length>0:s.r.zone==='food'?loaded.includes('new_street_surface')||loaded.includes('new_street_facades'):loaded.includes(s.r.chunk))&&distance(player,s.r.p)<(s.desired?23:18))
     .sort((a,b)=>distance(player,a.r.p)-distance(player,b.r.p)).slice(0,outing?1:2));
    if(outing)wanted.add(outing);
    for(const s of all){

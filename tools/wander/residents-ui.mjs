@@ -88,6 +88,12 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   record=next;renderMemo();return true;
  }
  function render(person,reply=null){
+  if(person.visitor){
+   name.textContent=person.name;line.textContent=reply??person.line;
+   progress.hidden=true;actions.replaceChildren();
+   const bye=button('回到街上',actions);bye.onclick=()=>dialog.close();
+   return;
+  }
   const talk=residentConversation(record,person.id,storyAvailable());
   name.textContent=person.name;line.textContent=reply??talk.intro;
   const hasStory=storyAvailable()&&record.started;
@@ -152,7 +158,9 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  }
  function message(nearbyAllowed=false){
   const here=nearby(),person=dialog.open?active:nearbyAllowed?here:null;
-  if(!online||!person||here?.id!==person.id)return false;
+  if(!person||here?.id!==person.id)return false;
+  if(person.visitor){if(!dialog.open)open(person);return true;}
+  if(!online)return false;
   const bound=online.boundRole(person.id);
   const opening=heardResidentOpening(record,person.id);
   if(dialog.open)dialog.close();
@@ -175,8 +183,8 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   if(!person||dialog.open||doc.querySelector('dialog[open]')||nearby()?.id!==person.id)return;
   pauseMovement();closeRoutes();active=person;error.hidden=true;
   // Render the first greeting before marking the introduction as heard.
-  const intro=residentConversation(record,person.id,storyAvailable()).intro;
-  try{save(person,'hello');}catch{}
+  const intro=person.visitor?person.line:residentConversation(record,person.id,storyAvailable()).intro;
+  if(!person.visitor)try{save(person,'hello');}catch{}
   render(person,intro);runtime.greetResident?.(person.id);actions.scrollTop=0;show();
   runtime.focusResident?.(person.id);line.focus({preventScroll:true});
  }
@@ -189,7 +197,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   const person=street()&&nearbyResident(runtime.residentLocations(),frame.view.player,frame.status.residents);
   greet.hidden=!person;
   if(person){
-   const label='和'+person.name+(residentConversation(record,person.id,false).known?'聊聊':'打招呼');
+   const label='和'+person.name+(!person.visitor&&residentConversation(record,person.id,false).known?'聊聊':'打招呼');
    if(greet.textContent!==label)greet.textContent=label;
   }
   if(active&&dialog.open&&person?.id!==active.id)dialog.close();
