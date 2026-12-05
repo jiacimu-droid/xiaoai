@@ -240,3 +240,20 @@ test('standing checkpoint reachability updates when the real arcade gate unlocks
  assert(w.command('player',{type:'move',node:'e'}));assert(w.command('companion',{type:'move',node:'f'}));step(w,95);
  const saved=w.checkpoint();assert(saved);assert.equal(saved.player.node,'e');assert.equal(saved.companion.node,'f');
 });
+
+test('canceling a player map route stops at the real position without changing companion mode',()=>{
+ const world=createWanderWorld({
+  nodes:[N('a',0),N('b',3),N('c',6),N('guest',0,2.4)],edges:[['a','b'],['b','c'],['a','guest']],chunks:[],
+  spawn:{player:'a',companion:'guest'},terrain:{walkable:[[-1,7,-1,3.4]],obstacles:[]},
+ });
+ world.command('companion',{type:'follow'});
+ assert(world.command('player',{type:'move',node:'c',requireClear:true}));step(world,5);
+ const before=world.snapshot();
+ assert(before.player.x>0&&before.player.target==='c');
+ assert(world.command('player',{type:'halt'}));step(world,30);
+ const after=world.snapshot();
+ assert.equal(after.player.x,before.player.x);assert.equal(after.player.target,null);
+ assert.equal(after.companionMode,'follow');
+ assert(world.command('player',{type:'move',node:'c',requireClear:true}));step(world,45);
+ assert.equal(world.snapshot().player.node,'c');
+});

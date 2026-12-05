@@ -3,6 +3,7 @@ import {bindPlayerOutfit} from './player-outfit.mjs';
 import {batchStreetMeshes} from './street-batches.mjs';
 import {bindOldStreetDetail,oldStreetBarrier} from './old-street-detail.mjs';
 import {createLiveContact,streetAsphaltPads} from './live-contact.mjs';
+import {MALL,inMall} from './mall.mjs';
 import {buildSwatch} from './tea-swatch-scene.mjs';
 import {swatchView,knownSwatch} from './tea-swatch.mjs';
 import {shopMealId} from './corner-shop.mjs';
@@ -49,7 +50,7 @@ function chunkDistance2(bounds,point){
 import {RECORD,inRecordShop} from './record-shop.mjs';
 import {lockPackScenery} from './static-scenery.mjs';
 
-export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},streetLightLevel=()=>0,frameTheatre=()=>false,bedroomRest=null,homeMeal=null,roomCamera=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
+export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},streetLightLevel=()=>0,frameTheatre=()=>false,residentFocus=()=>null,bedroomRest=null,homeMeal=null,roomCamera=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
   if(!THREE||!renderer||!scene||!camera||!loader||!world)throw new Error("Missing renderer dependency");
   if(!manifest?.actors?.player||!manifest?.actors?.companion)throw new Error("Two character assets are required");
   const validUrl=url=>typeof url==="string"&&/^[A-Za-z0-9_./-]+\.glb$/i.test(url)&&!url.startsWith("/")&&!url.split("/").some(p=>p===".."||p==="."||p==="");
@@ -549,10 +550,11 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       if(renderer.shadowMap)renderer.shadowMap.autoUpdate=shadow;
     }
   }
-  let companionConversation=false,residentCamera=null;
+  let companionConversation=false;
   function setCompanionConversation(value){companionConversation=value===true;}
   let courseFollow=false;
   function followCourseCompanion(value){courseFollow=value===true;}
+  let residentCamera=null;
   function frame(seconds){
     if(closed||!ready)return;
     const dt=Number.isFinite(seconds)?Math.min(Math.max(0,seconds),.1):0;
@@ -659,8 +661,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const recordRoom=manifest.layout.recordShop&&inRecordShop(p,-.037);
     const hut=manifest.layout.riverHome&&inHome(p,.07)||bedroom||largeLounge||shop||recordRoom;
     const hutBox=recordRoom?RECORD:shop?SHOP:largeLounge?HOME_LOUNGE:bedroom?BEDROOM:HOME;
-    const pitch=hut?Math.min(cameraPitch,.26):indoors?Math.min(cameraPitch,inTea?.29:.36):cameraPitch;
-    const distance=hut?Math.min(cameraDistance,largeLounge?3.5:2.38):indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
+    const department=manifest.layout.mall&&inMall(p);
+    const pitch=department?Math.min(cameraPitch,.25):hut?Math.min(cameraPitch,.26):indoors?Math.min(cameraPitch,inTea?.29:.36):cameraPitch;
+    const distance=department?Math.min(cameraDistance,4.55):hut?Math.min(cameraDistance,largeLounge?3.5:2.38):indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
     let tx=p.x+Math.sin(cameraYaw)*Math.cos(pitch)*distance;
     let ty=p.y+h+Math.sin(pitch)*distance;
     let tz=p.z+Math.cos(cameraYaw)*Math.cos(pitch)*distance;
@@ -695,7 +698,11 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         if(during){tx=during.x;ty=during.y;tz=during.z;blend=1;}
       }
     }
-    if(hut){
+    if(department){
+      tx=Math.max(MALL.west+.45,Math.min(MALL.east-.45,tx));
+      tz=Math.max(MALL.south+.45,Math.min(MALL.north-.45,tz));
+      if(!inMall({...camera.position,y:p.y}))blend=1;
+    }else if(hut){
       const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
       tx=clamp(tx,hutBox.west+.20,hutBox.east-.20);
       tz=clamp(tz,hutBox.south+.20,hutBox.north-.20);
@@ -865,20 +872,23 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         [...records.values()].some(r=>r.status==='loaded'&&r.chunk&&
           actor.x>=r.chunk.minX&&actor.x<=r.chunk.maxX&&actor.z>=r.chunk.minZ&&actor.z<=r.chunk.maxZ)&&
         !(manifest.layout.riverHome&&inHome(actor))&&!(manifest.layout.bedroom&&inBedroom(actor))&&
-        !(manifest.layout.mall&&inMall(actor))&&!(manifest.layout.riverHomeLounge&&inHomeLounge(actor))&&
-        !(manifest.layout.cornerShop&&inShop(actor))&&
+        !(manifest.layout.riverHomeLounge&&inHomeLounge(actor))&&
+        !(manifest.layout.mall&&inMall(actor))&&!(manifest.layout.cornerShop&&inShop(actor))&&
         !(manifest.layout.recordShop&&inRecordShop(actor))&&
         !(tea&&insideTeaRoom(tea.interior,actor))&&!inArcade(arcade,actor));
     }
     let finalCamera=camera;
-    if(look!==null){
-      const {player,companion}=snap;
+    const speaker=residentFocus(snap.player)??(look!==null?snap.companion:null);
+    if(speaker){
+      const player=snap.player;
+      // A separate eye-level lens avoids moving gameplay's camera or the player.
+      // Aim below the face so the resident stays above the subtitle strip.
       residentCamera??=new THREE.PerspectiveCamera(49,1,.08,110);
       if(residentCamera.aspect!==camera.aspect){
         residentCamera.aspect=camera.aspect;residentCamera.updateProjectionMatrix();
       }
       residentCamera.position.set(player.x,player.y+1.47,player.z);
-      residentCamera.lookAt(companion.x,companion.y+1.16,companion.z);
+      residentCamera.lookAt(speaker.x,speaker.y+1.16,speaker.z);
       finalCamera=residentCamera;readingActor=actors.get('player')?.root;
     }
     if(drawWardrobe(snap))return;

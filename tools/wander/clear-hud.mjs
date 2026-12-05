@@ -42,6 +42,9 @@ export function mountClearHud(doc,{talk,activities,prepare,openActivities,openMa
  #chromeContent .stick i,#chromeContent .stick[data-active=true] i{background:transparent;border:1px solid #fffe;box-shadow:0 1px 5px #15141e90}
  #chromeContent .drive-label{display:none}
  #chromeContent .messageDock{top:calc(var(--top) + clamp(97px,17dvh + 54px,136px))}
+ body.wander-talking #chromeContent .messageDock{top:auto;bottom:var(--bottom);left:50%;transform:translateX(-50%)}
+ body.wander-talking #chromeContent #messageComposer{width:min(430px,66vw)}
+ body.wander-talking #chromeContent #wanderGameChat{bottom:calc(var(--bottom) + 51px)}
  #wanderTasks{inset:var(--top) auto auto var(--left);width:min(285px,85vw);max-height:calc(100dvh - var(--top) - 8px);margin:0;overflow:auto;
   padding:10px 12px;border:1px solid #dfd1c87e;border-radius:12px;background:#211e2bf5;color:#fff3e9}
  #wanderTasks::backdrop{background:#0d0e1633}

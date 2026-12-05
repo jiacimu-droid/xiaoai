@@ -1,4 +1,5 @@
 import {HOME,inHome} from './home-room.mjs';
+import {MALL_GOODS} from './mall.mjs';
 import {BEDROOM,inBedroom} from './home-bedroom.mjs';
 
 export function buildHomeRoom(T,bedroom=false){
@@ -163,6 +164,40 @@ export function buildHomeRoom(T,bedroom=false){
  part(oakDark,w-.111,y+1.91,h.doorSouth-.35,.042,.28,.43);
  part(paper,w-.138,y+1.91,h.doorSouth-.35,.015,.223,.37);
  for(let i=0;i<3;i++)part(sage,w-.148,y+1.85+i*.053,h.doorSouth-.35,.008,.018,.28-i*.039);
+ const collection=new Map();
+ for(const [id,good] of Object.entries(MALL_GOODS)){
+  const stand=new T.Group();stand.visible=false;body.add(stand);collection.set(id,stand);
+  const x=-42.12,z=12.22,y=.836,opts={parent:stand};
+  part(oakDark,x,y+.012,z,.37,.024,.28,opts);
+  if(good.uniform){
+   const fabric=mat(good.uniform);
+   part(fabric,x,y+.05,z,.23,.055,.18,opts);
+   part(fabric,x+.025,y+.087,z-.027,.16,.038,.12,{...opts,ry:.18});
+   part(pages,x-.054,y+.104,z+.026,.09,.023,.034,opts);
+  }else if(id==='ribbon'){
+   for(const side of [-1,1]){
+    part(brick,x+side*.065,y+.15,z,.15,.075,.062,{...opts,g:pillow,rz:side*.38});
+    part(brick,x+side*.038,y+.10,z,.058,.14,.022,{...opts,rz:side*.48});
+   }
+   part(copper,x,y+.15,z,.045,.053,.064,opts);
+  }else if(id==='brooch'){
+   const ring=new T.TorusGeometry(.078,.016,10,24,Math.PI*1.48),mesh=new T.Mesh(ring,copper);
+   resources.push(ring);mesh.position.set(x,y+.14,z);mesh.rotation.z=.75;stand.add(mesh);
+   part(glow,x+.027,y+.152,z,.041,.041,.041,{...opts,g:pillow});
+  }else if(id==='lantern'){
+   part(copper,x,y+.051,z,.20,.062,.20,{...opts,g:cylinder});
+   part(porchPaper,x,y+.148,z,.17,.14,.17,{...opts,g:cylinder});
+   part(copper,x,y+.23,z,.19,.027,.19,{...opts,g:cylinder});
+   const nightLight=new T.PointLight(0xffbf81,.7,1.5,2);nightLight.position.set(x,y+.18,z);stand.add(nightLight);
+  }else{
+   part(clay,x,y+.095,z,.16,.16,.15,{...opts,g:pillow});
+   part(clay,x,y+.166,z,.075,.06,.075,{...opts,g:cylinder});
+   for(const side of [-1,1]){
+    part(olive,x+side*.02,y+.23,z,.012,.16,.012,{...opts,rz:side*.45});
+    part(paper,x+side*.065,y+.285,z,.055,.048,.054,{...opts,g:pillow});
+   }
+  }
+ }
  const pose=new T.Object3D();
  for(const b of batches.values()){
   const inst=new T.InstancedMesh(b.g,b.key,b.items.length);
@@ -174,6 +209,7 @@ export function buildHomeRoom(T,bedroom=false){
  const light=new T.PointLight(0xffd393,0,4.7,2);light.position.set(lx-.06,lampY+1e-2,lz-.17);light.visible=false;group.add(light);
  let lit=false;
  return {group,set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
+  setKeepsake(id){for(const [key,item] of collection)item.visible=key===id;},
   setTicket(displayed){ticketGroup.visible=displayed===true;},
   frame(view){
    const p=view.player,near=p.x>-59&&p.x<-29&&p.z>-.6&&p.z<24;

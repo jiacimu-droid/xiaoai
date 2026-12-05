@@ -393,3 +393,33 @@ test('native-backed home meal uses a fixed offer and original role, and rejects 
  ctx.window.__wanderVoiceLeave(portId);resolve();
  assert.match((await late).error,/取消/);assert.equal(calls,3);
 });
+
+test('synced dialogue allows only offered navigation, preserves XiaoAi role identity and never trusts an old binding',async()=>{
+ let answer,system,requests=0,reply='{"speech":"一起过去吧","actionId":"roam0"}';
+ const chars=[{id:'one',name:'XiaoAi local role'}];
+ const ctx={
+  APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  DB:{},chars,activeApi:()=>({}),buildSys:role=>'local profile: '+role.name,
+  window:{PhoneNative:{postMessage(raw){answer=JSON.parse(raw).result;}}},
+  sendChatRaw:async(cfg,turns)=>{system=turns[0].content;requests++;return reply;},
+  AbortController,setTimeout,clearTimeout,
+ };
+ vm.runInNewContext(code,ctx);
+ const req={type:'gameChat',speaker:'companion',role:'one',message:'去哪',scene:'两人在街上',recent:[],session,portId,voiceForeground:true,
+  options:[{id:'follow',label:'跟上玩家'},{id:'roam0',label:'走到茶间'}]};
+ const send=async data=>{await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...req,...data}));return answer;};
+ assert.deepEqual(await send(),{speech:'一起过去吧',actionId:'roam0'});
+ assert.match(system,/XiaoAi local role/);
+ reply='{"speech":"先等等","actionId":"gate"}';
+ assert.deepEqual(await send(),{speech:'先等等'});
+ const before=requests;
+ assert.ok((await send({options:[{id:'gate',label:'旧动作'}]})).error);
+ assert.ok((await send({speaker:'resident',person:'xiaoyan',persona:'旧街居民'})).error);
+ assert.ok((await send({speaker:'resident',person:'xiaoyan',persona:'旧街居民',options:[],role:'deleted'})).error);
+ assert.equal(requests,before);
+ reply='你好。';
+ assert.deepEqual(await send({speaker:'resident',person:'xiaoyan',persona:'旧街居民',options:[]}),{speech:'你好。'});
+ assert.match(system,/XiaoAi local role/);
+ assert.deepEqual(await send({speaker:'resident',person:'xiaoyan',persona:'旧街居民',role:null,options:[]}),{speech:'你好。'});
+ assert.match(system,/旧街居民/);
+});

@@ -1,11 +1,15 @@
 import {PLAYER_HAIR_KEY} from './player-hair.mjs';
 import {PLAYER_OUTFIT_KEY} from './player-outfit.mjs';
+import {MALL_GOODS} from './mall.mjs';
+import {readEconomy} from './neighborhood-economy.mjs';
+
 const swatches=[
  {id:'original',label:'原版校服',tint:null},
  {id:'navy',label:'藏蓝配色',tint:0x8fa9e7},
  {id:'tea',label:'茶棕配色',tint:0xe0b892},
 ];
-const mallSwatches=[];
+const mallSwatches=Object.entries(MALL_GOODS).filter(([,good])=>good.uniform)
+ .map(([id,good])=>({id,label:good.name,tint:good.uniform}));
 const allSwatches=[...swatches,...mallSwatches];
 const key='wander-uniform-color-v1';
 const uniform='Mobile_M_School_Uniform';
@@ -60,6 +64,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
   const b=add('button',hairChoices,label);b.type='button';b.dataset.hairstyle=id;
   b.setAttribute('aria-pressed',String(id===chosenHair));
  }else add('p',hair,'当前人物没有可换发型。');
+ add('p',dialog,'雾汀百货衣饰柜台买到的配色，也会出现在这里。');
  const feedback=add('p',dialog);feedback.setAttribute('role','status');feedback.hidden=true;
  const turn=add('button',barActions,'转身预览');turn.type='button';turn.hidden=true;turn.onclick=()=>runtime.turnWardrobe?.();
  const back=add('button',barActions,'返回街景');back.type='button';back.onclick=()=>dialog.close();
@@ -81,7 +86,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  .uniformChip{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #fff9;margin-right:4px;background:var(--outfit-tint)}
  `;
  function owned(){
-  return [];
+  try{return readEconomy(storage).owned;}catch{return [];}
  }
  function options(id){
   const ownedColors=owned();

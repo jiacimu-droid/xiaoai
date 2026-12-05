@@ -1,8 +1,10 @@
+import {mountSceneDialogue} from './scene-dialogue.mjs';
+import {WALKING_RESIDENTS} from './resident-follow.mjs';
 import {nearbyResident} from './residents.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes} from './resident-stories.mjs';
 
-export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,storage=localStorage}){
+export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,storage=localStorage}){
  if(!plan?.length)return null;
  function add(tag,parent,text){
   const e=doc.createElement(tag);e.textContent=text??'';parent.append(e);return e;
@@ -20,29 +22,16 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  let frame,active=null,record=readNeighbors(null);
  try{record=readNeighbors(storage.getItem(NEIGHBOR_KEY));}catch{}
 
- add('style',doc.head,`
- #residentTalk{box-sizing:border-box;width:min(465px,92vw);max-height:90dvh;overflow:auto;
-  padding:clamp(12px,3dvh,22px);border:1px solid #c9ae80;border-radius:13px;background:#f3e7d2;color:#30271c}
- #residentTalk::backdrop{background:#151a2699}
- #residentTalk h2{font-size:22px;margin:3px 0 7px}
- #residentTalk p{line-height:1.5;margin:7px 0 12px}
- #residentTalk .talkActions{display:flex;flex-wrap:wrap;gap:6px}
- #residentTalk button{white-space:normal;background:#fbf1df;color:#382e24;border-color:#ae9875}
- #residentTalk button[data-story]{background:#465746;color:#fff5df;border-color:#465746}
- #residentTalk .talkProgress{font-size:12px;color:#675440}
- #residentTalk .talkError{font-size:13px;color:#8e332a}
- `);
- const dialog=add('dialog',doc.body);dialog.id='residentTalk';
- dialog.setAttribute('aria-labelledby','residentTalkName');
- const place=add('small',dialog);place.className='ticketHeader';
- const name=add('h2',dialog);name.id='residentTalkName';
- const line=add('p',dialog);line.id='residentTalkLine';line.setAttribute('aria-live','polite');
- const progress=add('p',dialog);progress.className='talkProgress';
- const error=add('p',dialog);error.className='talkError';error.hidden=true;error.setAttribute('role','status');
- const actions=add('div',dialog);actions.className='talkActions';
- const close=button('回到街上',dialog);close.autofocus=true;close.style.marginTop='8px';
- close.onclick=()=>dialog.close();
- dialog.addEventListener('close',()=>{if(!dialog.open)active=null;});
+ const {dialog,name,actions,panel,line,show}=mountSceneDialogue(doc,{
+  id:'residentTalk',titleId:'residentTalkName',lineId:'residentTalkLine',choices:true,
+ });
+ const progress=add('p',panel);progress.className='talkProgress';
+ const error=add('p',panel);error.className='talkError';error.hidden=true;error.setAttribute('role','status');
+ dialog.addEventListener('close',()=>{
+  if(dialog.open)return;
+  const former=active;active=null;
+  if(!former||!online?.isTalkingTo(former.id))runtime.focusResident?.(null);
+ });
 
  const memo=add('section',doc.querySelector('#bookStory'));memo.id='nightMapMemo';
  doc.querySelector('#bookStory').prepend(memo);
@@ -66,6 +55,8 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  const storyAvailable=()=>street()&&frame.chapter===4;
  function move(person){
   if(!street()||!person)return;
+  const at=runtime.residentLocations().find(r=>r.id===person.id);
+  if(at?.roaming&&runtime.followingResident()===person.id){notice(person.name+'现在在你附近走动，等停下再打招呼。');return;}
   if(walk(person.meet.id)){closeRoutes();list.hidden=true;}
   else notice('现在走不到'+person.name+'身边，先到宽一点的地方。');
  }
@@ -76,7 +67,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  route.onclick=()=>{if(storyAvailable())list.hidden=!list.hidden;};
  function nearby(){
   const status=runtime.status(),view=runtime.snapshot();
-  return street()&&nearbyResident(plan,view.player,status.residents);
+  return street()&&nearbyResident(runtime.residentLocations(),view.player,status.residents);
  }
  function navigate(person){
   if(!person)return;
@@ -98,16 +89,14 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  }
  function render(person,reply=null){
   const talk=residentConversation(record,person.id,storyAvailable());
-  place.textContent=person.area+' · '+neighbors[person.id].role;
   name.textContent=person.name;line.textContent=reply??talk.intro;
   const hasStory=storyAvailable()&&record.started;
   const next=hasStory&&cast.get(nightMapNext(record));
-  progress.hidden=!hasStory;
   const opening=heardResidentOpening(record,person.id);
   progress.hidden=false;
   progress.textContent=record.ending?'试拍方案已收进纪念册。':
    next?nightMapNotes(record).length+' / 3 项确认 · 下一位 '+next.name:'初见话题 '+opening.length+' / 5';
-  actions.replaceChildren();
+  const scroll=actions.scrollTop;actions.replaceChildren();
   for(const choice of talk.choices){
    const b=button(choice.ask,actions);
    if(choice.id!=='everyday')b.dataset.story='';
@@ -119,20 +108,30 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
      error.hidden=true;
      if(save(person,choice.id)){
       render(person,choice.reply);
-      line.tabIndex=-1;line.focus();
+      line.focus({preventScroll:true});
      }else render(person);
     }catch{error.textContent='这句话还没存进纪念册，可以再试一次。';error.hidden=false;}
    };
   }
-  if(online&&opening.length===5){
-   const more=button('继续自由聊',actions);more.dataset.residentFreeChat='';
-   more.onclick=()=>{
+  for(const choice of neighborhood?.residentChoices(person)??[]){
+   const b=button(choice.ask,actions);b.dataset.residentAction=choice.id;
+   b.onclick=()=>{
     if(active?.id!==person.id||nearby()?.id!==person.id)return;
-    dialog.close();
-    online.open({speaker:'resident',person:person.id,name:person.name,persona:neighbors[person.id].persona,seed:opening,
-     current:()=>nearby()?.id===person.id,
-     scene:()=>person.area+'。'+(!record.started?'尚未接下试拍委托。':record.ending?
-      '试拍方案已记录：'+neighbors.xiaohua.endings[record.ending].ask:'玩家已确认：'+nightMapNotes(record).join('；'))});
+    try{const reply=choice.run();error.hidden=true;render(person,reply);}
+    catch{error.textContent='账本没存下来，请再试一次。';error.hidden=false;}
+   };
+  }
+  const bound=online?.boundRole(person.id);
+  if(runtime.followingResident()===person.id){
+   button('在这里道别',actions).onclick=()=>{
+    if(nearby()?.id!==person.id)return;
+    runtime.dismissResident();dialog.close();notice(person.name+'沿来路回去了。');
+   };
+  }else if(!bound&&mayFollow(person)){
+   button('要不要一起走？',actions).onclick=()=>{
+    if(active?.id!==person.id||nearby()?.id!==person.id)return;
+    if(runtime.inviteResident(person.id)){dialog.close();notice(person.name+'：'+WALKING_RESIDENTS[person.id]);}
+    else{error.textContent='这里暂时走不开，过一会儿再邀请。';error.hidden=false;}
    };
   }
   if(next&&next.id!==person.id){
@@ -146,6 +145,31 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    }
    button('翻开纪念册',actions).onclick=()=>{dialog.close();openBook();};
   }
+  actions.scrollTop=scroll;line.scrollTop=0;
+ }
+ function mayFollow(person){
+  return Object.hasOwn(WALKING_RESIDENTS,person.id)&&!runtime.followingResident()&&!nearby()?.roaming;
+ }
+ function message(nearbyAllowed=false){
+  const here=nearby(),person=dialog.open?active:nearbyAllowed?here:null;
+  if(!online||!person||here?.id!==person.id)return false;
+  const bound=online.boundRole(person.id);
+  const opening=heardResidentOpening(record,person.id);
+  if(dialog.open)dialog.close();
+  const opened=online.open({speaker:'resident',person:person.id,role:bound?.value,
+   name:bound?person.name+' · '+bound.textContent:person.name,persona:neighbors[person.id].persona,seed:bound?[]:opening,
+   current:()=>nearby()?.id===person.id&&online.boundRole(person.id)?.value===bound?.value,
+   choices:()=>bound&&mayFollow(person)?[{id:'follow',label:'跟着玩家同行'}]:[],
+   enact(choice,words){
+    if(choice.id!=='follow'||!mayFollow(person)||!runtime.inviteResident(person.id))return false;
+    notice(bound.textContent+'：'+words);return true;
+   },
+   scene:()=>person.area+'。'+(!record.started?'尚未接下试拍委托。':record.ending?
+    '试拍方案已记录：'+neighbors.xiaohua.endings[record.ending].ask:'玩家已确认：'+nightMapNotes(record).join('；')),
+   onClose:()=>runtime.focusResident?.(null),
+  });
+  if(opened)runtime.focusResident?.(person.id);
+  return opened;
  }
  function open(person){
   if(!person||dialog.open||doc.querySelector('dialog[open]')||nearby()?.id!==person.id)return;
@@ -153,17 +177,21 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   // Render the first greeting before marking the introduction as heard.
   const intro=residentConversation(record,person.id,storyAvailable()).intro;
   try{save(person,'hello');}catch{}
-  render(person,intro);runtime.greetResident?.(person.id);dialog.showModal();
+  render(person,intro);runtime.greetResident?.(person.id);actions.scrollTop=0;show();
+  runtime.focusResident?.(person.id);line.focus({preventScroll:true});
  }
  greet.onclick=()=>{const person=nearby();if(person)open(person);};
 
- return {dialog,done:()=>!!record.ending,refresh(nextFrame){
+ return {dialog,navigate,message,done:()=>!!record.ending,refresh(nextFrame){
   frame=nextFrame;
   route.hidden=story.hidden=!storyAvailable();
   if(route.hidden||doc.querySelector('#routes').hidden)list.hidden=true;
-  const person=street()&&nearbyResident(plan,frame.view.player,frame.status.residents);
+  const person=street()&&nearbyResident(runtime.residentLocations(),frame.view.player,frame.status.residents);
   greet.hidden=!person;
-  if(person)greet.textContent='和'+person.name+(residentConversation(record,person.id,false).known?'聊聊':'打招呼');
+  if(person){
+   const label='和'+person.name+(residentConversation(record,person.id,false).known?'聊聊':'打招呼');
+   if(greet.textContent!==label)greet.textContent=label;
+  }
   if(active&&dialog.open&&person?.id!==active.id)dialog.close();
   doc.body.dataset.residents=(frame.status.residents??[]).join(',');
  }};

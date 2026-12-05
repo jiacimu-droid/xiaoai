@@ -26,7 +26,7 @@ export function createWalkSurface(terrain, permitted=()=>true) {
     }
     return i===size?{...sample,cm}:null;
   }
-  const surveys=[terrain?.sampled,terrain?.westSurvey,terrain?.eastSurvey,terrain?.farEastSurvey,terrain?.arcadeSurvey,terrain?.southPortSurvey,terrain?.tofuSurvey,terrain?.riverSurvey,terrain?.shopSurvey,terrain?.southStreetSurvey].map(survey).filter(Boolean);
+  const surveys=[terrain?.sampled,terrain?.westSurvey,terrain?.eastSurvey,terrain?.farEastSurvey,terrain?.arcadeSurvey,terrain?.southPortSurvey,terrain?.tofuSurvey,terrain?.riverSurvey,terrain?.shopSurvey,terrain?.mallSurvey,terrain?.southStreetSurvey].map(survey).filter(Boolean);
   function sampleHeight(x,z){
     if(!Number.isFinite(x)||!Number.isFinite(z))return null;
     for(const sample of surveys){
@@ -133,7 +133,6 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     return [...nodes.values()].map(n=>({n,d:distance(a,n)}))
       .sort((u,v)=>u.d-v.d).map(({n})=>n);
   }
-
   // This single-file porch merges with the city without changing follow
   // behavior elsewhere. A follower gives the doorway to the player;
   // entering together is a separate explicit direction.
@@ -398,7 +397,6 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   function routePreview(role,dest){
     const actor=actors[role];
-    if(!actor)return null;
     const plan=actor?.route.at(-1)===dest?actor.route:planRoute(role,dest,true);
     if(plan===null)return null;
     return [actor,...plan.map(routePoint)].map(({x,y,z})=>({x,y,z}));
@@ -462,13 +460,6 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
       return ok;
     }
     if(cmd.type==="follow"&&role==="companion"){stopPairWalk();stopPairJog();mode="follow";return true;}
-    if(cmd.type==="halt"&&role==="companion"){
-      stopPairWalk();stopPairJog();
-      const a=actors.companion;
-      a.route=[];a.drive=null;a.yieldTarget=null;a.moving=false;a.animation="idle";
-      a.offPath=distance(a,get(a.node))>.00001;mode="wait";
-      return true;
-    }
     if(cmd.type==="halt"){
       stopPairWalk();stopPairJog();
       const a=actors[role];
@@ -536,7 +527,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     if(norm<.01)return false;
     // If the shoulder is blocked by a real wall, also try a diagonal
     // retreat. Every candidate must have a continuous, walkable corridor.
-    for(const width of [1.65,1.2,1.0])for(const bias of [0,.45,.85])for(const side of [1,-1]){
+    for(const width of [1.65,1.2,1.0])for(const bias of [0,.45,.85,-.45,-.85])for(const side of [1,-1]){
       const landing={x:c.x+(-vz*side+vx*bias)/norm*width,z:c.z+(vx*side+vz*bias)/norm*width};
       if(!clearLine(c,landing)||Math.hypot(p.x-landing.x,p.z-landing.z)<spacing+.25)continue;
       c.route=[];c.offPath=true;c.yieldTarget=landing;

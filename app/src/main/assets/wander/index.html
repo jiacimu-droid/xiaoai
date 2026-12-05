@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self' blob:;">
 <title>与你漫游 · 暮色东京</title>
 <style>
@@ -10,7 +10,6 @@ button[aria-pressed=true],.chapterControls button{background:var(--gold);color:#
 #view{width:100vw;height:100dvh;display:block;touch-action:none}
 .hud{position:fixed;inset:0;pointer-events:none}.hud button,.hud select,.stick,.routes{pointer-events:auto}
 .chip{background:var(--ink);border:1px solid #ffffff26;border-radius:12px}
-.top{position:absolute;top:var(--top);left:var(--left);width:min(36vw,390px);padding:8px 10px}
 h1{font-size:14px;margin:0}h1 small{font-size:12px;font-weight:400;color:#c8d7e0}p{margin:5px 0;line-height:1.35}
 .hint{font-size:13px;color:var(--gold)}#status{font-size:12px;color:#c4d3e7;margin-bottom:0}#storyLine,.roleSpeech{font-size:13px}#storyLine{color:#ffe0a8}.listenRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.listenRow button{min-height:36px;padding:3px 9px}.listenRow span{font-size:12px;color:#c4d3e7}#fault{color:#ffbbb2}
 .stick{position:absolute;touch-action:none;user-select:none;left:var(--left);bottom:var(--bottom);width:clamp(76px,28dvh,112px);aspect-ratio:1;border-radius:50%;background:#182c4277;border:1.5px solid #eaf4ff86;display:grid;place-items:center}
@@ -36,26 +35,16 @@ h1{font-size:14px;margin:0}h1 small{font-size:12px;font-weight:400;color:#c8d7e0
 .ticketLines{padding:8px 0;border-block:1px dashed #957b57;margin:8px 0}.ticketLines dt{color:#dab98b;font-size:12px}.ticketLines dd{margin:0 0 6px;font-weight:600}
 #vending .ticketLines{border-top-color:#a89779}.selection p{min-height:22px;font-size:12px;color:#695a48;margin:3px 0}
 @media(max-width:360px){#vending .inventory{gap:6px}.selection select{font-size:12px}}
-@media(max-height:380px){.top{width:min(46vw,340px)}.top p{font-size:12px;margin:3px 0}button,select{padding:6px 10px}}
-@media(orientation:portrait){.top{width:min(72vw,310px)}.quick{flex-direction:column;align-items:flex-end}.routes{top:103px}}
+@media(max-height:380px){button,select{padding:6px 10px}}
+@media(orientation:portrait){.quick{flex-direction:column;align-items:flex-end}.routes{top:103px}}
 #arcadePanel{position:fixed;z-index:4;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));background:#122532eb;padding:8px 10px;border:1px solid #76958b;border-radius:12px;color:#f4e8cd;min-width:245px;font-size:13px;box-shadow:0 4px 16px #15202544}
 #arcadePanel .arcRow{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:4px}
 #arcadePanel .arcRow span{color:#b9caad;margin-right:4px}
 #arcadePanel button{min-width:37px;padding:5px 8px;min-height:28px}
 #arcadePanel button[aria-pressed=true]{background:#e9bd79;color:#23313a}
 @media(max-height:380px){#arcadePanel{padding:4px 6px;bottom:5px;}#arcadePanel .arcRow{margin-top:2px;}}
-/* The upper half belongs to the physical cabinet screens during a round. */
-body[data-arcade-round]:not([data-arcade-round="idle"]) .top {
- top:auto;bottom:var(--bottom);left:calc(var(--left) + clamp(82px,29dvh,120px));
- width:min(29vw,250px);padding:5px 8px;background:#10212edb;
-}
-body[data-arcade-round]:not([data-arcade-round="idle"]) .top h1,
-body[data-arcade-round]:not([data-arcade-round="idle"]) .top #goal,
-body[data-arcade-round]:not([data-arcade-round="idle"]) .top #status,
-body[data-arcade-round]:not([data-arcade-round="idle"]) .top #storyLine {display:none}
-@media(max-width:700px) {
- body[data-arcade-round]:not([data-arcade-round="idle"]) .top {width:min(29vw,195px);bottom:calc(var(--bottom) + 2px);}
-}
+/* The cabinet screen takes priority during a round. */
+body[data-arcade-round]:not([data-arcade-round="idle"]) :is(.messageDock,#miniMap,.objectiveDock){display:none}
 
 #arcadePanel button{min-height:40px}
 body[data-arcade-focus=left] #arcadePanel,body[data-arcade-focus=right] #arcadePanel{
@@ -65,9 +54,6 @@ body[data-arcade-focus=left] #arcadePanel,body[data-arcade-focus=right] #arcadeP
 @media(orientation:portrait){#arcadePanel{max-width:95vw}#arcadePanel .arcRow{flex-wrap:wrap}}
 
 @media(max-width:730px) and (orientation:landscape) {
- body[data-arcade-focus=left] .top,body[data-arcade-focus=right] .top {
-  top:var(--top);bottom:auto;left:var(--left);width:min(24vw,165px);
- }
  body[data-arcade-focus=left] #arcadePanel:not([hidden]),body[data-arcade-focus=right] #arcadePanel:not([hidden]){
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:3px 7px;
   left:max(10px,env(safe-area-inset-left));padding:5px 7px;max-height:42dvh;overflow:auto;
@@ -81,50 +67,51 @@ body[data-arcade-focus=left] #arcadePanel,body[data-arcade-focus=right] #arcadeP
  body:is([data-arcade-focus=left],[data-arcade-focus=right]) #arcadePanel .arcRow:nth-child(5){grid-area:2/2}
  body:is([data-arcade-focus=left],[data-arcade-focus=right]) #arcadePanel .arcRow:nth-child(6){grid-area:3/2}
 }
-#routeAtlas{width:min(880px,94vw);max-height:95dvh;border:1px solid #ddd1e07a;border-radius:12px;background:#211e31;color:#fff3ee;padding:10px 13px}
-#routeAtlas::backdrop{background:#11132156}
-#routeAtlas header{display:flex;align-items:center;justify-content:space-between;gap:6px}
-#routeAtlas h2,#routeAtlas h3{margin:0}
-#routeAtlas .atlasTools{display:flex;gap:4px}
-#routeAtlas .atlasTools button{min-width:36px;min-height:35px;padding:3px 7px}
-#routeAtlas .atlasBody{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(152px,1fr);gap:10px;margin-top:8px}
-#routeAtlas #atlasPlot{height:clamp(135px,52dvh,335px);border-radius:12px;background:radial-gradient(ellipse,#293d54,#111625);position:relative;overflow:hidden;touch-action:none}
-#routeAtlas #atlasDrawing,#routeAtlas #atlasMarkers{position:absolute;inset:0;width:100%;height:100%}
-#routeAtlas .atlasLegend{position:absolute;left:9px;bottom:6px;font-size:11px;color:#d2e5e8;pointer-events:none}
-#routeAtlas .atlasLegend i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#81d3d5;margin-right:5px}
-#routeAtlas #atlasMarkers .atlas-pin{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);width:37px;height:37px;min-height:0;padding:0;background:transparent;border:0}
-#routeAtlas .atlas-pin::before{content:'';height:8px;width:8px;border:1px solid #f5eaf8;background:#555679;transform:rotate(45deg)}
-#routeAtlas .atlas-pin[aria-pressed=true]{z-index:1}
-#routeAtlas .atlas-pin[aria-pressed=true]::before{background:#f9c5d9;outline:3px solid #edc9e04f}
-#routeAtlas #atlasPlaces{display:flex;overflow:auto;gap:5px;margin-top:7px;scrollbar-width:thin}
-#routeAtlas #atlasPlaces button{flex:none;min-height:34px;padding:4px 8px}
-#routeAtlas #atlasPlaces button[aria-pressed=true]{background:#f0c8d9;color:#392335}
-#routeAtlas .atlasDetail{border:1px solid #cfbcd46b;border-radius:10px;padding:9px;display:flex;flex-direction:column;justify-content:space-between;min-width:0}
-#routeAtlas .atlasDetail p{margin:5px 0;font-size:12px}
-#routeAtlas .atlasActions{display:flex;gap:4px;flex-wrap:wrap}
-#routeAtlas .atlasActions button{min-height:35px;font-size:12px;padding:4px 8px}
-#atlasGo{background:#f0c8d9;color:#392335}
-#xiaoRouteNotice{position:absolute;top:calc(var(--top) + 49px);left:50%;transform:translateX(-50%);background:#132436e9;border:1px solid #fff5;border-radius:8px;padding:3px 6px;display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
-#xiaoRouteNotice button{min-height:30px;padding:2px 6px}
-@media(orientation:portrait){#routeAtlas .atlasBody{grid-template-columns:1fr;gap:6px}#routeAtlas #atlasPlot{height:clamp(130px,38dvh,280px)}}
-
-</style></head>
+</style><link rel="stylesheet" href="./wandering.css"></head>
 <body><canvas id="view" aria-label="可旋转的双人三维街区"></canvas>
 <div class="hud" id="chrome"><div id="chromeContent">
- <header class="chip top"><h1>与你漫游 <small id="cityLight">· 东京暮色</small></h1>
- <p class="hint" id="goal">加载街区和人物…</p><p id="status">正在读取本地素材</p>
- <p id="roleSpeech" class="roleSpeech" hidden aria-live="polite"></p><div class="listenRow"><button id="stopFreeRoam" hidden>结束自由探索</button><button id="listenRole" aria-pressed="false" hidden>听这句</button><span id="voiceStatus" aria-live="polite" hidden></span></div><p id="storyLine" hidden aria-live="polite"></p><p id="handStatus" class="hint" hidden role="status"></p><p id="metroMessage" class="hint" hidden role="status"></p><p id="teaMessage" class="hint" hidden role="status"></p><p id="fault" hidden role="alert"></p></header>
+ <header class="top"><h1>与你漫游 <small id="cityLight">· 东京暮色</small></h1></header>
+ <div class="messageDock" id="messageDock">
+  <button id="talkPartner" type="button" aria-expanded="false" aria-controls="messageComposer" hidden><span class="messageIcon" aria-hidden="true"></span>发消息</button>
+  <form id="messageComposer" hidden>
+   <input id="gameChatInput" type="text" maxlength="300" enterkeyhint="send" aria-label="想说的话" placeholder="想说点什么？">
+   <button id="gameChatSubmit" type="submit">发送</button>
+   <button id="gameChatClose" class="messageClose" type="button" aria-label="结束聊天">×</button>
+  </form>
+  <p id="messageHint" role="status" hidden></p>
+ </div>
+ <button id="streetWallet" hidden type="button">零钱 0 枚</button>
+ <section class="chip speechDock" id="speechDock" hidden aria-label="场景提示"><button id="dismissSpeech" aria-label="收起对白">×</button><p id="roleSpeech" class="roleSpeech" hidden aria-live="polite"></p><div class="listenRow"><button id="stopFreeRoam" hidden>结束自由探索</button><button id="listenRole" aria-pressed="false" hidden>听这句</button><span id="voiceStatus" aria-live="polite" hidden></span></div><p id="storyLine" hidden aria-live="polite"></p><p id="handStatus" class="hint" hidden role="status"></p><p id="metroMessage" class="hint" hidden role="status"></p><p id="teaMessage" class="hint" hidden role="status"></p></section>
  <div class="stick" id="stick" aria-label="自由移动：拖动摇杆，松手停止"><i id="stickThumb"></i><span class="drive-label">自由移动</span></div>
- <div class="quick"><button id="hideHud" aria-label="隐藏界面">净屏</button><button id="routesToggle" aria-controls="routes" aria-expanded="false">路线</button></div>
+ <nav class="quick" aria-label="漫游菜单">
+  <button id="hideHud" class="jarButton" title="点按展开菜单，长按净屏" aria-label="展开漫游菜单" aria-controls="potionMenu" aria-expanded="false"><img src="./jar.svg" alt=""></button>
+  <div id="potionMenu" hidden>
+   <button id="routesToggle" class="potionButton" aria-haspopup="dialog" aria-controls="routeAtlas"><img src="./potion.svg" alt=""><span>路线</span></button>
+   <button id="activityPotion" class="potionButton" aria-haspopup="dialog" aria-controls="activityBoard"><img src="./potion.svg" alt=""><span>玩什么</span></button>
+   <button id="bookPotion" class="potionButton" aria-haspopup="dialog" aria-controls="book"><img src="./potion.svg" alt=""><span>纪念册</span></button>
+   <button id="apiPotion" class="potionButton" aria-haspopup="dialog" aria-controls="wanderModelPicker"><img src="./potion.svg" alt=""><span>角色 API</span></button>
+  </div>
+ </nav>
  <section class="chip routes" id="routes" aria-label="路线和控制" hidden>
-  <p>当前控制角色</p><div class="routeOptions"><button data-role="player" aria-pressed="true">我</button><button data-role="companion" aria-pressed="false">同伴</button></div>
+  <p>当前控制角色</p><button id="closeRouteControls" type="button">收起设置</button><div class="routeOptions"><button data-role="player" aria-pressed="true">我</button><button data-role="companion" aria-pressed="false">同伴</button></div>
   <div class="routeOptions lightOptions"><button id="lightProfile">光线：暮色</button></div>
   <div class="routeButtons"><button id="teaRoute" hidden>西边茶间</button><button id="eastRoute" hidden>地铁东广场</button><button id="arcadeRoute" hidden>东广场街机房</button><button id="metroRoute" hidden>地铁西口</button><button id="photoRoute" hidden>街灯合影</button><button id="mailRoute" hidden>老屋信箱</button><button id="stopRoute" hidden>街角贩卖机</button><button data-node="s5">西灯</button><button data-node="n9">东灯</button><button data-node="n7">中央</button><button data-node="n12">鸟居</button></div>
-  <div class="routeOptions"><button id="freeRoam" hidden>让同伴自己逛逛</button><button id="follow">跟随</button><button id="zoomIn" aria-label="放大">＋</button><button id="zoomOut" aria-label="缩小">－</button></div>
+  <div class="routeOptions"><button id="follow">跟随</button><button id="zoomIn" aria-label="放大">＋</button><button id="zoomOut" aria-label="缩小">－</button></div>
   <p>右手拖动街景转视角，双指缩放。</p>
  </section>
- <div class="primary"><div class="chapterControls"><button id="arcadeEnter" hidden>进门走到左台</button><button id="arcadeEscort" hidden>请同伴去右台</button><button id="arcadeExit" hidden>走出街机房</button><button id="arcadeStart" hidden>开始同频灯格</button><button id="eastWalk" hidden>走到第一块牌前</button><button id="eastHelp" hidden>请同伴去另一块牌</button><button id="eastRead" hidden>看看第一块牌</button><button id="eastProof" hidden>拼一拼两块牌的记号</button><button id="teaSeat" hidden>一起坐一会儿</button><button id="teaStand" hidden>起身</button><button id="teaCup" hidden>一起喝杯茶</button><button id="teaCupSelf" hidden>自己喝一口</button><button id="teaHelp" hidden>请同伴到茶桌另一侧</button><button id="teaSet" hidden>把合影放进相框</button><button id="teaLook" hidden>看看相框</button><button id="teaExit" hidden>走出茶间</button><button id="storyAction" hidden></button><button id="storyHelp" hidden>请同伴到位</button><button id="photoAction" hidden>拍下合影</button><button id="photoHelp" hidden>请同伴去合影位</button><button id="stopAction" hidden>挑饮品</button><button id="stopHelp" hidden>请同伴到贩卖机旁</button><button id="mailAction" hidden>给未来留封信</button><button id="mailHelp" hidden>请同伴到信箱旁</button><button id="holdWalk" hidden>到灯下并肩位</button><button id="holdAction" hidden>邀请牵手</button><button id="strollWalk" hidden>去散步起点</button><button id="strollAction" hidden>邀请牵手散步</button><button id="metroWalk" hidden>走到黄色出口牌下</button><button id="metroHelp" hidden>请同伴去看另一块牌</button><button id="metroProof" hidden>记下导视牌</button><button id="journal" hidden>翻开纪念册</button></div>
- <div><select id="gameRole" aria-label="同行角色" hidden></select><button id="askRole" hidden>让角色决定</button><button id="sprint" aria-pressed="false">跑步</button></div></div>
+ <div class="primary">
+ <section id="wanderTaskDetails" class="chip objectiveDock" aria-label="当前任务">
+  <p class="hint" id="goal">加载街区和人物…</p><p id="status">正在读取本地素材</p><p id="fault" hidden role="alert"></p>
+ </section>
+ <div class="chapterControls"><button id="arcadeEnter" hidden>进门走到左台</button><button id="arcadeEscort" hidden>请同伴去右台</button><button id="arcadeExit" hidden>走出街机房</button><button id="arcadeStart" hidden>开始同频灯格</button><button id="eastWalk" hidden>走到第一块牌前</button><button id="eastHelp" hidden>请同伴去另一块牌</button><button id="eastRead" hidden>看看第一块牌</button><button id="eastProof" hidden>拼一拼两块牌的记号</button><button id="teaSeat" hidden>一起坐一会儿</button><button id="teaStand" hidden>起身</button><button id="teaCup" hidden>一起喝杯茶</button><button id="teaCupSelf" hidden>自己喝一口</button><button id="teaHelp" hidden>请同伴到茶桌另一侧</button><button id="teaSet" hidden>把合影放进相框</button><button id="teaLook" hidden>看看相框</button><button id="teaExit" hidden>走出茶间</button><button id="storyAction" hidden></button><button id="storyHelp" hidden>请同伴到位</button><button id="photoAction" hidden>拍下合影</button><button id="photoHelp" hidden>请同伴去合影位</button><button id="stopAction" hidden>挑饮品</button><button id="stopHelp" hidden>请同伴到贩卖机旁</button><button id="mailAction" hidden>给未来留封信</button><button id="mailHelp" hidden>请同伴到信箱旁</button><button id="holdWalk" hidden>到灯下并肩位</button><button id="holdAction" hidden>邀请牵手</button><button id="strollWalk" hidden>去散步起点</button><button id="strollAction" hidden>邀请牵手散步</button><button id="metroWalk" hidden>走到黄色出口牌下</button><button id="metroHelp" hidden>请同伴去看另一块牌</button><button id="metroProof" hidden>记下导视牌</button><button id="journal" hidden>翻开纪念册</button></div>
+</div>
+ <div class="bottomTools">
+  <button id="sprint" aria-pressed="false" aria-expanded="false" aria-controls="motionChoices" aria-label="移动方式：走路" type="button">走路</button>
+  <div id="motionChoices" hidden><button data-motion="walk">走路</button><button data-motion="run">跑步</button></div>
+ </div>
+ <div class="routeToast" hidden id="routeToast" role="status"><span id="routeText"></span><button id="cancelRoute">停止</button></div>
+ <button id="dismissResident" type="button" hidden>结束街坊同行</button>
+ <select id="gameRole" aria-label="当前场景同伴绑定的 App 角色" hidden></select>
 </div><button id="restore" hidden>显示界面</button></div>
 <dialog id="routeAtlas" class="wander-sheet" aria-labelledby="atlasTitle">
  <header><h2 id="atlasTitle">街区路线</h2><div class="atlasTools"><button id="atlasZoomOut" aria-label="缩小地图">−</button><button id="atlasZoomIn" aria-label="放大地图">＋</button><button id="atlasReset">归位</button><button id="atlasClose">返回</button></div></header>
@@ -135,7 +122,7 @@ body[data-arcade-focus=left] #arcadePanel,body[data-arcade-focus=right] #arcadeP
  <div id="atlasPlaces" aria-label="选择地点"></div>
 
 </dialog>
-<dialog id="book" aria-label="纪念册"><section id="bookStory"><p id="bookArcade" hidden></p><p id="bookEastSquare" hidden>东广场明信片：在月亮和银杏两块街牌之间，我们在新街认出了一起走过的路。</p><p id="bookTeaMoment" hidden>茶间小记：我们在茶桌的两侧坐下，一起喝了一杯热茶。</p><small>纪念册 · 第 01 页</small><h2 id="bookTitle">第一盏为你留的灯</h2><p>我们在另一头的街灯下找回散落的夹页，又沿着来时的路走回鸟居。</p><p>「以后有谁经过这里，我都想给你留一盏灯。」</p><p id="memoryStatus" role="status" hidden></p><button id="rememberStory" hidden></button></section><section id="bookPhoto" hidden><small>纪念册 · 第 02 页</small><h2>街灯旁的合影</h2><figure class="postcard"><img id="photoImage" alt="两人在街灯旁的实景合影"><figcaption>走到街灯下，一起拍一张留给以后的我们。</figcaption></figure></section><section id="bookStop" hidden><small>纪念册 · 第 03 页</small><h2>街角的小票</h2><dl class="ticketLines"><dt>我拿走</dt><dd id="bookMyDrink"></dd><dt>给同伴留</dt><dd id="bookFriendDrink"></dd></dl><p>一枚漫游章换了两瓶饮品。今晚的散步在这里停了一小会儿。</p></section><section id="bookMail" hidden><small>纪念册 · 第 04 页</small><h2>给未来的我们</h2><figure class="postcard"><img id="mailImage" alt="封存在信中、不随重拍改变的原合照"><figcaption id="bookMailNote"></figcaption></figure></section><section id="bookStation" hidden><small>纪念册 · 第 05 页</small><h2>西口见</h2><p>你记住了黄色出口牌，同伴认出了通向洗手间的岔路；你们各走一段，又在西口碰面。</p><p>一张双人车票留在这里。下次也在西口见。</p></section><div class="bookNav"><button id="showStation" hidden>翻看西口车票</button><button id="showMail" hidden>读给未来的信</button><button id="showPhoto" hidden>看合影</button><button id="showStop" hidden>看街角小票</button><button id="showStory" hidden>回到第一页</button><button id="closeBook">继续散步</button></div></dialog>
+<dialog id="book" aria-label="纪念册"><section id="bookStory"><p id="bookArcade" hidden></p><p id="bookEastSquare" hidden>东广场明信片：在月亮和银杏两块街牌之间，我们在新街认出了一起走过的路。</p><p id="bookTeaMoment" hidden>茶间小记：我们在茶桌的两侧坐下，一起喝了一杯热茶。</p><div id="bookFirstPage"><small>纪念册 · 第 01 页</small><h2 id="bookTitle">第一盏为你留的灯</h2><p>我们在另一头的街灯下找回散落的夹页，又沿着来时的路走回鸟居。</p><p>「以后有谁经过这里，我都想给你留一盏灯。」</p></div><p id="bookUnwritten" hidden>沿街走走，第一段故事结束后会留在这里。</p><p id="memoryStatus" role="status" hidden></p><button id="rememberStory" hidden></button></section><section id="bookPhoto" hidden><small>纪念册 · 第 02 页</small><h2>街灯旁的合影</h2><figure class="postcard"><img id="photoImage" alt="两人在街灯旁的实景合影"><figcaption>走到街灯下，一起拍一张留给以后的我们。</figcaption></figure></section><section id="bookStop" hidden><small>纪念册 · 第 03 页</small><h2>街角的小票</h2><dl class="ticketLines"><dt>我拿走</dt><dd id="bookMyDrink"></dd><dt>给同伴留</dt><dd id="bookFriendDrink"></dd></dl><p>一枚漫游章换了两瓶饮品。今晚的散步在这里停了一小会儿。</p></section><section id="bookMail" hidden><small>纪念册 · 第 04 页</small><h2>给未来的我们</h2><figure class="postcard"><img id="mailImage" alt="封存在信中、不随重拍改变的原合照"><figcaption id="bookMailNote"></figcaption></figure></section><section id="bookStation" hidden><small>纪念册 · 第 05 页</small><h2>西口见</h2><p>你记住了黄色出口牌，同伴认出了通向洗手间的岔路；你们各走一段，又在西口碰面。</p><p>一张双人车票留在这里。下次也在西口见。</p></section><div class="bookNav"><button id="showStation" hidden>翻看西口车票</button><button id="showMail" hidden>读给未来的信</button><button id="showPhoto" hidden>看合影</button><button id="showStop" hidden>看街角小票</button><button id="showStory" hidden>回到第一页</button><button id="closeBook">继续散步</button></div></dialog>
 <dialog id="vending" aria-labelledby="vendingTitle"><span class="ticketHeader">暮色东京 · 街角 03</span><h2 id="vendingTitle">两瓶饮品</h2><p>合影给了一枚漫游章，可以换两瓶。</p>
   <div class="inventory"><div class="selection"><label for="myDrink">我喝</label><select id="myDrink"></select><p id="myDrinkNote"></p></div><div class="selection"><label for="friendDrink">给同伴</label><select id="friendDrink"></select><p id="friendDrinkNote"></p></div></div>
   <div class="bookNav"><button id="tradeDrinks">用漫游章兑换</button><button id="leaveVending">等会儿再选</button></div><p id="tradeStatus" role="status" hidden></p></dialog>

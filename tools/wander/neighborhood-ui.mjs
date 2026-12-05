@@ -1,0 +1,136 @@
+import {JOBS,readEconomy,economyAction} from './neighborhood-economy.mjs';
+import {MALL,MALL_GOODS,MALL_NAME,inMall,mallCounter} from './mall.mjs';
+import {HOME,inHome} from './home-room.mjs';
+
+export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive,outfits,storage=localStorage}){
+ const add=(tag,parent,words='')=>{
+  const el=doc.createElement(tag);el.textContent=words;parent.append(el);return el;
+ };
+ const button=(parent,words,click)=>{
+  const el=add('button',parent,words);el.type='button';el.onclick=click;return el;
+ };
+ const deck=doc.querySelector('.chapterControls'),hud=doc.getElementById('streetWallet');
+ const find=id=>sites.find(r=>r.id===id);
+ const dialog=add('dialog',doc.body);dialog.id='neighborhoodPanel';dialog.className='wander-sheet';
+ dialog.setAttribute('aria-labelledby','neighborhoodTitle');
+ const title=add('h2',dialog);title.id='neighborhoodTitle';
+ const balance=add('p',dialog),list=add('section',dialog),error=add('p',dialog);
+ error.setAttribute('role','status');
+ button(dialog,'回到街上',()=>dialog.close());
+ let frame=null,mode=null,record=null;
+ function load(){
+  try{return readEconomy(storage);}catch{return null;}
+ }
+ function apply(action,id,person){
+  const status=runtime.status(),{player}=runtime.snapshot();
+  const next=economyAction(storage,{action,id,person,player,mallReady:status.mallReady,homeReady:status.homeReady});
+  if(next){record=next;runtime.setHomeKeepsake(next.display);}
+  return next;
+ }
+ function row(name,detail,label,click){
+  const article=add('article',list);
+  add('h3',article,name);add('p',article,detail);
+  if(label)return button(article,label,click);
+ }
+ function go(id,name){
+  if(walk({id,name}))dialog.close();
+  else error.textContent='现在走不到，先挪到宽一点的地方。';
+ }
+ function render(){
+  list.replaceChildren();error.textContent='';
+  record=load();
+  balance.textContent=record?'零钱 '+record.coins+' 枚':'街坊账本暂时无法读取。';
+  if(!record)return;
+  const {player}=runtime.snapshot(),status=runtime.status();
+  if(mode==='jobs'){
+   title.textContent='街坊委托';
+   if(record.job){
+    const job=JOBS[record.job],to=find(job.to);
+    row(job.title,'进行中 · 交给'+(to?.name??'收件人')+' · '+job.pay+' 枚',to?'去找'+to.name:null,()=>{
+     dialog.close();openResident(to);
+    });
+   }else for(const job of Object.values(JOBS)){
+    const from=find(job.from);
+    if(from&&find(job.to))row(job.title,from.name+' · '+from.area+' · '+job.pay+' 枚','去找'+from.name,()=>{
+     dialog.close();openResident(from);
+    });
+   }
+   if(status.mallReady)row(MALL_NAME,'衣饰、饰品和家居','前往百货',()=>go(MALL.lobby.id,MALL_NAME));
+  }else if(mode==='mall'){
+   title.textContent=MALL_NAME;
+   const at=mallCounter(player);
+   for(const dept of MALL.counters){
+    if(at!==dept.id){
+     row(dept.name,'到柜台旁选货。','走到柜台',()=>go(MALL[dept.id].id,dept.name));continue;
+    }
+    for(const [id,goods] of Object.entries(MALL_GOODS)){
+     if(goods.department!==dept.id)continue;
+     const owned=record.owned.includes(id);
+     const buy=row(goods.name,goods.description,owned?'已买下':'购买 · '+goods.price+' 枚',()=>{
+      try{
+       if(apply('buy',id)){outfits.refresh();render();}
+       else error.textContent='请在柜台旁停好，确认零钱够用。';
+      }catch{error.textContent='这笔购买没存下来。';}
+     });
+     buy.disabled=owned||record.coins<goods.price;
+     if(!owned&&buy.disabled)buy.textContent='需要 '+goods.price+' 枚';
+     if(owned&&goods.uniform)button(buy.parentElement,'换穿',()=>{
+      error.textContent=outfits.wear(id)?'已换穿'+goods.name+'。':'当前主角的模型无法使用这款配色。';
+     });
+    }
+   }
+  }else{
+   title.textContent='小屋的陈列';
+   if(!record.owned.length)row('书桌还有空位','去雾汀百货挑一件喜欢的物品。');
+   for(const id of record.owned){
+    const shown=record.display===id;
+    row(MALL_GOODS[id].name,shown?'正在书桌上陈列':'在你的收藏里',shown?'收起来':'放上书桌',()=>{
+     try{
+      if(apply('display',shown?null:id))render();
+      else error.textContent='请先走到小屋书桌旁。';
+     }catch{error.textContent='陈列没有保存，物品留在原处。';}
+    });
+   }
+  }
+ }
+ function open(next){
+  if(!frame?.visible||doc.querySelector('dialog[open]'))return;
+  stopDrive();mode=next;render();dialog.showModal();
+ }
+ const shop=button(deck,'逛百货',()=>open('mall')),home=button(deck,'布置书桌',()=>{
+  const p=runtime.snapshot().player,n=HOME.points.lamp;
+  if(Math.hypot(p.x-n.x,p.z-n.z)>.85){walk({id:n.id,name:'小屋书桌'});return;}
+  open('home');
+ });
+ shop.hidden=home.hidden=true;
+ hud.onclick=()=>open('jobs');
+ record=load();runtime.setHomeKeepsake(record?.display??null);
+ return {
+  openJobs:()=>open('jobs'),
+  residentChoices(person){
+   const current=load();
+   if(!current)return [];
+   if(current.job){
+    const job=JOBS[current.job];
+    if(job.to!==person.id)return [];
+    return [{id:'jobDeliver',ask:'交付「'+job.title+'」',run:()=>{
+     if(!apply('deliver',current.job,person.id))return null;
+     return '我收到了。辛苦你跑一趟，这是说好的 '+job.pay+' 枚。';
+    }}];
+   }
+   const entry=Object.entries(JOBS).find(([,job])=>job.from===person.id&&find(job.to));
+   if(!entry)return [];
+   const [id,job]=entry;
+   return [{id:'jobAccept',ask:'接委托 · '+job.title+'（'+job.pay+' 枚）',run:()=>apply('accept',id,person.id)?job.offer:null}];
+  },
+  refresh(next){
+   frame=next;const {player}=next.view;
+   shop.hidden=!next.visible||!next.status.mallReady||!inMall(player)||player.moving||!!player.target;
+   home.hidden=!next.visible||!next.status.homeReady||!inHome(player)||player.moving||!!player.target;
+   hud.hidden=!sites.length&&!next.status.mallReady;
+   const text=record?'零钱 '+record.coins+' 枚':'街坊账本';
+   if(hud.textContent!==text)hud.textContent=text;
+   if(dialog.open&&(!next.visible||mode==='mall'&&!inMall(player)||mode==='home'&&!inHome(player)))dialog.close();
+  },
+ };
+}

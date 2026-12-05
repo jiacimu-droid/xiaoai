@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {atlasPlaces} from './route-atlas.mjs';
+import {HOME} from './home-room.mjs';
+import {MALL,mallLayout,mallCounter} from './mall.mjs';
+import {ECONOMY_KEY,economyAction,readEconomy} from './neighborhood-economy.mjs';
+import {residentWalk} from './resident-follow.mjs';
+import {createWalkSurface,createWanderWorld} from './world-core.mjs';
+
+function saveStore(){
+ const data=new Map();
+ return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};
+}
+const west={id:'river_west_2',x:-49.1,z:23,y:.05};
+const other={...west,id:'other',z:25};
+const river={riverWalk:true,nodes:[west,other],edges:[[other.id,west.id]],chunks:[],
+ spawn:{player:west.id,companion:other.id},terrain:{walkable:[[-51,-42,13.25,32]]}};
+
+test('the mall is a seamless branch of the walk graph with a door and three physical counters',()=>{
+ assert.equal(mallLayout({...river,riverWalk:false}).mall,undefined);
+ const layout=mallLayout(river),world=createWanderWorld(layout),ground=createWalkSurface(layout.terrain);
+ assert.equal(layout.mall,true);
+ assert.equal(mallLayout(layout),layout);
+ assert.equal(ground.allowed(MALL.east-.1,19),false);
+ assert.equal(ground.allowed(MALL.east-.1,23),true);
+ for(const id of ['lobby','fashion','jewelry','home']){
+  const route=world.routePreview('player',MALL[id].id);
+  assert.ok(route.length>1);
+  assert.ok(world.command('player',{type:'move',node:MALL[id].id,requireClear:true}));
+  for(let n=0;n<300;n++)world.tick(.1);
+  assert.equal(world.snapshot().player.node,MALL[id].id);
+  if(id!=='lobby')assert.equal(mallCounter(world.snapshot().player),id);
+ }
+ assert.ok(atlasPlaces(layout).some(place=>place.id===MALL.lobby.id));
+ assert.equal(world.routePreview('player','no-such-node'),null);
+});
+
+test('a delivery pays once and visiting a matching counter spends the same saved balance',()=>{
+ const storage=saveStore();
+ const act=(action,id,person,placement={})=>economyAction(storage,{action,id,person,...placement});
+ assert.equal(readEconomy(storage).coins,0);
+ assert.equal(act('deliver','swatches','xiaoyan'),null);
+ assert.equal(act('accept','swatches','ximen'),null);
+ assert.equal(act('accept','swatches','xiaohua').job,'swatches');
+ assert.equal(act('accept','swatches','xiaohua'),null);
+ assert.equal(act('deliver','swatches','xiaohua'),null);
+ assert.equal(act('deliver','swatches','xiaoyan').coins,24);
+ assert.equal(act('deliver','swatches','xiaoyan'),null);
+ assert.equal(act('buy','lantern',null,{mallReady:true,player:MALL.home}),null);
+ assert.equal(act('buy','vase',null,{mallReady:true,player:MALL.jewelry}),null);
+ assert.equal(act('buy','vase',null,{mallReady:true,player:{...MALL.home,moving:true}}),null);
+ assert.equal(act('buy','vase',null,{mallReady:true,player:MALL.home}).coins,6);
+ assert.equal(act('buy','vase',null,{mallReady:true,player:MALL.home}),null);
+ assert.equal(act('display','vase',null,{homeReady:true,player:MALL.home}),null);
+ assert.equal(act('display','vase',null,{homeReady:true,player:HOME.points.lamp}).display,'vase');
+ assert.deepEqual(readEconomy(storage),{version:1,coins:6,job:null,deliveries:1,owned:['vase'],display:'vase'});
+ const original=storage.getItem(ECONOMY_KEY);
+ assert.throws(()=>economyAction({...storage,setItem:()=>{throw Error('quota');}},{
+  action:'display',id:null,player:HOME.points.lamp,homeReady:true
+ }),/quota/);
+ assert.equal(storage.getItem(ECONOMY_KEY),original);
+});
+
+test('invited residents follow a continuous trail and return to their original site when dismissed',()=>{
+ const site={p:{x:0,y:0,z:0},meet:{x:1.2,y:0,z:0},yaw:Math.PI/2};
+ const wall=createWalkSurface({walkable:[[-2,11,-4,5]],obstacles:[[4,5,-4,1]]});
+ const walk=residentWalk(site,wall);
+ const companion={x:0,z:3};
+ const tick=(x,z,n)=>{for(let i=0;i<n;i++)walk.step({x,y:0,z},companion,.05);};
+ tick(8,0,30);
+ assert.equal(walk.read().position.x,0);
+ for(const [x,z] of [[2,0],[3,0],[3,1],[3,2],[4,2],[5,2],[6,2],[7,2],[8,2]])tick(x,z,13);
+ assert.ok(walk.read().position.x>5);
+ assert.ok(wall.allowed(walk.read().position.x,walk.read().position.z));
+ walk.dismiss();
+ for(let n=0;n<220;n++)tick(8,2,1);
+ assert.deepEqual(walk.read().position,site.p);
+ assert.equal(walk.read().mode,null);
+});

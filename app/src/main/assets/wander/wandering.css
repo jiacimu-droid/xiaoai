@@ -1,0 +1,208 @@
+:root{
+ --moon-ink:#161824;
+ --moon-text:#f5eaf1;
+ --moon-muted:#d0c2d5;
+ --moon-pink:#efc0d4;
+ --moon-line:#bca2bf64;
+}
+.hud button:focus-visible,.wander-sheet button:focus-visible{outline:2px solid #f7cede;outline-offset:2px}
+/* The street title and the message composer have separate anchors. */
+.top{position:absolute;top:var(--top);left:var(--left);width:auto;max-width:68vw;padding:0;color:#fff4ea;text-shadow:0 1px 3px #0d0e18,0 2px 9px #0d0e18}
+.top h1{font-family:"Songti SC","Noto Serif CJK SC",serif;font-size:clamp(17px,3.9dvh,23px);line-height:1.3;letter-spacing:.045em}
+.messageDock{position:absolute;top:calc(var(--top) + clamp(30px,7.6dvh,42px));left:var(--left);z-index:4;max-width:calc(100vw - var(--left) - var(--right))}
+#talkPartner{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:6px 9px;background:#281f30e9;color:#ffe6ed;border-color:#d8aab67c}
+#talkPartner[aria-expanded=true]{display:none}
+.messageIcon{display:inline-block;width:15px;height:12px;border:1px solid currentColor;border-radius:3px;position:relative}
+.messageIcon::after{content:'';position:absolute;left:2px;bottom:-3px;width:4px;height:4px;border-bottom:1px solid currentColor;border-left:1px solid currentColor;background:#281f30;transform:skewY(-32deg)}
+#messageComposer{display:flex;align-items:center;gap:4px;width:min(330px,48vw);padding:3px;background:#2b2131f2;border:1px solid #d8aab67c;border-radius:10px;pointer-events:auto}
+#messageComposer input{min-width:0;flex:1;min-height:44px;padding:5px 8px;font:inherit;font-size:16px;color:#fff7ef;background:#1b1620;border:1px solid #ad8ba07a;border-radius:7px}
+#messageComposer button{min-height:44px;padding:4px 7px;background:#e6b8c8;color:#321f2b;border-radius:7px}
+#messageComposer .messageClose{background:transparent;color:#ffe6ed;font-size:19px;padding-inline:8px}
+#messageHint{max-width:min(270px,69vw);margin-top:6px;padding:7px 9px;border-radius:7px;background:#2b2131f5;color:#ffe8ef}
+.objectiveDock{background:#191d2ae8;width:max-content;max-width:100%;padding:5px 9px;color:#f5dccb}
+.objectiveDock p{margin:2px 0}.objectiveDock p:empty{display:none}
+.objectiveDock.map-task-collapsed #goal,.objectiveDock.map-task-collapsed #status{display:none}
+.objectiveDock.map-task-collapsed:has(#firstGuide[hidden]):has(#fault[hidden]){display:none}
+#streetWallet{min-height:42px;padding:4px 9px;background:#342b3c;border-color:#aa829b80;color:#ffdae6}
+.quick{right:var(--right);top:clamp(54px,25dvh,160px);display:grid;justify-items:end;gap:0}
+.jarButton,.potionButton{
+ display:flex;align-items:center;gap:2px;background:transparent;border:1px solid transparent;
+ padding:0;color:#fff7fc;filter:drop-shadow(0 2px 4px #100d16cf);
+}
+.jarButton{justify-content:center;width:56px;height:56px;border-radius:18px}
+.jarButton img{height:54px;width:49px}
+.jarButton[aria-expanded=true]{background:#6d466733;border-color:#d3a1be77}
+#potionMenu{display:grid;justify-items:end;gap:1px}
+.potionButton{justify-content:flex-end;flex-direction:row-reverse;min-height:42px;border-radius:12px;padding:0 7px 0 7px}
+.potionButton:active,.jarButton:active{background:#4c354d90}
+.potionButton img{height:42px;width:37px}
+.potionButton span{font-size:12px;background:#241d2bdc;padding:4px 6px;border-radius:6px}.potionButton:focus-visible,.jarButton:focus-visible{filter:none}
+#routes{top:var(--top);right:calc(var(--right) + 66px);max-height:calc(100dvh - 80px);width:min(300px,71vw)}
+#closeRouteControls{width:100%;text-align:left}
+.primary{right:calc(var(--right) + 66px);left:calc(var(--left) + 117px);bottom:var(--bottom);align-items:center}
+.primary>div{max-width:100%}.chapterControls button{white-space:normal;max-width:100%}
+.bottomTools{position:absolute;right:var(--right);bottom:var(--bottom);display:grid;justify-items:end;gap:6px}
+#sprint{width:56px;height:56px;border-radius:50%;border:1px solid #ecd3df8c;box-shadow:inset 0 0 0 4px #19192580;background:#353041df;color:#f7e6ef;padding:4px;touch-action:none}
+#motionChoices{position:absolute;bottom:4px;right:4px;width:158px;height:132px;pointer-events:none}
+#motionChoices::before{
+ content:'';position:absolute;right:1px;bottom:0;width:120px;height:116px;border-radius:100% 0 0;
+ border:1px solid #efd6e084;border-right:0;border-bottom:0;pointer-events:none;
+}
+#motionChoices button{
+ position:absolute;min-height:43px;padding:4px 8px;border-radius:22px;color:#ffe9f1;background:#33283eea;
+ border-color:#d7aeb5;white-space:nowrap;pointer-events:auto;
+}
+#motionChoices button[data-preview]{background:#efc0d4;color:#3b2335}
+#motionChoices [data-motion=walk]{left:0;bottom:5px}
+#motionChoices [data-motion=run]{left:20px;bottom:56px}
+#motionChoices [data-motion=rest]{right:0;top:0}
+
+.speechDock{position:absolute;left:50%;top:calc(var(--top) + 47px);transform:translateX(-50%);width:max-content;max-width:min(49vw,460px);padding:7px 38px 7px 11px;background:#221b2be8;pointer-events:auto;max-height:29dvh;overflow:auto}
+.sceneConversation{
+ position:absolute;inset:auto auto var(--bottom) 50%;transform:translateX(-50%);width:min(570px,49vw);
+ max-height:calc(100dvh - 82px);margin:0;padding:2px;overflow:visible;color:#fff2ed;background:transparent;border:0;
+ pointer-events:auto;z-index:3;
+}
+.sceneConversation .talkActions{
+ display:grid;gap:4px;width:86%;margin:0 auto 8px;padding:2px 4px;
+ max-height:clamp(89px,34dvh,143px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+.sceneConversation .talkActions button{
+ min-height:43px;padding:6px 10px;white-space:normal;text-align:left;line-height:1.35;
+ border:1px solid #d3a5b684;border-radius:7px;background:#2b2231f0;color:#fff1ec;
+}
+.sceneConversation .talkActions button[data-story]{border-inline-start:3px solid #deb4a8}
+.sceneConversation .talkActions button:focus-visible,.sceneConversation .talkActions button:hover{background:#493447}
+.sceneConversation .talkName{
+ display:table;max-width:calc(100% - 10px);margin:0 0 -1px 10px;padding:5px 12px;line-height:1.2;
+ border:1px solid #d3a5b6a1;border-radius:8px 8px 0 0;background:#403044;color:#ffe3e6;font-size:15px;overflow-wrap:anywhere;
+}
+.sceneConversation .talkPanel{
+ position:relative;display:flex;flex-direction:column;min-height:75px;padding:11px 44px 9px 11px;
+ border:1px solid #d3a5b6a1;border-radius:9px;background:#251b2aee;
+}
+.sceneConversation .talkLine{margin:0;max-height:18dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:15px}
+.sceneConversation .talkProgress,.sceneConversation .talkError,.sceneConversation .talkStatus{margin-bottom:0;font-size:12px;color:#e2beca}
+.sceneConversation .talkError{color:#ffb7af}
+.sceneConversation .talkClose{position:absolute;right:5px;top:5px;width:34px;min-height:34px;padding:0;background:transparent;color:#ffebef;font-size:19px}
+.sceneConversation .talkStatus:empty{display:none}
+#wanderGameChat .talkPanel{padding-right:11px}
+#gameChatStay{align-self:flex-start;min-height:34px;margin-top:5px;padding:3px 9px}
+body.wander-talking :is(.primary,.speechDock,#miniMap,.routeToast){visibility:hidden}
+body.wander-talking #dismissResident{visibility:hidden}
+.speechDock p{overflow-wrap:anywhere;margin:2px 0 6px}
+.speechDock .roleSpeech{color:#ffe5ee}
+#dismissSpeech{position:absolute;right:5px;top:5px;min-height:32px;padding:3px 8px}
+.routeToast{position:absolute;top:var(--top);right:calc(var(--right) + 70px);display:flex;align-items:center;gap:7px;color:#e0fcfb;background:#18333bea;border:1px solid #81d3d577;border-radius:10px;padding:2px 4px 2px 9px;max-width:36vw;width:max-content}
+.routeToast button{min-height:35px;padding:3px 8px}
+#dismissResident{position:absolute;left:var(--left);bottom:calc(var(--bottom) + 119px);min-height:34px;padding:4px 8px}
+.wander-sheet,#activityBoard{
+ color:var(--moon-text);background:linear-gradient(150deg,#191b2af7,#2d2233fa);
+ border:1px solid var(--moon-line);border-radius:20px;box-shadow:0 18px 65px #0a0a14ac;
+ width:min(710px,94vw);max-height:94dvh;padding:14px 17px;overflow:auto;
+}
+.wander-sheet::backdrop,#activityBoard::backdrop{background:#0e0f1b90}
+.wander-sheet header,#activityBoard header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wander-sheet h2,#activityBoard h2{margin:0;font-family:"Songti SC","Noto Serif CJK SC",serif;font-size:clamp(22px,4.8vw,31px);font-weight:550;letter-spacing:.035em}
+.wander-sheet h3,#activityBoard h3{margin:0;font-size:15px}
+.wander-sheet p,#activityBoard p{color:var(--moon-muted);line-height:1.55}
+.wander-sheet button,#activityBoard button{color:var(--moon-text);background:#2b2a3c;border-color:var(--moon-line);white-space:normal}
+.wander-sheet article,#activityBoard article{padding:10px 12px;border:1px solid var(--moon-line);background:#30283a;border-radius:11px}
+.wander-sheet article button,#activityBoard article button:not(.orbitNode),#atlasGo{background:#efc0d4;color:#392335;font-weight:650}
+#atlasPlot{height:clamp(115px,36dvh,330px);border-radius:12px;margin-top:8px;background:radial-gradient(ellipse at 46% 43%,#27354d77,#111625d9);position:relative;overflow:hidden}
+#atlasDrawing,#atlasMarkers{position:absolute;inset:0;width:100%;height:100%}
+.atlasTools{display:flex;gap:4px}.atlasTools button{min-width:42px;padding:4px 9px}
+.atlasLegend{position:absolute;left:9px;bottom:6px;font-size:11px;color:#d2e5e8;pointer-events:none}
+.atlasLegend i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#81d3d5;margin-right:5px}
+#atlasMarkers .atlas-pin{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);width:40px;height:40px;min-height:0;padding:0;background:transparent;border:0}
+.atlas-pin::before{content:'';height:9px;width:9px;border:1px solid #f5eaf8;background:#555679;transform:rotate(45deg);box-shadow:0 0 9px #dad4ff6e}
+.atlas-pin[aria-pressed=true]{z-index:1}.atlas-pin[aria-pressed=true]::before{background:#f9c5d9;outline:3px solid #edc9e04f}
+#atlasPlaces{display:flex;overflow:auto;gap:5px;margin:8px 0;scrollbar-width:thin}
+#atlasPlaces button{flex:none;white-space:nowrap;min-height:41px;padding:5px 9px}
+#atlasPlaces button[aria-pressed=true],#activityBoard .orbitNode[aria-pressed=true]{background:#524059;color:#fff0f8;border-color:#e6b2ce}
+.atlasDetail{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--moon-line);padding:10px 0}
+.atlasDetail p{margin:4px 0}.atlasDetail small{font-size:12px;color:#b9e1e5}#atlasGo{min-width:74px}
+.atlasActions{display:grid;gap:4px;flex:none}
+#atlasControls{min-height:34px;font-size:12px;padding:4px 7px}
+#neighborhoodPanel{max-width:530px}
+#neighborhoodPanel section{display:grid;gap:7px;margin:10px 0}
+#neighborhoodPanel article button{min-height:42px}
+#activityBoard small{display:block;color:#ddc4e2;font-size:12px;margin:4px 0}
+#activityBoard h3{letter-spacing:.03em}
+@media(max-width:570px) and (orientation:portrait){
+ .speechDock{top:auto;bottom:calc(var(--bottom) + 205px);max-width:calc(100% - 28px)}
+ #messageComposer{width:min(330px,calc(100vw - var(--left) - var(--right)))}
+ .sceneConversation{width:calc(100vw - var(--left) - var(--right));bottom:calc(var(--bottom) + clamp(76px,28dvh,112px) + 8px)}
+ .sceneConversation .talkActions{max-height:min(26dvh,143px);width:86%}
+ .primary{left:var(--left);right:var(--right);bottom:calc(var(--bottom) + 107px)}
+ .routeToast{top:auto;bottom:calc(var(--bottom) + 167px);right:var(--right);max-width:78vw}
+ #dismissResident{bottom:calc(var(--bottom) + 165px)}
+ #atlasPlot{height:clamp(155px,31dvh,270px)}
+}
+@media(max-height:410px) and (orientation:landscape){
+ .quick{top:calc(var(--top) + 39px);gap:0}.jarButton{height:47px}.jarButton img{height:47px}
+ #potionMenu{gap:0}.potionButton{min-height:39px}.potionButton img{height:36px}
+ #sprint{width:49px;height:49px}
+ #atlasPlot{height:113px}
+}
+
+@media(max-height:250px){
+ .sceneConversation .talkLine{max-height:27dvh}
+ .sceneConversation .talkPanel{min-height:58px;padding-top:6px;padding-bottom:6px}
+ .sceneConversation .talkName{padding-block:3px}
+ .sceneConversation{bottom:5px;width:min(530px,60vw)}
+ body.wander-talking :is(.stick,.bottomTools){visibility:hidden}
+}
+
+/* The street map keeps the selected stop and its action beside the model. */
+#routeAtlas{width:min(880px,94vw);background:linear-gradient(145deg,#191b2bd9,#2b2235eb)}
+#routeAtlas::backdrop{background:#11132156}
+.atlasBody{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(152px,1fr);gap:12px;margin-top:8px}
+#atlasPlot{height:clamp(155px,54dvh,340px);margin:0;touch-action:none;cursor:grab}
+#atlasPlot:active{cursor:grabbing}
+.atlasDetail{border:1px solid var(--moon-line);border-radius:11px;background:#251f32;padding:11px;align-items:stretch;flex-direction:column;gap:7px}
+.atlasDetail .atlasActions{grid-template-columns:1fr auto;margin-top:auto}
+#atlasGo{min-height:43px}
+@media(orientation:portrait){
+ .atlasBody{grid-template-columns:1fr;gap:8px}
+ #atlasPlot{height:clamp(155px,37dvh,290px)}
+ .atlasDetail{flex-direction:row;align-items:center}
+ .atlasDetail .atlasActions{grid-template-columns:1fr}
+}
+@media(orientation:landscape) and (max-height:330px){
+ .quick{top:calc(var(--top) + 24px)}
+ #atlasPlot{height:clamp(142px,50dvh,170px)}
+}
+
+#activityBoard{width:min(830px,94vw)}
+#activityBoard .activityTabs{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+#activityBoard .activityTabs button{min-height:38px;padding:4px 11px}
+#activityBoard .activityTabs button[aria-pressed=true]{background:#e9b8cc;color:#372137;border-color:#f4cddd}
+.activityBoardBody{display:grid;grid-template-columns:minmax(0,2fr) minmax(165px,1fr);gap:10px;align-items:stretch}
+.activityStage{min-width:0}
+#activityBoard .activityOrbit{
+ position:relative;display:block;height:clamp(164px,51dvh,333px);margin:0;padding:0;border-radius:12px;overflow:hidden;touch-action:none;cursor:grab;
+ background:radial-gradient(ellipse at center,#363055,#191a30 60%,#141522);
+}
+#activityBoard .activityOrbit:active{cursor:grabbing}
+.activityOrbit canvas,.activityPoints{position:absolute;inset:0;width:100%;height:100%}
+#activityBoard .orbitNode{
+ position:absolute;display:grid;place-items:center;min-width:42px;min-height:42px;padding:0;
+ border:1px solid #c09dbc;background:#322742;transform:translate(-50%,-50%);box-shadow:0 0 12px #b687ba40;
+}
+#activityBoard .orbitNode span{font:600 15px "Songti SC",serif;color:#fff0ef}
+#activityBoard .orbitNode[aria-pressed=true]{background:#c187a7;border-color:#ffe0e9}
+#activityBoard .orbitNode[aria-pressed=true] span{color:#251623}
+#activityBoard .orbitLabel{
+ position:absolute;pointer-events:none;top:calc(100% + 1px);left:50%;transform:translateX(-50%);max-width:92px;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#1d182ade;border-radius:3px;padding:1px 4px;margin:0;color:#fff0ed;font-size:10px;
+}
+.activityOrbitTools,.activityPages{display:flex;align-items:center;justify-content:center;gap:8px}
+#activityBoard .activityPages button{min-height:34px;padding:3px 7px}
+#activityBoard .activityDetail{display:flex;flex-direction:column;align-items:flex-start}
+#activityBoard .activityDetail h3{font-size:clamp(17px,2.4vw,24px);line-height:1.25}
+#activityBoard .activityDetail button{margin-top:auto}
+@media(orientation:portrait){
+ .activityBoardBody{grid-template-columns:1fr}
+ #activityBoard .activityOrbit{height:clamp(155px,35dvh,260px)}
+}

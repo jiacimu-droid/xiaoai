@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readNeighbors,changeNeighbors,residentConversation,nightMapNext,nightMapNotes,heardResidentOpening} from './resident-stories.mjs';
+import {neighbors,readNeighbors,changeNeighbors,residentConversation,nightMapNext,nightMapNotes,heardResidentOpening} from './resident-stories.mjs';
 
 const roundtrip=record=>readNeighbors(JSON.stringify(record));
 
@@ -68,4 +68,12 @@ test('free chat can be unlocked only by hearing five distinct local opening line
  assert.equal(heardResidentOpening(state,'xiaohua').length,5);
  assert.equal(heardResidentOpening(state,'ximen').length,0);
  assert.equal(state.started,false);
+});
+
+test('jobs and the two street voices changed without changing the story cast IDs',()=>{
+ assert.match(neighbors.ximen.persona,/成年男性.+雾汀百货衣饰柜台/);
+ assert.match(neighbors.xiaohua.persona,/自己接舞台服和旧衣改造/);
+ assert.match(neighbors.yeyan.persona,/接短场演出.+地铁西口/);
+ assert.match(neighbors.xiaoyan.role,/店员/);
+ assert(!neighbors.xiaohua.offer.reply.includes('要回百货上班'));
 });

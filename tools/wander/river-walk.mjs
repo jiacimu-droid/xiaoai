@@ -1,3 +1,4 @@
+import {MALL} from './mall.mjs';
 import {RIVER_BENCH} from './river-bench.mjs';
 import {createWalkSurface} from './world-core.mjs';
 
@@ -52,7 +53,7 @@ export function riverLayout(layout){
  };
 }
 
-export function buildRiverWalk(THREE,pairedBench=false){
+export function buildRiverWalk(THREE,pairedBench=false,mall=false){
  const group=new THREE.Group(),walkGroup=new THREE.Group(),verge=new THREE.Group();
  group.name='StreetScenery';walkGroup.name='RiverWalk';verge.name='DistrictVerge';group.add(walkGroup,verge);
  const materials=new Set(),batches=new Map();
@@ -139,7 +140,8 @@ export function buildRiverWalk(THREE,pairedBench=false){
   }
   for(const y of [.33,.76,1.04])part(metal,x,y,z,alongZ?.062:length,.067,alongZ?length:.062);
  }
- rail(-50.87,27.6,28.7,true);
+ if(mall){rail(-50.87,17.125,7.75,true);rail(-50.87,33.475,16.95,true);}
+ else rail(-50.87,27.6,28.7,true);
  rail(-42.13,22.7,18.7,true);
  rail(-39.15,37.24,10.45,true);
  rail(-40.5,32.15,2.7,false);
@@ -152,9 +154,11 @@ export function buildRiverWalk(THREE,pairedBench=false){
   for(const offset of [-.72,-.24,.24,.72])part(black,x+offset,.79,41.907,.13,.34,.025);
  }
  for(const z of lampZs){
-  part(pole,-50.3,1.19,z,.14,2.28,.14);
-  part(pole,-50.3,2.38,z,.43,.10,.42);
-  part(warm,-50.3,2.26,z,.30,.16,.29);
+  if(!mall||z!==23){
+   part(pole,-50.3,1.19,z,.14,2.28,.14);
+   part(pole,-50.3,2.38,z,.43,.10,.42);
+   part(warm,-50.3,2.26,z,.30,.16,.29);
+  }
   if(pairedBench&&z===23){
    const b=RIVER_BENCH,seat=b.floor+b.seatHeight,h=seat-.046;
    // Slats and narrow joints stay on the same measured collision footprint.
@@ -164,14 +168,15 @@ export function buildRiverWalk(THREE,pairedBench=false){
     part(metal,b.x-.245,.56,b.z+dz,.068,1.02,.065);
    }
    for(const y of [.77,.925])part(timber,b.x-.244,y,b.z,.070,.12,b.length);
-  }else{
+  }else if(!mall||z!==23){
    part(timber,-49.7,.45,z+1.7,.65,.10,1.46);
    for(const dz of [-.54,.54])part(metal,-49.72,.235,z+1.7+dz,.56,.40,.07);
   }
  }
  for(let i=0;i<20;i++){
-  const west=i<12,x=west?-52.05-Math.sin(i*2.3)**2*3:-21.8+Math.sin(i*2.3)**2*4;
-  const z=west?11.5+i*3.10:14+(i-12)*5;
+  const west=i<12,z=west?11.5+i*3.10:14+(i-12)*5;
+  const bank=mall&&z>MALL.south-2&&z<MALL.north+2?MALL.west-1.8:-52.05;
+  const x=west?bank-Math.sin(i*2.3)**2*3:-21.8+Math.sin(i*2.3)**2*4;
   const h=1.7+(i%4)*.24;
   part(trunk,x,.24,z,.18,1.65,.19);
   part(i%2?tree:otherTree,x,1.4+h*.65,z,h,h*1.13,h*.91,Math.sin(i)*2,canopy);

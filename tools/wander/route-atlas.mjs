@@ -4,6 +4,7 @@ import {MAP_HOME,miniMapLocation} from './minimap.mjs';
 import {EAST_AVENUE} from './east-avenue.mjs';
 import {SHOP} from './corner-shop.mjs';
 import {RECORD} from './record-shop.mjs';
+import {MALL,MALL_NAME} from './mall.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
 
@@ -12,20 +13,20 @@ const initialYaw=-.16,initialPitch=.63;
 const streetStops=[
  ['s5','西街灯','老街西侧第一盏灯。可以从这里开始找信纸。'],
  ['n9','东街灯','街的另一头。站近街灯就能照亮路面。'],
- ['n7','老街中央','两盏街灯之间的主街，沿街可以遇到这边的居民。'],
+ ['n7','老街中央','两盏街灯之间的主街，小花常在这一带看橱窗。'],
  ['n12','旧鸟居','老街东端的鸟居，可以在这里把首段故事收入纪念册。'],
  ['tea_street','西边茶间','木门后有茶桌和相框。可以坐下，和同伴喝杯热茶。'],
  ['river_view','河畔步道','沿河往前走，尽头是能看水的观景台。'],
  [MAP_HOME,'家 · 河畔小屋','你们在这条街的家。可以歇脚、点灯，把买到的东西摆上书桌。'],
- [BEDROOM.points.player.id,'家 · 卧室','走进小屋的卧室；两张床可分别休息。'],
- [HOME_LOUNGE.points.rug.id,'家 · 临水客厅','从旧客厅经过卧室，进门就是看得见河的宽客厅。'],
+ [HOME_LOUNGE.points.rug.id,'河畔小屋 · 临水客厅','从旧客厅经过卧室，进门就是看得见河的宽客厅。'],
+ [MALL.lobby.id,MALL_NAME,'穿过河畔的玻璃门厅，里面有衣饰、珠宝和家居三个柜台。'],
  [RECORD.points.foyer.id,'河畔唱片铺','沿河步行到店门，从门口走进去。'],
  [SHOP.points.inside.id,'街角食品饮品店','银灯街里的小店，进门可以挑饭团或一起补货。'],
  ['newstreet_0','银灯街口','从老街走进新街，街角有贩卖机和老屋信箱。'],
  ['vending_wait','街角贩卖机','银灯街转角，可以买饮料、歇一会儿。'],
  ['mail_front','老屋信箱','可以把街灯合影和一句话封在这里。'],
  ['next_street_15','灯下路口','新街尽头的长路，适合一起散步。'],
- ['metro_mouth','地铁西口','站外有黄色出口牌，可以看到不同出口的导视。'],
+ ['metro_mouth','地铁西口','站外有黄色出口牌，叶言在这附近等人。'],
  ['arcade_entry','东广场街机房','东广场的两台街机。认完广场上的街牌就能进店。'],
  [EAST_AVENUE.id,EAST_AVENUE.label,'从地铁东口出来，沿广场北边的长街走到街尾，可以从另一侧绕回。'],
  ['south_rear_court','南街后巷','绕到灯町背面，一条更安静的旧街。'],
@@ -47,7 +48,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  const go=doc.getElementById('atlasGo'),ctx=canvas.getContext('2d');
  const byNode=new Map(layout.nodes.map(n=>[n.id,n]));
  const roads=layout.edges.map(([a,b])=>[byNode.get(a),byNode.get(b)]);
- const keySpots=new Set([MAP_HOME,HOME_LOUNGE.points.rug.id,'n7','n12','river_view',RECORD.points.foyer.id,SHOP.points.inside.id,'metro_mouth','arcade_entry','south_rear_court',EAST_AVENUE.id]);
+ const keySpots=new Set([MAP_HOME,HOME_LOUNGE.points.rug.id,'n7','n12','river_view',MALL.lobby.id,RECORD.points.foyer.id,SHOP.points.inside.id,'metro_mouth','arcade_entry','south_rear_court',EAST_AVENUE.id]);
  const bounds=layout.nodes.reduce((b,n)=>({
   west:Math.min(b.west,n.x),east:Math.max(b.east,n.x),south:Math.min(b.south,n.z),north:Math.max(b.north,n.z),
  }),{west:Infinity,east:-Infinity,south:Infinity,north:-Infinity});
@@ -56,6 +57,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
   [layout.riverHome,HOME,HOME.floor,HOME.ceiling+.7],
   [layout.bedroom,BEDROOM,HOME.floor,HOME.ceiling+.7],
   [layout.riverHomeLounge,HOME_LOUNGE,HOME.floor,3.10],
+  [layout.mall,MALL,.05,4.65],
   [layout.cornerShop,SHOP,SHOP.floor,2.42],
   [layout.recordShop,RECORD,RECORD.floor,RECORD.ceiling],
  ].filter(([built])=>built).map(([,box,floor,height])=>({box,floor,height}));

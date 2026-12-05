@@ -1,5 +1,8 @@
+import {WALKING_RESIDENTS,residentWalk,residentPatrol,bindResidentStride} from './resident-follow.mjs';
 import {makeResidentGaze} from './resident-gaze.mjs';
 import {createWalkSurface} from './world-core.mjs';
+import {inMall} from './mall.mjs';
+import {inShop} from './corner-shop.mjs';
 
 const cast=Object.freeze({
  xiaohua:['小花','老街','n7','center'],
@@ -14,6 +17,31 @@ const edgeGap=(p,a,b)=>{
  const x=b.x-a.x,z=b.z-a.z,t=Math.max(0,Math.min(1,((p.x-a.x)*x+(p.z-a.z)*z)/(x*x+z*z||1)));
  return Math.hypot(p.x-a.x-x*t,p.z-a.z-z*t);
 };
+// Move the two workers to real, reachable points inside their shops.
+// Asset-pack IDs and story IDs remain unchanged.
+function workerSite(r,layout,by,base,sites){
+ const zone=r.id==='xiaohua'?'mall':r.id==='xiaoyan'?'food':null;
+ if(!zone||zone==='mall'&&!layout.mall||zone==='food'&&!layout.cornerShop)return null;
+ const anchors=zone==='mall'?['mall_fashion','mall_lobby','mall_home','mall_jewelry']:['corner_shop_till','corner_shop_guest','corner_shop_aisle','corner_shop_inside'];
+ const inside=zone==='mall'?inMall:inShop;
+ for(const id of anchors){
+  const a=by.get(id);if(!a)continue;
+  for(const d of [2.3,2.7,1.85,3.1])for(let i=0;i<24;i++){
+   const angle=i*Math.PI/12,dx=Math.cos(angle),dz=Math.sin(angle);
+   const p={x:a.x+d*dx,y:a.y,z:a.z+d*dz};
+   const meet={id:r.meet.id,x:p.x-1.25*dx,y:p.y,z:p.z-1.25*dz};
+   if(!inside(p)||!inside(meet)||!base.allowed(p.x,p.z)||!base.allowed(meet.x,meet.z)||
+    !base.clearLine(a,meet)||!base.clearLine(p,meet)||
+    layout.edges.some(([x,z])=>edgeGap(p,by.get(x),by.get(z))<.91)||
+    sites.some(o=>o.id!==r.id&&distance(o.p,p)<2.1))continue;
+   const footprint=[p.x-.34,p.x+.34,p.z-.34,p.z+.34];
+   const guarded=createWalkSurface({...layout.terrain,obstacles:[...(layout.terrain.obstacles??[]),footprint]});
+   if(!guarded.clearLine(a,meet))continue;
+   return {...r,zone,p,meet,anchor:id,yaw:Math.atan2(meet.x-p.x,meet.z-p.z),area:zone==='mall'?'雾汀百货':'街角食品饮品店'};
+  }
+ }
+ return null;
+}
 export function withResidents(manifest){
  if(manifest.residentPlan)return manifest;
  const layout=manifest?.layout,defs=manifest?.appearance?.residents;
@@ -34,15 +62,73 @@ export function withResidents(manifest){
   sites.push({id:r.id,name:data[0],area:data[1],chunk:data[3],url:r.url,
    p:{x:p.x,y:p.y,z:p.z},yaw:r.meet.yaw,meet:n,anchor:anchor.id});
  }
+ const tailorStreet=sites.find(r=>r.id==='xiaohua');
+ for(let i=0;i<sites.length;i++){
+  const placed=workerSite(sites[i],layout,by,base,sites);
+  if(!placed)continue;
+  sites[i]=placed;added[i]=placed.meet;
+  const p=placed.p;rects[i]=[p.x-.34,p.x+.34,p.z-.34,p.z+.34];
+ }
+ // Waypoint IDs/coordinates are location history; NPC IDs/GLB URLs
+ // are identity. Preserve both previous meet points for existing saves.
+ const links=sites.map(r=>[r.anchor,r.meet.id]);
+ const mall=sites.findIndex(r=>r.id==='xiaohua'&&r.zone==='mall'),street=sites.findIndex(r=>r.id==='ximen');
+ const meetId='town_resident_xiaohua_street';
+ const swapped=mall>=0&&street>=0&&!!tailorStreet&&!by.has(meetId);
+ if(swapped){
+  const shopSite=sites[mall],streetSite=sites[street],p=tailorStreet.p;
+  // She returns to her original old-street neighborhood, including the
+  // existing lantern errand. The historical vending waypoint stays valid.
+  const relocated={...tailorStreet,meet:{...tailorStreet.meet,id:meetId}};
+  sites[mall]=relocated;
+  sites[street]={...shopSite,id:streetSite.id,name:streetSite.name,url:streetSite.url};
+  added.push(relocated.meet);links.push([relocated.anchor,meetId]);
+  rects[street]=[p.x-.34,p.x+.34,p.z-.34,p.z+.34];
+ }
  const terrain={...layout.terrain,obstacles:[...(layout.terrain.obstacles??[]),...rects]},guarded=createWalkSurface(terrain);
  if(sites.some(r=>!guarded.clearLine(by.get(r.anchor),r.meet)))return manifest;
+ const walkers=swapped?['xiaohua','yeyan']:['ximen','yeyan'];
+ for(const r of sites.filter(r=>!r.zone&&walkers.includes(r.id))){
+  const anchor=by.get(r.anchor),clear=createWalkSurface({...terrain,obstacles:terrain.obstacles.filter(o=>
+   !(o[0]===r.p.x-.34&&o[1]===r.p.x+.34&&o[2]===r.p.z-.34&&o[3]===r.p.z+.34))});
+  if(!clear.clearLine(r.p,r.meet)||!clear.clearLine(r.meet,anchor))continue;
+  const route=[r.p,r.meet,anchor];
+  if(swapped){
+   // Join a handful of neighboring sidewalk waypoints rather than pacing
+   // back and forth in front of the meet mark. Ordinary collisions still apply.
+   const limit=r.id==='xiaohua'?7.6:9.2,queue=[{last:anchor,tail:[],walked:0}];
+   let best=queue[0],reach=0;
+   for(let i=0;i<queue.length&&i<85;i++){
+    const q=queue[i];
+    if(q.tail.length>=6)continue;
+    for(const edge of layout.edges.filter(e=>e.includes(q.last.id))){
+     const other=by.get(edge.find(id=>id!==q.last.id));
+     if(!other||other===anchor||q.tail.includes(other))continue;
+     const length=distance(q.last,other);
+     if(length<.24||q.walked+length>limit||Math.abs(other.y-q.last.y)>.21||!clear.clearLine(q.last,other))continue;
+     const candidate={last:other,tail:[...q.tail,other],walked:q.walked+length};
+     queue.push(candidate);
+     const farther=distance(r.p,other);
+     if(farther>reach){best=candidate;reach=farther;}
+    }
+   }
+   route.push(...best.tail);
+  }
+  for(const edge of (route.length===3?layout.edges.filter(e=>e.includes(r.anchor)):[])){
+   const other=by.get(edge[0]===r.anchor?edge[1]:edge[0]);if(!other)continue;
+   const d=distance(anchor,other);if(d<2)continue;
+   const t=Math.min(1,5/d),end={x:anchor.x+(other.x-anchor.x)*t,y:anchor.y+(other.y-anchor.y)*t,z:anchor.z+(other.z-anchor.z)*t};
+   if(clear.clearLine(anchor,end)){route.push(end);break;}
+  }
+  r.patrol=route;
+ }
  return {...manifest,residentPlan:sites,layout:{...layout,terrain,nodes:[...layout.nodes,...added],
-  edges:[...layout.edges,...sites.map(r=>[r.anchor,r.meet.id])]}};
+  edges:[...layout.edges,...links]}};
 }
 export function nearbyResident(sites,player,visible){
  if(!point(player)||player.moving||player.target!==null)return null;
  return (sites??[]).filter(r=>visible?.includes(r.id)&&Math.abs(r.p.y-player.y)<.25&&
-  distance(player,r.p)>=.59&&distance(player,r.p)<1.95&&distance(player,r.meet)<.92).sort((a,b)=>distance(a.p,player)-distance(b.p,player))[0]??null;
+  distance(player,r.p)>=.59&&distance(player,r.p)<1.95&&!r.moving&&(r.roaming||distance(player,r.meet)<.92)).sort((a,b)=>distance(a.p,player)-distance(b.p,player))[0]??null;
 }
 function disposeModel(root){
  root.removeFromParent();
@@ -61,13 +147,13 @@ function disposeModel(root){
 export function stageResidents({THREE,scene,loader,plan,terrain}){
  if(!plan?.length)return null;
  const surface=terrain?createWalkSurface(terrain):null;
- let time=0,closed=false,inFlight=0;
+ let time=0,closed=false,inFlight=0,outing=null;
  const all=plan.map(r=>({r,root:null,mixer:null,gaze:null,pending:false,desired:false,seen:0,retryAt:0}));
  const group=new THREE.Group();group.name='TownResidents';scene.add(group);
  function drop(slot){
   if(!slot.root)return;
   slot.gaze?.stop();slot.gaze=null;slot.mixer.stopAllAction();slot.mixer.uncacheRoot(slot.root);disposeModel(slot.root);
-  slot.root=null;slot.mixer=null;
+  slot.root=null;slot.mixer=null;slot.stride=null;
  }
  function load(slot){
   slot.pending=true;inFlight++;
@@ -84,23 +170,63 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
    group.add(body);
    const mixer=new THREE.AnimationMixer(body);mixer.clipAction(idle).play();
    mixer.setTime((all.indexOf(slot)*.63)%idle.duration);
-   slot.root=body;slot.mixer=mixer;slot.gaze=makeResidentGaze({THREE,body,site:slot.r,surface});
+   slot.root=body;slot.mixer=mixer;
+   if(Object.hasOwn(WALKING_RESIDENTS,slot.r.id)||slot.r.patrol)slot.stride=bindResidentStride(THREE,body,slot.r.id);
+   if(slot.r.patrol&&terrain){
+    const p=slot.r.p,clear=createWalkSurface({...terrain,obstacles:terrain.obstacles.filter(o=>
+     !(o[0]===p.x-.34&&o[1]===p.x+.34&&o[2]===p.z-.34&&o[3]===p.z+.34))});
+    slot.patrol??=residentPatrol(slot.r,slot.r.patrol,clear);
+    const pose=slot.patrol.read();body.position.set(pose.position.x,pose.position.y,pose.position.z);body.rotation.y=pose.yaw;
+   }
+   slot.gaze=makeResidentGaze({THREE,body,site:slot.r,surface});
   }).catch(()=>{slot.retryAt=time+18;}).finally(()=>{slot.pending=false;inFlight--;});
  }
  const visible=()=>all.filter(s=>s.desired&&s.root?.visible).map(s=>s.r.id);
+ const locations=()=>all.map(s=>{
+  const now=s.walk?.read()??s.patrol?.read();
+  return now?{...s.r,p:now.position,yaw:now.yaw,roaming:true,moving:now.moved>0}:s.r;
+ });
  return {
-  update(player,loaded,dt){
+  locations,
+  following:()=>outing?.walk.read().mode==='follow'?outing.r.id:null,
+  lead(id,player){
+   const here=nearbyResident(locations(),player,visible());
+   if(closed||outing||here?.id!==id||!Object.hasOwn(WALKING_RESIDENTS,id)||!terrain)return false;
+   const slot=all.find(s=>s.r.id===id),p=slot.r.p;
+   // This resident can leave their own standing footprint.
+   const clear=createWalkSurface({...terrain,obstacles:terrain.obstacles.filter(o=>
+    !(o[0]===p.x-.34&&o[1]===p.x+.34&&o[2]===p.z-.34&&o[3]===p.z+.34))});
+   if(!clear.clearLine(p,slot.r.meet))return false;
+   slot.gaze?.stop();slot.walk=residentWalk(slot.r,clear);outing=slot;return true;
+  },
+  dismiss(){outing?.walk.dismiss();},
+  update(player,loaded,dt,companion){
    if(closed)return;
    const elapsed=Number.isFinite(dt)&&dt>0?Math.min(dt,.10):0;time+=elapsed;
-   const wanted=new Set(all.filter(s=>loaded.includes(s.r.chunk)&&distance(player,s.r.p)<(s.desired?23:18))
-    .sort((a,b)=>distance(player,a.r.p)-distance(player,b.r.p)).slice(0,2));
+   if(outing){
+    outing.walk.step(player,companion,elapsed);
+    const pose=outing.walk.read();
+    outing.root.position.set(pose.position.x,pose.position.y,pose.position.z);
+    outing.root.rotation.y=pose.yaw;
+    if(!pose.mode){outing.walk=null;outing=null;}
+   }
+   const wanted=new Set(all.filter(s=>s!==outing&&(s.r.zone==='mall'?loaded.length>0:s.r.zone==='food'?loaded.includes('new_street_surface')||loaded.includes('new_street_facades'):loaded.includes(s.r.chunk))&&distance(player,s.r.p)<(s.desired?23:18))
+    .sort((a,b)=>distance(player,a.r.p)-distance(player,b.r.p)).slice(0,outing?1:2));
+   if(outing)wanted.add(outing);
    for(const s of all){
     s.desired=wanted.has(s);
     if(s.desired)s.seen=time;
     if(s.root){
      s.root.visible=s.desired;
      if(s.desired){
-      s.gaze?.beforeIdle();s.mixer.update(elapsed);s.gaze?.afterIdle(player,elapsed);
+      s.stride?.clear();s.gaze?.beforeIdle();s.mixer.update(elapsed);
+      if(s.walk){const pose=s.walk.read();s.stride?.draw(pose.moved,pose.yaw);}
+      else if(s.patrol){
+       s.patrol.step(player,companion,elapsed);
+       const pose=s.patrol.read();
+       s.root.position.set(pose.position.x,pose.position.y,pose.position.z);
+       s.root.rotation.y=pose.yaw;s.stride?.draw(pose.moved,pose.yaw);
+      }else s.gaze?.afterIdle(player,elapsed);
      }else s.gaze?.stop();
      if(!s.desired&&time-s.seen>7)drop(s);
     }else if(s.desired&&!s.pending&&time>=s.retryAt&&inFlight<1)load(s);
@@ -108,7 +234,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   },
   loaded:visible,
   greet(id,player){
-   if(closed||nearbyResident(plan,player,visible())?.id!==id)return false;
+   if(closed||nearbyResident(locations(),player,visible())?.id!==id)return false;
    return all.find(s=>s.r.id===id)?.gaze?.greet(player)??false;
   },
   stopAttention(){for(const s of all)s.gaze?.stop();},

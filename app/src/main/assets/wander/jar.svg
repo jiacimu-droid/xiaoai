@@ -1,0 +1,149 @@
+<svg class="lf-hb-svg" viewBox="0 0 140 165" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="lf-hb-gold-hb3" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#6b5b43" />
+          <stop offset="32%" stop-color="#e2d4b7" />
+          <stop offset="66%" stop-color="#b5a07c" />
+          <stop offset="100%" stop-color="#544531" />
+        </linearGradient>
+        <linearGradient id="lf-hb-lid-hb3" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#544531" />
+          <stop offset="22%" stop-color="#b8a380" />
+          <stop offset="48%" stop-color="#efe3ca" />
+          <stop offset="76%" stop-color="#9e8968" />
+          <stop offset="100%" stop-color="#4d3f2c" />
+        </linearGradient>
+        <radialGradient id="lf-hb-gem-hb3" cx="38%" cy="32%" r="65%">
+          <stop offset="0%" stop-color="#f7f2eb" stop-opacity="0.95" />
+          <stop offset="35%" stop-color="#d8a8af" stop-opacity="0.9" />
+          <stop offset="72%" stop-color="#a86f79" stop-opacity="0.92" />
+          <stop offset="100%" stop-color="#5e323b" stop-opacity="0.96" />
+        </radialGradient>
+        <linearGradient id="lf-hb-coin-core-hb3" x1="15%" y1="10%" x2="85%" y2="90%">
+          <stop offset="0%" stop-color="#e5c8c6" />
+          <stop offset="38%" stop-color="#cfa0a7" />
+          <stop offset="75%" stop-color="#9e6a73" />
+          <stop offset="100%" stop-color="#5c353d" />
+        </linearGradient>
+        <linearGradient id="lf-hb-coin-rim-hb3" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#efe3ca" />
+          <stop offset="48%" stop-color="#c4b08e" />
+          <stop offset="100%" stop-color="#6b5b43" />
+        </linearGradient>
+        <linearGradient id="lf-hb-coin-edge-hb3" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#4a3c2a" />
+          <stop offset="50%" stop-color="#a89371" />
+          <stop offset="100%" stop-color="#3a2e1f" />
+        </linearGradient>
+        <linearGradient id="lf-hb-glint-hb3" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#f3eee6" stop-opacity="0" />
+          <stop offset="50%" stop-color="#f3eee6" stop-opacity="0.58" />
+          <stop offset="100%" stop-color="#f3eee6" stop-opacity="0" />
+        </linearGradient>
+        <radialGradient id="lf-hb-glass-depth-hb3" cx="50%" cy="62%" r="54%">
+          <stop offset="0%" stop-color="#cfa0a7" stop-opacity="0.14" />
+          <stop offset="52%" stop-color="#cfa0a7" stop-opacity="0.05" />
+          <stop offset="84%" stop-color="#3a2621" stop-opacity="0.14" />
+          <stop offset="100%" stop-color="#1c100d" stop-opacity="0.28" />
+        </radialGradient>
+        <clipPath id="lf-hb-jar-clip-hb3">
+          <path d="M51 52 C43 58, 25 65, 25 90 C25 119, 29 140, 45 146 C59 150, 81 150, 95 146 C111 140, 115 119, 115 90 C115 65, 97 58, 89 52 Z" />
+        </clipPath>
+        <g id="lf-hb-coin-sym-hb3">
+          <ellipse cx="0" cy="2.2" rx="10.2" ry="7.6" fill="url(#lf-hb-coin-edge-hb3)" />
+          <ellipse cx="0" cy="0" rx="10.2" ry="7.6" fill="url(#lf-hb-coin-rim-hb3)" stroke="#efe3ca" stroke-width="0.35" />
+          <ellipse cx="0" cy="0" rx="9.5" ry="7.0" fill="none" stroke="#544531" stroke-width="0.55" stroke-dasharray="0.8 1.1" opacity="0.65" />
+          <ellipse cx="0" cy="0" rx="7.9" ry="5.6" fill="url(#lf-hb-coin-core-hb3)" stroke="#6b5b43" stroke-width="0.4" />
+          <ellipse cx="0" cy="-0.2" rx="7.6" ry="5.3" fill="none" stroke="#f3eee6" stroke-width="0.28" opacity="0.4" />
+          <path d="M0 -1.2 C-1.4 -3, -4.1 -2.5, -4.1 -0.3 C-4.1 1.5, -1.6 3, 0 4.2 C1.6 3, 4.1 1.5, 4.1 -0.3 C4.1 -2.5, 1.4 -3, 0 -1.2 Z"
+          fill="#9e6a73" stroke="#5c353d" stroke-width="0.4" />
+          <path d="M-0.4 -1 C-1.4 -2.2, -3.2 -1.9, -3.2 -0.3 C-3.2 0.7, -2 1.7, -0.8 2.6"
+          fill="none" stroke="#f3eee6" stroke-width="0.45" stroke-linecap="round" opacity="0.55" />
+        </g>
+      </defs>
+      <g fill="#e2d4b7">
+        <path class="lf-hb-spark-1" d="M15 68 L16 70.6 L18.6 71.6 L16 72.6 L15 75.2 L14 72.6 L11.4 71.6 L14 70.6 Z" />
+        <path class="lf-hb-spark-2" d="M124 104 L124.8 106 L126.8 106.8 L124.8 107.6 L124 109.6 L123.2 107.6 L121.2 106.8 L123.2 106 Z" />
+      </g>
+      <g clip-path="url(#lf-hb-jar-clip-hb3)">
+        <rect x="20" y="50" width="100" height="105" fill="url(#lf-hb-glass-depth-hb3)" />
+        <g class="lf-hb-coins-stack" transform="translate(0, 0)">
+          <use href="#lf-hb-coin-sym-hb3" x="40" y="140" transform="rotate(-14 40 140) scale(0.96)" />
+          <use href="#lf-hb-coin-sym-hb3" x="59" y="142" transform="rotate(8 59 142) scale(1.03)" />
+          <use href="#lf-hb-coin-sym-hb3" x="80" y="141" transform="rotate(-10 80 141) scale(0.98)" />
+          <use href="#lf-hb-coin-sym-hb3" x="98" y="139" transform="rotate(16 98 139) scale(0.94)" />
+          <g transform="translate(32, 134) rotate(68) scale(0.86, 0.54)">
+          <use href="#lf-hb-coin-sym-hb3" x="0" y="0" />
+          </g>
+          <use href="#lf-hb-coin-sym-hb3" x="49" y="132" transform="rotate(11 49 132)" />
+          <use href="#lf-hb-coin-sym-hb3" x="71" y="133" transform="rotate(-7 71 133) scale(1.02)" />
+          <use href="#lf-hb-coin-sym-hb3" x="91" y="131" transform="rotate(9 91 131) scale(0.95)" />
+          <use href="#lf-hb-coin-sym-hb3" x="39" y="123" transform="rotate(-15 39 123) scale(0.97)" />
+          <use href="#lf-hb-coin-sym-hb3" x="60" y="124" transform="rotate(5 60 124)" />
+          <use href="#lf-hb-coin-sym-hb3" x="82" y="123" transform="rotate(-11 82 123) scale(1.01)" />
+          <g transform="translate(102, 121) rotate(-62) scale(0.84, 0.52)">
+          <use href="#lf-hb-coin-sym-hb3" x="0" y="0" />
+          </g>
+          <use href="#lf-hb-coin-sym-hb3" x="50" y="114" transform="rotate(8 50 114) scale(0.96)" />
+          <use href="#lf-hb-coin-sym-hb3" x="72" y="115" transform="rotate(-6 72 115)" />
+          <use href="#lf-hb-coin-sym-hb3" x="90" y="113" transform="rotate(12 90 113) scale(0.95)" />
+          <g class="lf-hb-drop-coin">
+          <use href="#lf-hb-coin-sym-hb3" x="68" y="105" transform="rotate(-6 68 105)" />
+          </g>
+          <rect class="lf-hb-glint" x="34" y="100" width="16" height="46" fill="url(#lf-hb-glint-hb3)" />
+        </g>
+        <g fill="none" stroke="#f3eee6" stroke-width="0.35" opacity="0.13">
+          <polygon points="44,126 52,118 60,126 52,134" />
+          <polygon points="62,126 70,118 78,126 70,134" />
+          <polygon points="80,126 88,118 96,126 88,134" />
+          <polygon points="53,136 61,128 69,136 61,144" />
+          <polygon points="71,136 79,128 87,136 79,144" />
+        </g>
+      </g>
+      <path d="M49 50 C40 57, 22 64, 22 90 C22 121, 26 143, 44 149 C58 153, 82 153, 96 149 C114 143, 118 121, 118 90 C118 64, 100 57, 91 50 Z"
+        fill="none" stroke="url(#lf-hb-gold-hb3)" stroke-width="0.5" opacity="0.55" />
+      <path d="M51 52 C43 58, 25 65, 25 90 C25 119, 29 140, 45 146 C59 150, 81 150, 95 146 C111 140, 115 119, 115 90 C115 65, 97 58, 89 52 Z"
+        fill="none" stroke="#f3eee6" stroke-width="0.4" opacity="0.28" />
+      <path d="M28.5 83 C28.5 69, 38 61, 48 56" fill="none" stroke="#f3eee6" stroke-width="1.15" stroke-linecap="round" opacity="0.56" />
+      <line x1="28" y1="91" x2="28" y2="119" stroke="#f3eee6" stroke-width="0.7" stroke-linecap="round" opacity="0.3" />
+      <path d="M111.5 93 C111.5 118, 107.5 134, 96 143" fill="none" stroke="#f3eee6" stroke-width="0.6" stroke-linecap="round" opacity="0.26" />
+      <g fill="none" stroke="url(#lf-hb-gold-hb3)" stroke-linecap="round" opacity="0.88">
+        <path d="M47 54 C36 57, 26 65, 23 78 C21 88, 21 99, 24 110" stroke-width="0.65" />
+        <path d="M36 59 C31 55, 27 58, 29 62 C31 61, 34 60, 36 59 Z" fill="url(#lf-hb-gold-hb3)" stroke="none" opacity="0.78" />
+        <path d="M23 78 C18 76, 17 81, 22 83" stroke-width="0.5" />
+        <circle cx="18.5" cy="79.5" r="0.9" fill="#e2d4b7" stroke="none" />
+        <path d="M22 95 C17 97, 17 102, 22 103 C23 100, 23 97, 22 95 Z" fill="url(#lf-hb-gold-hb3)" stroke="none" opacity="0.75" />
+        <path d="M93 54 C104 57, 114 65, 117 78 C119 88, 119 99, 116 110" stroke-width="0.65" />
+        <path d="M104 59 C109 55, 113 58, 111 62 C109 61, 106 60, 104 59 Z" fill="url(#lf-hb-gold-hb3)" stroke="none" opacity="0.78" />
+        <path d="M117 78 C122 76, 123 81, 118 83" stroke-width="0.5" />
+        <circle cx="121.5" cy="79.5" r="0.9" fill="#e2d4b7" stroke="none" />
+        <path d="M118 95 C123 97, 123 102, 118 103 C117 100, 117 97, 118 95 Z" fill="url(#lf-hb-gold-hb3)" stroke="none" opacity="0.75" />
+      </g>
+      <g>
+        <ellipse cx="70" cy="158" rx="34" ry="4" fill="#1c100d" opacity="0.35" />
+        <path d="M35 145 C42 155, 56 159, 70 159 C84 159, 98 155, 105 145 L102 149 C95 157, 83 161, 70 161 C57 161, 45 157, 38 149 Z"
+          fill="url(#lf-hb-lid-hb3)" stroke="#4d3f2c" stroke-width="0.4" />
+        <path d="M43 148 Q49 156 56 150 Q63 157 70 151 Q77 157 84 150 Q91 156 97 148"
+          fill="none" stroke="url(#lf-hb-gold-hb3)" stroke-width="0.7" />
+        <circle cx="70" cy="155.5" r="1.2" fill="#e2d4b7" />
+        <circle cx="52" cy="153.5" r="0.75" fill="#c4b08e" />
+        <circle cx="88" cy="153.5" r="0.75" fill="#c4b08e" />
+      </g>
+      <g class="lf-hb-lid-group">
+        <g fill="url(#lf-hb-lid-hb3)" stroke="#4d3f2c" stroke-width="0.35">
+          <path d="M63 31 Q60 27 64 25 Q67 27 67 31 Z" />
+          <path d="M77 31 Q80 27 76 25 Q73 27 73 31 Z" />
+          <path d="M67 32 Q67 27 70 26 Q73 27 73 32 Z" />
+        </g>
+        <ellipse cx="70" cy="22.5" rx="7.5" ry="7" fill="url(#lf-hb-gem-hb3)" stroke="url(#lf-hb-gold-hb3)" stroke-width="0.5" />
+        <polygon points="70,15.8 74.5,20 73,26 67,26 65.5,20" fill="none" stroke="#f7f2eb" stroke-width="0.35" opacity="0.45" />
+        <polygon points="70,15.8 74.5,20 70,22.5 65.5,20" fill="#f7f2eb" opacity="0.28" />
+        <circle cx="67.5" cy="19" r="1.1" fill="#f7f2eb" opacity="0.7" />
+        <path d="M43 45 C46 33, 94 33, 97 45 Z" fill="url(#lf-hb-lid-hb3)" stroke="#4d3f2c" stroke-width="0.5" />
+        <path d="M48 43 Q55 37 62 43 Q70 36 78 43 Q85 37 92 43" fill="none" stroke="#efe3ca" stroke-width="0.55" opacity="0.72" />
+        <path d="M55 38 Q70 34 85 38" fill="none" stroke="#544531" stroke-width="0.4" opacity="0.65" />
+        <rect x="41.5" y="45" width="57" height="4.8" rx="1.6" fill="url(#lf-hb-lid-hb3)" stroke="#4d3f2c" stroke-width="0.45" />
+        <line x1="44" y1="47.4" x2="96" y2="47.4" stroke="#efe3ca" stroke-width="0.65" stroke-dasharray="0.7 1.4" opacity="0.88" />
+        <line x1="43" y1="49.8" x2="97" y2="49.8" stroke="#4d3f2c" stroke-width="0.45" />
+      </g>
+    </svg>

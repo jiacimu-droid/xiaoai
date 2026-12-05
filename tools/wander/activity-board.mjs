@@ -1,3 +1,4 @@
+import {orbitGestures} from './orbit-gestures.mjs';
 import {NIGHT_MAP_TITLE} from './resident-stories.mjs';
 
 const outings=[
@@ -39,62 +40,157 @@ export function activityChoices({chapter,available={},earned={}}){
  });
 }
 
+const groups=[
+ ['故事',new Set(['nightMap','rehearsal','swatch','plates','south','mail'])],
+ ['打工',new Set(['parcel','cornerShop'])],
+ ['散步',new Set(['photo','tea','metro','east','tofu','stop','home'])],
+ ['小活动',new Set(['arcade','orient','theatre','lost','recordShop','riverJog'])],
+];
+const symbols={故事:'灯',打工:'信',散步:'径',小活动:'星'};
+const pageSize=7;
+
+export function boardActivities(state){
+ const items=[];
+ if(state.chapter!==4&&state.main)
+  items.push({route:'main',group:'故事',title:'第一盏为你留的灯',hint:state.hint||'从两盏街灯开始，和同伴一起找回散落的信纸。',status:'故事进行中',go:'main',button:'查看当前步骤'});
+ if(state.jobs)items.push({route:'jobs',group:'打工',title:'街坊委托',hint:'找街坊接一件差事，送到指定的人手里就能拿到零钱。',go:'jobs',button:'看委托'});
+ if(state.mall)items.push({route:'mall',group:'散步',title:'雾汀百货',hint:'进河畔的玻璃门，看看衣饰、饰品和家居。',go:'mall',button:'前往百货'});
+ for(const item of activityChoices(state)){
+  const key=outings.find(row=>row[0]===item.route)[4];
+  const group=groups.find(([,keys])=>keys.has(key));
+  if(group)items.push({...item,group:group[0],visited:state.earned?.[key]===true});
+ }
+ return items;
+}
+
 export function mountActivityBoard(doc,{menu,read,pickMain,goTo}){
  const make=(tag,text,parent)=>{
   const node=doc.createElement(tag);
   if(text)node.textContent=text;
   parent?.append(node);return node;
  };
- const css=make('style',`
- #activityBoard{box-sizing:border-box;width:min(650px,93vw);max-height:90dvh;margin:auto;padding:12px 14px;overflow:auto;border:1px solid #9d8156;border-radius:12px;color:#fff1d6;background:#261f22}
- #activityBoard::backdrop{background:#101321b5}
- #activityBoard header{display:flex;gap:8px;justify-content:space-between;align-items:center;position:sticky;top:-12px;background:#261f22;padding:5px 0 8px;z-index:1}
- #activityBoard h2,#activityBoard h3,#activityBoard p{margin:0}
- #activityBoard h2{font-size:18px}
- #activityBoard h3{font-size:14px}
- #activityBoard p{font-size:12px;color:#eadac3;margin:4px 0}
- #activityBoard small{display:block;color:#eec899;font-size:11px;margin-bottom:3px}
- #activityBoard .boardList{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:7px}
- #activityBoard article{min-width:0;border:1px solid #665141;border-radius:8px;padding:8px;background:#392e30}
- #activityBoard button{min-height:36px}
- #activityBoard article button{background:#ecbf80;color:#2e231d;font-weight:650}
- `,doc.head);
+ const button=(text,parent,activate)=>{
+  const el=make('button',text,parent);el.type='button';el.onclick=activate;return el;
+ };
  const dialog=make('dialog',null,doc.body);dialog.id='activityBoard';
  dialog.setAttribute('aria-labelledby','boardTitle');
  const head=make('header',null,dialog);
- make('h2','今天去哪玩',head).id='boardTitle';
- const dismiss=make('button','返回街景',head);dismiss.autofocus=true;dismiss.onclick=()=>dialog.close();
- const info=make('p',null,dialog),list=make('section',null,dialog);list.className='boardList';
- function card({title,hint,status,reward,button,go}){
-  const row=make('article',null,list);
-  make('small',status,row);
-  make('h3',title,row);
-  make('p',hint,row);
-  if(reward)make('small',reward,row);
-  if(go){const link=make('button',button,row);link.onclick=()=>{
-   dialog.close();
-   if(go==='main')pickMain();else goTo(go);
-  };}
+ make('h2','玩什么',head).id='boardTitle';
+ button('返回街景',head,()=>dialog.close()).autofocus=true;
+ const tabs=make('nav',null,dialog);tabs.className='activityTabs';tabs.setAttribute('aria-label','活动分类');
+ const board=make('div',null,dialog);board.className='activityBoardBody';
+ const side=make('section',null,board);side.className='activityStage';
+ const orbit=make('div',null,side);orbit.className='activityOrbit';orbit.setAttribute('aria-label','活动星盘');
+ const canvas=make('canvas',null,orbit);canvas.setAttribute('aria-hidden','true');
+ const points=make('div',null,orbit);points.className='activityPoints';
+ const orbitTools=make('div',null,side);orbitTools.className='activityOrbitTools';
+ const caption=make('small','拖动星盘旋转 · 点活动看详情',orbitTools);
+ const detail=make('article',null,board);detail.className='activityDetail';
+ const category=make('small',null,detail);
+ const name=make('h3',null,detail);name.id='activityName';name.setAttribute('aria-live','polite');
+ const hint=make('p',null,detail),status=make('small',null,detail),reward=make('small',null,detail);
+ const go=button('',detail,()=>{
+  if(!chosen?.go)return;
+  const id=chosen.go;
+  dialog.close();
+  if(id==='main')pickMain();else goTo(id);
+ });
+ const steps=make('div',null,side);steps.className='activityPages';
+ const prev=button('上一组',steps,()=>{page--;render();});
+ const pageStatus=make('small',null,steps);pageStatus.setAttribute('aria-live','polite');
+ const next=button('下一组',steps,()=>{page++;render();});
+ let active='全部',chosen=null,visible=[],page=0,yaw=0,tilt=.70,frame=0;
+ const filters=['全部',...groups.map(([label])=>label)].map(label=>[label,button(label,tabs,()=>{
+  active=label;page=0;chosen=null;render();
+ })]);
+ const ctx=canvas.getContext('2d');
+ function schedule(){
+  if(!frame&&dialog.open)frame=requestAnimationFrame(()=>{frame=0;draw();});
  }
- menu.textContent='玩什么';
- doc.getElementById('routesToggle').textContent='路线';
- menu.setAttribute('aria-haspopup','dialog');
- menu.setAttribute('aria-controls','activityBoard');
- doc.querySelector('.quick').append(menu);
- return {dialog,open(){
-  if(dialog.open)return;
-  const state=read();list.replaceChildren();
-  if(!state.ready)return;
-  if(state.chapter!==4&&state.main){
-   info.textContent='第一章过后解锁更多漫游活动；你也可以先自由走走。';
-   card({title:'第一盏为你留的灯',hint:state.hint||'从两盏街灯开始，和同伴一起找回散落的信纸。',status:'故事进行中',reward:'开启纪念册',go:'main',button:'查看当前步骤'});
-  }else{
-   const choices=activityChoices(state);
-   info.textContent=choices.length?'选一件想做的事。人物会沿街走过去，不会传送。':'这版街区暂无其他活动，可以先自由探索。';
-   for(const item of choices)card(item);
+ function draw(){
+  const w=orbit.clientWidth,h=orbit.clientHeight;
+  if(!ctx||!w||!h)return;
+  const dpi=Math.min(window.devicePixelRatio||1,2);
+  if(canvas.width!==Math.round(w*dpi)||canvas.height!==Math.round(h*dpi)){
+   canvas.width=Math.round(w*dpi);canvas.height=Math.round(h*dpi);
   }
-  dialog.showModal();
+  ctx.setTransform(dpi,0,0,dpi,0,0);ctx.clearRect(0,0,w,h);
+  const rx=Math.max(32,w*.40-19),ry=Math.max(24,(h/2-26)*tilt);
+  const point=(angle,ring=1)=>({
+   x:w/2+Math.cos(angle+yaw)*rx*ring,
+   y:h/2+Math.sin(angle+yaw)*ry*ring,
+  });
+  ctx.fillStyle='#c9afdb66';
+  for(let i=0;i<42;i++){
+   const x=10+((i*119.23)%(w-16)),y=7+((i*85.78)%(h-14));
+   const radius=i%9===0?1.3:.55;
+   ctx.fillRect(x,y,radius,radius);
+  }
+  for(const ring of [.74,1]){
+   ctx.strokeStyle=ring===1?'#9d78ae8c':'#9d78ae46';ctx.lineWidth=1;
+   ctx.setLineDash(ring===1?[]:[3,5]);ctx.beginPath();
+   ctx.ellipse(w/2,h/2,rx*ring,ry*ring,0,0,2*Math.PI);ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.fillStyle='#d3a4c2';ctx.beginPath();ctx.arc(w/2,h/2,3,0,2*Math.PI);ctx.fill();
+  for(const [i,entry] of visible.entries()){
+   const angle=2*Math.PI*i/Math.max(visible.length,1)-1.57;
+   const position=point(angle),selected=entry.item===chosen;
+   entry.node.style.left=position.x+'px';entry.node.style.top=position.y+'px';
+   entry.node.style.zIndex=String(selected?12:1+Math.round(5*position.y/h));
+   ctx.strokeStyle=selected?'#ffcee3bb':entry.item.visited?'#b9abdf95':'#a293ac62';
+   ctx.lineWidth=selected?1.65:.9;ctx.setLineDash(entry.item.go?[]:[3,4]);ctx.beginPath();ctx.moveTo(w/2,h/2);
+   ctx.lineTo(position.x,position.y);ctx.stroke();
+  }
+  ctx.setLineDash([]);
+ }
+ function choose(item){
+  chosen=item;
+  for(const entry of visible)entry.node.setAttribute('aria-pressed',String(entry.item===item));
+  category.hidden=!item;category.textContent=item?.group??'';
+  name.textContent=item?.title??'这一类活动还没开放';
+  hint.textContent=item?.hint??'可以先选其他活动，或沿街继续探索。';
+  status.hidden=!item?.status;status.textContent=item?.status??'';
+  reward.hidden=!item?.reward;reward.textContent=item?.reward??'';
+  go.hidden=!item?.go;go.textContent=item?.button??'';
+  schedule();
+ }
+ function render(){
+  const items=boardActivities(read()).filter(item=>active==='全部'||item.group===active);
+  const maxPage=Math.max(0,Math.ceil(items.length/pageSize)-1);
+  page=Math.max(0,Math.min(page,maxPage));
+  const segment=items.slice(page*pageSize,(page+1)*pageSize);
+  filters.forEach(([label,tab])=>tab.setAttribute('aria-pressed',String(label===active)));
+  points.replaceChildren();
+  visible=segment.map(item=>{
+   const node=button('',points,()=>choose(item));node.className='orbitNode';
+   node.setAttribute('aria-label',item.title);node.title=item.title;
+   const glyph=make('span',symbols[item.group],node);glyph.setAttribute('aria-hidden','true');
+   const label=make('small',item.title,node);label.className='orbitLabel';label.setAttribute('aria-hidden','true');
+   return {item,node};
+  });
+  steps.hidden=maxPage===0;prev.disabled=page===0;next.disabled=page===maxPage;
+  pageStatus.textContent=(page+1)+' / '+(maxPage+1);
+  caption.hidden=!segment.length;
+  choose(segment.find(item=>item.route===chosen?.route)??segment[0]??null);
+ }
+ orbitGestures(orbit,{rotate(dx,dy){
+  yaw=(yaw+dx*.012)%(2*Math.PI);tilt=Math.max(.43,Math.min(1.14,tilt+dy*.006));schedule();
+ }});
+ orbit.tabIndex=0;
+ orbit.addEventListener('keydown',event=>{
+  if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(event.key))return;
+  event.preventDefault();
+  if(event.key==='Home'){yaw=0;tilt=.70;}
+  else if(event.key==='ArrowLeft'||event.key==='ArrowRight')yaw+=event.key==='ArrowLeft'?-.18:.18;
+  else tilt=Math.max(.43,Math.min(1.14,tilt+(event.key==='ArrowUp'?.10:-.10)));
+  schedule();
+ });
+ new ResizeObserver(schedule).observe(orbit);
+ menu.textContent='玩什么';
+ menu.setAttribute('aria-haspopup','dialog');menu.setAttribute('aria-controls','activityBoard');
+ return {dialog,open(){
+  if(dialog.open||!read().ready)return;
+  dialog.showModal();render();
  }};
 }
-
-

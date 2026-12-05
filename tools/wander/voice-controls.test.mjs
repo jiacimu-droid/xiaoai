@@ -25,3 +25,16 @@ test('switching role or leaving ignores late playback results, and manual stop d
  voice.clear();result({played:true});await again;
  assert.deepEqual(ui.at(-1),{available:false,playing:false,status:''});
 });
+
+test('turning off scene reading stops playback without discarding the subtitle receipt',async()=>{
+ const calls=[],ui=[];let completed;
+ const voice=makeWanderVoice({call(req){calls.push(req.type);return req.type==='listen'?new Promise(r=>{completed=r;}):Promise.resolve({cancelled:true});}},'session',x=>ui.push(x));
+ voice.offer('one',TOKEN);
+ const pending=voice.toggle('one');
+ voice.setEnabled(false);assert.deepEqual(calls,['listen','stopVoice']);
+ assert.equal(ui.at(-1).available,false);
+ await voice.toggle('one');assert.deepEqual(calls,['listen','stopVoice']);
+ completed({played:true});await pending;
+ voice.setEnabled(true);assert.equal(ui.at(-1).available,true);
+ assert.equal(ui.at(-1).playing,false);
+});

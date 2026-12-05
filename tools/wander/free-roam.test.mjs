@@ -69,6 +69,49 @@ test('joystick travel reduces the walk or run clip rate, and full press restores
  assert(Math.abs(world.snapshot().player.gaitRate-1)<1e-9);
 });
 
+
+test('player map guidance joins a farther connected road after free movement',()=>{
+ const map={nodes:[point('start',1,1),point('dead',2,2),point('road',5,2),point('home',9,2),point('friend',1,5)],
+  edges:[['road','home']],spawn:{player:'start',companion:'friend'},terrain:{walkable:[[0,12,0,7]]}};
+ const world=createWanderWorld(map);
+ world.command('companion',{type:'wait'});
+ world.command('player',{type:'drive',x:1,z:0});
+ step(world,6);world.command('player',{type:'drive',x:0,z:0});
+ assert(world.routePreview('player','home'));
+ assert(world.command('player',{type:'move',node:'home',requireClear:true}));
+ step(world,90);
+ assert.equal(world.snapshot().player.node,'home');
+ assert(world.drainEvents().some(e=>e.type==='arrived'&&e.role==='player'&&e.node==='home'));
+});
+
+test('a following companion in the road does not disable player navigation',()=>{
+ const map={nodes:[point('start',1,3),point('friend',4,3),point('home',9,3)],
+  edges:[['start','friend'],['friend','home']],spawn:{player:'start',companion:'friend'},terrain:{walkable:[[0,12,0,7]]}};
+ const world=createWanderWorld(map);
+ assert(world.routePreview('player','home'));
+ assert(world.command('player',{type:'move',node:'home',requireClear:true}));
+ step(world,150);
+ assert.equal(world.snapshot().player.node,'home');
+ assert.equal(world.snapshot().player.target,null);
+});
+
+test('player halt cancels map guidance and allows a new destination',()=>{
+ const map={nodes:[point('start',1,1),point('home',9,1),point('friend',1,5)],
+  edges:[['start','home']],spawn:{player:'start',companion:'friend'},terrain:{walkable:[[0,12,0,7]]}};
+ const world=createWanderWorld(map);
+ world.command('companion',{type:'wait'});
+ assert(world.command('player',{type:'move',node:'home',requireClear:true}));
+ step(world,10);
+ const before=world.snapshot().player;
+ assert(world.command('player',{type:'halt'}));
+ step(world,30);
+ assert.equal(world.snapshot().player.x,before.x);
+ assert.equal(world.snapshot().player.target,null);
+ assert(world.command('player',{type:'move',node:'home',requireClear:true}));
+ step(world,100);
+ assert.equal(world.snapshot().player.node,'home');
+});
+
 test('guidance turns a walkable corner before rejoining the surveyed map network',()=>{
  const map={nodes:[point('start',1,1),point('bend',6,4),point('home',9,4),point('friend',9,6)],
   edges:[['bend','home']],spawn:{player:'start',companion:'friend'},

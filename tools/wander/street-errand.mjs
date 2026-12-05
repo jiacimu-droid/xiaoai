@@ -26,7 +26,7 @@ function distanceToEdge(p,a,b){
 export function withStreetErrand(manifest){
  if(manifest.streetErrand)return manifest;
  const l=manifest.layout,person=manifest.residentPlan?.find(r=>r.id==='xiaohua');
- if(!person||distances(person.p,{x:-2.5,z:-1})>.012||Math.abs(person.p.y-floor)>.02||
+ if(!person||!person.zone&&(distances(person.p,{x:-2.5,z:-1})>.012||Math.abs(person.p.y-floor)>.02)||
   !l.chunks.some(c=>c.id==='center'&&c.url==='models/district_center.glb'))return manifest;
  const points=[['n5',PLATES.playerPick,-7],['n9',PLATES.partnerPick,7],['n6',PLATES.partnerReturn,-3]],
   by=new Map(l.nodes.map(n=>[n.id,n]));
@@ -38,16 +38,19 @@ export function withStreetErrand(manifest){
  if(!respectsBoard||points.some(([id,n])=>!g.clearLine(by.get(id),n)||!g.clearLine(n,by.get(id)))||
   !g.allowed(PLATES.warm.x,PLATES.warm.z)||!g.allowed(PLATES.blue.x,PLATES.blue.z)||
   !g.clearLine(PLATES.partnerPick,PLATES.partnerReturn)||!g.clearLine(PLATES.partnerReturn,PLATES.partnerPick))return manifest;
- return {...manifest,streetErrand:{...PLATES,playerReturn:person.meet,chunk:'center',resident:person.id},
+ const returnPartner=person.zone==='mall'?
+  ['mall_lobby','mall_jewelry','mall_fashion','mall_home'].map(id=>by.get(id)).find(n=>n&&distances(n,person.meet)>1.6):PLATES.partnerReturn;
+ if(!returnPartner)return manifest;
+ return {...manifest,streetErrand:{...PLATES,partnerReturn:returnPartner,playerReturn:person.meet,shopReturn:person.zone==='mall',chunk:'center',resident:person.id},
   layout:{...l,terrain,nodes:[...l.nodes,...points.map(([,n])=>n)],edges:[...l.edges,...points.map(([id,n])=>[id,n.id]),[PLATES.partnerPick.id,PLATES.partnerReturn.id]]}};
 }
 export function platesState(plan,record,view,{chapter,loaded,residents}){
- if(!plan||!view?.player||!view?.companion||chapter!==4||!Array.isArray(loaded)||!loaded.includes(plan.chunk))return null;
+ if(!plan||!view?.player||!view?.companion||chapter!==4||!Array.isArray(loaded)||!loaded.includes(plan.chunk)&&!plan.shopReturn||!loaded.length)return null;
  const here=stand(view.player,plan.playerReturn),otherHome=stand(view.companion,plan.partnerReturn),
   guest=Array.isArray(residents)&&residents.includes(plan.resident);
  const finding=record.phase==='search';
  return {here,otherHome,guest,canStart:record.phase==='new'&&here&&guest,
-  yourSpot:stand(view.player,plan.playerPick),otherSpot:stand(view.companion,plan.partnerPick),
+  yourSpot:loaded.includes(plan.chunk)&&stand(view.player,plan.playerPick),otherSpot:loaded.includes(plan.chunk)&&stand(view.companion,plan.partnerPick),
   canFinish:finding&&record.mask===3&&here&&otherHome&&guest&&distances(view.player,view.companion)>1};
 }
 export function changePlates(storage,action,plan,view,context){

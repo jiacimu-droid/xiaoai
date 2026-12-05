@@ -79,8 +79,13 @@
   const facts=clean(data.scene,420);
   const allowed=['xiaohua','xiaoyan','ximen','yeyan'];
   const history=Array.isArray(data.recent)?data.recent:null;
+  const offered=data.options??[];
+  const validOptions=Array.isArray(offered)&&offered.length<=4&&(!resident||!offered.length)&&
+   offered.every(o=>/^(?:follow|roam[0-2])$/.test(o?.id??'')&&typeof o.label==='string'&&clean(o.label,48)&&o.label.trim().length<=48)&&
+   new Set(offered.map(o=>o.id)).size===offered.length;
+  const boundResident=resident&&data.role!=null&&data.role!=='';
   if(data.voiceForeground!==true||!validSession(data)||!message||data.message.trim().length>300||
-     (resident?(!allowed.includes(data.person)||!persona):data.speaker!=='companion'||!role)||
+     (resident?(!allowed.includes(data.person)||!persona||boundResident&&!role):data.speaker!=='companion'||!role)||!validOptions||
      !history||history.length>8||history.some(m=>!['user','assistant'].includes(m?.role)||!clean(m.text,500)||m.text.trim().length>500)){
    finish({error:'对话内容不完整，或角色已经不在身边。'});return;
   }
@@ -91,17 +96,28 @@
   const issued=voiceTurn,controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),18000);
   try{
-   const identity=resident?'虚构的东京街区居民资料：'+persona:
+   const identity=resident&&!boundResident?'虚构的东京街区居民资料：'+persona:
     (typeof buildSys==='function'?String(buildSys(role)||''):'');
+   const behavior=offered.length?'只输出 JSON：{"speech":"自然发言","actionId":"给定动作或留空"}。可以只说话；只有本人确实想现在走才填给定 ID，不得声称已经走到。':
+    '只输出要说的话，不补造已经发生的动作或剧情。';
+   const context=offered.length?JSON.stringify({scene:facts,options:offered.map(o=>({id:o.id,label:o.label.trim()}))}):facts;
    const result=await sendChatRaw(cfg,[
-    {role:'system',content:identity+'\n你在《与你漫游》的现场。按本人的性格自然接一句话。只输出要说的话，不补造已经发生的动作或剧情。'},
-    {role:'user',content:'游戏现场：'+facts},
+    {role:'system',content:identity+'\n你在《与你漫游》的现场。按本人的性格自然接一句话。'+behavior},
+    {role:'user',content:'游戏现场：'+context},
     ...history.map(m=>({role:m.role,content:m.text.trim()})),
     {role:'user',content:message},
    ],{auxiliary:true,maxTokens:300,signal:controller.signal});
-   const speech=clean(result,500);
-   if(issued!==voiceTurn||!resident&&!chars.includes(role)){finish({error:'你已离开这段对话。'});return;}
-   finish(speech?{speech}:{error:'角色这轮没有说话。'});
+   const raw=typeof result==='string'?result.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''):'';
+   let speech=clean(raw,500),actionId=null;
+   if(offered.length&&raw.startsWith('{')){
+    try{
+     const proposal=JSON.parse(raw);
+     speech=clean(proposal?.speech,500);
+     if(offered.some(o=>o.id===proposal?.actionId))actionId=proposal.actionId;
+    }catch{speech='';}
+   }
+   if(issued!==voiceTurn||(!resident||boundResident)&&!chars.includes(role)){finish({error:'你已离开这段对话。'});return;}
+   finish(speech?{speech,...(actionId?{actionId}:{})}:{error:'角色这轮没有说话。'});
   }catch{finish({error:'游戏模型暂时没接通，请检查「游戏 API」。'});}
   finally{clearTimeout(timer);picking=false;}
  }

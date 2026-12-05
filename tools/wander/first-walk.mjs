@@ -74,7 +74,6 @@ export function mountFirstWalkHud(doc){
  row.className='firstSteps';move.className='firstGo';story.classList.add('firstGo');
  for(const item of [guide,move,local,explore])item.hidden=true;
  row.append(move,local,story);guide.append(title,row);goal.before(guide);goal.after(explore);
- $('routesToggle').textContent='去哪玩';
  const routes=$('routes');const label=el('p',null,'漫游路线 · 点地点会实际走过去');
  routes.prepend(label);
  for(const [id,name] of Object.entries({teaRoute:'去茶间坐坐',eastRoute:'东广场找街牌',arcadeRoute:'双人街机',

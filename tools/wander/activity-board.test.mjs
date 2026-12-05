@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {activityChoices} from './activity-board.mjs';
+import {activityChoices,boardActivities} from './activity-board.mjs';
 const routes=['photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute'];
 const available=Object.fromEntries(routes.map(r=>[r,true]));
 const lookup=(choices,route)=>choices.find(c=>c.route===route);
@@ -39,4 +39,14 @@ test('the tofu outing guides a fresh post-story save to East Square before the l
  assert.equal(item({east:true,south:true}).go,'tofuRoute');
  assert.equal(item({},{...destinations,eastRoute:false}).go,null);
  assert.equal(item({},{...destinations,tofuRoute:false}),undefined);
+});
+
+test('the orbit uses actual game activities and preserves their prerequisite routes',()=>{
+ const first=boardActivities({main:true,jobs:true,mall:true,chapter:1,available});
+ assert.deepEqual(first.map(item=>[item.group,item.go]),[['故事','main'],['打工','jobs'],['散步','mall']]);
+ const unlocked=boardActivities({chapter:4,available,earned:{east:true,arcade:true}});
+ assert.equal(lookup(unlocked,'arcadeRoute').group,'小活动');
+ assert.equal(lookup(unlocked,'arcadeRoute').visited,true);
+ assert.equal(lookup(unlocked,'mailRoute').go,'photoRoute');
+ assert.deepEqual(boardActivities({chapter:1}),[]);
 });
