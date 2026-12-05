@@ -10,15 +10,15 @@ import {atlasPlaces,mountRouteAtlas} from '../../wander/route-atlas.mjs';
 import {mountNeighborhood} from '../../wander/neighborhood-ui.mjs';
 import {riverBenchLayout} from '../../wander/river-bench.mjs';
 import {WEATHER_KEY,readWeather,weatherLabel} from '../../wander/street-weather.mjs';
-import {riverJogLayout,mountRiverJog} from '../../wander/river-jog.mjs';
+import {RIVER_JOG,riverJogLayout,mountRiverJog} from '../../wander/river-jog.mjs';
 import {mountRiverBench} from '../../wander/river-bench-ui.mjs';
 import {southLaneLoop,SOUTH_LANE_WALK} from '../../wander/south-lane-loop.mjs';
 import {eastAvenueLayout,EAST_AVENUE} from '../../wander/east-avenue.mjs';
-import {rehearsalLayout} from '../../wander/street-rehearsal.mjs';
+import {REHEARSAL,rehearsalLayout} from '../../wander/street-rehearsal.mjs';
 import {mountStreetRehearsal} from '../../wander/street-rehearsal-ui.mjs';
-import {recordLayout} from '../../wander/record-shop.mjs';
+import {RECORD,recordLayout} from '../../wander/record-shop.mjs';
 import {mountRecordShop} from '../../wander/record-shop-ui.mjs';
-import {insideLost,lostLayout} from '../../wander/lost-room.mjs';
+import {LOST,insideLost,lostLayout} from '../../wander/lost-room.mjs';
 import {mountLostRoom} from '../../wander/lost-room-ui.mjs';
 import {swatchLayout} from '../../wander/tea-swatch.mjs';
 import {mountTeaSwatch} from '../../wander/tea-swatch-ui.mjs';
@@ -39,7 +39,7 @@ import {withResidents} from '../../wander/residents.mjs';
 import {withStreetErrand} from '../../wander/street-errand.mjs';
 import {mountStreetErrand} from '../../wander/street-errand-ui.mjs';
 import {mountResidents} from '../../wander/residents-ui.mjs';
-import {homeLayout} from '../../wander/home-room.mjs';
+import {HOME,homeLayout} from '../../wander/home-room.mjs';
 import {mountHomeRoom} from '../../wander/home-room-ui.mjs';
 import {tofuPlan} from '../../wander/tofu-postcard.mjs';
 import {mountTofuPostcard} from '../../wander/tofu-postcard-ui.mjs';
@@ -1725,7 +1725,20 @@ if(config)try{
   },
   beforeRun(){stopDrive();stopMetroGlance();invalidateCompanion();showRoutes(false);},
  }):null;
- const activityBoard=mountActivityBoard(document,{menu:explore,read(){
+ // Exact launch destinations of the fixed routes. Multi-step activities
+ // whose first stop depends on progress don't get a guessed distance.
+ const activityDestinations={
+  riverJogRoute:RIVER_JOG.tracks.player.start,recordShopRoute:RECORD.points.foyer,
+  rehearsalRoute:REHEARSAL.left,lostRoute:LOST.points.player,
+  homeRoute:HOME.points.player,theatreRoute:HOME.points.player,
+  photoRoute:photo?.player,teaRoute:tea?.player,metroRoute:metro?.entrance,
+  eastRoute:east?.entrance,arcadeRoute:arcade?.exitPlayer,
+  stopRoute:stop?.player,mailRoute:mail?.player,
+ };
+ const activityBoard=mountActivityBoard(document,{menu:explore,distanceFor(route){
+  const target=activityDestinations[route]?.id;
+  return target&&nodes.has(target)?runtime.routeMeters('player',target):null;
+ },read(){
   const {side}=read(),status=runtime.status();
   const available=Object.fromEntries(['lostRoute','swatchRoute','photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute','parcelRoute','orientRoute','tofuRoute','homeRoute','platesRoute','nightMapRoute','theatreRoute','cornerShopRoute','recordShopRoute','rehearsalRoute','riverJogRoute'].map(id=>{
    const button=document.getElementById(id);

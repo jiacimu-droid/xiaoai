@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {activityChoices,boardActivities,mountActivityBoard,visibleActivities} from './activity-board.mjs';
+import {activityChoices,boardActivities,mountActivityBoard,rankFirstOutings,visibleActivities} from './activity-board.mjs';
 const routes=['photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute'];
 const available=Object.fromEntries(routes.map(r=>[r,true]));
 const lookup=(choices,route)=>choices.find(c=>c.route===route);
@@ -60,6 +60,18 @@ test('first-time filter excludes tried activities, prerequisites and entrances w
  assert.deepEqual(fresh({chapter:2,available,main:true}),[]);
  assert.equal(visibleActivities(boardActivities(first),'全部').find(item=>item.route==='photoRoute').visited,true);
  assert.equal(visibleActivities(boardActivities(first),'小活动').find(item=>item.route==='arcadeRoute').go,'eastRoute');
+});
+
+test('first outings prioritize walkable distance, not editorial order, false zeros or locked routes',()=>{
+ const items=boardActivities({chapter:4,available:{...available,recordShopRoute:true,riverJogRoute:true}});
+ const values={recordShopRoute:77.7,riverJogRoute:null,photoRoute:4,eastRoute:40,metroRoute:12,teaRoute:12};
+ const visited=[];
+ const ranked=rankFirstOutings(items,id=>(visited.push(id),values[id]));
+ assert.deepEqual(ranked.map(r=>[r.route,r.walkMeters]),[
+  ['photoRoute',4],['teaRoute',12],['metroRoute',12],['eastRoute',40],['recordShopRoute',77.7],['riverJogRoute',null],
+ ]);
+ assert(!visited.includes('arcadeRoute'));
+ assert(!('walkMeters' in items[0]));
 });
 
 test('board suggests a first outing, honours a chosen tab, and rejects stale launch targets',()=>{

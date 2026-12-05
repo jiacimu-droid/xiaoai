@@ -72,7 +72,21 @@ export function visibleActivities(items,filter){
  return items.filter(item=>item.group===filter);
 }
 
-export function mountActivityBoard(doc,{menu,read,pickMain,goTo}){
+function measuredDistance(item,distanceFor){
+ if(!item?.go||item.go!==item.route)return null;
+ const meters=distanceFor(item.route);
+ return Number.isFinite(meters)&&meters>=0?meters:null;
+}
+
+export function rankFirstOutings(items,distanceFor){
+ return visibleActivities(items,firstTime)
+  .map(item=>({...item,walkMeters:measuredDistance(item,distanceFor)}))
+  // An unknown distance must never sort as zero. Stable sort preserves
+  // editorial order for ties and non-measurable actions.
+  .sort((a,b)=>(a.walkMeters??Number.MAX_VALUE)-(b.walkMeters??Number.MAX_VALUE));
+}
+
+export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>null}){
  const make=(tag,text,parent)=>{
   const node=doc.createElement(tag);
   if(text)node.textContent=text;
@@ -107,6 +121,7 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo}){
   dialog.close();
   if(id==='main')pickMain();else goTo(id);
  });
+ const distance=make('small',null,detail);
  const hint=make('p',null,detail),status=make('small',null,detail),reward=make('small',null,detail);
  const steps=make('div',null,side);steps.className='activityPages';
  const prev=button('上一组',steps,()=>{page--;render();});
@@ -166,12 +181,15 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo}){
   status.hidden=!item?.status;status.textContent=item?.status??'';
   reward.hidden=!item?.reward;reward.textContent=item?.reward??'';
   go.hidden=!item?.go;go.textContent=item?.button??'';
+  const meters=item&&Object.hasOwn(item,'walkMeters')?item.walkMeters:measuredDistance(item,distanceFor);
+  distance.hidden=meters===null;
+  distance.textContent=meters===null?'':meters<1?'就在附近':'沿路约 '+Math.round(meters)+' 米';
   schedule();
  }
  function render(state=read()){
   const all=boardActivities(state);
   if(state.chapter!==4&&active===firstTime){active='全部';page=0;}
-  const items=visibleActivities(all,active);
+  const items=active===firstTime?rankFirstOutings(all,distanceFor):visibleActivities(all,active);
   const maxPage=Math.max(0,Math.ceil(items.length/pageSize)-1);
   page=Math.max(0,Math.min(page,maxPage));
   const segment=items.slice(page*pageSize,(page+1)*pageSize);
