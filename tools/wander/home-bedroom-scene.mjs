@@ -1,4 +1,4 @@
-import {BEDROOM as B,inBedroom} from './home-bedroom.mjs';
+import {BEDROOM as B,HOME_LOUNGE as L,inBedroom,inHomeLounge} from './home-bedroom.mjs';
 import {inHome} from './home-room.mjs';
 import {cabinetCenter,drawerPose} from './bedroom-decor.mjs';
 import {GIFT_STYLES,giftStyles} from './bedside-gift.mjs';
@@ -29,11 +29,16 @@ export function buildBedroom(T){
  }
  for(const x of [w+.21,e-.27])for(const z of [s+.30,n-.30])
   part(walnut,x,-.68,z,.27,1.23,.27);
- for(const z of [s,n-t]){
-  rectangle(white,w,e,z,z+t,y,ceiling);
-  part(walnut,mx,y+.56,z+t/2,e-w,.065,t+.028);
-  part(oak,mx,y+.26,z+t/2,e-w,.48,t+.012);
+ function timberWall(a,b,z){
+  rectangle(white,a,b,z,z+t,y,ceiling);
+  part(walnut,(a+b)/2,y+.56,z+t/2,b-a,.065,t+.028);
+  part(oak,(a+b)/2,y+.26,z+t/2,b-a,.48,t+.012);
  }
+ timberWall(w,e,s);
+ const [loungeLeft,loungeRight]=L.opening;
+ timberWall(w,loungeLeft,n-t);timberWall(loungeRight,e,n-t);
+ rectangle(walnut,loungeLeft,loungeRight,n-t,n,2.18,ceiling);
+ part(larch,(loungeLeft+loungeRight)/2,y+.008,n-t/2,loungeRight-loungeLeft-.065,.016,t+.070);
  rectangle(white,e-t,e,s,n,y,.94);
  rectangle(white,e-t,e,s,n,2.07,ceiling);
  rectangle(white,e-t,e,s,s+.72,.94,2.07);rectangle(white,e-t,e,n-.72,n,.94,2.07);
@@ -140,6 +145,7 @@ export function buildBedroom(T){
    b.computeBoundingSphere();instances.push(b);parent.add(b);
   }
  }
+ const lounge=buildHomeLounge(T);group.add(lounge.group);
  const glow=new T.PointLight(0xffcb91,.7,2.25,2);glow.position.set(-.07,.82,0);cabinet.add(glow);
  function setGift(record){
   const installed=record?.spot==='cabinet'&&gifts.has(record.style);
@@ -155,8 +161,9 @@ export function buildBedroom(T){
  return {group,set,setGift,frame(player,ornament=false,run=null,opening=0,tone={}){
   const p=drawerPose(ornament,run);
   drawer.position.x=-p.pull;vase.position.set(p.x,p.y,p.z);
-  group.visible=player.x>-57&&player.x<-27&&player.z>-1&&player.z<27;
-  roof.visible=!(inBedroom(player,.02)||inHome(player,.02));
+  group.visible=player.x>-57&&player.x<-27&&player.z>-1&&player.z<29;
+  lounge.frame(player);
+  roof.visible=!(inBedroom(player,.02)||inHome(player,.02)||inHomeLounge(player,.02));
   const inThisRoom=group.visible&&inBedroom(player,.02);
   glow.visible=inThisRoom&&glow.intensity>0;
   windowFrame(opening,tone.keyI,tone.key,inThisRoom);
@@ -166,5 +173,95 @@ export function buildBedroom(T){
  },windowLens(camera){
   camera.position.set(WINDOW.east-1.16,1.57,WINDOW.middle-.36);
   camera.lookAt(WINDOW.east,1.48,WINDOW.middle);
- },dispose(){group.removeFromParent();for(const p of panels)p.geo.dispose();gifts.forEach(g=>g.dispose());glow.dispose();beam.dispose();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
+ },dispose(){group.removeFromParent();lounge.dispose();for(const p of panels)p.geo.dispose();gifts.forEach(g=>g.dispose());glow.dispose();beam.dispose();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
+}
+
+// Original modular scenery sharing the cabin's scale and materials. The
+// open center is actual clear floor: outlines and seats are not decals.
+export function buildHomeLounge(T){
+ const group=new T.Group(),roof=new T.Group(),upper=new T.Group();
+ group.name='RiverHomeLounge';roof.name='LoungeRoof';upper.name='LoungeUpperShell';group.add(roof,upper);
+ const box=new T.BoxGeometry(1,1,1),round=new T.SphereGeometry(.5,12,8),cyl=new T.CylinderGeometry(.47,.5,1,12),mats=[],batches=new Map();
+ const m=(color,opts={})=>{const value=new T.MeshStandardMaterial({color,roughness:.83,...opts});mats.push(value);return value;};
+ const wood=m(0xa7815e),dark=m(0x594335),cream=m(0xe8ddc7),slate=m(0x4d6164),
+  boards=[m(0xbb9775),m(0xc7a789),m(0xb89472)],woven=m(0xb4a28b),seam=m(0xd2bf9d),
+  sage=m(0x788c79),indigo=m(0x4d6370),clay=m(0xb4816c),leaf=m(0x627e61),
+  paper=m(0xf3dcb4,{emissive:0xe7aa66,emissiveIntensity:.23}),
+  pane=m(0xcbe2df,{transparent:true,opacity:.14,roughness:.24,depthWrite:false});
+ const p=(mat,x,y,z,a,b,c,parent=group,g=box,rx=0,ry=0,rz=0)=>{
+  const key=parent.uuid+':'+g.uuid+':'+mat.uuid;
+  if(!batches.has(key))batches.set(key,{parent,g,mat,v:[]});
+  batches.get(key).v.push([x,y,z,a,b,c,rx,ry,rz]);
+ };
+ const rect=(mat,a,b,c,d,lo,hi,parent=group)=>
+  p(mat,(a+b)/2,(lo+hi)/2,(c+d)/2,b-a,hi-lo,d-c,parent);
+ const {west:w,east:e,south:s,north:n,floor:y,wall:t}=L,mx=(w+e)/2,mz=(s+n)/2;
+ rect(dark,w,e,s,n,y-.25,y-.014);
+ for(let i=0;i<24;i++)rect(boards[i%3],w+(e-w)*i/24+.002,w+(e-w)*(i+1)/24-.002,s+.002,n-.002,y-.014,y);
+ // Overhang is on visible timber piers, above the water and outside the walking floor.
+ for(const x of [w+.24,e-.22])for(const z of [s+.38,mz,n-.29])p(dark,x,-.53,z,.27,1.18,.27);
+ const sideGlass=(x)=>p(pane,x,1.535,mz,.024,1.25,n-s-.55);
+ for(const x of [w+t*.5,e-t*.5]){
+  p(cream,x,y+.32,mz,t,.64,n-s);
+  p(wood,x,y+.66,mz,t+.07,.065,n-s);
+  p(slate,x,y+2.265,mz,t+.035,.14,n-s,upper);
+  sideGlass(x);
+  for(const z of [s+.20,mz,n-.20])p(dark,x,1.56,z,.105,1.78,.095,upper);
+ }
+ p(cream,mx,y+.32,n-t*.5,e-w,.64,t);
+ p(wood,mx,y+.66,n-t*.5,e-w,.065,t+.07);
+ p(cream,mx,1.53,n-t*.5,e-w,1.72,t,upper);
+ for(const x of [w+.10,e-.10])p(dark,x,1.25,n-.093,.18,2.5,.18,upper);
+ for(const sign of [-1,1])p(slate,mx,2.78,mz+sign*(n-s)*.25,e-w+.36,.112,(n-s)*.56,roof,box,sign*.22);
+ p(dark,mx,3.10,mz,e-w+.38,.14,.15,roof);
+ // A long sofa facing a broad low table; leave a complete walking ring.
+ const [sa,sb,sc,sd]=L.sofa;
+ rect(dark,sa,sb,sc,sd,.24,.34);
+ for(const x of [sa+.11,sb-.13])for(const z of [sc+.17,sd-.17])p(dark,x,.14,z,.11,.23,.11);
+ for(let i=0;i<3;i++){
+  const z=sc+.41+i*(sd-sc-.82)/2;
+  p(sage,sa+.61,.426,z,.80,.19,.69,group,round);
+  p(indigo,sa+.30,.69,z,.34,.53,.64,group,round,0,0,-.12);
+ }
+ for(const z of [sc+.09,sd-.09])p(wood,sa+.51,.57,z,.90,.18,.19);
+ p(clay,sa+.48,.72,sd-.47,.17,.33,.31,group,round,0,0,.18);
+ p(woven,-36.12,y+.008,15.31,2.65,.013,2.92);
+ for(const z of [13.88,16.74])p(seam,-36.12,y+.016,z,2.61,.006,.045);
+ const [ta,tb,tc,td]=L.table,tx=(ta+tb)/2,tz=(tc+td)/2;
+ rect(wood,ta,tb,tc,td,.49,.58);
+ for(const x of [ta+.125,tb-.125])for(const z of [tc+.12,td-.12])p(dark,x,.285,z,.1,.425,.102);
+ for(const [x,z] of [[tx-.30,tz+.14],[tx+.36,tz-.14]]){
+  p(cream,x,.602,z,.18,.038,.18,group,cyl);
+  p(clay,x,.663,z,.109,.120,.109,group,cyl);
+ }
+ p(indigo,tx-.055,.602,tz-.054,.28,.044,.203,group,box,0,.23,0);
+ p(seam,tx-.055,.622,tz-.054,.263,.006,.192,group,box,0,.23,0);
+ const [ba,bb,bc,bd]=L.bookcase,bx=(ba+bb)/2,bz=(bc+bd)/2;
+ for(const x of [ba+.035,bb-.035])p(dark,x,.78,bz,.07,1.47,bd-bc);
+ for(const yy of [.13,.51,.90,1.32,1.51])p(wood,bx,yy,bz,bb-ba,.055,bd-bc);
+ for(let i=0;i<11;i++){
+  const x=ba+.125+i*.151,yy=i%2?.51:.90,h=.20+(i%3)*.047;
+  p([indigo,clay,sage,seam][i%4],x,yy+.027+h/2,bz,.098,h,.24);
+ }
+ p(cream,bb-.54,1.435,bz,.24,.169,.26,group,cyl);
+ for(const dz of [-.06,.05])p(leaf,bb-.54,1.58,bz+dz,.14,.22,.105,group,round,dz*2);
+ // A single shared ambience light, never mounted per item or drawn outside.
+ const fixture=new T.Group();fixture.name='LoungePendant';group.add(fixture);
+ p(dark,mx,2.37,15.52,.026,.39,.026,fixture,cyl);
+ p(paper,mx,2.12,15.52,.41,.27,.41,fixture,cyl);
+ const light=new T.PointLight(0xffd09a,.9,5.5,2);light.position.set(mx,1.99,15.52);light.visible=false;fixture.add(light);
+ const temp=new T.Object3D(),instances=[];
+ for(const {parent,g,mat,v} of batches.values()){
+  const out=new T.InstancedMesh(g,mat,v.length);
+  for(const [i,[x,y,z,sx,sy,sz,rx,ry,rz]] of v.entries()){
+   temp.position.set(x,y,z);temp.scale.set(sx,sy,sz);temp.rotation.set(rx,ry,rz);temp.updateMatrix();out.setMatrixAt(i,temp.matrix);
+  }
+  out.computeBoundingSphere();out.receiveShadow=true;parent.add(out);instances.push(out);
+ }
+ return {group,frame(q){
+  group.visible=!!q&&q.x>w-14&&q.x<e+9&&q.z>s-15&&q.z<n+13;
+  const inside=inHomeLounge(q,.02);
+  roof.visible=upper.visible=!inside;
+  light.visible=group.visible&&inside;
+ },dispose(){group.removeFromParent();instances.forEach(x=>x.dispose());box.dispose();round.dispose();cyl.dispose();mats.forEach(x=>x.dispose());light.dispose();}};
 }

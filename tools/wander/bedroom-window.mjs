@@ -3,7 +3,7 @@ import {BEDROOM as B,BEDROOM_KEY,atBedroom,inBedroom,readBedroom} from './home-b
 // The existing east opening is 3.07 m wide; the fixed wooden frame remains.
 const middle=(B.south+B.north)/2;
 export const WINDOW=Object.freeze({east:B.east,left:B.south+.746,right:B.north-.746,
- bottom:.963,top:2.055,middle,stand:B.points.furnish});
+ bottom:.963,top:2.055,middle,stand:B.points.window});
 const clamp=(v)=>Math.max(0,Math.min(1,v));
 const ease=v=>v*v*(3-2*v);
 export const windowReady=view=>inBedroom(view?.player)&&atBedroom(view.player,WINDOW.stand,.31);

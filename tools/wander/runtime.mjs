@@ -10,7 +10,7 @@ import {buildHomeMeal} from './home-meal-scene.mjs';
 import {inShop} from './corner-shop.mjs';
 import {buildCornerShop} from './corner-shop-scene.mjs';
 import {RIVER_JOG,atJogPad,buildJogMarks} from './river-jog.mjs';
-import {BEDROOM,BEDROOM_KEY,atBedroom,cabinFurnitureBlocks,createBedroomRest,inBedroom,readBedroom} from './home-bedroom.mjs';
+import {BEDROOM,BEDROOM_KEY,atBedroom,cabinFurnitureBlocks,createBedroomRest,inBedroom,inHomeLounge,readBedroom} from './home-bedroom.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
 import {createBedroomDecor} from './bedroom-decor.mjs';
 import {createWindowCurtain,windowReady} from './bedroom-window.mjs';
@@ -208,7 +208,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     q.x>=metroRoof[0]&&q.x<=metroRoof[1]&&q.z>=metroRoof[2]&&q.z<=metroRoof[3];
   function roofOver(q){
     return !!q&&Boolean(inArcade(arcade,q)||tea&&insideTeaRoom(tea.interior,q)||
-      readingRoom&&inHome(q)||bedroomScene&&inBedroom(q)||cornerShop&&inShop(q)||
+      readingRoom&&inHome(q)||bedroomScene&&(inBedroom(q)||inHomeLounge(q))||cornerShop&&inShop(q)||
       recordScene&&inRecordShop(q)||lostScene&&insideLost(q)||metroCovered(q));
   }
   function weather(){
@@ -297,7 +297,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       theatreScene.frame(pose,theatre.status(),dt);
     }
     if(parcel)parcel.update(snapshot,view.parcelGrip,dt);
-    const inGames=inArcade(arcade,pose),inside=inGames||tea&&insideTeaRoom(tea.interior,pose)||readingRoom&&inHome(pose)||bedroomScene&&inBedroom(pose)||cornerShop&&inShop(pose);
+    const inGames=inArcade(arcade,pose),inside=inGames||tea&&insideTeaRoom(tea.interior,pose)||readingRoom&&inHome(pose)||bedroomScene&&(inBedroom(pose)||inHomeLounge(pose))||cornerShop&&inShop(pose);
     if(tea||arcade){
       hemi.intensity=activeTone.hemi*(inGames?.77:inside?.84:1);
       sun.intensity=activeTone.keyI*(inGames?.15:inside?.22:1);

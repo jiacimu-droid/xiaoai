@@ -3,7 +3,7 @@ import {createWalkSurface} from './world-core.mjs';
 
 const node=(id,x,z)=>Object.freeze({id:'bedroom_'+id,x,y:HOME.floor,z});
 export const BEDROOM=Object.freeze({
- west:HOME.east,east:-34.90,south:8.21,north:12.72,
+ west:HOME.east,east:-32.34,south:8.21,north:12.72,
  doorSouth:9.68,doorNorth:11.13,wall:.16,floor:HOME.floor,
  footSouth:Object.freeze([-38.24,-35.54,8.52,9.63]),
  footNorth:Object.freeze([-38.24,-35.54,11.25,12.36]),
@@ -14,12 +14,33 @@ export const BEDROOM=Object.freeze({
   mid:node('mid',-38.45,10.53),player:node('you',-37.45,9.96),
   companion:node('partner',-36.31,10.96),north:node('north',-37.80,10.96),
   furnish:node('furnish',-36.37,9.99),
+  cross:node('cross',-34.34,10.42),window:node('window',-33.16,10.42),
  }),
  slots:Object.freeze({
   south:Object.freeze([-35.65,-35.08,9.60,10.06]),
   north:Object.freeze([-35.65,-35.08,10.78,11.24]),
  }),
 });
+// A second social room on its own timber deck, east of the existing
+// promenade railing. Its clear entrance and furniture are used by both
+// the renderer and collision, not just by a destination marker.
+const loungePt=(id,x,z)=>Object.freeze({id:'river_lounge_'+id,x,y:HOME.floor,z});
+export const HOME_LOUNGE=Object.freeze({
+ west:BEDROOM.west,east:BEDROOM.east,south:BEDROOM.north,north:17.74,wall:BEDROOM.wall,floor:HOME.floor,
+ opening:Object.freeze([-34.75,-32.72]),
+ sofa:Object.freeze([-38.63,-37.59,14.20,16.39]),
+ table:Object.freeze([-36.80,-35.34,15.20,16.04]),
+ bookcase:Object.freeze([-38.50,-36.42,17.03,17.38]),
+ points:Object.freeze({
+  door:loungePt('door',-33.67,12.72),entry:loungePt('entry',-33.67,13.79),
+  rug:loungePt('rug',-35.03,14.31),player:loungePt('you',-36.98,14.46),
+  aisle:loungePt('aisle',-34.61,16.56),companion:loungePt('partner',-35.95,16.58),
+ }),
+});
+export function inHomeLounge(p,margin=.08){
+ const l=HOME_LOUNGE;
+ return !!p&&p.x>l.west+margin&&p.x<l.east-margin&&p.z>l.south+margin&&p.z<l.north-margin&&Math.abs(p.y-l.floor)<.20;
+}
 export const BEDROOM_KEY='wander-river-home-bedroom-v1';
 const defaults=Object.freeze({version:1,cabinet:'south',rested:0});
 const validSlot=k=>typeof k==='string'&&Object.hasOwn(BEDROOM.slots,k);
@@ -62,32 +83,41 @@ export function bedroomLayout(layout){
  const b=BEDROOM,h=HOME,q=b.points,original=layout.terrain?.riverSurvey;
  if(original?.width!==51||original.depth!==145||original.x!==-51.25||original.z!==7||original.step!==.25||
   !Array.isArray(original.cm)||original.cm.length!==51*145)return layout;
- const width=68,cm=Array.from({length:width*original.depth},(_,i)=>{
+ const l=HOME_LOUNGE,[left,right]=l.opening,j=l.points;
+ const width=Math.ceil((b.east+.18-original.x)/original.step)+1,cm=Array.from({length:width*original.depth},(_,i)=>{
   const ix=i%width,iz=(i-ix)/width,x=original.x+ix*.25,z=original.z+iz*.25;
-  if(x>=b.west-.25&&x<=b.east+.07&&z>=b.south&&z<=b.north)return 5;
+  if(x>=b.west-.25&&x<=b.east+.07&&z>=b.south&&z<=b.north||
+     x>=l.west&&x<=l.east+.07&&z>=l.south&&z<=l.north)return 5;
   return ix<original.width?original.cm[iz*original.width+ix]:null;
  });
  const east=layout.terrain.obstacles.findIndex(o=>o[0]===h.east-h.wall&&o[1]===h.east&&o[2]===h.south&&o[3]===h.north);
  if(east<0)return layout;
  const obstacles=layout.terrain.obstacles.filter((_,i)=>i!==east).concat([
   [h.east-h.wall,h.east,b.south,b.doorSouth],[h.east-h.wall,h.east,b.doorNorth,b.north],
-  [b.west,b.east,b.south,b.south+b.wall],[b.west,b.east,b.north-b.wall,b.north],
+  [b.west,b.east,b.south,b.south+b.wall],
+  [b.west,left,b.north-b.wall,b.north],[right,b.east,b.north-b.wall,b.north],
+  [l.west,l.west+l.wall,l.south,l.north],[l.east-l.wall,l.east,l.south,l.north],[l.west,l.east,l.north-l.wall,l.north],
+  l.sofa,l.table,l.bookcase,
   [b.east-b.wall,b.east,b.south,b.north],b.footSouth,b.footNorth,
  ]);
  const terrain={...layout.terrain,riverSurvey:{...original,width,cm},obstacles};
  const links=[[h.points.threshold.id,q.hall.id],[h.points.player.id,q.hall.id],[h.points.companion.id,q.door.id],
   [q.hall.id,q.door.id],[h.points.threshold.id,q.loungeNorth.id],[q.loungeNorth.id,q.wallSide.id],
   [q.wallSide.id,q.entryFar.id],[q.entryFar.id,q.door.id],[q.door.id,q.mid.id],[q.mid.id,q.player.id],[q.mid.id,q.north.id],
-  [q.north.id,q.companion.id],[q.player.id,q.furnish.id],[q.furnish.id,q.companion.id]];
- const nodes=[...layout.nodes,...Object.values(q)],by=new Map(nodes.map(n=>[n.id,n]));
+  [q.north.id,q.companion.id],[q.player.id,q.furnish.id],[q.furnish.id,q.companion.id],
+  [q.mid.id,q.cross.id],[q.cross.id,q.window.id],[q.cross.id,j.door.id],
+  [j.door.id,j.entry.id],[j.entry.id,j.rug.id],[j.rug.id,j.player.id],
+  [j.rug.id,j.aisle.id],[j.aisle.id,j.companion.id]];
+ const added=[...Object.values(q),...Object.values(j)],nodes=[...layout.nodes,...added],by=new Map(nodes.map(n=>[n.id,n]));
  if(by.size!==nodes.length)return layout;
  // The fixed routes remain usable regardless of which cubby position is occupied.
  for(const slot of Object.keys(b.slots)){
   const g=createWalkSurface(terrain,(x,z)=>!cabinFurnitureBlocks(slot,x,z));
-  if(Object.values(q).some(n=>!g.allowed(n.x,n.z)||g.heightAt(n.x,n.z)!==b.floor)||
+  if(added.some(n=>!g.allowed(n.x,n.z)||Math.abs(g.heightAt(n.x,n.z)-b.floor)>.012)||
    links.some(([a,c])=>!by.get(a)||!by.get(c)||!g.clearLine(by.get(a),by.get(c))||!g.clearLine(by.get(c),by.get(a))))return layout;
  }
- return {...layout,terrain,bedroom:true,nodes,edges:[...layout.edges,...links]};
+ return {...layout,terrain,bedroom:true,riverHomeLounge:true,nodes,edges:[...layout.edges,...links],
+  destinations:[...(layout.destinations??[]),{id:j.rug.id,label:'河畔小屋 · 临水客厅'}]};
 }
 
 // This pose runs only from the corresponding physical bedside waypoint.

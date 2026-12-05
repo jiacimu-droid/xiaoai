@@ -384,7 +384,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
         const p=path(entry.id,dest,avoidActor?avoid:null);
         if(p!==null)return join?[entry.id,...p]:p;
       }
-      if(offGraph&&requireClear&&role==="player"){
+      if(offGraph&&role==="player"){
         const joined=aroundCorner(a,entries.filter(n=>seen.has(n.id)),avoidActor?avoid:null);
         if(joined){
           const p=path(joined.entry.id,dest,avoidActor?avoid:null);

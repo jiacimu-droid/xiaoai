@@ -6,7 +6,7 @@ import {shopMealId} from './corner-shop.mjs';
 import {MEAL,mealAt} from './home-meal.mjs';
 import {bindHomeMeal} from './home-meal-pose.mjs';
 import {SHOP,inShop} from './corner-shop.mjs';
-import {BEDROOM,inBedroom} from './home-bedroom.mjs';
+import {BEDROOM,HOME_LOUNGE,inBedroom,inHomeLounge} from './home-bedroom.mjs';
 import {fitBedroomAvatar,poseBedroomRest} from './home-bed-pose.mjs';
 import {createUniformColors} from './uniform-colors.mjs';
 import {HOME,inHome} from './home-room.mjs';
@@ -585,12 +585,13 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const indoors=room?.cameraSolids?.length&&(eastDoor||Array.isArray(zone)&&zone.length===4&&zone.every(Number.isFinite)&&
       p.x>zone[0]&&p.x<zone[1]&&p.z>zone[2]&&p.z<zone[3]);
     const bedroom=manifest.layout.bedroom&&inBedroom(p,-.035);
+    const largeLounge=manifest.layout.riverHomeLounge&&inHomeLounge(p,-.035);
     const shop=manifest.layout.cornerShop&&inShop(p,-.035);
     const recordRoom=manifest.layout.recordShop&&inRecordShop(p,-.037);
-    const hut=manifest.layout.riverHome&&inHome(p,.07)||bedroom||shop||recordRoom;
-    const hutBox=recordRoom?RECORD:shop?SHOP:bedroom?BEDROOM:HOME;
+    const hut=manifest.layout.riverHome&&inHome(p,.07)||bedroom||largeLounge||shop||recordRoom;
+    const hutBox=recordRoom?RECORD:shop?SHOP:largeLounge?HOME_LOUNGE:bedroom?BEDROOM:HOME;
     const pitch=hut?Math.min(cameraPitch,.26):indoors?Math.min(cameraPitch,inTea?.29:.36):cameraPitch;
-    const distance=hut?Math.min(cameraDistance,2.38):indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
+    const distance=hut?Math.min(cameraDistance,largeLounge?3.5:2.38):indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
     let tx=p.x+Math.sin(cameraYaw)*Math.cos(pitch)*distance;
     let ty=p.y+h+Math.sin(pitch)*distance;
     let tz=p.z+Math.cos(cameraYaw)*Math.cos(pitch)*distance;
@@ -629,7 +630,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       tx=clamp(tx,hutBox.west+.20,hutBox.east-.20);
       tz=clamp(tz,hutBox.south+.20,hutBox.north-.20);
       ty=clamp(ty,1.43,(recordRoom?RECORD.ceiling:HOME.ceiling)-.24);
-      if(!(recordRoom?inRecordShop:shop?inShop:bedroom?inBedroom:inHome)({x:camera.position.x,z:camera.position.z,y:HOME.floor},.19))blend=1;
+      if(!(recordRoom?inRecordShop:shop?inShop:largeLounge?inHomeLounge:bedroom?inBedroom:inHome)({x:camera.position.x,z:camera.position.z,y:HOME.floor},.19))blend=1;
     }else if(manifest.layout.riverHome&&p.x<HOME.west+.07&&p.x>HOME.west-3.1&&
       p.z>HOME.doorSouth-.36&&p.z<HOME.doorNorth+.36){
       // Do not ease through the bookcase wall when exiting the actual door.
@@ -785,7 +786,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         [...records.values()].some(r=>r.status==='loaded'&&r.chunk&&
           actor.x>=r.chunk.minX&&actor.x<=r.chunk.maxX&&actor.z>=r.chunk.minZ&&actor.z<=r.chunk.maxZ)&&
         !(manifest.layout.riverHome&&inHome(actor))&&!(manifest.layout.bedroom&&inBedroom(actor))&&
-        !(manifest.layout.mall&&inMall(actor))&&!(manifest.layout.cornerShop&&inShop(actor))&&
+        !(manifest.layout.mall&&inMall(actor))&&!(manifest.layout.riverHomeLounge&&inHomeLounge(actor))&&
+        !(manifest.layout.cornerShop&&inShop(actor))&&
         !(manifest.layout.recordShop&&inRecordShop(actor))&&
         !(tea&&insideTeaRoom(tea.interior,actor))&&!inArcade(arcade,actor));
     }
