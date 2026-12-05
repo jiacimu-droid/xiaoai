@@ -1,3 +1,4 @@
+const installReplyRange=require('./fixtures/reply-range.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -215,13 +216,14 @@ test('the caption switch leaves the Japanese role prompt, call history and MiniM
 
   for (const enabled of [false, true]) {
     const {api, captions, context, translations} = run();
+    installReplyRange(context);
     api.setMode('ball', enabled, true);
     Object.assign(context, {
       callPhase: 'connected', callHist: [], callPush() {}, callTip() {}, callTtsOn: true,
       callSpeechRequest: 0, callAudio: null, callRenderCaps() {},
       document: {getElementById: () => null},
       DB: {get: (key, fallback) => key === 'ttsConfig' ? {key: 'tts', group: 'group'} : fallback},
-      wbActive: () => [], replyPartsOf: () => 1,
+      wbActive: () => [],
       Audio: class extends EventTarget { play() { this.dispatchEvent(new Event('playing')); return Promise.resolve(); } },
       URL: {revokeObjectURL() {}},
       minimaxSpeak: async text => { spoken.push(text); return 'blob:audio'; },
@@ -233,7 +235,7 @@ test('the caption switch leaves the Japanese role prompt, call history and MiniM
       friendly: error => { throw error; },
       parseReply: text => [{content: text}]
     });
-    Object.assign(context.callChar, {speakLang: '日本語', translate: true});
+    Object.assign(context.callChar, {speakLang: '日本語', translate: true, replyRange:{min:2,max:3}});
     await vm.runInContext(functions + '\ncallSay("晚安")', context);
     await flush();
     assert.equal(context.callHist.at(-1).content, 'おやすみ。');
@@ -249,11 +251,12 @@ test('the caption switch leaves the Japanese role prompt, call history and MiniM
 
     const ordinaryChat = vm.runInContext('buildSys(callChar)', context);
     assert.match(ordinaryChat, /【翻譯·硬性】/);
+    assert.match(ordinaryChat, /至少发 2 条[^\n]+最多 3 条/);
   }
   assert.deepEqual(spoken, ['おやすみ。', 'おやすみ。']);
   assert.equal(prompts[0], prompts[1]);
   assert.match(prompts[0], /【說話語言·硬性·優先級最高】[^\n]+日本語/);
-  assert.doesNotMatch(prompts[0], /【翻譯·硬性】|\[譯\]|\[ZH\]|默認繁體中文/);
+  assert.doesNotMatch(prompts[0], /【聊天气泡数量·硬性】|【翻譯·硬性】|\[譯\]|\[ZH\]|默認繁體中文/);
 });
 
 

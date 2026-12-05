@@ -1,3 +1,4 @@
+const installReplyRange=require('./fixtures/reply-range.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../app/src/main/assets/companion-perception.js'),'utf8');
 function run(){
@@ -6,7 +7,9 @@ function run(){
  let response='{"thought":"在想事情","message":""}',calls=[],adjustments=[];
  const window={xaPerceptionRpc:async(action,args)=>{if(action==='perception_adjust'){adjustments.push(args);if(['wake','sleep','normal','fast'].includes(args.mode))state={...state,awake:args.mode!=='sleep',fast:args.mode==='fast'};}return {...state}},addEventListener(){}};
  const context={window,chars:[c,other],document:{readyState:'loading',addEventListener(){},getElementById(){return null}},activeApi:()=>({}),buildChatHist:()=>[],buildSys:x=>'role '+x.name,sendChatRaw:async(cfg,msgs,opts)=>{calls.push(msgs);return typeof response==='function'?response(opts):response},AbortController,setTimeout,clearTimeout,xaSanitize:s=>s,save(){},chatVisible:()=>false,renderChars(){},renderContacts(){},console,Date};
- vm.runInNewContext(source,context);
+ vm.createContext(context);
+ installReplyRange(context);
+ vm.runInContext(source,context);
  return {c,other,calls,adjustments,api:window.XaPerception,setState:x=>state={...state,...x},setResponse:x=>response=x};
 }
 test('native background stimulus may remain silent and never adds a fake user message',async()=>{
@@ -160,6 +163,7 @@ test('the perception prompt uses private-chat identity and memory without its fo
 
 test('background message paragraphs are stored as separate bubbles before the conversation is opened',async()=>{
  const {api,c,setResponse}=run();
+ c.replyRange={min:1,max:0};
  setResponse(JSON.stringify({thought:'',message:'忙完了没？\n\n歇会儿吧\n晚上想吃什么'}));
  await api.pulse({role:'a',source:'background',at:1});
  assert.deepEqual(Array.from(c.msgs,m=>m.content),['忙完了没？','歇会儿吧','晚上想吃什么']);
@@ -172,6 +176,18 @@ test('an explicit single-bubble preference still applies to proactive messages',
  await api.pulse({role:'a',source:'background',at:1});
  assert.equal(c.msgs.length,1);
  assert.equal(c.msgs[0].content,'第一句\n第二句');
+});
+test('a proactive message uses the same default count and per-role range as private chat',async()=>{
+ const {api,c,setResponse}=run();
+ setResponse(JSON.stringify({message:'第一句\n第二句\n第三句'}));
+ await api.pulse({role:'a',source:'background',at:1});
+ assert.equal(c.msgs.length,2);
+ assert.equal(c.msgs.map(m=>m.content).join('\n'),'第一句\n第二句\n第三句');
+ c.replyRange={min:3,max:4};
+ setResponse(JSON.stringify({message:'已经到家了，你吃饭了吗，晚些再去找你'}));
+ await api.pulse({role:'a',source:'background',at:2});
+ assert.equal(c.msgs.length,5);
+ assert.equal(c.unread,5);
 });
 test('native background delivery retry does not consume a second model request',async()=>{
  const {api,c,calls,setResponse}=run();
