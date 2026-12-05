@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canInviteTheatre,createRiverTheatre,theatreInvitationDecision,theatreMask,theatreReceipt,THEATRE_POINTS as P} from './river-theatre.mjs';
+import {canInviteTheatre,createRiverTheatre,theatreInvitationDecision,theatreMask,theatrePhotoFrame,theatreReceipt,THEATRE_POINTS as P,THEATRE_PHOTO_KEY} from './river-theatre.mjs';
 import {mountRiverTheatre} from './river-theatre-ui.mjs';
 const stand=(role)=>({...P[role],node:P[role].id,moving:false,target:null});
 const pair=()=>({player:stand('player'),companion:stand('companion')});
@@ -24,7 +24,7 @@ test('only a fresh, reachable invitation accepted by the same role permits the c
 
 test('the invitation UI neither forces a refusal nor awards a receipt before both physical arrivals',async()=>{
  const buttons=new Map(),written=new Map(),cmd=[],asking=[],notes=[];
- const doc={hidden:false,createElement(){return {};},addEventListener(){},
+ const doc={hidden:false,createElement(){return {style:{},append(){},setAttribute(){}};},addEventListener(){},
   querySelector(selector){
    if(selector==='dialog[open]')return null;
    return {append(n){buttons.set(n.id,n);},prepend(){}};
@@ -32,8 +32,9 @@ test('the invitation UI neither forces a refusal nor awards a receipt before bot
  };
  const t=createRiverTheatre();
  const v={...pair(),companion:{...stand('companion'),node:'porch',x:-44}};
- let view=v,resolve;
- const runtime={snapshot:()=>view,status:()=>({homeReady:true,theatre:t.status()}),armTheatre:t.arm,
+ let view=v,resolve,shot=null,storageFull=false;
+ const runtime={snapshot:()=>view,status:()=>({ready:true,homeReady:true,theatre:t.status()}),armTheatre:t.arm,
+  takePhoto:async()=>shot,
   routeMeters:()=>6,command(role,action){
    cmd.push([role,action]);
    if(action.type==='move')view={...view,companion:{...view.companion,target:action.node}};
@@ -42,7 +43,7 @@ test('the invitation UI neither forces a refusal nor awards a receipt before bot
  const ui=mountRiverTheatre(doc,{runtime,walk:()=>{throw Error('no direct companion impersonation');},
   closeRoutes(){},pauseOthers(){},notice:x=>notes.push(x),
   rolePort:{role:()=>'actor',available:()=>true,ask(role,world,options){asking.push([role,world,options]);return new Promise(r=>resolve=r);}},
-  storage:{getItem:k=>written.get(k),setItem:(k,x)=>written.set(k,x)},
+  storage:{getItem:k=>written.get(k),setItem(k,x){if(storageFull)throw Error('quota');written.set(k,x);}},
  });
  const refresh=()=>ui.refresh({view,status:runtime.status(),chapter:4,visible:true});
  const next=async()=>{await Promise.resolve();await Promise.resolve();};
@@ -56,6 +57,21 @@ test('the invitation UI neither forces a refusal nor awards a receipt before bot
  several(t,view,30);refresh();assert.equal(written.size,0);assert.equal(cmd.length,1);
  view=pair();several(t,view,23);refresh();assert.equal(written.size,0);
  several(t,view,1);refresh();assert.equal(written.size,1);assert(ui.done());
+ const shutter=buttons.get('theatrePhotoCapture');
+ assert.equal(shutter.hidden,false);
+ await shutter.onclick();assert(!written.has(THEATRE_PHOTO_KEY));
+ shot={url:'data:image/jpeg;base64,/9j/VGVzdA=='};
+ await shutter.onclick();const real=written.get(THEATRE_PHOTO_KEY);assert(real);
+ storageFull=true;shot={url:'data:image/jpeg;base64,/9j/T3RoZXI='};
+ await shutter.onclick();assert.equal(written.get(THEATRE_PHOTO_KEY),real);
+});
+
+test('only the open paper theatre with both actors still on their pads offers a real photo frame',()=>{
+ const view=pair(),status={ready:true,homeReady:true,theatre:{complete:true}};
+ assert.equal(theatrePhotoFrame(view,status).stillLife,true);
+ assert.equal(theatrePhotoFrame(view,{...status,theatre:{complete:false}}),null);
+ assert.equal(theatrePhotoFrame(view,{...status,recovering:true}),null);
+ assert.equal(theatrePhotoFrame({...view,companion:{...view.companion,target:P.player.id}},status),null);
 });
 
 test('one body, swapped footprints, another floor and a transit target cannot open the paper theatre',()=>{

@@ -1,6 +1,7 @@
 import {HOME} from './home-room.mjs';
 
 export const THEATRE_KEY='wander-river-theatre-v1';
+export const THEATRE_PHOTO_KEY='wander-river-theatre-photo-v1';
 export const THEATRE_TIME=3;
 export const THEATRE_POINTS=Object.freeze({player:HOME.points.player,companion:HOME.points.companion});
 export const THEATRE_INVITATION=Object.freeze([
@@ -16,6 +17,11 @@ export function onTheatrePad(person,role){
 }
 export function theatreMask(view){
  return (onTheatrePad(view?.player,'player')?1:0)|(onTheatrePad(view?.companion,'companion')?2:0);
+}
+export function theatrePhotoFrame(view,status){
+ if(!status?.ready||status.recovering||!status.homeReady||status.theatre?.complete!==true||theatreMask(view)!==3)return null;
+ // Frame the actual miniature from inside the room without foreground actors.
+ return {eye:{x:-41.78,y:1.81,z:10.72},aim:{x:-41.78,y:1.62,z:12.30},stillLife:true};
 }
 const footStill=p=>!!p&&typeof p.node==='string'&&[p.x,p.y,p.z].every(Number.isFinite)&&!p.moving&&p.target===null;
 const unchanged=(a,b)=>footStill(a)&&footStill(b)&&a.node===b.node&&

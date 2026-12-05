@@ -1,4 +1,5 @@
-import {THEATRE_KEY,THEATRE_POINTS,THEATRE_INVITATION,canInviteTheatre,onTheatrePad,theatreInvitationDecision,theatreMask,theatreReceipt} from './river-theatre.mjs';
+import {THEATRE_KEY,THEATRE_PHOTO_KEY,THEATRE_POINTS,THEATRE_INVITATION,canInviteTheatre,onTheatrePad,theatreInvitationDecision,theatreMask,theatrePhotoFrame,theatreReceipt} from './river-theatre.mjs';
+import {parsePhoto,photoRecord} from './street-photo.mjs';
 
 export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,notice,rolePort,storage=localStorage}){
  const make=(parent,id,text)=>{
@@ -7,12 +8,36 @@ export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,noti
  };
  const route=make('.routeButtons','theatreRoute','河畔纸船剧场'),
   step=make('.chapterControls','theatreStep','走到暖色踏板'),
+  shutter=make('.chapterControls','theatrePhotoCapture','拍下纸船剧场'),
+  album=make('#bookStory','theatrePhotoAlbum','看纸船剧场照片'),
   stop=make('.chapterControls','theatreStop','收起剧场');
  const paper=doc.createElement('p');
  paper.textContent='河畔小屋：我们一人守住一块踏板，看纸船从两扇拉门后划出来。';
  doc.querySelector('#bookStory').prepend(paper);
- let saved=false;
+ const picture=doc.createElement('figure'),photoImage=doc.createElement('img'),caption=doc.createElement('figcaption');
+ picture.hidden=true;picture.id='theatrePhotoFigure';picture.style.margin='8px 0 0';
+ photoImage.alt='两扇拉门打开，纸船停在小河另一端的剧场实景';photoImage.style.maxWidth='100%';photoImage.style.display='block';
+ caption.textContent='两个人站稳之后，纸船真的从拉门后漂了出来。';
+ picture.append(photoImage,caption);doc.querySelector('#bookStory').append(picture);
+ album.setAttribute('aria-controls',picture.id);album.setAttribute('aria-expanded','false');
+ let saved=false,photo=null,photoUrl=null,photoBusy=false,photoEpoch=0;
  try{saved=theatreReceipt(storage.getItem(THEATRE_KEY));}catch{}
+ try{photo=parsePhoto(storage.getItem(THEATRE_PHOTO_KEY));}catch{}
+ album.hidden=!photo;
+ function hidePicture(){
+  picture.hidden=true;album.textContent='看纸船剧场照片';album.setAttribute('aria-expanded','false');
+  if(photoUrl){URL.revokeObjectURL(photoUrl);photoUrl=null;photoImage.removeAttribute('src');}
+ }
+ album.onclick=()=>{
+  if(!photo)return;
+  if(!picture.hidden){hidePicture();return;}
+  try{
+   photoUrl=URL.createObjectURL(new Blob([Uint8Array.from(atob(photo.jpeg),byte=>byte.charCodeAt(0))],{type:'image/jpeg'}));
+   photoImage.src=photoUrl;picture.hidden=false;album.textContent='收起纸船剧场照片';album.setAttribute('aria-expanded','true');
+  }catch{hidePicture();notice('这张照片暂时打不开，原照片没有改动。');}
+ };
+ doc.querySelector('#book')?.addEventListener?.('close',hidePicture);
+ doc.defaultView?.addEventListener('pagehide',hidePicture,{once:true});
  paper.hidden=!saved;
  let focus=false,failed=false,shown=false,frame=null,goal=null,marker=null,invite=null;
  const pad=THEATRE_POINTS.companion.id;
@@ -20,13 +45,34 @@ export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,noti
   const old=invite;invite=null;
   if(old?.walking&&runtime.snapshot().companion.target===pad)runtime.command('companion',{type:'halt'});
  };
- const reset=()=>{clearInvite();focus=failed=shown=false;runtime.armTheatre(false);};
+ const reset=()=>{photoEpoch++;clearInvite();focus=failed=shown=false;runtime.armTheatre(false);};
  function go(role){
   if(!walk(role,THEATRE_POINTS[role].id)){notice('先让一下门口，再走到踏板。');return false;}
   closeRoutes();return true;
  }
  const foreground=()=>focus&&frame?.visible&&frame.chapter===4&&!frame.blocked&&
   !doc.hidden&&!doc.querySelector('dialog[open]')&&!runtime.status().recovering;
+ const photoPose=()=>saved&&foreground()?theatrePhotoFrame(runtime.snapshot(),runtime.status()):null;
+ shutter.onclick=async()=>{
+  if(photoBusy||shutter.hidden)return;
+  const pose=photoPose(),turn=photoEpoch;
+  if(!pose)return;
+  photoBusy=true;shutter.disabled=true;shutter.textContent='正在拍摄…';
+  try{
+   const result=await runtime.takePhoto(pose);
+   if(turn!==photoEpoch||!photoPose())return;
+   const next=photoRecord(result?.url);
+   if(!next)throw Error('No captured theatre image');
+   storage.setItem(THEATRE_PHOTO_KEY,JSON.stringify(next));
+   hidePicture();photo=next;album.hidden=false;
+   notice('纸船剧场的照片已收入纪念册。');
+  }catch{
+   if(turn===photoEpoch)notice('这张没能存住，纪念册里原有照片没有改动。');
+  }finally{
+   photoBusy=false;shutter.disabled=false;shutter.textContent='拍下纸船剧场';
+   if(frame)refresh({...frame,view:runtime.snapshot(),status:runtime.status()});
+  }
+ };
  async function askCompanion(view){
   const role=rolePort?.role();
   if(!role){go('companion');return;}
@@ -66,7 +112,7 @@ export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,noti
  }
  function refresh(f){
   frame=f;route.hidden=!(f?.chapter===4&&f?.status?.homeReady);
-  step.hidden=true;stop.hidden=true;goal=marker=null;
+  step.hidden=true;stop.hidden=true;shutter.hidden=true;goal=marker=null;
   if(route.hidden||!f.visible||doc.hidden){if(focus)reset();return;}
   if(!focus)return;
   if(!f.view.player.target&&Math.hypot(f.view.player.x-THEATRE_POINTS.player.x,f.view.player.z-THEATRE_POINTS.player.z)>5){reset();return;}
@@ -98,13 +144,17 @@ export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,noti
    marker=THEATRE_POINTS.companion;step.hidden=false;step.textContent='请同伴踏上青色板';
    if(invite)goal=invite.walking?'同伴正走向青色踏板，先站在暖色踏板等一下。':'在等同伴决定要不要加入。';
    step.disabled=!!invite||v.companion.target===marker.id;
-  }else if(s.complete)goal='你们站在两块踏板上，纸船已经穿过小河。抬脚就会收回。';
+  }else if(s.complete){
+   goal='纸船漂到了河的另一边。还站在踏板上时，可以把这一幕拍下来。';
+   shutter.hidden=!(saved&&foreground()&&theatrePhotoFrame(v,f.status));
+   shutter.disabled=photoBusy;
+  }
   else goal='两块踏板同时压住了。再等 '+Math.max(1,Math.ceil(3*(1-s.ratio)))+' 秒，别松开。';
   if(shown&&!s.complete&&s.ratio===0)shown=false;
  }
  route.onclick=()=>{
   if(route.hidden||!frame?.visible||doc.hidden)return;
-  pauseOthers();clearInvite();focus=true;failed=shown=false;runtime.armTheatre(true);
+  pauseOthers();photoEpoch++;clearInvite();focus=true;failed=shown=false;runtime.armTheatre(true);
   if(!onTheatrePad(runtime.snapshot().player,'player'))go('player');else closeRoutes();
  };
  step.onclick=()=>{
