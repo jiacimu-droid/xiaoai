@@ -1,0 +1,54 @@
+export const WEATHER_KEY='wander-local-weather-v1';
+export const readWeather=value=>value==='drizzle'?'drizzle':'dry';
+export const validWeather=value=>value==='dry'||value==='drizzle';
+export const weatherLabel=value=>value==='drizzle'?'小雨':'无雨';
+const unit=(n)=>((Math.imul(n^0x85ebca6b,0x27d4eb2d)>>>0)%16777216)/16777216;
+// One bounded reusable line mesh, with feet cut off at the surveyed ground.
+// Use only local geometry; no audio, network, material rewrites or RNG state.
+export function createStreetWeather(T,{lowMemory=false,floorAt,covered}){
+ const limit=lowMemory?112:176,span=10,height=5.5;
+ const geometry=new T.BufferGeometry(),points=new Float32Array(limit*6);
+ const position=new T.BufferAttribute(points,3).setUsage(T.DynamicDrawUsage);
+ geometry.setAttribute('position',position);
+ const material=new T.LineBasicMaterial({color:0xbcd5f4,transparent:true,opacity:.49,depthWrite:false});
+ const mesh=new T.LineSegments(geometry,material);mesh.name='LocalStreetDrizzle';mesh.visible=false;mesh.frustumCulled=false;
+ const slots=Array.from({length:limit},(_,i)=>({
+  x:unit(i*17683+281)*span,z:unit(i*26731+681)*span,phase:unit(i*23311+1211)*height,speed:5.8+unit(i*12893+217)*2.1,
+ }));
+ let time=0,mode='dry',count=0,inside=false;
+ function hide(){mesh.visible=false;count=0;geometry.setDrawRange(0,0);}
+ hide();
+ return {
+  mesh,select(value){
+   if(!validWeather(value))return false;
+   if(value!==mode){mode=value;time=0;hide();}
+   return true;
+  },
+  suspend:hide,
+  frame(p,dt){
+   if(mode!=='drizzle'){inside=false;if(mesh.visible)hide();return;}
+   inside=covered(p);
+   if(inside){if(mesh.visible)hide();return;}
+   if(!p||![p.x,p.y,p.z].every(Number.isFinite)){hide();return;}
+   time=(time+Math.max(0,Math.min(.1,Number.isFinite(dt)?dt:0)))%900;
+   const wrap=v=>(v%span+span)%span;
+   let n=0;
+   for(const slot of slots){
+    // The toroidal field is in world space: walking moves through rain,
+    // not with rain glued to a character or camera.
+    const x=p.x+wrap(slot.x-p.x+span/2+time*.63)-span/2;
+    const z=p.z+wrap(slot.z-p.z+span/2-time*.19)-span/2;
+    const y=floorAt(x,z);
+    if(!Number.isFinite(y)||Math.abs(y-p.y)>1.8||covered({x,y,z}))continue;
+    const tail=y+((slot.phase-time*slot.speed)%height+height)%height;
+    if(tail-y<.08)continue;
+    const length=Math.min(.30+(slot.speed-5.8)*.065,tail-y);
+    const j=n++*6;points[j]=x;points[j+1]=tail;points[j+2]=z;
+    points[j+3]=x+.058;points[j+4]=tail-length;points[j+5]=z-.016;
+   }
+   count=n;position.needsUpdate=true;geometry.setDrawRange(0,n*2);mesh.visible=n>0;
+  },
+  status:()=>({mode,inside,count,limit}),
+  dispose(){hide();mesh.removeFromParent();geometry.dispose();material.dispose();},
+ };
+}

@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from '../live2d/node_modules/three/build/three.module.js';
+import {createStreetWeather,readWeather,weatherLabel} from './street-weather.mjs';
+
+const p={x:0,y:0,z:0};
+test('optional drizzle stays lightweight, falls in world space and clears on suspend',()=>{
+ const w=createStreetWeather(T,{lowMemory:true,floorAt:()=>0,covered:()=>false});
+ assert.equal(readWeather('unknown'),'dry');assert.equal(weatherLabel(readWeather('drizzle')),'小雨');
+ assert(!w.select('storm'));w.frame(p,.33);
+ assert.equal(w.status().count,0);assert(!w.mesh.visible);
+ assert(w.select('drizzle'));w.frame(p,.02);
+ assert(w.mesh.visible);assert(w.status().count>80&&w.status().count<=112);
+ const a=w.mesh.geometry.getAttribute('position'),before=[...a.array];
+ w.frame(p,.07);assert.notDeepEqual([...a.array],before);
+ assert.equal(w.mesh.geometry.getAttribute('position'),a,'same vertex buffer per frame');
+ w.suspend();assert.equal(w.status().count,0);assert.equal(w.mesh.geometry.drawRange.count,0);
+ w.frame(p,.01);assert(w.mesh.visible);
+ w.select('dry');w.frame(p,.1);assert(!w.mesh.visible);assert.equal(w.status().count,0);
+ w.dispose();
+});
+test('drizzle does not enter an active interior or drop below actual exterior ground',()=>{
+ const covered=q=>q.x>1&&q.x<4&&q.z>1&&q.z<4;
+ const w=createStreetWeather(T,{floorAt:(x,z)=>x<-3?null:1+Math.min(1,Math.abs(z/8)),covered});
+ assert(w.select('drizzle'));
+ for(let i=0;i<8;i++){
+  w.frame({...p,y:1.05},.05);
+  const {count,limit}=w.status();assert(count>80&&count<=limit);
+  const points=w.mesh.geometry.getAttribute('position').array;
+  for(let j=0;j<count*6;j+=6){
+   const [x,tail,z,,tip]=points.subarray(j,j+6);
+   assert(x>=-3);assert(!covered({x,z}));assert(tail>tip);
+   assert(tip>=1+Math.min(1,Math.abs(z/8))-.00001);
+  }
+ }
+ w.frame({x:2,y:1.25,z:2},.1);assert(!w.mesh.visible);
+ assert.deepEqual(w.status(),{mode:'drizzle',inside:true,count:0,limit:176});
+ w.select('dry');w.frame({x:2,y:1.25,z:2},.1);assert(!w.status().inside);
+ w.dispose();
+});
