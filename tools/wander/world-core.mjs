@@ -256,13 +256,14 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     }
     return true;
   }
-  const teaSeats=readTeaSeats(layout);
+  const seatSites={tea:readTeaSeats(layout),river:readTeaSeats(layout,layout.riverBenchSeats??null)};
   let seated=null;
-  function beginTeaSeats(){
+  function beginTeaSeats(site="tea"){
+    const teaSeats=Object.hasOwn(seatSites,site)?seatSites[site]:null;
     if(seated||pairState.kind==="walking"||!teaSeats)return false;
     const view=snapshot(),roles=Object.keys(actors);
     if(!roles.every(role=>parked(actors[role])&&atSeatReady(view[role],teaSeats[role])&&allowed(view[role].x,view[role].z)))return false;
-    seated={phase:0,direction:1,from:view,after:null};
+    seated={site,slots:teaSeats,phase:0,direction:1,from:view,after:null};
     mode="wait";return true;
   }
   function leaveTeaSeats(hard=false){
@@ -284,7 +285,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
       return true;
     }
     for(const role of Object.keys(actors)){
-      const {fold,...pose}=teaSeatPose(seated.from[role],teaSeats[role].spot,seated.phase,role);
+      const {fold,...pose}=teaSeatPose(seated.from[role],seated.slots[role].spot,seated.phase,role,seated.site);
       Object.assign(actors[role],pose,{animation:"idle",moving:false});
     }
     return true;
@@ -292,7 +293,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   function teaSeatStatus(){
     if(!seated)return {kind:"idle",fold:0};
     const f=Math.max(0,Math.min(1,(seated.phase-.20)/.80));
-    return {kind:seated.direction<0?"rising":seated.phase===1?"seated":"lowering",fold:f};
+    return {kind:seated.direction<0?"rising":seated.phase===1?"seated":"lowering",fold:f,site:seated.site};
   }
   const events=[];
   function planRoute(role,dest,requireClear=false){

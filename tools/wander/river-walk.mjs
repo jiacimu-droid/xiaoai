@@ -1,3 +1,4 @@
+import {RIVER_BENCH} from './river-bench.mjs';
 import {createWalkSurface} from './world-core.mjs';
 
 const height=.05;
@@ -51,7 +52,7 @@ export function riverLayout(layout){
  };
 }
 
-export function buildRiverWalk(THREE){
+export function buildRiverWalk(THREE,pairedBench=false){
  const group=new THREE.Group(),walkGroup=new THREE.Group(),verge=new THREE.Group();
  group.name='StreetScenery';walkGroup.name='RiverWalk';verge.name='DistrictVerge';group.add(walkGroup,verge);
  const materials=new Set(),batches=new Map();
@@ -154,8 +155,19 @@ export function buildRiverWalk(THREE){
   part(pole,-50.3,1.19,z,.14,2.28,.14);
   part(pole,-50.3,2.38,z,.43,.10,.42);
   part(warm,-50.3,2.26,z,.30,.16,.29);
-  part(timber,-49.7,.45,z+1.7,.65,.10,1.46);
-  for(const dz of [-.54,.54])part(metal,-49.72,.235,z+1.7+dz,.56,.40,.07);
+  if(pairedBench&&z===23){
+   const b=RIVER_BENCH,seat=b.floor+b.seatHeight,h=seat-.046;
+   // Slats and narrow joints stay on the same measured collision footprint.
+   for(const offset of [-.19,0,.19])part(timber,b.x+offset,h,b.z,.18,.092,b.length);
+   for(const dz of [-1.06,1.06]){
+    part(metal,b.x,h/2,b.z+dz,.48,h-.03,.095);
+    part(metal,b.x-.245,.56,b.z+dz,.068,1.02,.065);
+   }
+   for(const y of [.77,.925])part(timber,b.x-.244,y,b.z,.070,.12,b.length);
+  }else{
+   part(timber,-49.7,.45,z+1.7,.65,.10,1.46);
+   for(const dz of [-.54,.54])part(metal,-49.72,.235,z+1.7+dz,.56,.40,.07);
+  }
  }
  for(let i=0;i<20;i++){
   const west=i<12,x=west?-52.05-Math.sin(i*2.3)**2*3:-21.8+Math.sin(i*2.3)**2*4;

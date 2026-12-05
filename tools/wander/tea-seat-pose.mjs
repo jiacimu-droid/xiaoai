@@ -1,5 +1,6 @@
 // A reversible seated overlay for the two calibrated rig topologies.
-export function bindTeaSeatPose(T,actor){
+export function bindTeaSeatPose(T,actor,site="tea"){
+ const bench=site==="river";
  const {root,legs,arms}=actor;
  if(!root||!legs?.length||!arms?.length)return null;
  const V=()=>new T.Vector3(),Q=()=>new T.Quaternion();
@@ -49,16 +50,16 @@ export function bindTeaSeatPose(T,actor){
   restore();
   const t=Math.max(0,Math.min(1,phase)),a=t*t*(3-2*t);
   if(a===0)return true;
-  const footPitch=2.68*a;
+  const footPitch=bench?0:2.68*a;
   const tick=Math.min(11.99999,t*12),i=Math.floor(tick);
   // Measured sole corrections at twelve intervals for these two shoe rigs.
   const sole=actor.role==='companion'?[0,.021,.045,.078,.087,.073,.049,.023,.005,0,0,0,0]:
     [0,.014,.035,.062,.066,.052,.031,.008,0,0,0,0,0];
-  const footLift=Math.max(0,Math.sin(footPitch)*.133-.067)+T.MathUtils.lerp(sole[i],sole[i+1],tick-i);
+  const footLift=bench?.006*Math.sin(Math.PI*t)+(actor.role==='companion'?.022*a:.021*a):Math.max(0,Math.sin(footPitch)*.133-.067)+T.MathUtils.lerp(sole[i],sole[i+1],tick-i);
   const vectors=leg0.map(({H,upper,lower})=>{
    const s=Math.sign(right.dot(H.clone().sub(pos(root))))||1;
-   const hi=forward.clone().addScaledVector(down,.37).addScaledVector(right,s*.03).normalize();
-   const lo=forward.clone().negate().addScaledVector(down,.19).addScaledVector(right,s*.018).normalize();
+   const hi=forward.clone().addScaledVector(down,bench?(actor.role==='companion'?.044:.09):.37).addScaledVector(right,s*.03).normalize();
+   const lo=(bench?down.clone().addScaledVector(forward,.068):forward.clone().negate().addScaledVector(down,.19)).addScaledVector(right,s*.018).normalize();
    return {u:upper.clone().normalize().lerp(hi,a).normalize().multiplyScalar(upper.length()),
     l:lower.clone().normalize().lerp(lo,a).normalize().multiplyScalar(lower.length())};
   });
@@ -84,7 +85,7 @@ export function bindTeaSeatPose(T,actor){
   }
   const cloth=T.MathUtils.smoothstep(a,.46,1);
   for(const [tail,angle] of hanging){
-   const desired=quat(tail).premultiply(Q().setFromAxisAngle(right,angle*cloth));
+   const desired=quat(tail).premultiply(Q().setFromAxisAngle(right,angle*cloth*(bench?.73:1)));
    tail.quaternion.copy(quat(tail.parent).invert().multiply(desired));tail.updateWorldMatrix(false,true);
   }
   if(lean){

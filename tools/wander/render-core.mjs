@@ -164,15 +164,20 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   const tea=teaRoomPlan(manifest);
   const seatMap=!!tea&&manifest.layout.teaSeats?.version===1;
-  const canSeat=()=>seatMap&&["player","companion"].every(role=>{
+  const seatRigs=()=>["player","companion"].every(role=>{
     const a=actors.get(role);
     return !!(a?.legs&&a.arms&&Math.abs(a.root.scale.x-1)<.001&&Math.abs(a.yawOffset)<.001);
   });
+  const canSeat=()=>seatMap&&seatRigs();
+  const canRiverBench=()=>manifest.layout.riverBenchSeats?.version===1&&seatRigs();
+  function beginRiverBench(){
+    return !!(canRiverBench()&&ready&&handPhase==="idle"&&world.beginTeaSeats?.("river"));
+  }
   function beginTeaSeats(){
     return !!(canSeat()&&records.get(tea.chunk)?.status==="loaded"&&handPhase==="idle"&&world.beginTeaSeats?.());
   }
   let teaCups=null,cupRun=null,cupSerial=0,tableTasting=null;
-  const canCup=()=>world.teaSeatStatus?.().kind==="seated"&&!!teaCups&&
+  const canCup=()=>world.teaSeatStatus?.().site==="tea"&&world.teaSeatStatus().kind==="seated"&&!!teaCups&&
     ["player","companion"].every(role=>actors.get(role)?.seatAtRest);
   function finishTeaCups(completed){
     if(!cupRun)return;
@@ -295,7 +300,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         a.seatIdle=true;a.state="idle";
       }
       if(seat.fold>0){
-        a.seatOverlay=bindTeaSeatPose(THREE,a);
+        a.seatOverlay=bindTeaSeatPose(THREE,a,seat.site);
         if(!a.seatOverlay){world.leaveTeaSeats?.(true);return;}
         a.seatOverlay.fold(seat.fold);
       }
@@ -629,7 +634,16 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     camera.position.y+=(ty-camera.position.y)*blend;
     camera.position.z+=(tz-camera.position.z)*blend;
     camera.lookAt(p.x,p.y+h,p.z);
-    if(inTea&&seat.kind!=="idle"&&room?.status==="loaded"){
+    if(seat.site==="river"){
+      seatLens??={yaw:cameraYaw,pitch:cameraPitch,distance:cameraDistance};
+      const u=manifest.layout.riverBenchSeats.player.spot,v=manifest.layout.riverBenchSeats.companion.spot;
+      const x=(u.x+v.x)/2,z=(u.z+v.z)/2;
+      const pan=Math.max(-.55,Math.min(.55,Math.sin(cameraYaw-seatLens.yaw)*.9));
+      const zoom=Math.max(-.42,Math.min(.65,(cameraDistance-seatLens.distance)*.18));
+      const tilt=Math.max(-.18,Math.min(.30,cameraPitch-seatLens.pitch));
+      camera.position.set(x+3.1+zoom,u.y+1.42+tilt,z+1.24+pan);
+      camera.lookAt(x+.08,u.y+.75+(1-seat.fold)*.23,z);
+    }else if(inTea&&seat.kind!=="idle"&&room?.status==="loaded"){
       // Use a checked camera inside the little room, not the outside chase
       // camera, which can see the wall from its back face at cushion height.
       seatLens??={yaw:cameraYaw,pitch:cameraPitch,distance:cameraDistance};
@@ -766,7 +780,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(displayed===true&&manifest.layout.riverHome&&inHome(p)&&!p.moving&&p.target===null&&Math.hypot(p.x-s.x,p.z-s.z)<.55)
       homeTicketUntil=time+2.6;
   }
-  function status(){return {swatchReady:!!swatch(),swatchSide,swatchDrawn,mealBusy:!!mealPlay,mealReceipt,tofuSign:!!records.get(tofu?.chunk)?.tofuSign,ready,closed,drinkTableReady:!!getTable(),drinkTableVisible:!!getTable()?.visible,drinkTableSlots:getTable()?.slots??[],drinkTableSlot:getTable()?.slot??null,drinkTableFocus:tableFocus,vendingReady:!!getVending(),vendingFocus,vendingCount:getVending()?.count()??0,vendingPicks:getVending()?.picks()??0,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
+  function status(){return {swatchReady:!!swatch(),swatchSide,swatchDrawn,mealBusy:!!mealPlay,mealReceipt,tofuSign:!!records.get(tofu?.chunk)?.tofuSign,ready,closed,drinkTableReady:!!getTable(),drinkTableVisible:!!getTable()?.visible,drinkTableSlots:getTable()?.slots??[],drinkTableSlot:getTable()?.slot??null,drinkTableFocus:tableFocus,vendingReady:!!getVending(),vendingFocus,vendingCount:getVending()?.count()??0,vendingPicks:getVending()?.picks()??0,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),riverBenchOK:canRiverBench(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,handRigReady:canPose(),walkRigReady:canWalk(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     const shot=new THREE.PerspectiveCamera(photoLens(camera.aspect),camera.aspect,.10,110);
@@ -819,7 +833,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
   const parcelGrip=(role,target)=>actors.get(role)?.grip?.(target)===true;
-  return {start,frame,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,parcelGrip,followCourseCompanion,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,parcelGrip,followCourseCompanion,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
 }
 
 

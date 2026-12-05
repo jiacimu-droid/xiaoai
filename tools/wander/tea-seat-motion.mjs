@@ -4,8 +4,7 @@ const names=['player','companion'];
 const point=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const smooth=t=>{const n=Math.max(0,Math.min(1,t));return n*n*(3-2*n);};
-export function readTeaSeats(layout){
- const v=layout?.teaSeats;
+export function readTeaSeats(layout,v=layout?.teaSeats){
  if(v?.version!==1||!Array.isArray(layout.nodes))return null;
  const ids=new Map(layout.nodes.map(n=>[n.id,n]));
  const pair={};
@@ -22,14 +21,14 @@ export function readTeaSeats(layout){
 export function atSeatReady(actor,slot){
  return !!actor&&!!slot&&actor.node===slot.ready.id&&!actor.moving&&actor.target===null&&distance(actor,slot.ready)<.035;
 }
-export function teaSeatPose(from,to,phase,role){
+export function teaSeatPose(from,to,phase,role,site='tea'){
  const t=Math.max(0,Math.min(1,phase));
  const turn=smooth(t/.20);
  const f=Math.max(0,Math.min(1,(t-.20)/.80));
  const slide=smooth(f/.82);
  const d=Math.atan2(Math.sin(to.yaw-from.yaw),Math.cos(to.yaw-from.yaw));
  // Brief extra room for the observed garment at the measured table edge.
- const back=role==='companion'?.12*smooth((f-.34)/.21)*(1-smooth((f-.62)/.20)):0;
+ const back=site==='tea'&&role==='companion'?.12*smooth((f-.34)/.21)*(1-smooth((f-.62)/.20)):0;
  return {x:from.x+(to.x-from.x)*slide-Math.sin(to.yaw)*back,y:from.y+(to.y-from.y)*slide,
    z:from.z+(to.z-from.z)*slide-Math.cos(to.yaw)*back,yaw:from.yaw+d*turn,fold:f};
 }
