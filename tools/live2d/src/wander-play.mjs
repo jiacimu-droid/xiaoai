@@ -1425,7 +1425,16 @@ if(config)try{
  function guidanceStatus(player){
   if(!guidedRoute)return;
   const {place,point,last,progress}=guidedRoute;
+  const pending=runtime.pendingRoute('player');
+  if(pending?.node===place.id){
+   const title=(pending.phase==='cups'?'放好茶杯后前往':'起身后前往')+place.name;
+   if(routeText.textContent!==title)routeText.textContent=title;
+   guidedRoute.last=player;guidedRoute.progress=performance.now();
+   return;
+  }
   if(player.target===place.id){
+   const title='前往'+place.name;
+   if(routeText.textContent!==title)routeText.textContent=title;
    if(Math.hypot(player.x-last.x,player.z-last.z)>.09){
     guidedRoute.last=player;guidedRoute.progress=performance.now();
    }else if(performance.now()-progress>6200){

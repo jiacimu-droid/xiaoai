@@ -23,9 +23,11 @@ test('both occupants descend along bounded physical poses and reverse before wal
  assert.equal(w.snapshot().companion.x,3.1);
  assert.equal(w.beginTeaSeats(),false);
  assert(w.command('player',{type:'move',node:'exit'}));
- assert.equal(w.teaSeatStatus().kind,'rising');frames(w,6);
+ assert.equal(w.teaSeatStatus().kind,'rising');
+ assert.equal(w.queuedMove('player'),'exit');assert.equal(w.queuedMove('companion'),null);frames(w,6);
  assert(w.snapshot().player.x>0.3);
- frames(w,30);assert.equal(w.teaSeatStatus().kind,'idle');assert.equal(w.snapshot().player.node,'exit');
+ frames(w,30);assert.equal(w.teaSeatStatus().kind,'idle');assert.equal(w.queuedMove('player'),null);
+ assert.equal(w.snapshot().player.node,'exit');
 });
 test('released stick and hard pause do not leave a queued movement or re-enter the seat',()=>{
  const w=createWanderWorld(nav);
@@ -41,4 +43,14 @@ test('blend has exact endpoints, fold starts after turn, role spacing stays sepa
  assert.equal(samples[4][0].fold,0);
  assert.equal(samples.at(-1)[1].x,slots.companion.spot.x);
  assert(samples.every(([a,b])=>Math.hypot(a.x-b.x,a.z-b.z)>1.35));
+});
+
+test('cancel only clears the matching queued route before standing, without teleporting',()=>{
+ const w=createWanderWorld(nav);assert(w.beginTeaSeats());frames(w);
+ assert(w.command('player',{type:'move',node:'exit',requireClear:true}));
+ assert(w.command('companion',{type:'halt'}));assert.equal(w.queuedMove('player'),'exit');
+ assert(w.command('player',{type:'halt'}));assert.equal(w.queuedMove('player'),null);
+ frames(w,35);
+ assert.equal(w.teaSeatStatus().kind,'idle');
+ assert.equal(w.snapshot().player.x,.3);assert.equal(w.snapshot().player.node,'p');assert.equal(w.snapshot().player.target,null);
 });

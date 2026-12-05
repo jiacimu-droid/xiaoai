@@ -436,6 +436,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       }
       if(cmd.type==='wait'||cmd.type==='halt'){delete restCommands[role];rest.stand(role);return true;}
     }
+    if(cmd?.type==="halt"&&afterCup?.move?.role===role){
+      afterCup.move=null;
+      return true;
+    }
     if((role==="player"||role==="companion")&&cmd&&world.teaSeatStatus().kind==="seated"){
       const drive=cmd.type==="drive"&&Number.isFinite(cmd.x)&&Number.isFinite(cmd.z);
       if(afterCup&&(cmd.type==="wait"||(drive&&Math.hypot(cmd.x,cmd.z)<.01&&
@@ -610,6 +614,13 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
     return {command,residentLocations:()=>residents?.locations()??[],
+    pendingRoute(role){
+      const restMove=restCommands[role],cupMove=afterCup?.move;
+      if(restMove?.type==="move")return {node:restMove.node,phase:"stand"};
+      if(cupMove?.role===role&&cupMove.cmd.type==="move")return {node:cupMove.cmd.node,phase:"cups"};
+      const node=world.queuedMove(role);
+      return node?{node,phase:"stand"}:null;
+    },
     nearbyResident:(player,id)=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden?
       residents?.nearby(player,id)??null:null,
     followingResident:()=>residents?.following()??null,

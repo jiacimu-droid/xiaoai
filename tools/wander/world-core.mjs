@@ -307,6 +307,10 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     const f=Math.max(0,Math.min(1,(seated.phase-.20)/.80));
     return {kind:seated.direction<0?"rising":seated.phase===1?"seated":"lowering",fold:f,site:seated.site};
   }
+  function queuedMove(role){
+    const queued=seated?.after;
+    return queued?.role===role&&queued.action.type==="move"?queued.action.node:null;
+  }
   const routePoint=step=>typeof step==="string"?get(step):step;
   // One bounded, local reconnection when the nearest graph entries are all
   // around a corner. This never adds edges or changes authored destinations.
@@ -427,6 +431,10 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   function command(role,cmd){
     if(!actors[role]||!cmd||typeof cmd.type!=="string")return false;
     if(seated){
+      if(cmd.type==="halt"){
+        if(seated.after?.role===role)seated.after=null;
+        return true;
+      }
       if(cmd.type==="drive"){
         if(!finite(cmd.x)||!finite(cmd.z))return false;
         if(Math.hypot(cmd.x,cmd.z)<.01){
@@ -434,7 +442,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
           return true;
         }
         seated.after={role,action:{type:"drive",x:cmd.x,z:cmd.z}};
-      }else if(cmd.type==="move"&&nodes.has(cmd.node))seated.after={role,action:{type:"move",node:cmd.node}};
+      }else if(cmd.type==="move"&&nodes.has(cmd.node))seated.after={role,action:{type:"move",node:cmd.node,requireClear:cmd.requireClear===true}};
       else if(cmd.type==="follow"&&role==="companion")seated.after={role,action:{type:"follow"}};
       else if(cmd.type==="wait")seated.after=null;
       else if(cmd.type==="run"||cmd.type==="walk"){actors[role].speed=cmd.type==="run"?3.1:1.65;return true;}
@@ -638,5 +646,5 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
-  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,routePreview,tick,tickRoamFrame,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
+  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,routePreview,queuedMove,tick,tickRoamFrame,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
 }
