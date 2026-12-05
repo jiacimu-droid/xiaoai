@@ -529,7 +529,10 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     // retreat. Every candidate must have a continuous, walkable corridor.
     for(const width of [1.65,1.2,1.0])for(const bias of [0,.45,.85,-.45,-.85])for(const side of [1,-1]){
       const landing={x:c.x+(-vz*side+vx*bias)/norm*width,z:c.z+(vx*side+vz*bias)/norm*width};
-      if(!clearLine(c,landing)||Math.hypot(p.x-landing.x,p.z-landing.z)<spacing+.25)continue;
+      // An endpoint can be clear while its first step points into the player.
+      // At contact such a yielding motion can never start; try the other side.
+      if((c.x-p.x)*(landing.x-c.x)+(c.z-p.z)*(landing.z-c.z)<-1e-6||
+        !clearLine(c,landing)||Math.hypot(p.x-landing.x,p.z-landing.z)<spacing+.25)continue;
       c.route=[];c.offPath=true;c.yieldTarget=landing;
       return true;
     }

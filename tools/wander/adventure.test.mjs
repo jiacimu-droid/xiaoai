@@ -257,3 +257,24 @@ test('canceling a player map route stops at the real position without changing c
  assert(world.command('player',{type:'move',node:'c',requireClear:true}));step(world,45);
  assert.equal(world.snapshot().player.node,'c');
 });
+
+test('a follower can clear a doorway when the first nominal shoulder is inward',()=>{
+ for(const mirror of [1,-1]){
+  const w=createWanderWorld({
+   nodes:[N('inside',0,.79*mirror),N('outside',0,-2*mirror),N('follower',-.26,0)],
+   edges:[['inside','outside'],['follower','outside']],chunks:[],
+   spawn:{player:'inside',companion:'follower'},
+   terrain:{walkable:[[-3,3,-3.5,3.5]],obstacles:[]},
+  });
+  assert(w.command('player',{type:'move',node:'outside'}));
+  let separation=Infinity;
+  for(let i=0;i<150;i++){
+   w.tick(.04);const {player:p,companion:c}=w.snapshot();
+   separation=Math.min(separation,Math.hypot(p.x-c.x,p.z-c.z));
+  }
+  assert.equal(w.snapshot().companionMode,'follow');
+  assert.equal(w.snapshot().player.node,'outside');
+  assert.equal(w.snapshot().player.target,null);
+  assert(separation>=.7998);
+ }
+});
