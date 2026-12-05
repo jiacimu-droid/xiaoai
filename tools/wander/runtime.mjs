@@ -353,7 +353,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     }
     onEvent(e);
   };
-  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,streetLightLevel:()=>activeTone.lampI,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,
+  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,districtDecor:promenade,streetLightLevel:()=>activeTone.lampI,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,
     residentFocus(player){
       if(!residentConversationId||!residents||paused||recovering||contextLost)return null;
       return residents.dialogueTarget(residentConversationId,player);

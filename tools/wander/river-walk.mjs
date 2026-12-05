@@ -1,6 +1,8 @@
 import {MALL} from './mall.mjs';
 import {RIVER_BENCH} from './river-bench.mjs';
 import {createWalkSurface} from './world-core.mjs';
+import {attachAuthoredStreetscape,inRiverScenery,inStreetVerge,RIVER_LIGHT_Z} from './authored-streetscape.mjs';
+export {riverLamps} from './authored-streetscape.mjs';
 
 const height=.05;
 // The landing overlaps the real west tea-street survey by half a metre.
@@ -10,7 +12,7 @@ const slabs=[
  [-51,-39,32,42.5],
 ];
 const barrier=[-51,-39,41.95,42.5];
-const lampZs=[15.7,23,31.2,39.2];
+
 const points=[
  ['river_entrance',-45.98,7.55],['river_landing',-45.98,12],
  ['river_path_1',-46.7,16],['river_path_2',-46.7,23],
@@ -27,7 +29,7 @@ const edges=[
  ['river_west_1','river_west_2'],['river_west_2','river_west_3'],['river_west_3','river_west_4'],
  ['river_west_4','river_turn'],
 ];
-export const riverLamps=lampZs.map(z=>[-50.3,2.36,z]);
+
 
 export function riverLayout(layout){
  if(layout.riverWalk)return layout;
@@ -81,13 +83,11 @@ export function buildRiverWalk(THREE,pairedBench=false,mall=false){
     .replace('#include <map_fragment>','diffuseColor *= texture2D(map,streetGrain);');
   };
  }
- const metal=surface(0x3c5054,{metalness:.21}),timber=surface(0x95705b),pole=surface(0x494440);
- const warm=surface(0xffd59d,{emissive:0xffae5b,emissiveIntensity:.35});
+ const metal=surface(0x3c5054,{metalness:.21}),timber=surface(0x95705b);
  const embankment=surface(0x4b6556),land=surface(0x354c46),window=surface(0xa9ad85,{emissive:0xb78e4f,emissiveIntensity:.17});
  const siding=surface(0x788386),roof=surface(0x3d494d),frames=surface(0x4f5d5e);
- const tree=surface(0x456651),otherTree=surface(0x3b514d),trunk=surface(0x66574a);
  const warning=surface(0xb68b45),black=surface(0x2c3437),joints=surface(0x5d6063);
- const box=new THREE.BoxGeometry(1,1,1),canopy=new THREE.IcosahedronGeometry(1,1);
+ const box=new THREE.BoxGeometry(1,1,1);
  let activeBatches=batches;
  function part(material,x,y,z,w,h,d,rotation=0,geometry=box){
   let list=activeBatches.get(material);
@@ -153,12 +153,7 @@ export function buildRiverWalk(THREE,pairedBench=false,mall=false){
   part(warning,x,.79,41.99,2.0,.31,.13);
   for(const offset of [-.72,-.24,.24,.72])part(black,x+offset,.79,41.907,.13,.34,.025);
  }
- for(const z of lampZs){
-  if(!mall||z!==23){
-   part(pole,-50.3,1.19,z,.14,2.28,.14);
-   part(pole,-50.3,2.38,z,.43,.10,.42);
-   part(warm,-50.3,2.26,z,.30,.16,.29);
-  }
+ for(const z of RIVER_LIGHT_Z){
   if(pairedBench&&z===23){
    const b=RIVER_BENCH,seat=b.floor+b.seatHeight,h=seat-.046;
    // Slats and narrow joints stay on the same measured collision footprint.
@@ -172,14 +167,6 @@ export function buildRiverWalk(THREE,pairedBench=false,mall=false){
    part(timber,-49.7,.45,z+1.7,.65,.10,1.46);
    for(const dz of [-.54,.54])part(metal,-49.72,.235,z+1.7+dz,.56,.40,.07);
   }
- }
- for(let i=0;i<20;i++){
-  const west=i<12,z=west?11.5+i*3.10:14+(i-12)*5;
-  const bank=mall&&z>MALL.south-2&&z<MALL.north+2?MALL.west-1.8:-52.05;
-  const x=west?bank-Math.sin(i*2.3)**2*3:-21.8+Math.sin(i*2.3)**2*4;
-  const h=1.7+(i%4)*.24;
-  part(trunk,x,.24,z,.18,1.65,.19);
-  part(i%2?tree:otherTree,x,1.4+h*.65,z,h,h*1.13,h*.91,Math.sin(i)*2,canopy);
  }
  for(let i=0;i<5;i++){
   const x=-17+i*4.15,z=42+i%3*4.7,h=3.0+i%4*.8,w=3.05,d=3.6;
@@ -218,12 +205,6 @@ export function buildRiverWalk(THREE,pairedBench=false,mall=false){
   part(land,-1,-.50,side*34.5,108,.42,16.5);
   const z=side*11.7;
   part(retaining,0,.035,z,61,.48,.38);
-  for(let i=0;i<22;i++){
-   const x=-29.5+i*2.8,d=side*(14.6+Math.sin(i*2.6)**2*7);
-   const h=1.9+(i%5)*.31;
-   part(trunk,x,.46,d,.20,1.7,.22);
-   part(i%2?tree:otherTree,x,1.32+h*.59,d,h*.93,h,h*.93,Math.sin(i)*2,canopy);
-  }
   for(let i=0;i<9;i++){
    const x=-40+i*9.3,d=side*(28.5+(i%3)*3.7),w=4.6+(i%3)*1.34,h=3.9+(i%4)*1.21;
    part(retaining,x,h*.5-.36,d,w,h,4.7);
@@ -241,15 +222,23 @@ export function buildRiverWalk(THREE,pairedBench=false,mall=false){
    mesh.receiveShadow=true;target.add(mesh);
   }
  }
- return {group,frame(p,dt,light,fog){
-  const near=p.x>-65&&p.x<-14&&p.z>-5&&p.z<65;
-  walkGroup.visible=near;verge.visible=p.x>-59&&p.x<61&&p.z>-40&&p.z<39;
+ let authored=null,sourceTried=false;
+ return {group,
+  needsSource(p){return !sourceTried&&(inRiverScenery(p)||inStreetVerge(p));},
+  bindSource(root){
+   if(sourceTried)return;
+   sourceTried=true;
+   authored=attachAuthoredStreetscape(THREE,root,walkGroup,verge,{mall,mallSouth:MALL.south,mallNorth:MALL.north});
+  },
+  frame(p,dt,light,fog){
+  const near=inRiverScenery(p);
+  walkGroup.visible=near;verge.visible=inStreetVerge(p);
   if(near){water.uniforms.time.value=(water.uniforms.time.value+dt)%120;
-   water.uniforms.glow.value=light;water.uniforms.fogColor.value.copy(fog);warm.emissiveIntensity=.22+(1-light)*.94;}
+   water.uniforms.glow.value=light;water.uniforms.fogColor.value.copy(fog);authored?.frame(light);}
  },dispose(){
   group.removeFromParent();
   group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
-  box.dispose();canopy.dispose();waterPlane.dispose();grain?.dispose();sign?.geometry.dispose();sign?.material.map.dispose();
+  authored?.dispose();box.dispose();waterPlane.dispose();grain?.dispose();sign?.geometry.dispose();sign?.material.map.dispose();
   for(const material of materials)material.dispose();
  }};
 }

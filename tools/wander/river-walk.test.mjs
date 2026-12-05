@@ -43,3 +43,37 @@ test('both bodies can walk the route, restore their checkpoint and keep out of t
  step(restored,60);
  assert(restored.snapshot().player.z>41.5&&restored.snapshot().player.z<42);
 });
+
+import * as T from '../live2d/node_modules/three/build/three.module.js';
+import {attachAuthoredStreetscape,isStreetscapeSource,riverLamps} from './authored-streetscape.mjs';
+test('Tokyo verge props keep the authored transparent leaves and release only their own resources',()=>{
+ const root=new T.Group(),walk=new T.Group(),verge=new T.Group(),materials={};
+ const tex=new T.Texture(),g=new T.BoxGeometry(2,5,2);
+ function source(name,parts){
+  const group=new T.Group();group.name=name;group.position.set(9,-.04,-8);group.scale.setScalar(.1);root.add(group);
+  for(const n of parts){
+   const leaves=n.endsWith('leaves_tree'),m=new T.MeshStandardMaterial({map:leaves||n.endsWith('_streetlamp')?tex:null,alphaTest:leaves?.38:0});
+   m.name=n;materials[n]=m;group.add(new T.Mesh(g,m));
+  }
+ }
+ source('Line178',['Street_M_tree_base','Street_M_leaves_tree']);
+ source('Cylinder014',['Street_M_streetlamp','Street_M_glass_specular','Street_M_emissive_01']);
+ assert(isStreetscapeSource('center','models/district_center.glb'));
+ assert(!isStreetscapeSource('east','models/district_center.glb'));
+ assert.equal(attachAuthoredStreetscape(T,new T.Group(),walk,verge),null);
+ const art=attachAuthoredStreetscape(T,root,walk,verge,{mall:true});
+ assert(art);
+ const lamp=walk.children.find(o=>o.material.name==='Street_M_streetlamp');
+ assert.equal(lamp.count,riverLamps.length-1);
+ const crowns=verge.children.filter(o=>o.material.name==='Street_M_leaves_tree');
+ assert.deepEqual(crowns.map(o=>o.count),[7,7]);
+ const leaf=crowns[0].material;
+ assert.equal(leaf.alphaTest,.38);
+ assert.notEqual(leaf.map,tex);assert.equal(leaf.map.source,tex.source);
+ assert.notEqual(crowns[0].geometry,g);
+ let disposed=0;tex.addEventListener('dispose',()=>disposed++);g.addEventListener('dispose',()=>disposed++);
+ const bulb=walk.children.find(o=>o.material.name==='Street_M_emissive_01').material;
+ art.frame(.15);const night=bulb.emissiveIntensity;art.frame(.9);assert(bulb.emissiveIntensity<night);
+ assert.equal(materials['Street_M_emissive_01'].emissiveIntensity,1);
+ art.dispose();assert.equal(walk.children.length+verge.children.length,0);assert.equal(disposed,0);
+});

@@ -50,8 +50,9 @@ function chunkDistance2(bounds,point){
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
 import {RECORD,inRecordShop} from './record-shop.mjs';
 import {lockPackScenery} from './static-scenery.mjs';
+import {isStreetscapeSource} from './authored-streetscape.mjs';
 
-export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},streetLightLevel=()=>0,frameTheatre=()=>false,residentFocus=()=>null,bedroomRest=null,homeMeal=null,roomCamera=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
+export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},districtDecor=null,streetLightLevel=()=>0,frameTheatre=()=>false,residentFocus=()=>null,bedroomRest=null,homeMeal=null,roomCamera=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
   if(!THREE||!renderer||!scene||!camera||!loader||!world)throw new Error("Missing renderer dependency");
   if(!manifest?.actors?.player||!manifest?.actors?.companion)throw new Error("Two character assets are required");
   const validUrl=url=>typeof url==="string"&&/^[A-Za-z0-9_./-]+\.glb$/i.test(url)&&!url.startsWith("/")&&!url.split("/").some(p=>p===".."||p==="."||p==="");
@@ -403,6 +404,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         records.delete(rec.id);disposeTree(gltf.scene);return;
       }
       rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
+      if(districtDecor&&isStreetscapeSource(rec.id,rec.url))districtDecor.bindSource(rec.root);
       flagShadows(rec.root,false);
       rec.contactFloors=streetAsphaltPads(THREE,rec.id,rec.url,rec.root);
       batchStreetMeshes(THREE,rec.id,rec.url,gltf);
@@ -483,6 +485,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     // complete navigation/terrain remains resident in the simulation.
     tofuRestricted=!!tofu&&tofuWindow(player,tofuRestricted);
     const wanted=new Map(tofuVisible(world.visibleChunksFrom([player,camera.position],radius),tofuRestricted).map(c=>[c.id,c]));
+    if(districtDecor?.needsSource(player)&&!tofuRestricted&&!wanted.has('center')){
+      const donor=chunkBounds.get('center');
+      if(isStreetscapeSource(donor?.id,donor?.url))wanted.set(donor.id,donor);
+    }
     for(const [id,c] of wanted){
       let rec=records.get(id);
       if(!rec){
