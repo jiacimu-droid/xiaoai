@@ -5,6 +5,7 @@ import {HOME} from './home-room.mjs';
 import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
 import {buildHomeRoom} from './home-room-scene.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
+import {buildRiverTheatre} from './river-theatre-scene.mjs';
 const center=b=>new T.Vector3((b.east+b.west)/2,1.6,(b.north+b.south)/2);
 test('home roof stays solid outside; interior cameras see ceilings from below, not an empty sky',()=>{
  const h=buildHomeRoom(T,true),b=buildBedroom(T);
@@ -22,4 +23,40 @@ test('home roof stays solid outside; interior cameras see ceilings from below, n
   inspect({x:-45.2,y:HOME.floor,z:10.4});assert.equal(g.visible,true);
  }
  h.dispose();b.dispose();
+});
+
+test('the cabin chase inset stays clear of all four actual timber posts, including the old clip corner',()=>{
+ const room=buildHomeRoom(T,true);
+ const matrix=new T.Matrix4(),pos=new T.Vector3(),scale=new T.Vector3(),rotation=new T.Quaternion();
+ const posts=[];
+ room.group.traverse(mesh=>{
+  if(!mesh.isInstancedMesh)return;
+  for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,matrix);matrix.decompose(pos,rotation,scale);
+   if(Math.abs(scale.x-.18)<1e-5&&Math.abs(scale.y-2.49)<1e-5&&Math.abs(scale.z-.18)<1e-5)
+    posts.push({x:pos.x,z:pos.z,w:scale.x,d:scale.z});
+  }
+ });
+ const gap=(p,x,z)=>Math.max(Math.abs(x-p.x)-p.w/2,Math.abs(z-p.z)-p.d/2);
+ assert.equal(posts.length,4);
+ assert.ok(posts.some(p=>gap(p,HOME.west+.20,HOME.north-.20)<0));
+ for(const x of [HOME.west+HOME.cameraInset,HOME.east-HOME.cameraInset])
+  for(const z of [HOME.south+HOME.cameraInset,HOME.north-HOME.cameraInset])
+   assert.ok(Math.min(...posts.map(p=>gap(p,x,z)))>.09);
+ room.dispose();
+});
+
+
+test('the north camera limit stays on the room side of the real closed paper theatre',()=>{
+ const room=buildHomeRoom(T,true);
+ const theatre=buildRiverTheatre(T,room.group);
+ const p=center(HOME);p.y=HOME.floor;
+ theatre.frame(p,{active:false,mask:0,ratio:0,complete:false},0);
+ const stage=room.group.getObjectByName('RiverPaperTheatre').children.find(o=>o.isGroup);
+ assert.ok(stage?.getObjectByName('PaperShutter0'));
+ room.group.updateMatrixWorld(true);
+ const front=new T.Box3().setFromObject(stage).min.z;
+ assert.ok(HOME.north-.20>front);
+ assert.ok(front-(HOME.north-HOME.cameraNorthInset)>.04);
+ theatre.dispose();room.dispose();
 });

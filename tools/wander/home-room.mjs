@@ -7,6 +7,10 @@ export const HOME_KEY='wander-river-reading-room-v1';
 export const HOME=Object.freeze({
   west:-43.42,east:-39.05,south:8.21,north:12.72,floor:.05,
   doorSouth:9.55,doorNorth:11.27,wall:.16,ceiling:2.49,
+  // Inset beyond the interior edge of the full-height timber posts (.21 m).
+  cameraInset:.31,
+  // On the north side stay in front of the wall-mounted miniature and desk.
+  cameraNorthInset:.66,
   landing:[-45.62,-43.13,9.55,11.27],
   desk:[-42.46,-39.49,12.06,12.57],
   seat:[-40.28,-39.34,8.48,9.37],

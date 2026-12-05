@@ -720,10 +720,15 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       if(!inMall({...camera.position,y:p.y}))blend=1;
     }else if(hut){
       const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-      tx=clamp(tx,hutBox.west+.20,hutBox.east-.20);
-      tz=clamp(tz,hutBox.south+.20,hutBox.north-.20);
+      // The living room's real timber corner posts project farther in than
+      // its walls. Keep the eye and its near plane clear at diagonal angles.
+      const inset=hutBox===HOME?HOME.cameraInset:.20;
+      tx=clamp(tx,hutBox.west+inset,hutBox.east-inset);
+      const northEdge=hutBox.north-(hutBox===HOME?HOME.cameraNorthInset:inset);
+      tz=clamp(tz,hutBox.south+inset,northEdge);
+      if(hutBox===HOME&&camera.position.z>northEdge+.01)blend=1;
       ty=clamp(ty,1.43,(recordRoom?RECORD.ceiling:HOME.ceiling)-.24);
-      if(!(recordRoom?inRecordShop:shop?inShop:largeLounge?inHomeLounge:bedroom?inBedroom:inHome)({x:camera.position.x,z:camera.position.z,y:HOME.floor},.19))blend=1;
+      if(!(recordRoom?inRecordShop:shop?inShop:largeLounge?inHomeLounge:bedroom?inBedroom:inHome)({x:camera.position.x,z:camera.position.z,y:HOME.floor},inset-.01))blend=1;
     }else if(manifest.layout.riverHome&&p.x<HOME.west+.07&&p.x>HOME.west-3.1&&
       p.z>HOME.doorSouth-.36&&p.z<HOME.doorNorth+.36){
       // Do not ease through the bookcase wall when exiting the actual door.
