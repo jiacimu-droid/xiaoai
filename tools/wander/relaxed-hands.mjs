@@ -54,10 +54,9 @@ export function bindRelaxedHands(THREE,root,role){
  };
 }
 
-// Stock Companion idle is a near A-pose, while walk/run already have good
-// calibrated arm motion. Reuse the fitted photo arm deformation once on the
-// idle clip during loading; keep just the measured local offsets for live
-// use, so the render loop never runs IK or traverses the skin for resting arms.
+// Rest both stock rigs with their own measured sleeve clearance and a
+// slight forward elbow bend. Fit once on the idle clip during loading;
+// normal locomotion and paired actions still own their authored poses.
 export function bindStandingArms(THREE,root,arms,clip,role,yawOffset=0){
  if(!THREE.Quaternion||!THREE.Vector3||!THREE.AnimationMixer||!arms||!clip)return null;
  const list=arms.flatMap(arm=>arm.joints.map(bone=>({bone,
@@ -71,7 +70,7 @@ export function bindStandingArms(THREE,root,arms,clip,role,yawOffset=0){
  try{
   action.time=.13; mixer.update(0);
   for(const rec of list){rec.position.copy(rec.bone.position);rec.rotation.copy(rec.bone.quaternion);}
-  restore=relaxForPhoto(THREE,{root,arms,yawOffset});
+  restore=relaxForPhoto(THREE,{root,arms,yawOffset},role);
   for(const rec of list){
    rec.offset.copy(rec.bone.position).sub(rec.position);
    rec.turn.copy(rec.rotation).invert().multiply(rec.bone.quaternion).normalize();
@@ -87,7 +86,7 @@ export function bindStandingArms(THREE,root,arms,clip,role,yawOffset=0){
   active:()=>applied,
   apply(state,dt){
    if(applied)return;
-   const goal=state==='idle'?(role==='companion'?1:.56):0;
+   const goal=state==='idle'?1:0;
    strength+=(goal-strength)*(1-Math.exp(-dt*(goal?9:18)));
    if(strength<.001)return;
    for(const rec of list){

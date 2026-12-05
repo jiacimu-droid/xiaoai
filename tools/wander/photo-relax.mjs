@@ -1,5 +1,11 @@
-// Soften the two supported idle rigs during the shutter exposure only.
-export function relaxForPhoto(THREE,actor){
+// Standing has its own, stronger fitted posture. Keep the separately
+// composed shutter pose unchanged when there is no standing style.
+const standFit={
+ player:{upperSide:.22,upperFront:-.075,lowerSide:.21,lowerFront:.15},
+ companion:{upperSide:.28,upperFront:-.045,lowerSide:.28,lowerFront:.15},
+};
+
+export function relaxForPhoto(THREE,actor,standingRole=null){
  const root=actor?.root,arms=actor?.arms;
  if(!root||!arms)return ()=>{};
  root.updateMatrixWorld(true);
@@ -11,7 +17,7 @@ export function relaxForPhoto(THREE,actor){
  };
  const toward=(from,to)=>q().setFromUnitVectors(from.clone().normalize(),to.clone().normalize());
  const forward=v().set(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y));
- const down=v().set(0,-1,0);
+ const down=v().set(0,-1,0),fit=standFit[standingRole];
  for(const arm of arms){
   const [upper,elbow,wrist]=arm.joints,A=pos(upper),E=pos(elbow),W=pos(wrist);
   const u=E.clone().sub(A),l=W.clone().sub(E);
@@ -19,8 +25,11 @@ export function relaxForPhoto(THREE,actor){
   const side=A.clone().sub(pos(root));side.y=0;
   if(side.lengthSq()<.004)continue;
   side.normalize();
-  const wantedU=u.clone().normalize().lerp(down.clone().addScaledVector(side,.22).addScaledVector(forward,.015).normalize(),.58).normalize().multiplyScalar(u.length());
-  const wantedL=l.clone().normalize().lerp(down.clone().addScaledVector(side,.12).addScaledVector(forward,.09).normalize(),.52).normalize().multiplyScalar(l.length());
+  const aim=(segment,sideTilt,frontTilt,weight)=>segment.clone().normalize()
+   .lerp(down.clone().addScaledVector(side,sideTilt).addScaledVector(forward,frontTilt).normalize(),weight)
+   .normalize().multiplyScalar(segment.length());
+  const wantedU=aim(u,fit?.upperSide??.22,fit?.upperFront??.015,fit?1:.58);
+  const wantedL=aim(l,fit?.lowerSide??.12,fit?.lowerFront??.09,fit?1:.52);
   const nextE=A.clone().add(wantedU),nextW=nextE.clone().add(wantedL);
   const uq=toward(u,wantedU);
   if(arm.flat){
