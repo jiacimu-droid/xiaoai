@@ -105,7 +105,7 @@
   const message=clean(data.message,300),persona=clean(data.persona,900);
   const facts=clean(data.scene,420);
   const isArrival=data.arrival!=null;
-  const meetupNames={river:'河畔步道',street:'老街暖灯下',newstreet:'长街灯下',metro:'地铁西口外'};
+  const meetupNames={river:'河畔步道',street:'老街暖灯下',newstreet:'长街灯下',metro:'地铁西口外',teahouse:'西边茶间'};
   const allowed=['xiaohua','xiaoyan','ximen','yeyan'];
   const history=Array.isArray(data.recent)?data.recent:null;
   const offered=data.options??[];

@@ -37,3 +37,22 @@ test('clearing the last path node before idle settles is not a failed trip',()=>
  assert(!meetupTransit({...station(c),target:'elsewhere'},c));
  assert(atMeetup(station(c),c));
 });
+
+test('the teahouse is an optional indoor meeting with two distinct anchors and an actual loaded room',()=>{
+ const player=point('tea-p',1,1),partner=point('tea-c',3,1),street=point('street',4,7),
+   exit=point('exit',1,7),partnerExit=point('exit-c',3,7);
+ const teaRoom={player:player.id,partner:partner.id,street:street.id,exit:exit.id,partnerExit:partnerExit.id,
+   chunk:'room',frame:'FramedPhoto',interior:[0,4,0,4]};
+ const manifest={appearance:{teaRoom},layout:{terrain:{westSurvey:true},
+   nodes:[player,partner,street,exit,partnerExit],chunks:[{id:'room'},{id:'outside'}]}};
+ const site=meetupPlaces(manifest).find(x=>x.id==='teahouse');
+ assert.equal(site?.name,'西边茶间');
+ assert(meetupOptions([site],()=>3).some(x=>x.site?.id===site.id));
+ const view={player:station(player),companion:station(partner)};
+ assert(!meetupComplete(site,view,['outside']));
+ assert(!meetupComplete(site,{...view,player:station(exit)},['room']));
+ assert(meetupComplete(site,view,['room']));
+ assert.deepEqual(meetupPlaces({...manifest,appearance:{}}),[]);
+ assert.deepEqual(meetupPlaces({...manifest,layout:{...manifest.layout,chunks:[{id:'outside'}]}}),[]);
+ assert.deepEqual(meetupPlaces({...manifest,appearance:{teaRoom:{...teaRoom,partner:player.id}}}),[]);
+});

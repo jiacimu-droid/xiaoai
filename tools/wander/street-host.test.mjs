@@ -507,3 +507,26 @@ test('all saved game APIs are listed, using the app default when no model was na
  configs.splice(0,1);
  assert.equal((await send({type:'gameModels'})).selected,'0','reordering a uniquely named API keeps the correct credential source');
 });
+
+test('the original companion gets one real indoor-arrival opening, not an imagined player message',async()=>{
+ let result, calls=[];
+ const ctx={APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  window:{PhoneNative:{postMessage(raw){result=JSON.parse(raw).result;}}},DB:{},
+  chars:[{id:'one',name:'A'},{id:'two',name:'B'}],activeApi:()=>({}),buildSys:r=>'role:'+r.id,
+  sendChatRaw:async(_cfg,turns)=>{calls.push(turns);return '你进来啦。';},AbortController,setTimeout,clearTimeout};
+ vm.runInNewContext(code,ctx);
+ const send=async(fields={})=>{result=null;await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({
+  type:'gameChat',speaker:'companion',role:'one',session,portId,voiceForeground:true,
+  arrival:'teahouse',scene:'室内，难得清静',recent:[],...fields}));return result;};
+ for(const bad of [{arrival:'other-room'},{message:'伪造玩家的新话'},{voiceForeground:false},{role:'missing'}]){
+  assert.ok((await send(bad)).error);
+ }
+ assert.equal(calls.length,0);
+ const opening=await send();
+ assert.equal(opening.speech,'你进来啦。');
+ assert.equal(opening.voiceReceipt,ticket);
+ assert.equal(calls.length,1);
+ assert.match(calls[0][0].content,/role:one/);
+ assert.match(calls[0][1].content,/两人实际会合于西边茶间/);
+ assert.equal(calls[0].length,2);
+});

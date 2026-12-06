@@ -1,3 +1,5 @@
+import {teaRoomPlan} from './tea-room.mjs';
+
 const cap=55;
 const finite=n=>Number.isFinite(n);
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -8,6 +10,7 @@ const places=Object.freeze([
  ['street','老街的暖灯下','errand_companion_return',null,['center']],
  ['newstreet','长街灯下','newstreet_20','newstreet_20_side',['new_street_surface','new_street_facades']],
  ['metro','地铁西口外','metro_exit_you','metro_exit_partner',['metro_apron']],
+ ['teahouse','西边茶间',null,null,[]],
  ['entry','旧鸟居前','n12','s12',['east'],true],
 ]);
 export function meetupKey(role){return typeof role==='string'&&role.length>0&&role.length<=128?'wander-places-together-v1:'+encodeURIComponent(role):null;}
@@ -17,7 +20,14 @@ export function meetupPlaces(config){
  const nodes=new Map(config.layout.nodes.map(p=>[p.id,p]));
  const chunks=new Set(config.layout.chunks.map(c=>c.id));
  return places.flatMap(([id,name,p,c,required,inviteOnly])=>{
-  const player=nodes.get(p),companion=nodes.get(c??config.streetErrand?.playerReturn.id);
+  let player,companion;
+  if(id==='teahouse'){
+   const plan=teaRoomPlan(config);
+   if(!plan)return [];
+   player=plan.player;companion=plan.partner;required=[plan.chunk];
+  }else{
+   player=nodes.get(p);companion=nodes.get(c??config.streetErrand?.playerReturn?.id);
+  }
   return valid(player)&&valid(companion)&&player.id!==companion.id&&gap(player,companion)>=1.5&&
     gap(player,companion)<=4&&Math.abs(player.y-companion.y)<.25&&required.every(x=>chunks.has(x))?
    [{id,name,player,companion,required,...(inviteOnly?{inviteOnly:true}:{})}]:[];
