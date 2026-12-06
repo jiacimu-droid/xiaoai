@@ -1,6 +1,6 @@
-import {insideLost,lostAt,LOST,LOST_TITLE,LOST_SIGNS,LOST_ORDER,LOST_KEY,readLost,saveLost} from './lost-room.mjs';
+import {insideLost,lostAt,LOST,LOST_TITLE,LOST_SIGNS,LOST_ORDER,LOST_KEY,LOST_HELP,canAskLostHelp,stillLostHelp,readLost,saveLost} from './lost-room.mjs';
 
-export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,storage=localStorage}){
+export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,rolePort,storage=localStorage}){
  if(!runtime.status().lostRoom)return null;
  const add=(selector,id,title)=>{
   const b=doc.createElement('button');b.type='button';b.id=id;b.textContent=title;b.hidden=true;doc.querySelector(selector).append(b);return b;
@@ -10,11 +10,12 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,s
  const exit=add('.chapterControls','lostExit','走回大厅');
  const leavePair=add('.chapterControls','lostExitPartner','请同伴也出来');
  const cancel=add('.chapterControls','lostCancel','结束招领');
+ const cancelHelp=add('.chapterControls','lostHelpCancel','取消请同伴帮忙');
  const keys=LOST_SIGNS.map((s,i)=>add('.chapterControls','lostSlot'+i,s+'格'));
  // From the aisle, increasing world X appears on the left of the cabinet.
  for(const b of [...keys].reverse())b.parentElement.append(b);
  const note=doc.createElement('p');note.id='lostMemo';doc.querySelector('#bookStory').prepend(note);
- let count=null,focus=false,out=false,gate=null,goal=null,point=null;
+ let count=null,focus=false,out=false,gate=null,goal=null,point=null,invite=null;
  try{count=readLost(storage.getItem(LOST_KEY));}catch{}
  function paint(){
   if(count!==null)runtime.lostCount(count);
@@ -22,7 +23,36 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,s
   note.textContent=count?'地铁西厅的雨伞招领：我们核对过挂牌，把 '+count+' 把伞放回了对应的格子。':'';
  }
  paint();
- const pause=()=>{focus=out=false;goal=point=null;runtime.lostAction('cancel');for(const b of [move,exit,leavePair,cancel,...keys])b.hidden=true;};
+ function cancelInvite(message){
+  const old=invite;invite=null;cancelHelp.hidden=true;
+  if(old?.phase==='walking'&&runtime.snapshot().companion.target===LOST.points.companion.id)
+   runtime.command('companion',{type:'halt'});
+  if(old)runtime.lostAction('cancel');
+  if(message)notice(message);
+ }
+ const pause=()=>{cancelInvite();focus=out=false;goal=point=null;runtime.lostAction('cancel');for(const b of [move,exit,leavePair,cancel,...keys])b.hidden=true;};
+ const roleCurrent=turn=>invite===turn&&focus&&gate?.visible&&gate?.ticket&&gate?.chapter===4&&!doc.hidden&&
+  !doc.querySelector('dialog[open]')&&!runtime.status().recovering&&rolePort.role()===turn.role;
+ async function askHelp(role,view){
+  if(!rolePort.available()||!canAskLostHelp(view))return;
+  const node=LOST.points.companion.id;
+  const meters=runtime.routeMeters('companion',node);
+  if(!Number.isFinite(meters)||meters>10){notice('踏板那边暂时走不通，先让出门口。');return;}
+  const turn={phase:'asking',role,origin:view};invite=turn;refresh(gate);
+  try{
+   const reply=await rolePort.ask(role,view,LOST_HELP);
+   if(!roleCurrent(turn)){if(invite===turn)cancelInvite();return;}
+   const current=runtime.snapshot();
+   if(!stillLostHelp(view,current)){cancelInvite('位置变了，这次没有继续。');return;}
+   if(reply?.actionId==='wait'){cancelInvite('同伴这次想先不帮忙。');return;}
+   if(reply?.actionId!=='roam0'){cancelInvite('没收到同伴明确的答复，没有让同伴过去。');return;}
+   if(!(lostAt(current)&2)&&!runtime.command('companion',{type:'move',node,requireClear:true})){
+    cancelInvite('同伴愿意帮忙，但踏板暂时走不到。');return;
+   }
+   turn.phase='walking';refresh(gate);
+  }catch{if(roleCurrent(turn))cancelInvite('没等到同伴的答复，可以稍后再问。');}
+ }
+ cancelHelp.onclick=()=>{if(!cancelHelp.hidden&&!doc.hidden){cancelInvite('这次先不请同伴，随时可以再问。');refresh(gate);}};
  const allowed=b=>!doc.hidden&&gate?.visible&&gate?.ticket&&!b.hidden&&!b.disabled;
  const go=(role,n)=>{if(walk(role,n.id)){closeRoutes();return true;}notice('门口有点挤，先在大厅让出一点位置。');return false;};
  route.onclick=()=>{
@@ -37,6 +67,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,s
   const v=runtime.snapshot(),h=runtime.status().lostState,at=lostAt(v);
   if(!(at&1))go('player',LOST.points.player);
   else if(!h.inspected)once('inspect');
+  else if(rolePort?.role()&&invite?.phase!=='ready'){if(!invite)askHelp(rolePort.role(),v);}
   else if(!(at&2))go('companion',LOST.points.companion);
   else once('lever');
   refresh(gate);
@@ -49,19 +80,29 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,s
  cancel.onclick=()=>pause();
  exit.onclick=()=>{
   if(!allowed(exit))return;
-  once('cancel');
+  cancelInvite();once('cancel');
   if(go('player',LOST.points.exitPlayer))out=true;
   refresh(gate);
  };
  leavePair.onclick=()=>{if(allowed(leavePair))go('companion',LOST.points.exitCompanion);};
  function refresh(f){
   gate=f;point=goal=null;
-  for(const b of [move,exit,leavePair,cancel,...keys])b.hidden=true;
+  for(const b of [move,exit,leavePair,cancel,cancelHelp,...keys])b.hidden=true;
   route.hidden=!(f?.chapter===4&&f.ticket);
   if(route.hidden||doc.hidden){if(focus)pause();return;}
   if(!focus)return;
   const v=runtime.snapshot(),s=runtime.status(),h=s.lostState;
-  if(!f.visible){once('cancel');return;}
+  if(!f.visible){cancelInvite();once('cancel');return;}
+  if(invite){
+   if(!roleCurrent(invite)||!(lostAt(v)&1)||
+      invite.phase==='asking'&&!stillLostHelp(invite.origin,v))cancelInvite();
+   else if(invite.phase==='walking'){
+    const c=v.companion,node=LOST.points.companion.id;
+    if(lostAt(v)===3){invite.phase='ready';notice('同伴到了踏板，可以抬柜门了。');}
+    else if((c.target!==node&&!(c.node===node&&c.target===null&&c.moving))||runtime.routeBlockedSeconds('companion')>6.2)
+     cancelInvite('同伴还没到踏板，这次没有继续。');
+   }else if(invite.phase==='ready'&&lostAt(v)!==3)cancelInvite();
+  }
   const person=insideLost(v.player),partner=insideLost(v.companion);
   if(out){
    if(!person&&!partner&&!v.player.moving&&!v.companion.moving&&v.player.target===null&&v.companion.target===null){pause();return;}
@@ -92,6 +133,15 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,s
    goal='先看伞柄的小铜牌，它跟柜子上一格的符号一样。';return;
   }
   const clue='伞柄挂牌：'+LOST_SIGNS[LOST_ORDER[count]]+'。';
+  if(invite?.phase==='asking'||invite?.phase==='walking'){
+   cancelHelp.hidden=false;goal=clue+(invite.phase==='asking'?'等同伴决定要不要帮忙。':'同伴正在走向右边的踏板。');
+   point=LOST.points.companion;return;
+  }
+  if(rolePort?.role()&&invite?.phase!=='ready'){
+   move.hidden=false;move.disabled=!rolePort.available()||!canAskLostHelp(v);
+   move.textContent='问同伴要不要帮忙';goal=clue+(move.disabled?'等同伴在附近站稳再问。':'问同伴愿不愿意去扶住柜门。');
+   point=LOST.points.companion;return;
+  }
   if(!(pair&2)){
    move.hidden=false;move.disabled=!!v.companion.target;move.textContent='请同伴到踏板旁';
    goal=clue+'请同伴到右边踏板。';point=LOST.points.companion;return;
@@ -104,5 +154,5 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,s
   goal=clue+'对照柜门，选相同的格子。';
  }
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)pause();});
- return {pause,refresh,goal:()=>goal,marker:()=>point,done:()=>count===3};
+ return {pause,cancelInvite,refresh,goal:()=>goal,marker:()=>point,done:()=>count===3};
 }

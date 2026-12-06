@@ -119,7 +119,7 @@ if(config)try{
  const storefront=tofuPlan(config),parcelPlan=relayPlan(config);
  const course=orienteerPlan(config);
  let requestGeneration=0, awaiting=false, arrival=null, stationPending=null,teaPending=null,teaManualFallback=false;
- let roamTurn=null,meetupUI=null,mealUI=null,recordUI=null;
+ let roamTurn=null,meetupUI=null,mealUI=null,recordUI=null,lostUI=null;
  let viewState='ready',handleViewState=null;
  let seatOffer=null,seatTravel=null,seatLine=null,seatManual=false;
  let eastPending=null,eastIntent=false,eastFallback=false,eastRecord=parseEast(null);
@@ -132,7 +132,7 @@ if(config)try{
  const session=String(Date.now())+'-'+Math.random().toString(36).slice(2,9);
  const memory=createWanderMemory(session);
  function invalidateCompanion(){
-  clearRoam();meetupUI?.cancel();mealUI?.cancel();recordUI?.clearInvite();southUI?.interrupt();parcelUI?.interrupt();requestGeneration++;teaPending=null;stationPending=null;clearSeatPrep();cupInvite=null;cupPlay=null;runtime.cancelTeaCups();
+  clearRoam();meetupUI?.cancel();mealUI?.cancel();recordUI?.clearInvite();lostUI?.cancelInvite();southUI?.interrupt();parcelUI?.interrupt();requestGeneration++;teaPending=null;stationPending=null;clearSeatPrep();cupInvite=null;cupPlay=null;runtime.cancelTeaCups();
   eastPending=null;runtime.inspectEast();dropArcade();
   if((arrival?.tea||arrival?.east)&&runtime.snapshot().companion.target===arrival.node)runtime.command('companion',{type:'wait'});
   arrival=null;memory.cancelAction();voice.clear();cancelHands(true);
@@ -1235,7 +1235,7 @@ if(config)try{
  function applyDrive(){
   let x=analog.x,z=analog.z;for(const [dx,dz] of keys.values()){x+=dx;z+=dz;}
   const active=Math.hypot(x,z)>.01;
-  if(active&&!manual){stopGuidance();recordUI?.clearInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
+  if(active&&!manual){stopGuidance();recordUI?.clearInvite();lostUI?.cancelInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
  }
@@ -1677,8 +1677,8 @@ if(config)try{
   }
  }):null;
  select.addEventListener("change",()=>swatchUI?.pause());
- const lostUI=mountLostRoom(document,{
-  runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
+ lostUI=mountLostRoom(document,{
+  runtime,rolePort:activityRolePort,notice:roleNotice,closeRoutes:()=>showRoutes(false),
   pauseOthers(){
    invalidateCompanion();meetupUI?.cancel();theatreUI.pause();swatchUI?.pause();shopUI?.pause();
    streetUI?.pause();houseUI?.pause();parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();
@@ -1838,7 +1838,7 @@ if(config)try{
  };
  syncSpeech();
  for(const b of controls){
-  if(b.dataset.role)b.onclick=()=>{cancelHands(true);stopDrive();if(b.dataset.role==='companion'){recordUI?.clearInvite();if(roamTurn||meetupUI?.active())invalidateCompanion();}actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
+  if(b.dataset.role)b.onclick=()=>{cancelHands(true);stopDrive();if(b.dataset.role==='companion'){recordUI?.clearInvite();lostUI?.cancelInvite();if(roamTurn||meetupUI?.active())invalidateCompanion();}actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
   if(b.dataset.node)b.onclick=()=>{stopMetroGlance();metroIntent=false;stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
  }
  $('#follow').onclick=()=>{

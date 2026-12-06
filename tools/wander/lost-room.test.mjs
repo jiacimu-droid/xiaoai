@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {LOST,LOST_ORDER,LOST_KEY,lostLayout,insideLost,lostAt,readLost,createLostRoom,saveLost} from './lost-room.mjs';
+import {LOST,LOST_ORDER,LOST_KEY,lostLayout,insideLost,lostAt,canAskLostHelp,stillLostHelp,readLost,createLostRoom,saveLost} from './lost-room.mjs';
 import {buildLostRoom} from './lost-room-scene.mjs';
 
 const p=LOST.points,park=n=>({...n,node:n.id,target:null,moving:false});
@@ -74,4 +74,14 @@ test('the same physical umbrella stays on the correct hook and the room cannot s
  assert.ok(p1.distanceTo(umbrella.position)<1e-7);
  assert.equal(p1.x,LOST.shelves[2]);assert(room.getObjectByName('Umbrella_1').visible);
  props.dispose();assert.equal(scene.children.length,0);
+});
+
+
+test('the role can only be invited while both bodies are near the scene and the player is at the tray',()=>{
+ assert(canAskLostHelp(alone));assert(stillLostHelp(alone,alone));
+ assert(!canAskLostHelp({...alone,player:park(p.entry)}));
+ assert(!canAskLostHelp({...alone,companion:{...alone.companion,y:1.2}}));
+ assert(!canAskLostHelp({...alone,companion:{...alone.companion,x:180}}));
+ assert(!stillLostHelp(alone,{...alone,companion:{...alone.companion,x:142.52+.2}}));
+ assert(!stillLostHelp(alone,{...alone,companion:{...alone.companion,target:p.companion.id}}));
 });

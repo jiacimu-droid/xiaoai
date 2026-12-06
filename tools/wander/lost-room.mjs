@@ -2,6 +2,10 @@ import {createWalkSurface} from './world-core.mjs';
 export const LOST_KEY='wander-west-lost-room-v1',LOST_TITLE='地铁西厅 · 雨伞招领';
 export const LOST_SIGNS=Object.freeze(['水纹','月牙','银杏']);
 export const LOST_ORDER=Object.freeze([2,0,1]);
+export const LOST_HELP=Object.freeze([
+ Object.freeze({id:'wait',label:'这次先不帮忙归还雨伞'}),
+ Object.freeze({id:'roam0',label:'走到招领柜右边的踏板，帮玩家扶住柜门，让玩家归还雨伞'}),
+]);
 const pt=(key,x,z)=>Object.freeze({id:'lost_room_'+key,x,y:.31,z});
 export const LOST=Object.freeze({
  floor:.287,west:138.72,east:142.98,front:19.70,back:22.28,left:139.97,right:141.50,wall:.126,
@@ -39,6 +43,16 @@ export function lostLayout(m){
 const parked=(body,spot)=>body?.target===null&&!body.moving&&body.node===spot.id&&
  Math.hypot(body.x-spot.x,body.z-spot.z)<.24&&Math.abs(body.y-spot.y)<.16;
 export const lostAt=v=>insideLost(v?.player)&&parked(v.player,LOST.points.player)?1|(insideLost(v?.companion)&&parked(v.companion,LOST.points.companion)?2:0):0;
+const gap=(a,b)=>a&&b?Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z):Infinity;
+export function canAskLostHelp(view){
+ const c=view?.companion;
+ return !!(lostAt(view)&1)&&c?.target===null&&!c.moving&&
+    typeof c.node==='string'&&gap(c,LOST.points.companion)<6&&Math.abs(c.y-LOST.floor)<.20;
+}
+export function stillLostHelp(origin,view){
+ const c=view?.companion,was=origin?.companion;
+ return canAskLostHelp(view)&&c.node===was?.node&&gap(c,was)<.13&&gap(view.player,origin?.player)<.13;
+}
 export function readLost(raw){
  if(raw===null||raw===undefined)return 0;
  if(typeof raw!=='string'||raw.length>80)return null;
