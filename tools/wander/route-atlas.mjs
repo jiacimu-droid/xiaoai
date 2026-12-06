@@ -2,9 +2,9 @@ import {createWalkSurface} from './world-core.mjs';
 import {orbitGestures} from './orbit-gestures.mjs';
 import {MAP_BEDROOM,MAP_HOME,miniMapLocation} from './minimap.mjs';
 import {EAST_AVENUE} from './east-avenue.mjs';
-import {SHOP} from './corner-shop.mjs';
-import {RECORD} from './record-shop.mjs';
-import {MALL,MALL_NAME} from './mall.mjs';
+import {SHOP,inShop} from './corner-shop.mjs';
+import {RECORD,inRecordShop} from './record-shop.mjs';
+import {MALL,MALL_NAME,inMall} from './mall.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
 
@@ -40,6 +40,27 @@ export function atlasPlaces(layout,residents=[]){
   ...residents.map(r=>[r.meet.id,r.name,'通常能在'+r.area+'遇见这位街坊。',true])]
   .filter(([id])=>nodes.has(id)&&(id!==MAP_BEDROOM||layout.bedroom)&&!seen.has(id)&&seen.add(id))
   .map(([id,name,description,resident=false])=>({id,name,description,resident,point:nodes.get(id)}));
+}
+const indoorTips=new Map([
+ [MALL.lobby.id,{inside:inMall,line:'去雾汀百货逛逛吧。沿玻璃门厅走进去，能看到几个不同的柜台。'}],
+ [RECORD.points.foyer.id,{inside:inRecordShop,line:'沿河有家唱片铺。门开着，走进去可以听会儿唱片。'}],
+ [SHOP.points.inside.id,{inside:inShop,line:'银灯街的食品饮品店可以进。走过门前那两步，就能去柜台挑点吃的。'}],
+]);
+// Ask only at the moment of conversation. Use walked distance, not the
+// straight line through walls, and never recommend the room we are in.
+export function indoorDirections(places,player,preview){
+ if(!player||!Array.isArray(places))return null;
+ let best=null;
+ for(const place of places){
+  const hint=indoorTips.get(place.id);
+  if(!hint||hint.inside(player))continue;
+  const route=preview(place.id);
+  if(!Array.isArray(route)||route.length<2)continue;
+  let length=0;
+  for(let i=1;i<route.length;i++)length+=Math.hypot(route[i].x-route[i-1].x,route[i].y-route[i-1].y,route[i].z-route[i-1].z);
+  if(Number.isFinite(length)&&length>=.4&&(!best||length<best.length))best={id:place.id,name:place.name,line:hint.line,length};
+ }
+ return best;
 }
 export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  const dialog=doc.getElementById('routeAtlas'),plot=doc.getElementById('atlasPlot');

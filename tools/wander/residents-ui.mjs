@@ -4,7 +4,7 @@ import {WALKING_RESIDENTS} from './resident-follow.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes} from './resident-stories.mjs';
 
-export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,storage=localStorage}){
+export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,storage=localStorage}){
  if(!plan?.length)return null;
  function add(tag,parent,text){
   const e=doc.createElement(tag);e.textContent=text??'';parent.append(e);return e;
@@ -180,6 +180,24 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
     next.onclick=()=>{if(active?.id===person.id&&nearby()?.id===person.id){dialog.close();openSwatch();}};
    }
    button('翻开纪念册',actions).onclick=()=>{dialog.close();openBook();};
+  }
+  if(directions&&storyAvailable()){
+   const ask=button('这附近哪里能进去逛？',actions);
+   ask.dataset.residentAction='ask-directions';
+   ask.onclick=()=>{
+    const current=()=>!doc.hidden&&dialog.open&&active?.id===person.id&&nearby()?.id===person.id;
+    if(!current())return;
+    const tip=directions.suggest();
+    render(person,tip?.line??'这里暂时没有能走到的店。你往街上走走，再看看地图吧。');
+    line.focus({preventScroll:true});
+    if(!tip)return;
+    const see=button('看路线 · '+tip.name,actions);see.dataset.residentAction='show-directions';
+    actions.prepend(see);
+    see.onclick=()=>{
+     if(!current())return;
+     dialog.close();directions.open(tip.id);
+    };
+   };
   }
   actions.scrollTop=scroll;line.scrollTop=0;
  }

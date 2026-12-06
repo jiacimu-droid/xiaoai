@@ -6,7 +6,7 @@ import {RIVER_PHOTO_KEY,SOFA_PHOTO_KEY,riverPortraitFrame,sofaPortraitFrame} fro
 import {chooseWallPhoto} from '../../wander/home-wall-photo.mjs';
 import {mallLayout,inMall,MALL,MALL_NAME} from '../../wander/mall.mjs';
 import {mountMiniMap} from '../../wander/minimap.mjs';
-import {atlasPlaces,mountRouteAtlas} from '../../wander/route-atlas.mjs';
+import {atlasPlaces,indoorDirections,mountRouteAtlas} from '../../wander/route-atlas.mjs';
 import {mountNeighborhood} from '../../wander/neighborhood-ui.mjs';
 import {riverBenchLayout} from '../../wander/river-bench.mjs';
 import {WEATHER_KEY,readWeather,weatherLabel,nextWeather} from '../../wander/street-weather.mjs';
@@ -1569,6 +1569,8 @@ if(config)try{
   plan:config.residentPlan,runtime,neighborhood,notice:roleNotice,closeRoutes:()=>showRoutes(false),
   pauseMovement(){stopDrive();stopMetroGlance();cancelHands(true);},
   openBook:()=>showBook('story'),openSwatch:tea&&(()=>{updateHUD();$('#swatchRoute')?.click();}),online:conversations,
+  directions:{suggest:()=>indoorDirections(mappedPlaces,runtime.snapshot().player,id=>runtime.routePreview('player',id)),
+   open:id=>atlas.open(id)},
   walk(id){
    const person=config.residentPlan.find(r=>r.meet.id===id);
    return guideTo({id,name:person?.name??'街坊'});
