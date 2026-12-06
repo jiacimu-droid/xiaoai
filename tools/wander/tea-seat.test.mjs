@@ -29,6 +29,24 @@ test('both occupants descend along bounded physical poses and reverse before wal
  frames(w,30);assert.equal(w.teaSeatStatus().kind,'idle');assert.equal(w.queuedMove('player'),null);
  assert.equal(w.snapshot().player.node,'exit');
 });
+test('seated routes start on the standing pads, and test the other avatar at their standing position',()=>{
+ const blocked=node('behind-companion',3.65,1.18);
+ const connected={...nav,nodes:[...nav.nodes,blocked],edges:[...nav.edges,['exit',blocked.id]]};
+ const w=createWanderWorld(connected);
+ w.command('companion',{type:'wait'});
+ const normal=w.routePreview('player','exit'),meters=w.routeMeters('player','exit');
+ assert.equal(w.routePreview('player',blocked.id),null);
+ assert(w.beginTeaSeats());frames(w);
+ assert.notEqual(w.snapshot().player.x,normal[0].x);
+ assert.deepEqual(w.routePreview('player','exit'),normal);
+ assert.equal(w.routeMeters('player','exit'),meters);
+ assert.equal(w.routePreview('player',blocked.id),null);
+ assert.equal(w.command('player',{type:'move',node:blocked.id,requireClear:true}),false);
+ assert.equal(w.teaSeatStatus().kind,'seated');
+ assert.equal(w.queuedMove('player'),null);
+ assert(w.command('player',{type:'move',node:'exit',requireClear:true}));
+ frames(w,40);assert.equal(w.snapshot().player.node,'exit');
+});
 test('released stick and hard pause do not leave a queued movement or re-enter the seat',()=>{
  const w=createWanderWorld(nav);
  assert(w.beginTeaSeats());frames(w);

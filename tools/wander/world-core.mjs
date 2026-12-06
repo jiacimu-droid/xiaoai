@@ -452,12 +452,16 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     return null;
   }
   const events=[];
+  // Both avatars reverse the seated animation before either one walks.
+  // Preview and collision planning must start at those original floor positions.
+  const planningActor=role=>seated&&seated.from[role]
+    ?{...actors[role],...seated.from[role],offPath:false}:actors[role];
   function planRoute(role,dest,requireClear=false){
-    const a=actors[role],target=nodes.get(dest);
+    const a=planningActor(role),target=nodes.get(dest);
     if(!a||!target)return null;
     // A player partway along a surveyed edge can turn along that same edge.
     const mid=(a.route.length||!walkable.length)&&distance(a,get(a.node))>0.00001;
-    const other=otherActor(role),avoid=keepClear(other);
+    const other=planningActor(role==='player'?'companion':'player'),avoid=keepClear(other);
     // A following companion already yields to the player in tick(). Do not
     // mistake this temporary moving obstacle for a disconnected street.
     const canYield=role==="player"&&mode==="follow";
@@ -507,7 +511,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     return clear??(stationary&&(!requireClear||canYield)?find(false):null);
   }
   function routePreview(role,dest){
-    const actor=actors[role];
+    const actor=planningActor(role);
     const plan=actor?.route.at(-1)===dest?actor.route:planRoute(role,dest,true);
     if(plan===null)return null;
     return [actor,...plan.map(routePoint)].map(({x,y,z})=>({x,y,z}));
@@ -515,7 +519,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   function routeMeters(role,dest){
     const plan=planRoute(role,dest,true);
     if(plan===null)return null;
-    let previous=actors[role],meters=0;
+    let previous=planningActor(role),meters=0;
     for(const id of plan){
       const next=routePoint(id);meters+=distance(previous,next);previous=next;
     }
@@ -549,7 +553,10 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
           return true;
         }
         seated.after={role,action:{type:"drive",x:cmd.x,z:cmd.z}};
-      }else if(cmd.type==="move"&&nodes.has(cmd.node))seated.after={role,action:{type:"move",node:cmd.node,requireClear:cmd.requireClear===true}};
+      }else if(cmd.type==="move"&&nodes.has(cmd.node)){
+        if(cmd.requireClear===true&&planRoute(role,cmd.node,true)===null)return false;
+        seated.after={role,action:{type:"move",node:cmd.node,requireClear:cmd.requireClear===true}};
+      }
       else if(cmd.type==="follow"&&role==="companion")seated.after={role,action:{type:"follow"}};
       else if(cmd.type==="wait")seated.after=null;
       else if(cmd.type==="run"||cmd.type==="walk"){actors[role].speed=cmd.type==="run"?3.1:1.65;return true;}

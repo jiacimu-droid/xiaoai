@@ -455,6 +455,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       }
       const leaves=(drive&&Math.hypot(cmd.x,cmd.z)>=.01)||(cmd.type==="move"&&routeNodes.has(cmd.node))||
         (role==="companion"&&cmd.type==="follow");
+      // Don't start putting down real cups for a destination that the
+      // avatars cannot reach after standing. A valid route is still rechecked on departure.
+      if(leaves&&cmd.type==='move'&&cmd.requireClear===true&&view.status().teaCupBusy&&
+        world.routeMeters(role,cmd.node)===null)return false;
       if(leaves&&view.returnTeaCups()){
         afterCup={move:{role,cmd:{...cmd}}};return true;
       }

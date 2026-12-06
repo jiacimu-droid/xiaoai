@@ -6,6 +6,7 @@ import {SHOP,inShop} from './corner-shop.mjs';
 import {RECORD,inRecordShop} from './record-shop.mjs';
 import {MALL,MALL_NAME,inMall} from './mall.mjs';
 import {HOME} from './home-room.mjs';
+import {RIVER_BENCH} from './river-bench.mjs';
 import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
 
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -24,6 +25,7 @@ const indoorStops=new Map([
   [SHOP.points.till.id,'食品店 · 收银台','穿过门口和货架，走到实物收银台。'],
  ]],
 ]);
+const bench=RIVER_BENCH.ready.player.id;
 const streetStops=[
  [MAP_HOME,'家 · 河畔小屋','你们在这条街的家。可以歇脚、点灯，把买到的东西摆上书桌。'],
  [MAP_BEDROOM,'家 · 卧室','沿河进小屋，再穿过客厅走到自己的床边。到后点「躺下休息」就能躺下。'],
@@ -33,6 +35,7 @@ const streetStops=[
  ['n7','老街中央','两盏街灯之间的主街，小花常在这一带看橱窗。'],
  ['n12','旧鸟居','老街东端的鸟居，可以在这里把首段故事收入纪念册。'],
  ['tea_street','西边茶间','木门后有茶桌和相框。可以坐下，和同伴喝杯热茶。'],
+ [bench,'河畔长椅','沿河走到长椅旁，可和同伴坐下休息或拍照。'],
  ['river_view','河畔步道','沿河往前走，尽头是能看水的观景台。'],
  [MALL.lobby.id,MALL_NAME,'穿过河畔的玻璃门厅，里面有衣饰、珠宝和家居三个柜台。'],
  [RECORD.points.foyer.id,'河畔唱片铺','沿河步行到店门，从门口走进去。'],
@@ -58,7 +61,7 @@ export function atlasPlaces(layout,residents=[]){
  });
  return [...stops,...destinations.map(d=>[d.id,d.label.trim(),'沿街步行到这个地点。']),
   ...residents.map(r=>[r.meet.id,r.name,'通常能在'+r.area+'遇见这位街坊。',true])]
-  .filter(([id])=>nodes.has(id)&&(id!==MAP_BEDROOM||layout.bedroom)&&!seen.has(id)&&seen.add(id))
+  .filter(([id])=>nodes.has(id)&&(id!==MAP_BEDROOM||layout.bedroom)&&(id!==bench||layout.riverBenchSeats?.player?.ready===bench)&&!seen.has(id)&&seen.add(id))
   .map(([id,name,description,resident=false,indoorParent])=>({id,name,description,resident,point:nodes.get(id),...(indoorParent?{indoorParent}:{})}));
 }
 const indoorTips=new Map([
@@ -90,7 +93,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  const go=doc.getElementById('atlasGo'),ctx=canvas.getContext('2d');
  const byNode=new Map(layout.nodes.map(n=>[n.id,n]));
  const roads=layout.edges.map(([a,b])=>[byNode.get(a),byNode.get(b)]);
- const keySpots=new Set([MAP_HOME,MAP_BEDROOM,HOME_LOUNGE.points.rug.id,'n7','n12','river_view',MALL.lobby.id,RECORD.points.foyer.id,SHOP.points.inside.id,'metro_mouth','arcade_entry','south_rear_court',EAST_AVENUE.id]);
+ const keySpots=new Set([MAP_HOME,MAP_BEDROOM,HOME_LOUNGE.points.rug.id,'n7','n12','river_view',bench,MALL.lobby.id,RECORD.points.foyer.id,SHOP.points.inside.id,'metro_mouth','arcade_entry','south_rear_court',EAST_AVENUE.id]);
  const bounds=layout.nodes.reduce((b,n)=>({
   west:Math.min(b.west,n.x),east:Math.max(b.east,n.x),south:Math.min(b.south,n.z),north:Math.max(b.north,n.z),
  }),{west:Infinity,east:-Infinity,south:Infinity,north:-Infinity});
@@ -198,7 +201,10 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
   preview=runtime.routePreview('player',place.id);
   const meters=preview?.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-preview[i].x,p.y-preview[i].y,p.z-preview[i].z),0);
   name.textContent=place.name;description.textContent=place.description;
-  distance.textContent=meters===undefined?'当前位置暂时走不通':meters<.4?'你就在这里':'步行约 '+Math.ceil(meters)+' 米';
+  const seat=runtime.status().teaSeat;
+  const seated=seat&&seat.kind!=='idle';
+  distance.textContent=meters===undefined?'当前位置暂时走不通':meters<.4?'你就在这里':
+   (seated?'起身后步行约 ':'步行约 ')+Math.ceil(meters)+' 米';
   go.disabled=meters===undefined||meters<.4;
   for(const [item,button] of [...points,...tabs])button.setAttribute('aria-pressed',String(item===place));
   if(zoom>1)center=place.point;

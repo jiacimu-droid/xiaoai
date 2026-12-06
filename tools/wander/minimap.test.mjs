@@ -4,6 +4,7 @@ import {MAP_BEDROOM,mapPoint,miniMapLocation,mountMiniMap,residentMapDots,RESIDE
 import {atlasPlaces} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM} from './home-bedroom.mjs';
+import {RIVER_BENCH} from './river-bench.mjs';
 
 test('minimap follows only the active remaining route and reopens its destination',()=>{
  const calls=[],traces=[],opened=[];
@@ -79,4 +80,16 @@ test('loaded residents move on the map without following unloaded positions or r
  assert.equal(called,2);assert.equal(pathCalls,1);
  map.refresh(player,'b',[]);assert.equal(paints.length,0);
  assert.equal(pathCalls,1);
+});
+
+
+test('a seated player at the riverside bench is not labelled as being by the mall',()=>{
+ const bench=RIVER_BENCH.ready.player;
+ const home=HOME.points.player;
+ const layout={nodes:[home,bench]};
+ assert(!atlasPlaces(layout).some(p=>p.id===bench.id));
+ const places=atlasPlaces({...layout,riverBenchSeats:{player:{ready:bench.id}}});
+ const loc=miniMapLocation(RIVER_BENCH.focus.player,places);
+ assert.equal(loc.place.id,bench.id);
+ assert.equal(loc.name,'河畔长椅');
 });

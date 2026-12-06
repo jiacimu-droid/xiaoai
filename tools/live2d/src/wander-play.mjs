@@ -1496,7 +1496,7 @@ if(config)try{
    if(runtime.routeBlockedSeconds('player')>6.2){
     stopGuidance();roleNotice('前往'+place.name+'的路上遇到阻挡，已停下。');
    }
-  }else if(player.target===null&&Math.hypot(player.x-point.x,player.z-point.z)<.38){
+  }else if(!player.moving&&player.target===null&&player.node===place.id&&Math.hypot(player.x-point.x,player.z-point.z)<.38){
    if(place.id===MALL.lobby.id){
     const toward=Math.PI/2,turn=Math.atan2(Math.sin(toward-cameraYaw),Math.cos(toward-cameraYaw));
     cameraYaw=toward;runtime.orbit(turn,0);
