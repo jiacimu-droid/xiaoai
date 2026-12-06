@@ -48,7 +48,7 @@ const groups=[
 ];
 const symbols={故事:'灯',打工:'信',散步:'径',小活动:'星'};
 const pageSize=7;
-const firstTime='还没玩过';
+const firstTime='还没玩过',nearby='附近',nearLimit=70;
 
 export function boardActivities(state){
  const items=[];
@@ -62,6 +62,8 @@ export function boardActivities(state){
  }
  if(state.jobs)items.push({route:'jobs',group:'打工',title:'街坊委托',hint:'找街坊接一件差事，送到指定的人手里就能拿到零钱。',go:'jobs',button:'看委托'});
  if(state.mall)items.push({route:'mall',group:'散步',title:'雾汀百货',hint:'进河畔的玻璃门，看看衣饰、饰品和家居。',go:'mall',button:'前往百货'});
+ if(state.chapter!==4&&state.home)items.push({route:'homeVisit',group:'散步',title:'河畔小屋',
+  hint:'不必先做故事，沿河进屋，可以去卧室休息。',go:'homeVisit',button:'看回家的路线'});
  for(const item of activityChoices(state)){
   const key=outings.find(row=>row[0]===item.route)[4];
   const group=groups.find(([,keys])=>keys.has(key));
@@ -90,6 +92,13 @@ export function rankFirstOutings(items,distanceFor){
   // An unknown distance must never sort as zero. Stable sort preserves
   // editorial order for ties and non-measurable actions.
   .sort((a,b)=>(a.walkMeters??Number.MAX_VALUE)-(b.walkMeters??Number.MAX_VALUE));
+}
+
+export function rankNearbyOutings(items,distanceFor){
+ return items
+  .map(item=>({...item,walkMeters:measuredDistance(item,distanceFor)}))
+  .filter(item=>item.walkMeters!==null&&item.walkMeters<=nearLimit)
+  .sort((a,b)=>a.walkMeters-b.walkMeters);
 }
 
 export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>null}){
@@ -121,7 +130,8 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
  // can run below the fold on short landscape phone displays.
  const go=button('',detail,()=>{
   if(!chosen?.go)return;
-  const fresh=visibleActivities(boardActivities(read()),active).find(item=>item.route===chosen.route);
+  const all=boardActivities(read());
+  const fresh=(active===nearby?rankNearbyOutings(all,distanceFor):visibleActivities(all,active)).find(item=>item.route===chosen.route);
   if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId){render();return;}
   const id=fresh.go;
   dialog.close();
@@ -134,7 +144,7 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
  const pageStatus=make('small',null,steps);pageStatus.setAttribute('aria-live','polite');
  const next=button('下一组',steps,()=>{page++;render();});
  let active='全部',chosen=null,visible=[],page=0,yaw=0,tilt=.70,frame=0,filterPicked=false;
- const filters=['全部',firstTime,...groups.map(([label])=>label)].map(label=>[label,button(label,tabs,()=>{
+ const filters=['全部',nearby,firstTime,...groups.map(([label])=>label)].map(label=>[label,button(label,tabs,()=>{
   filterPicked=true;active=label;page=0;chosen=null;render();
  })]);
  const ctx=canvas.getContext('2d');
@@ -182,8 +192,9 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
   chosen=item;
   for(const entry of visible)entry.node.setAttribute('aria-pressed',String(entry.item===item));
   category.hidden=!item;category.textContent=item?.group??'';
-  name.textContent=item?.title??(active===firstTime?'暂时没有新的活动':'这一类活动还没开放');
-  hint.textContent=item?.hint??(active===firstTime?'去「全部」看看还能重玩什么，或查看尚未解锁的路线。':'可以先选其他活动，或沿街继续探索。');
+  name.textContent=item?.title??(active===nearby?'附近暂无可走到的活动':active===firstTime?'暂时没有新的活动':'这一类活动还没开放');
+  hint.textContent=item?.hint??(active===nearby?'只列沿路约 70 米内、目前能到的地点。去「全部」看看更远的活动。':
+   active===firstTime?'去「全部」看看还能重玩什么，或查看尚未解锁的路线。':'可以先选其他活动，或沿街继续探索。');
   status.hidden=!item?.status;status.textContent=item?.status??'';
   reward.hidden=!item?.reward;reward.textContent=item?.reward??'';
   go.hidden=!item?.go;go.textContent=item?.button??'';
@@ -195,7 +206,7 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
  function render(state=read()){
   const all=boardActivities(state);
   if(state.chapter!==4&&active===firstTime){active='全部';page=0;}
-  const items=active===firstTime?rankFirstOutings(all,distanceFor):visibleActivities(all,active);
+  const items=active===nearby?rankNearbyOutings(all,distanceFor):active===firstTime?rankFirstOutings(all,distanceFor):visibleActivities(all,active);
   const maxPage=Math.max(0,Math.ceil(items.length/pageSize)-1);
   page=Math.max(0,Math.min(page,maxPage));
   const segment=items.slice(page*pageSize,(page+1)*pageSize);

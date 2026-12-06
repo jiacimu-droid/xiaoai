@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {activityChoices,boardActivities,mountActivityBoard,rankFirstOutings,visibleActivities} from './activity-board.mjs';
+import {activityChoices,boardActivities,mountActivityBoard,rankFirstOutings,rankNearbyOutings,visibleActivities} from './activity-board.mjs';
 const routes=['photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute'];
 const available=Object.fromEntries(routes.map(r=>[r,true]));
 const lookup=(choices,route)=>choices.find(c=>c.route===route);
@@ -90,9 +90,10 @@ test('board suggests a first outing, honours a chosen tab, and rejects stale lau
  globalThis.ResizeObserver=class { observe(){} };
  globalThis.requestAnimationFrame=()=>1;
  let state={ready:true,main:true,jobs:true,chapter:1,available};
+ let nearMeters=null;
  const launched=[],jobTarget={id:'battery',title:'送一块备用电池',name:'西门',area:'雾汀百货',pay:28,node:'mall-resident'};
  const doc={body:new Node('body'),createElement:tag=>new Node(tag)};
- const board=mountActivityBoard(doc,{menu:new Node('button'),read:()=>state,pickMain:()=>launched.push('main'),goTo:(id,job)=>launched.push(job?[id,job]:id),distanceFor:(id,node)=>id==='jobRecipient'&&node==='mall-resident'?23.7:null});
+ const board=mountActivityBoard(doc,{menu:new Node('button'),read:()=>state,pickMain:()=>launched.push('main'),goTo:(id,job)=>launched.push(job?[id,job]:id),distanceFor:(id,node)=>id==='jobRecipient'&&node==='mall-resident'?23.7:id==='homeVisit'?nearMeters:null});
  const find=match=>board.dialog.nodes().find(match);
  const tab=text=>find(n=>n.tag==='button'&&n.textContent===text);
  try{
@@ -100,6 +101,18 @@ test('board suggests a first outing, honours a chosen tab, and rejects stale lau
   assert.equal(tab('还没玩过').hidden,true);
   tab('查看当前步骤').onclick();
   assert.deepEqual(launched,['main']);
+  const nearbyBoard=mountActivityBoard(doc,{menu:new Node('button'),read:()=>({...state,home:true}),pickMain(){},
+   goTo:id=>launched.push(id),distanceFor:id=>id==='homeVisit'?nearMeters:null});
+  nearMeters=12;
+  nearbyBoard.open();
+  const nearTab=nearbyBoard.dialog.nodes().find(n=>n.tag==='button'&&n.textContent==='附近');nearTab.onclick();
+  assert.equal(nearbyBoard.dialog.nodes().find(n=>n.id==='activityName').textContent,'河畔小屋');
+  nearMeters=null;
+  nearbyBoard.dialog.nodes().find(n=>n.textContent==='看回家的路线').onclick();
+  assert.deepEqual(launched,['main'],'route becoming unreachable does not start a move');
+  assert.equal(nearbyBoard.dialog.open,true);
+  assert.equal(nearbyBoard.dialog.nodes().find(n=>n.id==='activityName').textContent,'附近暂无可走到的活动');
+  nearbyBoard.dialog.close();
   state={ready:true,chapter:4,available:{photoRoute:true,arcadeRoute:true}};
   board.open();
   assert.equal(tab('还没玩过').attrs['aria-pressed'],'true');
@@ -137,4 +150,13 @@ test('board suggests a first outing, honours a chosen tab, and rejects stale lau
   if(previous===undefined)delete globalThis.ResizeObserver;else globalThis.ResizeObserver=previous;
   if(previousFrame===undefined)delete globalThis.requestAnimationFrame;else globalThis.requestAnimationFrame=previousFrame;
  }
+});
+
+test('nearby admits a revisitable location, requires a direct route, and uses the walked distance',()=>{
+ const items=boardActivities({chapter:4,mall:true,available:{...available,recordShopRoute:true},earned:{photo:true}});
+ const measured={mall:52,photoRoute:4,teaRoute:null,metroRoute:71,eastRoute:29,stopRoute:8,mailRoute:0,recordShopRoute:14,arcadeRoute:3};
+ assert.deepEqual(rankNearbyOutings(items,id=>measured[id]).map(i=>i.route),
+  ['mailRoute','photoRoute','stopRoute','recordShopRoute','eastRoute','mall']);
+ const early=boardActivities({chapter:0,main:true,home:true,mall:true});
+ assert.deepEqual(rankNearbyOutings(early,id=>({homeVisit:3,mall:15})[id]).map(i=>i.route),['homeVisit','mall']);
 });
