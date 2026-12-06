@@ -670,6 +670,7 @@ if(config)try{
    else if(select.options.length===1)roleNotice('还没有可供选择的应用角色。');
   }).catch(e=>roleNotice(e.message));
   select.onchange=()=>{
+   portraitEpoch++;
    try{localStorage.setItem(bodyKey,select.value);}catch{}
 
    invalidateCompanion();seatManual=false;eastFallback=false;if(runtime.status().teaSeat.kind!=='idle')runtime.leaveTeaSeats();teaManualFallback=false;speech.hidden=true;speech.textContent='';
@@ -1081,24 +1082,28 @@ if(config)try{
  showRiverPhoto.onclick=()=>showBook('river-photo');
  showSofaPhoto.onclick=()=>showBook('sofa-photo');
  const portraitLabel=site=>site==='sofa'?'拍一张客厅合影':'拍一张河畔合影';
- function currentSeatedPortrait(){
-  if(document.hidden||document.querySelector('dialog[open]'))return null;
+ function seatedPortrait(){
+  if(document.hidden)return null;
   const snapshot=runtime.snapshot(),status=runtime.status(),site=status.teaSeat?.site;
   const frame=site==='sofa'?sofaPortraitFrame(snapshot,status,config.layout):riverPortraitFrame(snapshot,status);
   return frame?{site,frame}:null;
  }
- riverShutter.onclick=async()=>{
+ function currentSeatedPortrait(){
+  return document.querySelector('dialog[open]')?null:seatedPortrait();
+ }
+ async function captureSeatedPortrait({role=null,expectedSite=null}={}){
+  const valid=()=>!role||select.value===role;
   const requested=currentSeatedPortrait();
-  if(portraitBusy||shooting||!requested)return;
+  if(portraitBusy||shooting||!requested||!valid()||expectedSite&&requested.site!==expectedSite)return;
   const {site}=requested,turn=portraitEpoch;
   portraitBusy=true;riverShutter.disabled=true;
   riverShutter.textContent='正在拍摄…';
   try{
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    const capture=currentSeatedPortrait();
-   if(turn!==portraitEpoch||capture?.site!==site)return;
+   if(turn!==portraitEpoch||!valid()||capture?.site!==site)return;
    const photo=await runtime.takePhoto(capture.frame);
-   if(turn!==portraitEpoch||currentSeatedPortrait()?.site!==site)return;
+   if(turn!==portraitEpoch||!valid()||currentSeatedPortrait()?.site!==site)return;
    const entry=photoRecord(photo?.url);
    if(!entry)throw new Error('没有生成合影');
    if(site==='sofa'){
@@ -1116,7 +1121,8 @@ if(config)try{
   }finally{
    portraitBusy=false;riverShutter.disabled=false;riverShutter.textContent=portraitLabel(site);
   }
- };
+ }
+ riverShutter.onclick=()=>{void captureSeatedPortrait();};
 
  showStory.onclick=()=>showBook('story');
  showStop.onclick=()=>showBook('stop');
@@ -1579,9 +1585,13 @@ if(config)try{
   const role=select.value;
   if(!conversations||!canTalkToPartner(role)||arrival?.role&&arrival.role!==role)return false;
   showRoutes(false);
+  const site=seatedPortrait()?.site;
   const opened=conversations.open({speaker:'companion',role,name:select.selectedOptions[0].textContent,
    arrival,current:()=>canTalkToPartner(role),onClose:()=>runtime.setCompanionConversation(false),
-   localAction:tea?{label:'邀同伴坐一会儿',
+   localAction:site?{label:portraitLabel(site),
+    available:()=>select.value===role&&!portraitBusy&&!shooting&&seatedPortrait()?.site===site,
+    run:()=>{void captureSeatedPortrait({role,expectedSite:site});}
+   }:tea?{label:'邀同伴坐一会儿',
     available:()=>select.value===role&&!seatManual&&!awaiting&&!seatTravel&&!!seatOfferHere(),
     run:()=>{if(select.value===role)void requestSeat();}
    }:null,choices:()=>{
