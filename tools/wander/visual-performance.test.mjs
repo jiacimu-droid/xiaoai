@@ -6,6 +6,7 @@ import {batchStreetMeshes} from './street-batches.mjs';
 import {surveyedContact,streetAsphaltPads} from './live-contact.mjs';
 import {createStreetSky} from './street-sky.mjs';
 import {lightStudy} from './lighting.mjs';
+import {createWalkSurface} from './world-core.mjs';
 
 function fixture(){
  const scene=new T.Scene(),root=new T.Group();scene.add(root);root.position.set(1,0,1);
@@ -102,4 +103,25 @@ test('the original shop pane lights its own texture after dusk without new geome
  d.setLight(31);assert(mesh.material.emissiveIntensity>dusk&&shopWindowGlow(31)===mesh.material.emissiveIntensity);
  let released=0;texture.addEventListener('dispose',()=>released++);
  d.dispose();assert.equal(mesh.material,m);assert.equal(released,0);
+});
+
+test('indexed street clearance keeps boundaries, negative cells, large terrain and blocked shortcuts identical',()=>{
+ const road=[-16,24,-9,9],large=[100,10_000,100,10_000];
+ const wall=[-8,0,-1,1],wideWall=[150,9800,150,9800];
+ const places=Array.from({length:12},(_,i)=>[32+i*24,38+i*24,-6,4]);
+ const barriers=places.map(([a,b])=>[a+2,b-2,-2,1]);
+ const walkable=[road,large,...places],obstacles=[wall,wideWall,...barriers];
+ const permitted=(x,z)=>!(x>3&&x<4&&z>0);
+ const allowed=(x,z)=>permitted(x,z)&&walkable.some(([a,b,c,d])=>x>=a+.26&&x<=b-.26&&z>=c+.26&&z<=d-.26)&&
+  !obstacles.some(([a,b,c,d])=>x>a-.26&&x<b+.26&&z>c-.26&&z<d+.26);
+ const surface=createWalkSurface({walkable,obstacles},permitted);
+ const xs=[-24,-16+.26,-16+.26-1e-8,-8-.26,-8-.26+1e-8,-8,0,.26,.26-1e-8,3.5,8,16,24-.26,32,35,120,200,9980];
+ const zs=[-9+.26,-9+.26-1e-8,-8,-1.26,-1.26+1e-8,0,1.26-1e-8,1.26,8,120,200,9980];
+ for(const x of xs)for(const z of zs)assert.equal(surface.allowed(x,z),allowed(x,z),`${x},${z}`);
+ assert(surface.clearLine({x:-10,z:2},{x:2,z:2}));
+ assert(!surface.clearLine({x:-10,z:0},{x:2,z:0}));
+ const sampled={x:64,z:64,step:.25,width:2,depth:2,cm:[14,14,14,14]};
+ const survey={walkable,obstacles,sampled};
+ assert(createWalkSurface(survey).allowed(64.1,64.1),'surveyed ground still works outside every rectangle');
+ assert(!createWalkSurface({...survey,obstacles:[...obstacles,[64,64.25,64,64.25]]}).allowed(64.1,64.1));
 });

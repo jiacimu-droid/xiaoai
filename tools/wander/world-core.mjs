@@ -1,11 +1,48 @@
 import {matchesSouthSurvey, southSolid, southRouteClear, southLaneId, southLaneOriginal, southLaneClear, sameSouthPoint} from './south-solid.mjs';
 import {createPairMotion,createLedPairMotion,createHandAlignment,localHandLane,localHandStartMatches} from './pair-motion.mjs';
 import {readTeaSeats,atSeatReady,teaSeatPose} from './tea-seat-motion.mjs';
+// Index the actual clearance rectangles once per surface. Cells only reject
+// out-of-range candidates; the exact open/closed edges still decide collision.
+function indexClearance(rectangles, inset, inclusive){
+ const cells=new Map(),wide=[],size=8;
+ const contains=({left,right,bottom,top},x,z)=>inclusive
+  ?x>=left&&x<=right&&z>=bottom&&z<=top
+  :x>left&&x<right&&z>bottom&&z<top;
+ const overlaps=(items,x,z)=>{
+  for(const r of items)if(contains(r,x,z))return true;
+  return false;
+ };
+ const linear=rectangles.length<=8;
+ for(const [a,b,c,d] of rectangles){
+  const r={left:a+inset,right:b-inset,bottom:c+inset,top:d-inset};
+  if(r.left>r.right||r.bottom>r.top)continue;
+  const x0=Math.floor(r.left/size),x1=Math.floor(r.right/size);
+  const z0=Math.floor(r.bottom/size),z1=Math.floor(r.top/size);
+  // Huge or unsafe coordinates never expand a pack into unbounded cells.
+  if(linear||![x0,x1,z0,z1].every(Number.isSafeInteger)||(x1-x0+1)*(z1-z0+1)>96){
+   wide.push(r);continue;
+  }
+  for(let x=x0;x<=x1;x++){
+   let row=cells.get(x);
+   if(!row){row=new Map();cells.set(x,row);}
+   for(let z=z0;z<=z1;z++){
+    const bucket=row.get(z);
+    if(bucket)bucket.push(r);else row.set(z,[r]);
+   }
+  }
+ }
+ if(!cells.size)return (x,z)=>overlaps(wide,x,z);
+ return (x,z)=>{
+  const bucket=cells.get(Math.floor(x/size))?.get(Math.floor(z/size));
+  return !!bucket&&overlaps(bucket,x,z)||overlaps(wide,x,z);
+ };
+}
 // Shared collision samples for free movement and local map links.
 export function createWalkSurface(terrain, permitted=()=>true) {
   const rectangles=r=>Array.isArray(r)?r.filter(v=>Array.isArray(v)&&v.length===4&&v.every(Number.isFinite)&&v[0]<v[1]&&v[2]<v[3]):[];
   const walkable=rectangles(terrain?.walkable), obstacles=rectangles(terrain?.obstacles);
   const radius=.26, hasSouthCollision=matchesSouthSurvey(terrain?.southStreetSurvey);
+  const onGround=indexClearance(walkable,radius,true),hitsObstacle=indexClearance(obstacles,-radius,false);
   // A surveyed indoor annex shares the seamless street coordinate system.
   // Four adjacent floor/clearance samples are necessary, never bridge a hole.
   function survey(sample){
@@ -48,19 +85,8 @@ export function createWalkSurface(terrain, permitted=()=>true) {
   }
   function allowed(x,z){
     if(!permitted(x,z)||hasSouthCollision&&southSolid(x,z))return false;
-    if(sampleHeight(x,z)===null){
-      let inside=false;
-      for(let i=0;i<walkable.length;i++){
-        const [a,b,c,d]=walkable[i];
-        if(x>=a+radius&&x<=b-radius&&z>=c+radius&&z<=d-radius){inside=true;break;}
-      }
-      if(!inside)return false;
-    }
-    for(let i=0;i<obstacles.length;i++){
-      const [a,b,c,d]=obstacles[i];
-      if(x>a-radius&&x<b+radius&&z>c-radius&&z<d+radius)return false;
-    }
-    return true;
+    if(hitsObstacle(x,z))return false;
+    return onGround(x,z)||sampleHeight(x,z)!==null;
   }
   function clearLine(a,b){
     const steps=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.10));
