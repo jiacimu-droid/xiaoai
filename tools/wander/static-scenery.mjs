@@ -43,13 +43,42 @@ export function lockSceneryMatrices(root){
 export function lockPackScenery(id,url,gltf){
  if(typeof id!=='string'||!Object.hasOwn(fixedMaps,id)||url!=='models/'+fixedMaps[id]+'.glb'||
     !Array.isArray(gltf?.animations)||gltf.animations.length)return 0;
- return lockSceneryMatrices(gltf.scene);
+ const n=lockSceneryMatrices(gltf.scene);
+ if(n&&cullable.has(id))skipStaticMatrixWalk(gltf.scene);
+ return n;
 }
 
 
 // Only the outdoor batches with no runtime child insertion belong here.
 const cullable=new Set(['west','center','east','new_street_surface','new_street_facades',
  'new_street_vista','next_street_join','next_street_details','next_street_backdrop']);
+
+// Only for immutable outdoor trees. Three still ordinarily walks their
+// entire hierarchy even with both auto-update flags disabled. The matrices
+// are already frozen by lockSceneryMatrices. If anything ever attaches or
+// detaches inside, restore ordinary propagation before the next draw.
+function skipStaticMatrixWalk(root){
+ const scene=root.parent, inherited=root.updateMatrixWorld;
+ const old=Object.getOwnPropertyDescriptor(root,'updateMatrixWorld'),nodes=[];
+ function restore(){
+  if(old)Object.defineProperty(root,'updateMatrixWorld',old);
+  else delete root.updateMatrixWorld;
+  for(const n of nodes){
+   n.removeEventListener('childadded',restore);
+   n.removeEventListener('childremoved',restore);
+  }
+  root.removeEventListener('removed',restore);
+  nodes.length=0;
+ }
+ root.traverse(n=>{
+  nodes.push(n);n.addEventListener('childadded',restore);n.addEventListener('childremoved',restore);
+ });
+ root.addEventListener('removed',restore);
+ root.updateMatrixWorld=function(force){
+  if(this.parent===scene&&!this.matrixWorldAutoUpdate&&!this.matrixAutoUpdate&&!this.matrixWorldNeedsUpdate)return;
+  restore();inherited.call(this,force);
+ };
+}
 
 export function staticChunkBounds(T,id,root){
  if(!cullable.has(id)||!root||root.matrixWorldAutoUpdate!==false)return null;

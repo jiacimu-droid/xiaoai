@@ -61,3 +61,32 @@ test('whole out-of-frame street is skipped only during draw and stops skipping a
  root.visible=false;camera.lookAt(-15,3,0);
  api.hide(camera,[live]);api.restore();assert.equal(root.visible,false);
 });
+
+test('immutable outdoor world matrices skip traversal until a child is added or the root moves',()=>{
+ const {scene,root,child,mesh}=fixture();
+ scene.updateMatrixWorld(true);
+ const expected=mesh.matrixWorld.clone();
+ let visits=0;
+ const raw=mesh.updateMatrixWorld;
+ mesh.updateMatrixWorld=function(force){visits++;return raw.call(this,force);};
+ assert.equal(lockPackScenery('west','models/district_west.glb',{scene:root,animations:[]}),3);
+ for(let i=0;i<50;i++)scene.updateMatrixWorld(true);
+ assert.equal(visits,0);
+ assert(mesh.matrixWorld.equals(expected));
+ const added=new T.Object3D();added.position.set(2,3,.5);child.add(added);
+ scene.updateMatrixWorld(true);
+ assert.equal(visits,1);
+ assert(added.matrixWorld.equals(new T.Matrix4().multiplyMatrices(child.matrixWorld,added.matrix)));
+ const x=fixture();
+ lockPackScenery('west','models/district_west.glb',{scene:x.root,animations:[]});
+ x.scene.remove(x.root);x.scene.add(x.root);
+ assert.equal(Object.hasOwn(x.root,'updateMatrixWorld'),false);
+});
+
+test('fixed indoor room keeps ordinary traversal for local interactions',()=>{
+ const {scene,root,child}=fixture();
+ assert.equal(lockPackScenery('metro_hall','models/metro-hall.glb',{scene:root,animations:[]}),3);
+ let visits=0;const raw=child.updateMatrixWorld;
+ child.updateMatrixWorld=function(force){visits++;return raw.call(this,force);};
+ scene.updateMatrixWorld(true);assert.equal(visits,1);
+});
