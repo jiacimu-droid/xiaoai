@@ -20,6 +20,7 @@ export function readEconomy(storage){
  if(d?.version!==1||!count(d.coins)||!count(d.deliveries)||(d.job!==null&&!known(JOBS,d.job))||
     !Array.isArray(d.owned)||d.owned.some(id=>!known(MALL_GOODS,id))||
     new Set(d.owned).size!==d.owned.length||(d.display!==null&&!d.owned.includes(d.display))||
+    (Object.hasOwn(d,'lanternOff')&&(d.lanternOff!==true||!d.owned.includes('lantern')))||
     (Object.hasOwn(d,'displayRight')&&(!d.owned.includes(d.displayRight)||d.displayRight===d.display)))
   throw new Error('街坊账本暂时无法读取。');
  return d;
@@ -27,6 +28,8 @@ export function readEconomy(storage){
 export function economyAction(storage,{action,id,person,player,mallReady,homeReady,slot='left'}){
  const state=readEconomy(storage);
  const job=known(JOBS,id)?JOBS[id]:null,good=known(MALL_GOODS,id)?MALL_GOODS[id]:null;
+ const desk=()=>homeReady&&inHome(player)&&!player.moving&&!player.target&&
+  Math.hypot(player.x-HOME.points.lamp.x,player.z-HOME.points.lamp.z)<=.85;
  switch(action){
   case 'accept':
    if(state.job||!job||job.from!==person)return null;
@@ -44,10 +47,13 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    if(!mallReady||!good||mallCounter(player)!==good.department||state.owned.includes(id)||state.coins<good.price)return null;
    state.coins-=good.price;state.owned.push(id);
    break;
+  case 'lanternPower':
+   if(!desk()||(state.display!=='lantern'&&state.displayRight!=='lantern'))return null;
+   if(state.lanternOff)delete state.lanternOff;
+   else state.lanternOff=true;
+   break;
   case 'display': {
-   if(!homeReady||!inHome(player)||player.moving||player.target||
-      Math.hypot(player.x-HOME.points.lamp.x,player.z-HOME.points.lamp.z)>.85||
-      (id!==null&&!state.owned.includes(id))||(slot!=='left'&&slot!=='right'))return null;
+   if(!desk()||(id!==null&&!state.owned.includes(id))||(slot!=='left'&&slot!=='right'))return null;
    if(slot==='left'){
     if(state.display===id)return null;
     state.display=id;

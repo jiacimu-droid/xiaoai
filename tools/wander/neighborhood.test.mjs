@@ -124,3 +124,27 @@ test('two distinct decorations can be placed or moved without duplicating items 
  }
  assert.ok(Math.abs(slots[0].x-slots[1].x)>.37);
 });
+
+
+test('a placed night lamp has its own saved switch and keeps it when moved or put away',()=>{
+ const storage=saveStore(),record={version:1,coins:4,job:null,deliveries:2,owned:['vase','lantern'],display:'vase'};
+ storage.setItem(ECONOMY_KEY,JSON.stringify(record));
+ const act=(action,more={})=>economyAction(storage,{action,id:'lantern',player:HOME.points.lamp,homeReady:true,...more});
+ assert.equal(act('lanternPower'),null);
+ act('display',{slot:'right'});
+ const previous=storage.getItem(ECONOMY_KEY);
+ assert.equal(act('lanternPower',{player:{...HOME.points.lamp,moving:true}}),null);
+ assert.equal(act('lanternPower',{player:MALL.home}),null);
+ assert.throws(()=>economyAction({...storage,setItem(){throw Error('quota');}},{
+  action:'lanternPower',homeReady:true,player:HOME.points.lamp
+ }),/quota/);
+ assert.equal(storage.getItem(ECONOMY_KEY),previous);
+ assert.deepEqual(act('lanternPower'),{...record,displayRight:'lantern',lanternOff:true});
+ act('display',{slot:'left'});
+ assert.equal(readEconomy(storage).lanternOff,true);
+ act('display',{id:null,slot:'left'});
+ assert.equal(act('lanternPower'),null);
+ act('display',{slot:'right'});
+ assert.equal(readEconomy(storage).lanternOff,true);
+ assert.equal(Object.hasOwn(act('lanternPower'),'lanternOff'),false);
+});

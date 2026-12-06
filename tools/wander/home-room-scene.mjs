@@ -169,6 +169,7 @@ export function buildHomeRoom(T,bedroom=false){
  part(paper,w-.138,y+1.91,h.doorSouth-.35,.015,.223,.37);
  for(let i=0;i<3;i++)part(sage,w-.148,y+1.85+i*.053,h.doorSouth-.35,.008,.018,.28-i*.039);
  const collection=new Map();
+ let nightShade=null,nightLight=null,nightOn=true;
  for(const [id,good] of Object.entries(MALL_GOODS)){
   const stand=new T.Group();stand.name='WanderDeskItem-'+id;stand.visible=false;body.add(stand);collection.set(id,stand);
   const {x,y,z}=h.displaySpots.left,opts={parent:stand};
@@ -190,9 +191,11 @@ export function buildHomeRoom(T,bedroom=false){
    part(glow,x+.027,y+.152,z,.041,.041,.041,{...opts,g:pillow});
   }else if(id==='lantern'){
    part(copper,x,y+.051,z,.20,.062,.20,{...opts,g:cylinder});
-   part(porchPaper,x,y+.148,z,.17,.14,.17,{...opts,g:cylinder});
+   nightShade=mat(0xf3dab0,{emissive:0xffaa52,emissiveIntensity:.68});
+   part(nightShade,x,y+.148,z,.17,.14,.17,{...opts,g:cylinder});
    part(copper,x,y+.23,z,.19,.027,.19,{...opts,g:cylinder});
-   const nightLight=new T.PointLight(0xffbf81,.7,1.5,2);nightLight.position.set(x,y+.18,z);stand.add(nightLight);
+   nightLight=new T.PointLight(0xffbf81,0,1.5,2);nightLight.name='WanderDeskNightLight';
+   nightLight.visible=false;nightLight.position.set(x,y+.18,z);stand.add(nightLight);
   }else{
    part(clay,x,y+.095,z,.16,.16,.15,{...opts,g:pillow});
    part(clay,x,y+.166,z,.075,.06,.075,{...opts,g:cylinder});
@@ -215,6 +218,8 @@ export function buildHomeRoom(T,bedroom=false){
  return {group,wallPhoto,surfaces:{floor:plank,wall:[lime]},set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
   setKeepsake(slots){
    const {left,right}=h.displaySpots;
+   nightOn=slots?.lanternOn!==false;
+   if(nightShade)nightShade.emissiveIntensity=nightOn?.68:.035;
    for(const [key,item] of collection){
     const onRight=key===slots?.right;
     item.visible=onRight||key===slots?.left||key===slots;
@@ -226,6 +231,8 @@ export function buildHomeRoom(T,bedroom=false){
    const p=view.player,near=p.x>-59&&p.x<-29&&p.z>-.6&&p.z<24;
    group.visible=near;const inside=inHome(p,.07);roof.visible=!(inside||bedroom&&inBedroom(p,.03));
    light.visible=near&&inside;light.intensity=light.visible&&lit?4.2:0;
+   if(nightLight){nightLight.visible=near&&inside&&nightOn&&collection.get('lantern').visible;
+    nightLight.intensity=nightLight.visible?1.2:0;}
   },dispose(){wallPhoto.dispose();group.removeFromParent();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
    for(const g of resources)g.dispose();for(const m of mats)m.dispose();},
  };

@@ -27,11 +27,11 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   if(!to)return null;
   return {id:saved.job,title:job.title,name:to.name,area:to.area,pay:job.pay,node:to.meet.id};
  }
- const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null});
+ const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null,lanternOn:record?.lanternOff!==true});
  function apply(action,id,person,slot){
   const status=runtime.status(),{player}=runtime.snapshot();
   const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady});
-  if(next){record=next;if(action==='display')arrange();}
+  if(next){record=next;if(action==='display'||action==='lanternPower')arrange();}
   return next;
  }
  function row(name,detail,label,click){
@@ -124,6 +124,16 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
     main.dataset.shelfItem=id;
     const other=first==='left'?'right':'left';
     button(main.parentElement,(placed?'移到':'摆到')+names[other],()=>put(other,id));
+    if(id==='lantern'&&placed){
+     const power=button(main.parentElement,record.lanternOff?'点亮小夜灯':'熄灭小夜灯',()=>{
+      try{
+       if(!apply('lanternPower','lantern')){error.textContent='请站在书桌旁，先把小夜灯摆出来。';return;}
+       render();
+       list.querySelector('[data-lantern-power]')?.focus();
+      }catch{error.textContent='这次没存住，小夜灯保持原样。';}
+     });
+     power.dataset.lanternPower='';
+    }
    }
   }
  }
