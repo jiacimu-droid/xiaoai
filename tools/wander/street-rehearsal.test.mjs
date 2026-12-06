@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {NEIGHBOR_KEY} from './resident-stories.mjs';
-import {REHEARSAL as R,REHEARSAL_KEY,rehearsalLayout,rehearsalMode,rehearsalReady,readRehearsal,saveRehearsal,createRehearsal} from './street-rehearsal.mjs';
+import {DEBRIEF_KEY,rehearsalDebrief,receiveRehearsalDebrief,REHEARSAL as R,REHEARSAL_KEY,rehearsalLayout,rehearsalMode,rehearsalReady,readRehearsal,saveRehearsal,createRehearsal} from './street-rehearsal.mjs';
 
 const stand=p=>({...p,target:null,moving:false});
 const angle=s=>({player:stand(R[s]),companion:stand(R.partner)});
@@ -54,4 +54,26 @@ test('equipment adds walkable marks only to the reviewed original block, never a
  // A conflicting path through the actual tripod center cannot be patched over.
  through.layout.nodes.push({id:'y',x:4.7,y:.14,z:0});through.layout.edges.push(['y','x']);
  assert.equal(rehearsalLayout(through),through);assert(rehearsalReady(angle('right'),'right'));
+});
+
+
+test('Xiaohua can only acknowledge the saved same-plan rehearsal; recalling never saves a second handoff',()=>{
+ const data=new Map(),store={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ data.set(NEIGHBOR_KEY,note('wait'));
+ assert.equal(receiveRehearsalDebrief(store),null);
+ assert.equal(data.has(DEBRIEF_KEY),false);
+ saveRehearsal(store,{id:4,side:'right',mode:'wait'},angle('right'),true);
+ assert.equal(rehearsalDebrief(store).reported,false);
+ assert.throws(()=>receiveRehearsalDebrief({...store,setItem(){throw Error('quota');}}),/quota/);
+ assert.equal(rehearsalDebrief(store).reported,false);
+ const receipt=receiveRehearsalDebrief(store);
+ assert(receipt.reported);assert.match(receipt.line,/没同意公开/);
+ assert.deepEqual(rehearsalDebrief(store),receipt);
+ assert.equal(receiveRehearsalDebrief(store),null);
+ data.set(NEIGHBOR_KEY,note('lit'));
+ assert.equal(rehearsalDebrief(store),null);
+ saveRehearsal(store,{id:5,side:'right',mode:'lit'},angle('right'),true);
+ assert.equal(rehearsalDebrief(store).reported,false);
+ assert.match(receiveRehearsalDebrief(store).line,/服装调整/);
+ assert.deepEqual(readRehearsal(data.get(REHEARSAL_KEY)),{version:1,mask:3,last:'lit'});
 });

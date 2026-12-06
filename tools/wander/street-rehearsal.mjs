@@ -29,6 +29,26 @@ export function readRehearsal(raw){
 export function rehearsalMode(storage){
  try{const v=readNeighbors(storage.getItem(NEIGHBOR_KEY)).ending;return bit(v)?v:null;}catch{return null;}
 }
+export const DEBRIEF_KEY='wander-street-rehearsal-debrief-v1';
+const debriefLines=Object.freeze({
+ lit:'那就按你们试过的：A 留街景，B 看袖口和鞋。我的名字写在「服装调整」下面，不用加到出镜名单。今天先记到这里。',
+ wait:'A、B 都走过了，那我把试排意见夹进筹备本。只供筹备会看，叶言没同意公开。剪成片那天，再把那一段拿给他本人看。',
+});
+export function rehearsalDebrief(storage){
+ try{
+  const mode=rehearsalMode(storage);
+  const saved=readRehearsal(storage.getItem(REHEARSAL_KEY));
+  if(!mode||!saved||!(saved.mask&bit(mode)))return null;
+  return {mode,line:debriefLines[mode],reported:storage.getItem(DEBRIEF_KEY)===mode};
+ }catch{return null;}
+}
+export function receiveRehearsalDebrief(storage){
+ const result=rehearsalDebrief(storage);
+ if(!result||result.reported)return null;
+ storage.setItem(DEBRIEF_KEY,result.mode);
+ return {...result,reported:true};
+}
+
 const at=(a,p)=>!!a&&a.target===null&&!a.moving&&Math.hypot(a.x-p.x,a.z-p.z)<.47&&Math.abs(a.y-p.y)<.20;
 export const atRehearsal=(v,side)=>at(v?.player,side==='right'?REHEARSAL.right:REHEARSAL.left);
 export const atRehearsalPartner=v=>at(v?.companion,REHEARSAL.partner);
