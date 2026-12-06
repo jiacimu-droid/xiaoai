@@ -1580,7 +1580,11 @@ if(config)try{
   if(!conversations||!canTalkToPartner(role)||arrival?.role&&arrival.role!==role)return false;
   showRoutes(false);
   const opened=conversations.open({speaker:'companion',role,name:select.selectedOptions[0].textContent,
-   arrival,current:()=>canTalkToPartner(role),onClose:()=>runtime.setCompanionConversation(false),choices:()=>{
+   arrival,current:()=>canTalkToPartner(role),onClose:()=>runtime.setCompanionConversation(false),
+   localAction:tea?{label:'邀同伴坐一会儿',
+    available:()=>select.value===role&&!seatManual&&!awaiting&&!seatTravel&&!!seatOfferHere(),
+    run:()=>{if(select.value===role)void requestSeat();}
+   }:null,choices:()=>{
     const status=runtime.status(),{companion}=runtime.snapshot();
     return canRoam(status)&&!awaiting&&!companion.moving&&!companion.target
      ?roamOptions(roamPlaces,runtime.routeMeters).filter(choice=>choice.id!=='wait'):[];

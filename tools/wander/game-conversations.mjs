@@ -82,8 +82,23 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   audioStatus.hidden=!status;audioStatus.textContent=status;
  });
  const stay=button('稍等',dialoguePanel);stay.id='gameChatStay';stay.hidden=true;
+ const localButton=button('',dialoguePanel);localButton.id='gameChatLocalAction';localButton.hidden=true;
+ // This is a user's local scene action, never an action requested by model output.
+ function refreshLocalAction(turn){
+  const a=turn?.localAction;
+  localButton.hidden=!(a&&turn.speaker==='companion'&&!doc.hidden&&a.available());
+  localButton.disabled=localButton.hidden||turn?.pending||!!input.value.trim();
+  if(!localButton.hidden&&localButton.textContent!==a.label)localButton.textContent=a.label;
+ }
  doc.getElementById('gameChatClose').onclick=()=>{closeChat();compose.focus({preventScroll:true});};
  let openChat=null,modelRequest=0,departure=null,autoSpeak=false,autoPlaying=null;
+ let localActionChecked=0;
+ localButton.onclick=()=>{
+  const turn=openChat,action=turn?.localAction;
+  if(!turn||!action||!chat.open||turn.speaker!=='companion'||doc.hidden||turn.pending||
+     input.value.trim()||!turn.current()||!action.available()){refreshLocalAction(turn);return;}
+  closeChat();action.run();
+ };
  hear.onclick=()=>{
   const turn=openChat;
   if(!turn||turn.speaker!=='companion'||!chat.open||doc.hidden||!turn.current()||turn.pending)return;
@@ -95,11 +110,12 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   status.textContent='先停在这里。';
  }
  stay.onclick=holdDeparture;
- input.addEventListener('input',holdDeparture);
+ input.addEventListener('input',()=>{holdDeparture();refreshLocalAction(openChat);});
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden){holdDeparture();chatVoice.clear();}});
  function closeChat(){
   const turn=openChat;openChat=null;autoPlaying=null;chatVoice.clear();
   holdDeparture();form.hidden=true;compose.setAttribute('aria-expanded','false');
+  localButton.hidden=true;
   if(chat.open)chat.close();
   turn?.onClose?.();
  }
@@ -123,7 +139,8 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    transcript.textContent=words;transcript.scrollTop=companion?transcript.scrollHeight:0;
   }
   transcript.hidden=!words;
-  chat.hidden=!words&&!status.textContent;
+  refreshLocalAction(turn);
+  chat.hidden=!words&&!status.textContent&&localButton.hidden;
   submit.disabled=turn.pending;
  }
  async function models(){
@@ -239,13 +256,13 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   }
  };
  return {
-  open({speaker,person,role,name,persona='',seed=[],scene,current,choices,enact,onClose,arrival}){
+  open({speaker,person,role,name,persona='',seed=[],scene,current,choices,enact,onClose,arrival,localAction}){
    if(chat.open||!current()||doc.hidden||arrival&&(speaker!=='companion'||!arrival.current()))return false;
    stopDrive();
    const key='wander-game-chat-v1:'+speaker+':'+(speaker==='companion'?role:person+(role?':'+role:''));
    const openingLines=seed.flatMap((line,index)=>[
     ...(index>0?[{role:'user',text:line.ask}]:[]),{role:'assistant',text:line.reply}]);
-   openChat={speaker,person,role,name,persona,seed,scene,current,key,openingLines,lines:history(key),pending:false,choices,enact,onClose};
+   openChat={speaker,person,role,name,persona,seed,scene,current,key,openingLines,lines:history(key),pending:false,choices,enact,onClose,localAction};
    chat.toggleAttribute('data-companion-chat',speaker==='companion');
    names.textContent=name;input.value='';status.textContent=arrival?'等'+name+'开口…':'';
    input.placeholder='发给'+name;
@@ -261,7 +278,13 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   },
   close(){if(settings.open)settings.close();closeChat();},
   isTalkingTo:id=>chat.open&&openChat?.person===id,
-  refresh(){if(chat.open&&openChat&&!openChat.current())closeChat();},
+  refresh(){
+   if(!chat.open||!openChat)return;
+   if(!openChat.current()){closeChat();return;}
+   if(openChat.localAction&&performance.now()-localActionChecked>=250){
+    localActionChecked=performance.now();refreshLocalAction(openChat);
+   }
+  },
   get isOpen(){return chat.open||settings.open;},
  };
 }
