@@ -9,7 +9,7 @@ import {mountMiniMap} from '../../wander/minimap.mjs';
 import {atlasPlaces,mountRouteAtlas} from '../../wander/route-atlas.mjs';
 import {mountNeighborhood} from '../../wander/neighborhood-ui.mjs';
 import {riverBenchLayout} from '../../wander/river-bench.mjs';
-import {WEATHER_KEY,readWeather,weatherLabel} from '../../wander/street-weather.mjs';
+import {WEATHER_KEY,readWeather,weatherLabel,nextWeather} from '../../wander/street-weather.mjs';
 import {RIVER_JOG,riverJogLayout,mountRiverJog} from '../../wander/river-jog.mjs';
 import {mountRiverBench} from '../../wander/river-bench-ui.mjs';
 import {southLaneLoop,SOUTH_LANE_WALK} from '../../wander/south-lane-loop.mjs';
@@ -1391,15 +1391,16 @@ if(config)try{
  weatherButton.type='button';weatherButton.id='streetWeather';lightButton.after(weatherButton);
  const paintWeather=()=>{
   weatherButton.textContent='天气：'+weatherLabel(streetWeather);
-  weatherButton.setAttribute('aria-pressed',String(streetWeather==='drizzle'));
+  weatherButton.setAttribute('aria-label','天气：'+weatherLabel(streetWeather)+'，点击切换');
  };
  paintWeather();
  weatherButton.onclick=()=>{
   if(document.hidden||viewState!=='ready'||!runtime.status().ready)return;
-  const next=streetWeather==='drizzle'?'dry':'drizzle';
+  const next=nextWeather(streetWeather);
   try{localStorage.setItem(WEATHER_KEY,next);}catch{roleNotice('天气没存住，保持原来的天气。');return;}
   if(runtime.selectWeather(next)){
-   streetWeather=next;paintWeather();roleNotice(next==='drizzle'?'街上下起了小雨。':'雨停了。');
+   streetWeather=next;paintWeather();
+   roleNotice(next==='drizzle'?'街上下起了小雨。':next==='cloudy'?'云慢慢遮住了天空。':'街上放晴了。');
   }
  };
 

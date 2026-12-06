@@ -7,13 +7,13 @@ export function createStreetSky(THREE,tone){
   uniforms:{
    upper:{value:new THREE.Color(tone.upper)},horizon:{value:new THREE.Color(tone.horizon)},
    haze:{value:new THREE.Color(tone.fog)},stars:{value:tone.stars},cloud:{value:tone.cloud},
-   time:{value:0},rain:{value:0},
+   time:{value:0},overcast:{value:0},
   },
   vertexShader:`varying vec3 vSky;
     void main(){vSky=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0);
     gl_Position.z=gl_Position.w;}`,
   fragmentShader:`varying vec3 vSky;uniform vec3 upper,horizon,haze;
-  uniform float stars,cloud,time,rain;
+  uniform float stars,cloud,time,overcast;
   float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float noise(vec2 p){
     vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -45,10 +45,12 @@ export function createStreetSky(THREE,tone){
        vec3(.90,.91,1.)*(moon*1.65+moonHalo));
     vec3 cloudColor=mix(mix(horizon,vec3(.75,.79,.85),.36),upper*.56,stars);
     color=mix(color,cloudColor,cover);
-    if(rain>.001){
+    // Use the existing cloud noise and draw call; no separate weather sky mesh.
+    if(overcast>.001){
       float luminance=dot(color,vec3(.2126,.7152,.0722));
-      vec3 overcast=mix(color,vec3(luminance)*vec3(.71,.90,1.13),.62);
-      color=mix(color,overcast*(.75+.21*wisps),rain);
+      vec3 cloudDeck=mix(horizon,vec3(luminance)*vec3(.80,.93,1.11),.74);
+      cloudDeck*=.74+.36*wisps;
+      color=mix(color,cloudDeck,overcast*smoothstep(-.12,.13,dir.y));
     }
     gl_FragColor=vec4(color,1.);
     #include <tonemapping_fragment>

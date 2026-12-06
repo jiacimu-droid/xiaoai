@@ -34,7 +34,7 @@ import {lightStudy,lightBlend,validLight,advanceLight,cottageShelter} from './li
 import {photoCrop} from "./photo-readback.mjs";
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {createStreetSky} from './street-sky.mjs';
-import {createStreetWeather,readWeather} from './street-weather.mjs';
+import {createStreetWeather,readWeather,validWeather,weatherCover,easeWeather} from './street-weather.mjs';
 import {buildRiverWalk,riverLamps} from './river-walk.mjs';
 import {southPlan} from './south-lights.mjs';
 import {arcadePlan,inArcade} from './arcade.mjs';
@@ -231,8 +231,15 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     }
     return rain;
   }
-  if(readWeather(weatherProfile)==='drizzle')weather().select('drizzle');
-  const selectWeather=mode=>mode==='dry'?(rain?.select(mode)??true):mode==='drizzle'&&weather().select(mode);
+  let streetMode=readWeather(weatherProfile),cover=weatherCover(streetMode);
+  if(streetMode==='drizzle')weather().select('drizzle');
+  function selectWeather(mode){
+    if(!validWeather(mode))return false;
+    if(mode==='drizzle')weather().select(mode);
+    else rain?.select('dry');
+    streetMode=mode;
+    return true;
+  }
   let lastFocus="";
   function selectLight(next){
     if(!validLight(next))return false;
@@ -266,11 +273,11 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     sky.uniforms.time.value=(sky.uniforms.time.value+dt)%780;
     if(jogMarks)jogMarks.group.visible=!!pose&&pose.x>-54&&pose.x<-39&&pose.z>12&&pose.z<35;
     rain?.frame(pose,dt);
-    const wet=rain?.status().mode==='drizzle';
-    sky.uniforms.rain.value=wet?.84:0;
-    sky.uniforms.stars.value=activeTone.stars*(wet?.13:1);
-    sky.uniforms.cloud.value=wet?Math.max(.92,activeTone.cloud):activeTone.cloud;
-    scene.fog.far=wet?72:83;
+    cover=easeWeather(cover,weatherCover(streetMode),dt);
+    sky.uniforms.overcast.value=cover;
+    sky.uniforms.stars.value=activeTone.stars*(1-.95*cover);
+    sky.uniforms.cloud.value=activeTone.cloud+(1-activeTone.cloud)*cover;
+    scene.fog.far=83-11*cover;
     sky.uniforms.haze.value.copy(scene.fog.color);
     promenade?.frame(pose,dt,activeTone.water,scene.fog.color);
     mall?.frame(pose);readingRoom?.frame({player:pose});homeMeal?.frame(pose);cornerShop?.frame(pose);
@@ -310,13 +317,12 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(parcel)parcel.update(snapshot,view.parcelGrip,dt);
     const inGames=inArcade(arcade,pose);
     const insideOther=mall&&inMall(pose)||tea&&insideTeaRoom(tea.interior,pose)||cornerShop&&inShop(pose);
-    if(tea||arcade){
-      const insideCottage=readingRoom&&inHome(pose)||bedroomScene&&(inBedroom(pose)||inHomeLounge(pose));
-      const shelter=insideOther?1:cottageShelter(pose,readingRoom&&HOME,bedroomScene&&BEDROOM,bedroomScene&&HOME_LOUNGE,insideCottage);
-      hemi.intensity=activeTone.hemi*(inGames?.77:1-.16*shelter);
-      sun.intensity=activeTone.keyI*(inGames?.15:1-.78*shelter);
-      rim.intensity=activeTone.rimI*(inGames?.30:1-.55*shelter);
-    }
+    const insideCottage=readingRoom&&inHome(pose)||bedroomScene&&(inBedroom(pose)||inHomeLounge(pose));
+    const shelter=insideOther?1:cottageShelter(pose,readingRoom&&HOME,bedroomScene&&BEDROOM,bedroomScene&&HOME_LOUNGE,insideCottage);
+    const exteriorCloud=inGames||roofOver(pose)?0:cover*(1-shelter);
+    hemi.intensity=activeTone.hemi*(inGames?.77:1-.16*shelter)*(1-.10*exteriorCloud);
+    sun.intensity=activeTone.keyI*(inGames?.15:1-.78*shelter)*(1-.41*exteriorCloud);
+    rim.intensity=activeTone.rimI*(inGames?.30:1-.55*shelter)*(1-.20*exteriorCloud);
     const cellX=Math.round(pose.x/3)*3,cellZ=Math.round(pose.z/3)*3,key=cellX+":"+cellZ;
     if(key!==lastFocus){
       lastFocus=key;
@@ -661,7 +667,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(!world.beginPairJog(Object.fromEntries(Object.entries(RIVER_JOG.tracks).map(([role,t])=>[role,{start:t.start,end:t.finish}]))))return false;
       jogPending=true;return true;
     },stopRiverJog,riverJogState:()=>({active:jogPending,receipt:jogReceipt}),clearRiverJogReceipt(){jogReceipt=null;},
-    setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit(...q){theatreLens=lostLens=decorLens=curtainLens=recordLens=rehearsalLens=false;view.orbit(...q);},zoom(...q){theatreLens=lostLens=decorLens=curtainLens=recordLens=rehearsalLens=false;view.zoom(...q);},inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),recovering,theatre:theatre.status(),lostRoom:!!lostScene,lostReady,lostState:lostRoom.status(),homeReady:!!readingRoom,mallReady:!!mall,mealReady:!!homeMeal,bedroomReady:!!bedroomScene,decoration:decor.status(),curtain:curtain.state(),cornerShopReady:!!cornerShop,rehearsalReady:!!rehearsalScene,rehearsal:rehearsal.status(),recordShopReady:!!recordScene,recordSound:{busy:!recordReceipt&&(recordStarting||!!recordFrame),track:recordFrame?.track,receipt:recordReceipt},resting:rest.complete(),restBusy:{player:rest.busy("player"),companion:rest.busy("companion")},residents:residents?.loaded()??[]}),armTheatre(on){theatreLens=on===true;theatre.arm(on);},setBedsideGift:r=>bedroomScene?.setGift(r),setStreetPlates:state=>streetPlates?.set(state),setOpeningLetter:(stage,index)=>openingLetter?.show(stage,index),setBedroom,beginHomeMeal,cancelHomeMeal:view.cancelHomeMeal,setHomeMeal:r=>homeMeal?.set(r),setCornerShop:record=>cornerShop?.set(record),setCornerShift:record=>cornerShop?.setShift(record),bedroomToggle,setHomeLamp:on=>readingRoom?.set(on),setHomeKeepsake:id=>readingRoom?.setKeepsake(id),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),prepareWallPhoto:record=>readingRoom?.wallPhoto.prepare(record)??Promise.resolve(null),clearWallPhoto:()=>{view.showWallPhoto(false);readingRoom?.wallPhoto.clear();},showWallPhoto:view.showWallPhoto,selectLight,selectWeather,weatherStatus:()=>rain?.status()??{mode:"dry",inside:false,count:0},beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
+    setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit(...q){theatreLens=lostLens=decorLens=curtainLens=recordLens=rehearsalLens=false;view.orbit(...q);},zoom(...q){theatreLens=lostLens=decorLens=curtainLens=recordLens=rehearsalLens=false;view.zoom(...q);},inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),recovering,theatre:theatre.status(),lostRoom:!!lostScene,lostReady,lostState:lostRoom.status(),homeReady:!!readingRoom,mallReady:!!mall,mealReady:!!homeMeal,bedroomReady:!!bedroomScene,decoration:decor.status(),curtain:curtain.state(),cornerShopReady:!!cornerShop,rehearsalReady:!!rehearsalScene,rehearsal:rehearsal.status(),recordShopReady:!!recordScene,recordSound:{busy:!recordReceipt&&(recordStarting||!!recordFrame),track:recordFrame?.track,receipt:recordReceipt},resting:rest.complete(),restBusy:{player:rest.busy("player"),companion:rest.busy("companion")},residents:residents?.loaded()??[]}),armTheatre(on){theatreLens=on===true;theatre.arm(on);},setBedsideGift:r=>bedroomScene?.setGift(r),setStreetPlates:state=>streetPlates?.set(state),setOpeningLetter:(stage,index)=>openingLetter?.show(stage,index),setBedroom,beginHomeMeal,cancelHomeMeal:view.cancelHomeMeal,setHomeMeal:r=>homeMeal?.set(r),setCornerShop:record=>cornerShop?.set(record),setCornerShift:record=>cornerShop?.setShift(record),bedroomToggle,setHomeLamp:on=>readingRoom?.set(on),setHomeKeepsake:id=>readingRoom?.setKeepsake(id),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),prepareWallPhoto:record=>readingRoom?.wallPhoto.prepare(record)??Promise.resolve(null),clearWallPhoto:()=>{view.showWallPhoto(false);readingRoom?.wallPhoto.clear();},showWallPhoto:view.showWallPhoto,selectLight,selectWeather,weatherStatus:()=>({...rain?.status(),mode:streetMode,count:rain?.status().count??0,inside:rain?.status().inside??false,cover}),beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }
 

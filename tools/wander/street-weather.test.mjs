@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {createStreetWeather,readWeather,weatherLabel} from './street-weather.mjs';
+import {createStreetWeather,readWeather,weatherLabel,nextWeather,weatherCover,easeWeather} from './street-weather.mjs';
 
 const p={x:0,y:0,z:0};
 test('optional drizzle stays lightweight, falls in world space and clears on suspend',()=>{
@@ -37,4 +37,13 @@ test('drizzle does not enter an active interior or drop below actual exterior gr
  assert.deepEqual(w.status(),{mode:'drizzle',inside:true,count:0,limit:176});
  w.select('dry');w.frame({x:2,y:1.25,z:2},.1);assert(!w.status().inside);
  w.dispose();
+});
+
+test('cloudy is a persistent, separate state between clear and drizzle',()=>{
+ assert.deepEqual(['dry','cloudy','drizzle'].map(nextWeather),['cloudy','drizzle','dry']);
+ assert.equal(readWeather('cloudy'),'cloudy');
+ assert.equal(weatherLabel('cloudy'),'阴天');
+ assert(weatherCover('dry')<weatherCover('cloudy')&&weatherCover('cloudy')<weatherCover('drizzle'));
+ assert(easeWeather(0,weatherCover('cloudy'),5)<.06,'a stall does not skip the transition');
+ assert.equal(easeWeather(.001,0,.05),0);
 });

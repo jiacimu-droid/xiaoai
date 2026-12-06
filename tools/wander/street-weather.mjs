@@ -1,7 +1,15 @@
 export const WEATHER_KEY='wander-local-weather-v1';
-export const readWeather=value=>value==='drizzle'?'drizzle':'dry';
-export const validWeather=value=>value==='dry'||value==='drizzle';
-export const weatherLabel=value=>value==='drizzle'?'小雨':'无雨';
+const weatherModes=Object.freeze(['dry','cloudy','drizzle']);
+const labels={dry:'晴朗',cloudy:'阴天',drizzle:'小雨'};
+export const validWeather=value=>weatherModes.includes(value);
+export const readWeather=value=>validWeather(value)?value:'dry';
+export const weatherLabel=value=>labels[readWeather(value)];
+export const nextWeather=value=>weatherModes[(weatherModes.indexOf(readWeather(value))+1)%weatherModes.length];
+export const weatherCover=value=>value==='cloudy'?.70:value==='drizzle'?.93:0;
+export function easeWeather(current,target,dt){
+ const step=Math.max(0,Math.min(.1,Number.isFinite(dt)?dt:0))*.58;
+ return current+Math.max(-step,Math.min(step,target-current));
+}
 const unit=(n)=>((Math.imul(n^0x85ebca6b,0x27d4eb2d)>>>0)%16777216)/16777216;
 // One bounded reusable line mesh, with feet cut off at the surveyed ground.
 // Use only local geometry; no audio, network, material rewrites or RNG state.
