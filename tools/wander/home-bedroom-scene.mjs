@@ -6,7 +6,8 @@ import {buildGiftLamp} from './bedside-gift-scene.mjs';
 import {WINDOW,curtainShape,windowLight} from './bedroom-window.mjs';
 
 export function buildBedroom(T){
- const group=new T.Group(),roof=new T.Group(),cabinet=new T.Group();
+ const group=new T.Group(),roof=new T.Group(),cabinet=new T.Group(),yourBed=new T.Group(),mateBed=new T.Group();
+ yourBed.name='PlayerBed';mateBed.name='CompanionBed';group.add(yourBed,mateBed);
  group.name='RiverBedroom';roof.name='BedroomRoof';cabinet.name='MoveableBedsideCabinet';group.add(roof,cabinet);
  const box=new T.BoxGeometry(1,1,1),soft=new T.SphereGeometry(.5,16,8),mats=[];
  const mat=(color,e={})=>{const m=new T.MeshStandardMaterial({color,roughness:.82,...e});mats.push(m);return m;};
@@ -85,15 +86,16 @@ export function buildBedroom(T){
   o.rotation.x=sign*.20;
  }
  for(const [a,b,c,d] of [B.footSouth,B.footNorth]){
-  const bx=(a+b)/2,bz=(c+d)/2,color=c===B.footSouth[2]?indigo:sage;
-  rectangle(walnut,a,b,c,d,.22,.35);
-  for(const x of [a+.13,b-.13])for(const z of [c+.11,d-.11])part(walnut,x,.14,z,.16,.21,.15);
-  rectangle(white,a+.08,b-.07,c+.055,d-.055,.34,B.bedTop);
-  part(oak,b-.035,.60,bz,.14,.64,d-c+.03);
-  part(white,b-.32,B.bedTop+.052,bz,.47,.14,d-c-.26,group,soft);
-  rectangle(color,a+.11,b-.62,c+.065,d-.065,B.bedTop-.008,B.bedTop+.025);
-  for(const x of [a+.22,a+.29,b-.72])part(thread,x,B.bedTop+.027,bz,.014,.006,d-c-.14);
-  for(const z of [c+.074,d-.074])part(color,bx-.22,B.bedTop-.046,z,b-a-.56,.13,.036);
+  const south=c===B.footSouth[2],bed=south?yourBed:mateBed;
+  const bx=(a+b)/2,bz=(c+d)/2,color=south?indigo:sage;
+  rectangle(walnut,a,b,c,d,.22,.35,bed);
+  for(const x of [a+.13,b-.13])for(const z of [c+.11,d-.11])part(walnut,x,.14,z,.16,.21,.15,bed);
+  rectangle(white,a+.08,b-.07,c+.055,d-.055,.34,B.bedTop,bed);
+  part(oak,b-.035,.60,bz,.14,.64,d-c+.03,bed);
+  part(white,b-.32,B.bedTop+.052,bz,.47,.14,d-c-.26,bed,soft);
+  rectangle(color,a+.11,b-.62,c+.065,d-.065,B.bedTop-.008,B.bedTop+.025,bed);
+  for(const x of [a+.22,a+.29,b-.72])part(thread,x,B.bedTop+.027,bz,.014,.006,d-c-.14,bed);
+  for(const z of [c+.074,d-.074])part(color,bx-.22,B.bedTop-.046,z,b-a-.56,.13,.036,bed);
  }
  part(wool,-37.42,y+.007,10.45,1.83,.012,1.17);
  for(const z of [9.94,10.96])part(thread,-37.42,y+.014,z,1.81,.005,.034);
@@ -131,7 +133,7 @@ export function buildBedroom(T){
  // Batch repeated wood, floorboards and paper without changing geometry.
  // The cabinet is its own batch space, so moving it never rebuilds the room.
  const instances=[];
- for(const parent of [group,roof,cabinet,originalLamp]){
+ for(const parent of [group,roof,cabinet,originalLamp,yourBed,mateBed]){
   const batches=new Map();
   for(const mesh of [...parent.children]){
    if(!mesh.isMesh)continue;
@@ -159,7 +161,25 @@ export function buildBedroom(T){
  }
  function set(slot){const c=cabinetCenter(slot);if(c)cabinet.position.set(c[0],0,c[1]);}
  set('south');
- return {group,surfaces:{floor:[...paints,...lounge.surfaces.floor],wall:[white,...lounge.surfaces.wall]},set,setGift,frame(player,ornament=false,run=null,opening=0,tone={}){
+ let bedRay=null;
+ function pickOwnBed(camera,x,y){
+  if(!group.visible||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return false;
+  bedRay??=new T.Raycaster();
+  bedRay.setFromCamera({x,y},camera);
+  // First visible bedroom surface wins. A wall, cabinet or the other bed
+  // cannot be clicked through. No raycasting during the render loop.
+  for(const hit of bedRay.intersectObject(group,true)){
+   let own=false,visible=true;
+   for(let obj=hit.object;obj;obj=obj.parent){
+    if(!obj.visible){visible=false;break;}
+    if(obj===yourBed)own=true;
+    if(obj===group)break;
+   }
+   if(visible)return own;
+  }
+  return false;
+ }
+ return {group,pickOwnBed,surfaces:{floor:[...paints,...lounge.surfaces.floor],wall:[white,...lounge.surfaces.wall]},set,setGift,frame(player,ornament=false,run=null,opening=0,tone={}){
   const p=drawerPose(ornament,run);
   drawer.position.x=-p.pull;vase.position.set(p.x,p.y,p.z);
   group.visible=player.x>-57&&player.x<-27&&player.z>-1&&player.z<29;

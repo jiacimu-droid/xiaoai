@@ -55,7 +55,11 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
     Math.hypot(body.x-pad.x,body.y-pad.y,body.z-pad.z)<.035)){queued=null;}
  }
  enter.onclick=()=>{if(!enter.hidden&&frame?.visible&&!doc.hidden&&!walk('player',B.points.player.id))notice('卧室门还走不过去，先让一下。');};
- rest.onclick=()=>{if(!rest.hidden&&!rest.disabled)act('player');};
+ function tapOwnBed(){
+  if(rest.hidden||rest.disabled||doc.hidden||!frame?.visible)return false;
+  act('player');return true;
+ }
+ rest.onclick=tapOwnBed;
  other.onclick=()=>{if(!other.hidden&&!other.disabled)act('companion');};
  back.onclick=()=>{if(!back.hidden&&frame?.visible&&!doc.hidden&&!walk('player',HOME.points.player.id))notice('现在还过不去，过道让一让。');};
  cabinet.onclick=()=>{
@@ -69,7 +73,7 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
    notice('床头柜搬到'+(record.cabinet==='south'?'靠窗这张床':'另一张床')+'旁边了。下次回来还在。');
   }catch{notice('这次没存住，床头柜还在原处。');}
  };
- return {refresh(f){
+ return {tapOwnBed,refresh(f){
   frame=f;goal=marker=null;
   const v=f.view,s=f.status,inside=inBedroom(v.player,-.025),lounge=inHome(v.player)||inHomeLounge(v.player),
    active=f.visible&&!doc.hidden&&s.bedroomReady;
@@ -112,7 +116,7 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
    const r=changeBedroom(storage,{view:v,atRest:bits});if(r){record=r;pending&=~bits;diary();}
   }catch{denied|=bits;notice('这次休息没有存进纪念册。');}
   goal=s.resting===3?'你们在自己的床上休息。起身后可以回客厅或出门。':
-   s.resting?'可以在这里休息一会儿。推摇杆会先起身。':'这里是你们的卧室。两张床各有自己的位置，床头柜可以挪。';
+   s.resting?'可以在这里休息一会儿。推摇杆会先起身。':'点自己的床或「躺下休息」就能休息。两张床各有自己的位置。';
   if(queued==='player'&&v.player.target===B.points.player.id)marker=B.points.player;
   else if(v.player.target===spot.id)marker=spot;
   else if(v.player.target===B.points.furnish.id)marker=B.points.furnish;

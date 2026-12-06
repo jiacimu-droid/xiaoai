@@ -652,6 +652,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       const keep=curtainLens;
       if(!setBedroom(record))return false;
       if(keep){curtainLens=true;curtainUntil=performance.now()+1600;}return true;
+    },pickOwnBed(x,y){
+      if(!bedroomScene||closed||paused||contextLost||recovering||!inBedroom(world.snapshot().player,-.025))return false;
+      const rect=canvas.getBoundingClientRect();
+      return rect.width>0&&rect.height>0&&bedroomScene.pickOwnBed(camera,(x-rect.left)*2/rect.width-1,1-(y-rect.top)*2/rect.height);
     },lostAction,lostCount:n=>{lostLens=false;return lostRoom.set(n);},swatchPreview:view.swatchPreview,captureSwatch(side){return takePhoto(view.swatchFrame(side));},setUniformColor:view.setUniformColor,wardrobePreview:view.wardrobePreview,turnWardrobe:view.turnWardrobe,playerHairStyles:view.playerHairStyles,setPlayerHair:view.setPlayerHair,playerOutfits:view.playerOutfits,setPlayerOutfit:view.setPlayerOutfit,routeMeters:world.routeMeters,routePreview:world.routePreview,routeBlockedSeconds:world.routeBlockedSeconds,followCourseCompanion:view.followCourseCompanion,setCompanionConversation:view.setCompanionConversation,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,beginHomeSofa(){
       return !closed&&!paused&&!contextLost&&!recovering&&!!bedroomScene&&world.teaSeatStatus().kind==='idle'&&
         !rest.busy('player')&&!rest.busy('companion')&&view.beginHomeSofa();

@@ -55,3 +55,37 @@ test('housekeeping stays hidden outside the bedroom and while the page is hidden
  assert.equal(b.knobs.get('bedroomCurtain').hidden,true);
  assert.equal(b.knobs.get('bedroomEnter').hidden,false);
 });
+
+test('tapping the bed follows the same confirmed bedside path and never bypasses hidden UI',()=>{
+ const b=make();
+ assert.equal(b.knobs.get('bedroomPlayer').onclick(),false);
+ b.refresh();
+ assert.equal(b.knobs.get('bedroomPlayer').onclick(),true);
+ assert.deepEqual(b.calls,['walk:player:bedroom_you']);
+ b.refresh();assert.equal(b.knobs.get('bedroomPlayer').onclick(),false);
+ b.data.player=standing(B.points.player);b.refresh();
+ assert.deepEqual(b.calls,['walk:player:bedroom_you','rest:player']);
+ b.refresh();assert.equal(b.knobs.get('bedroomPlayer').onclick(),true);
+ assert.deepEqual(b.calls,['walk:player:bedroom_you','rest:player','rest:player']);
+});
+
+import * as T from '../live2d/node_modules/three/build/three.module.js';
+import {buildBedroom} from './home-bedroom-scene.mjs';
+test('bed picking uses real room surfaces and cannot see through an obstruction',()=>{
+ const room=buildBedroom(T);
+ room.frame(B.points.cross);
+ const camera=new T.PerspectiveCamera(55,1,.01,30);
+ camera.position.set(-37,2.20,10.45);
+ const aim=(x,y,z)=>{
+  camera.lookAt(x,y,z);camera.updateMatrixWorld(true);room.group.updateMatrixWorld(true);
+  return room.pickOwnBed(camera,0,0);
+ };
+ assert(aim(-37,.49,9.15));
+ assert(!aim(-37,.49,11.85),'the companion bed cannot be used by a scene tap');
+ assert(!aim(-36.8,.05,10.4),'floor is not a bed');
+ const material=new T.MeshBasicMaterial(),shape=new T.BoxGeometry(.6,.6,.6);
+ const block=new T.Mesh(shape,material);block.position.set(-37,1.32,9.84);room.group.add(block);
+ assert(!aim(-37,.49,9.15),'an opaque obstacle intercepts the tap');
+ block.visible=false;assert(aim(-37,.49,9.15),'hidden meshes do not intercept');
+ material.dispose();shape.dispose();room.dispose();
+});
