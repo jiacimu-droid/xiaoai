@@ -5,6 +5,7 @@ import {BEDROOM,HOME_LOUNGE,inBedroom,inHomeLounge} from './home-bedroom.mjs';
 export const MAP_HOME=HOME.points.player.id;
 export const MAP_BEDROOM=BEDROOM.points.player.id;
 const RADIUS=23;
+export const RESIDENT_DOT='#e7a9c0';
 export function miniMapLocation(player,places){
  if(!player)return {name:'街区地图',place:null};
  const home=places.find(p=>p.id===MAP_HOME),mall=places.find(p=>p.id===MALL.lobby.id);
@@ -29,7 +30,15 @@ export function mapPoint(player,point,w,h){
  const scale=Math.min(w,h)/(2*RADIUS);
  return [w/2+(point.x-player.x)*scale,h/2+(point.z-player.z)*scale];
 }
-export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,panel='routeAtlas'}){
+export function residentMapDots(player,sites,loaded){
+ if(!player||!loaded?.length||!Array.isArray(sites))return [];
+ return sites.filter(r=>loaded.includes(r.id)&&r.p&&[r.p.x,r.p.y,r.p.z].every(Number.isFinite)&&
+  Math.abs(r.p.y-player.y)<.5&&Math.hypot(r.p.x-player.x,r.p.z-player.z)<RADIUS)
+  .map(({id,p})=>({id,x:p.x,y:p.y,z:p.z}));
+}
+const movingDots=(a,b)=>a.length!==b.length||a.some((p,i)=>p.id!==b[i].id||
+ Math.hypot(p.x-b[i].x,p.z-b[i].z)>=.45);
+export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,residents,now=()=>performance.now(),panel='routeAtlas'}){
  const host=dock;
  if(!host||!places.length)return {refresh(){}};
  const create=(tag,parent,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;parent.append(n);return n;};
@@ -43,7 +52,7 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,panel='
  const nodes=new Map(layout.nodes.map(node=>[node.id,node]));
  const roads=layout.edges.map(([a,b])=>[nodes.get(a),nodes.get(b)]).filter(([a,b])=>a&&b);
  const ctx=canvas.getContext('2d');
- let previous=null,near=null,routeTarget=null,seenW=0,seenH=0;
+ let previous=null,near=null,routeTarget=null,seenW=0,seenH=0,residentAt=-Infinity,dots=[],drawnDots=[],cachedRoute=null;
  map.onclick=()=>open(places.find(p=>p.id===routeTarget)?.id??near?.id);
  const css=create('style',doc.head);
  css.textContent=`
@@ -56,7 +65,7 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,panel='
  #atlasMarkers .atlas-pin.map-home-pin::before{content:'⌂';transform:none;display:grid;place-items:center;width:21px;height:21px;border-radius:5px;background:#6a4b31;color:#ffecc2;font-weight:700;border-color:#ffe6ab}
  #atlasMarkers .atlas-pin[data-map-label]::after{content:attr(data-map-label);position:absolute;top:31px;left:50%;transform:translateX(-50%);font-size:10px;line-height:1.2;white-space:nowrap;padding:2px 4px;border-radius:4px;background:#161c2be0;color:#fff0d3;pointer-events:none}
  `;
- return {refresh(player,target){
+ return {refresh(player,target,loaded){
   if(!player||!ctx)return;
   routeTarget=target&&player.target===target?target:null;
   const clean=doc.getElementById('chrome')?.classList.contains('clean');
@@ -66,10 +75,22 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,panel='
   if(label.textContent!==loc.name)label.textContent=loc.name;
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
-  if(previous&&seenW===w&&seenH===h&&routeTarget===previous.target&&
+  const unchanged=previous&&seenW===w&&seenH===h&&routeTarget===previous.target&&
     Math.hypot(player.x-previous.x,player.z-previous.z)<.42&&Math.abs(player.y-previous.y)<.35&&
-    Math.abs((player.yaw??0)-previous.yaw)<.18)return;
-  previous={x:player.x,y:player.y,z:player.z,yaw:player.yaw??0,target:routeTarget};seenW=w;seenH=h;
+    Math.abs((player.yaw??0)-previous.yaw)<.18;
+  if(residents){
+   const time=now();
+   if(!loaded?.length){dots=[];residentAt=-Infinity;}
+   else if(time-residentAt>=280){
+    dots=residentMapDots(player,residents(),loaded);residentAt=time;
+   }
+  }
+  if(unchanged&&!movingDots(dots,drawnDots))return;
+  if(!unchanged){
+   cachedRoute=routeTarget?remainingRoute?.(routeTarget):null;
+   previous={x:player.x,y:player.y,z:player.z,yaw:player.yaw??0,target:routeTarget};seenW=w;seenH=h;
+  }
+  drawnDots=dots;
   const dpr=Math.min(1.5,globalThis.devicePixelRatio||1);
   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
@@ -87,7 +108,7 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,panel='
   ctx.stroke();
   // Read just the remaining waypoints, only when the small canvas redraws.
   // A route saved at departure would keep drawing the streets already walked.
-  const preview=routeTarget?remainingRoute?.(routeTarget):null;
+  const preview=cachedRoute;
   if(preview?.length>1){
    ctx.strokeStyle='#ffd590';ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(...xy(preview[0]));
    for(const p of preview.slice(1))ctx.lineTo(...xy(p));
@@ -97,6 +118,12 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,panel='
    if(place.resident||!nearby(place.point))continue;
    const [x,y]=xy(place.point);if(x<5||y<5||x>w-5||y>h-5)continue;
    ctx.fillStyle=place===home?'#ffdc9b':'#acc6df';ctx.beginPath();ctx.arc(x,y,place===home?3.4:2.2,0,Math.PI*2);ctx.fill();
+  }
+  for(const p of dots){
+   const [x,y]=xy(p);
+   if(x<5||y<5||x>w-5||y>h-5)continue;
+   ctx.fillStyle=RESIDENT_DOT;ctx.beginPath();ctx.moveTo(x,y-3.4);ctx.lineTo(x+3.4,y);
+   ctx.lineTo(x,y+3.4);ctx.lineTo(x-3.4,y);ctx.closePath();ctx.fill();
   }
   ctx.save();ctx.translate(w/2,h/2);ctx.rotate(Math.PI-(player.yaw??0));ctx.fillStyle='#f4d8e8';
   ctx.strokeStyle='#171d2c';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(0,-6);ctx.lineTo(4.6,4.8);

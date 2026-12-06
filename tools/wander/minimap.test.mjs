@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {MAP_BEDROOM,mapPoint,miniMapLocation,mountMiniMap} from './minimap.mjs';
+import {MAP_BEDROOM,mapPoint,miniMapLocation,mountMiniMap,residentMapDots,RESIDENT_DOT} from './minimap.mjs';
 import {atlasPlaces} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM} from './home-bedroom.mjs';
@@ -54,4 +54,29 @@ test('the actual bedroom supplies its own map entry and nearby selection; old pa
  assert.match(entry.description,/躺下休息/);
  assert.equal(miniMapLocation(bed,added).place,entry);
  assert.equal(miniMapLocation(home,added).place.id,home.id);
+});
+
+
+test('loaded residents move on the map without following unloaded positions or recomputing a route',()=>{
+ const player={id:'a',x:0,y:0,z:0,yaw:0,target:'b'}, b={id:'b',x:8,y:0,z:0};
+ const sites=[{id:'live',p:{x:3,y:0,z:2}},{id:'unknown',p:{x:5,y:0,z:2}},
+  {id:'floor2',p:{x:2,y:2,z:3}},{id:'distant',p:{x:28,y:0,z:0}}];
+ assert.deepEqual(residentMapDots(player,sites,['live','floor2','distant']),[{id:'live',x:3,y:0,z:2}]);
+ let t=0,called=0,pathCalls=0;const paints=[];
+ const ctx={setTransform(){},clearRect(){paints.length=0;},fillRect(){},beginPath(){this.points=[]},
+  moveTo(...p){this.points.push(p)},lineTo(...p){this.points.push(p)},stroke(){},
+  fill(){if(this.fillStyle===RESIDENT_DOT)paints.push(this.points)},arc(){},save(){},restore(){},
+  translate(){},rotate(){},closePath(){},fillText(){}};
+ const create=tag=>({tag,children:[],append(n){this.children.push(n);},prepend(n){this.children.unshift(n);},setAttribute(){},
+  ...(tag==='canvas'?{clientWidth:84,clientHeight:64,getContext:()=>ctx}:{})});
+ const doc={createElement:create,getElementById:()=>null,head:create('head')};
+ const map=mountMiniMap(doc,{layout:{nodes:[player,b],edges:[['a','b']]},places:[{id:'a',name:'起点',point:player}],
+  dock:create('div'),open(){},residents(){called++;return sites;},now:()=>t,remainingRoute(){pathCalls++;return [player,b];}});
+ map.refresh(player,'b',['live']);const first=paints[0];
+ assert.equal(paints.length,1);
+ sites[0].p.x+=1.1;t=100;map.refresh(player,'b',['live']);assert.deepEqual(paints[0],first);
+ t=300;map.refresh(player,'b',['live']);assert.notDeepEqual(paints[0],first);
+ assert.equal(called,2);assert.equal(pathCalls,1);
+ map.refresh(player,'b',[]);assert.equal(paints.length,0);
+ assert.equal(pathCalls,1);
 });

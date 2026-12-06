@@ -64,7 +64,8 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  ].filter(([built])=>built).map(([,box,floor,height])=>({box,floor,height}));
  const currentPosition=doc.createElement('span');
  const legend=plot.querySelector('.atlasLegend');
- if(legend){legend.replaceChildren(doc.createElement('i'),currentPosition);}
+ if(legend){legend.replaceChildren(doc.createElement('i'),currentPosition);
+  if(places.some(p=>p.resident))legend.append(' · 小地图粉点是附近街坊');}
  let current=places[0],zoom=1,yaw=initialYaw,pitch=initialPitch,center=null,preview=null,player=null,frame=0;
  for(const [a,b] of roads){
   const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);

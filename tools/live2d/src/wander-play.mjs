@@ -1789,7 +1789,7 @@ if(config)try{
   prepare(){closeStreetDialogue();gameMenu?.close();orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);}
  });
  const minimap=mountMiniMap(document,{layout:config.layout,places:mappedPlaces,open:id=>atlas.open(id),dock:hud.dock,
-  remainingRoute:id=>runtime.routePreview('player',id)});
+  remainingRoute:id=>runtime.routePreview('player',id),residents:()=>runtime.residentLocations()});
  const jar=$('#hideHud'),potionMenu=$('#potionMenu');
  let jarTimer=null,jarHeld=false;
  function showPotions(show){
@@ -1990,7 +1990,7 @@ if(config)try{
    roamTurn=null;stopRoam.hidden=true;
   }
   guidanceStatus(snap.player);
-  minimap.refresh(snap.player,guidedRoute?.place.id);
+  minimap.refresh(snap.player,guidedRoute?.place.id,status.residents);
   if(status.loaded.length)hud.ready();
   if(stage!==lastStage){lastStage=stage;runtime.firstLanterns(stage);try{localStorage.setItem(key,String(stage));}catch{}}
   const part=story.inspect(snap,stage);
