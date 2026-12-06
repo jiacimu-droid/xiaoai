@@ -592,7 +592,7 @@ if(config)try{
    ready:!document.hidden&&side?.index===4&&(lane?runtime.localHandStartMatches(lane):!!hands(view,side?.index,runtime.status(),intent)?.ready)});
   if(outcome!=='stale'){pendingIntent=null;pendingLane=null;}
   if(outcome==='accept'){
-   if(runtime.beginHands(intent,lane))showHandNote(lane?'正在各自走到并肩的位置…':intent==='walk'?'先牵好，再慢慢走…':'两人正在靠近手掌…');
+   if(runtime.beginHands(intent,lane,intent==='walk'?'player':null))showHandNote(lane?'正在各自走到并肩的位置…':intent==='walk'?'先牵好，再慢慢走…':'两人正在靠近手掌…');
    else showHandNote('这次没能牵到手。');
   }else if(outcome==='decline'){
    showHandNote(mode==='role'?(intent==='walk'?'同伴这次不想牵手散步。':'同伴这次不想牵手。'):'这次先不牵手。');
@@ -616,8 +616,8 @@ if(config)try{
   const role=select.value;
   if(!window.WanderRoleNative||!role){
    localOffer=invitation.issue('local','',intent);
-   $('#holdTitle').textContent=intent==='walk'?'要牵着手走一小段吗？':'要并肩牵一会儿手吗？';
-   $('#holdText').textContent=intent==='walk'?'由你分别确认两个人的选择。随时可以松手停下。':'由你分别操控两个人。走开时会松手。';
+   $('#holdTitle').textContent=intent==='walk'?'要牵着手，由你带路吗？':'要并肩牵一会儿手吗？';
+   $('#holdText').textContent=intent==='walk'?'双方确认后，你用摇杆带路。松开摇杆会一起停下，点「松手」才结束。':'由你分别操控两个人。走开时会松手。';
    consent.showModal();updateHUD();return;
   }
   const token=invitation.issue('role',role,intent),revision=requestGeneration;
@@ -1237,6 +1237,13 @@ if(config)try{
  function applyDrive(){
   let x=analog.x,z=analog.z;for(const [dx,dz] of keys.values()){x+=dx;z+=dz;}
   const active=Math.hypot(x,z)>.01;
+  if(actor==='player'){
+   const hands=runtime.status();
+   if(hands.playerLeadsHands&&hands.handStatus==='walking'){
+    if(active||manual)runtime.command('player',{type:'drive',...cameraDrive(x,z,cameraYaw)});
+    manual=active;return;
+   }
+  }
   if(active&&!manual){stopGuidance();recordUI?.clearInvite();lostUI?.cancelInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
@@ -2089,9 +2096,11 @@ if(config)try{
   }
   if(phase==='positioning')showHandNote('正在各自走到并肩的位置…');
   else if(phase==='held')showHandNote('你们正在牵手。');
-  else if(phase==='walking')showHandNote('你们正在牵手散步。');
+  else if(phase==='walking')showHandNote(status.playerLeadsHands
+   ?status.handPathBlocked?'这里并肩过不去。还牵着手，换个方向试试。':'牵着手呢。推摇杆带路，停下来也不会松手。'
+   :'你们正在牵手散步。');
   else if(phase==='unreachable'&&!status.walkOutcome)showHandNote('这次站姿没有牵到，可以重新站好。');
-  else if(phase==='idle'&&['你们正在牵手。','两人正在靠近手掌…','先牵好，再慢慢走…','你们正在牵手散步。'].includes(handNote))showHandNote('');
+  else if(phase==='idle'&&['你们正在牵手。','两人正在靠近手掌…','先牵好，再慢慢走…','你们正在牵手散步。','牵着手呢。推摇杆带路，停下来也不会松手。','这里并肩过不去。还牵着手，换个方向试试。'].includes(handNote))showHandNote('');
   handStatus.hidden=!handNote||(!hs?.nearby&&!ws?.nearby&&!busyHands&&!lastOutcome);
   document.body.dataset.hands=phase??'idle';
   document.body.dataset.walkOutcome=status.walkOutcome??'';

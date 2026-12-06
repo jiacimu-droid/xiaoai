@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPairMotion} from './pair-motion.mjs';
+import {createPairMotion,createLedPairMotion} from './pair-motion.mjs';
 import {createWanderWorld,createWalkSurface} from './world-core.mjs';
 import {createHandholdInvitation,handholdStation} from './handhold.mjs';
 const p=(id,x,z)=>({id,x,y:.17,z});
@@ -128,4 +128,66 @@ test('Shinobu uses her weighted elbow, wrist and ankle chains rather than the ot
  assert.deepEqual(bindWalkingLegs(model,'shinobu').map(a=>a[2].name),['leg_right_ankle','leg_left_ankle']);
  model.getObjectByName('arm_right_wrist').removeFromParent();
  assert.equal(bindHoldingArms(model,'shinobu'),null);
+});
+
+test('player-led stroll waits for input, follows both sides past the old endpoint, and pauses without releasing',()=>{
+ const flat=createWalkSurface({walkable:[[-30,30,-30,30]],obstacles:[],deck:{
+  x:-30,z:-30,dx:1,dz:1,width:61,depth:61,cm:Array(3721).fill(17)
+ }});
+ const pair=createLedPairMotion(flat);
+ const p={x:0,y:.17,z:0,yaw:0,moving:false,target:null},c={...p,x:.88};
+ assert.equal(pair.begin({player:p,companion:c},0),true);
+ for(let i=0;i<200;i++)assert.deepEqual(pair.step(.10).poses,{player:pose(p),companion:pose(c)});
+ assert.equal(pair.drive(0,1),true);
+ let state;
+ for(let i=0;i<165;i++)state=pair.step(.1);
+ assert(state.poses.player.z>12.7);
+ assert.equal(state.kind,'walking');
+ const stopped=state.poses;
+ pair.drive(0,0);
+ for(let i=0;i<40;i++)assert.deepEqual(pair.step(.1).poses,stopped);
+ pair.drive(-1,0);
+ for(let i=0;i<80;i++)state=pair.step(.1);
+ assert(state.poses.player.x<-4.5&&state.poses.companion.z>state.poses.player.z);
+ assert(Math.abs(distance(state.poses.player,state.poses.companion)-.88)<1e-8);
+ assert(pair.clear());assert.equal(pair.step(.1),null);
+});
+function pose({x,y,z,yaw}){return {x,y,z,yaw};}
+
+test('a wall on only the companion side stops the pair without pulling, crossing or releasing',()=>{
+ const flat={allowed:()=>true,heightAt:()=>.17,
+  clearLine:(a,b)=>!(a.z<1.5&&b.z>=1.5&&b.x>.65)&&!(b.z>=1.5&&b.x>.65)};
+ const pair=createLedPairMotion(flat);
+ const p={x:0,y:.17,z:0,yaw:0,moving:false,target:null};
+ assert(pair.begin({player:p,companion:{...p,x:.88}},0));
+ pair.drive(0,1);
+ let frame;
+ for(let i=0;i<90;i++)frame=pair.step(.1);
+ assert(frame.blocked);assert(frame.poses.player.z<1.5);
+ assert.equal(frame.poses.player.z,frame.poses.companion.z);
+ assert(frame.poses.player.z>1.3);
+ pair.drive(0,0);
+ assert.deepEqual(pair.step(.1).poses,frame.poses);
+ assert(pair.active());
+});
+
+test('world drive only accepts input from the player while they lead; stopping the pair restores independent control',()=>{
+ const world=createWanderWorld(layout);
+ assert(world.beginPairWalk(lane,-Math.PI/2));
+ assert.equal(world.command('companion',{type:'drive',x:-1,z:0}),false);
+ assert.equal(world.snapshot().player.x,pa.x);
+ assert(world.command('player',{type:'drive',x:-1,z:0}));
+ for(let i=0;i<20;i++)world.tick(.1);
+ assert(world.snapshot().player.x<pa.x-1.5);
+ assert(world.snapshot().companion.x<pb.x-1.5);
+ assert(world.command('player',{type:'drive',x:0,z:0}));
+ const stopped=world.snapshot();
+ for(let i=0;i<20;i++)world.tick(.1);
+ assert.equal(world.snapshot().player.x,stopped.player.x);
+ assert.equal(world.pairStatus().kind,'walking');
+ assert(world.stopPairWalk());
+ assert(world.command('player',{type:'drive',x:-1,z:0}));
+ for(let i=0;i<10;i++)world.tick(.1);
+ assert(world.snapshot().player.x<stopped.player.x-1.5);
+ assert.equal(world.snapshot().companion.x,stopped.companion.x);
 });

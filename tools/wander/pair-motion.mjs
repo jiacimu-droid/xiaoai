@@ -134,3 +134,55 @@ export function createHandAlignment(surface){
   active:()=>!!live,
  };
 }
+
+// A consented player-led stroll has no automatic destination or timeout.
+// Rotate about the leader; the follower keeps the same hand and side.
+export function createLedPairMotion(surface){
+ let live=null;
+ const wrapped=a=>Math.atan2(Math.sin(a),Math.cos(a));
+ function step(seconds){
+  if(!live)return null;
+  const dt=Math.min(.10,Math.max(0,seconds));
+  const {p,c,speed}=live,amount=Math.hypot(live.x,live.z);
+  let moved=false,blocked=false;
+  if(dt>0&&amount>=.01){
+   const desired=Math.atan2(live.x,live.z),delta=wrapped(desired-p.yaw);
+   const yaw=p.yaw+Math.sign(delta)*Math.min(Math.abs(delta),.92*dt);
+   const stride=Math.abs(wrapped(desired-yaw))<.13?dt*speed*Math.min(1,amount):0;
+   const nextP={x:p.x+Math.sin(yaw)*stride,z:p.z+Math.cos(yaw)*stride,yaw};
+   const nextC={x:nextP.x+live.side*Math.cos(yaw),z:nextP.z-live.side*Math.sin(yaw),yaw};
+   const middleP=pointAt(p,nextP,.5),halfYaw=(p.yaw+yaw)/2;
+   const middleC={x:middleP.x+live.side*Math.cos(halfYaw),z:middleP.z-live.side*Math.sin(halfYaw)};
+   const mid=floorPair(surface,middleP,middleC),end=floorPair(surface,nextP,nextC);
+   if(mid&&end&&[p,c].every((from,i)=>{
+    const to=i?nextC:nextP,half=i?middleC:middleP;
+    return Math.abs(mid[i]-from.y)<.04&&Math.abs(end[i]-mid[i])<.04&&
+      surface.clearLine(from,half)&&surface.clearLine(half,to);
+   })){
+    nextP.y=end[0];nextC.y=end[1];live.p=nextP;live.c=nextC;
+    moved=stride>.0001;
+    if(moved)live.seconds+=dt;
+   }else blocked=true;
+  }
+  // At rest don't advance the foot cycle or drag either participant.
+  const posing=moved?Math.min(1,live.blend+dt/.26):Math.max(0,live.blend-dt/.18);
+  live.blend=posing;
+  return {kind:'walking',steered:true,moving:moved,blocked,seconds:live.seconds,
+   remaining:posing*.24,poses:{player:live.p,companion:live.c}};
+ }
+ return {
+  begin(view,yaw){
+   const p=view?.player,c=view?.companion;
+   if(live||!Number.isFinite(yaw)||!ROLES.every(role=>finite(view?.[role])&&!view[role].moving&&view[role].target===null))return false;
+   const side=(c.x-p.x)*Math.cos(yaw)-(c.z-p.z)*Math.sin(yaw);
+   const forward=(c.x-p.x)*Math.sin(yaw)+(c.z-p.z)*Math.cos(yaw);
+   const floor=floorPair(surface,p,c);
+   if(!floor||Math.abs(side)<.825||Math.abs(side)>.975||Math.abs(forward)>.026)return false;
+   live={p:{x:p.x,y:floor[0],z:p.z,yaw},c:{x:c.x,y:floor[1],z:c.z,yaw},
+    side,speed:.78,x:0,z:0,seconds:0,blend:0};
+   return true;
+  },
+  drive(x,z){if(!live||![x,z].every(Number.isFinite))return false;live.x=x;live.z=z;return true;},
+  step,active:()=>Boolean(live),clear(){const had=Boolean(live);live=null;return had;},
+ };
+}
