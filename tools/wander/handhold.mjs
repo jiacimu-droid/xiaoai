@@ -8,7 +8,7 @@ export const HOLD_ALTERNATIVES=Object.freeze([
  Object.freeze({id:'wait',label:'暂时不牵手'}),
 ]);
 export const WALK_ALTERNATIVES=Object.freeze([
- Object.freeze({id:'walkhands',label:'愿意牵着手慢走到灯下长街'}),
+ Object.freeze({id:'walkhands',label:'愿意牵着手并肩慢走一段'}),
  Object.freeze({id:'wait',label:'暂时不牵手散步'}),
 ]);
 export function handholdStation(m,kind='hold'){

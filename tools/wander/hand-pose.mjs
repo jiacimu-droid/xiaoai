@@ -59,12 +59,12 @@ export function createHandPose(THREE){
  function choosePads(a,b,side,front){
   let best=null;
   // Only once after alignment. Per-frame work is a pair of closed-form solves.
-  for(const f of [.36,.43,.50,.57,.64])for(const h of [.15,.19,.22,.25,.28])for(const z of [.035,.065,.09]){
+  for(const f of [.36,.43,.50,.57,.64])for(const h of [.19,.23,.27,.30,.33])for(const z of [.035,.065,.09]){
    const [p,q]=wristTargets(a.A,b.A,side,front,[f,h,z]);
    const da=p.distanceTo(a.A),db=q.distanceTo(b.A);
    const e=Math.max(0,da-a.l1-a.l2+.013,Math.abs(a.l1-a.l2)+.005-da)+
     Math.max(0,db-b.l1-b.l2+.013,Math.abs(b.l1-b.l2)+.005-db);
-   const cost=e*7+Math.abs(f-.5)*.05+Math.abs(h-.22)*.2+Math.abs(z-.065)*.07;
+   const cost=e*7+Math.abs(f-.5)*.05+Math.abs(h-.29)*.2+Math.abs(z-.065)*.07;
    if(!best||cost<best.cost)best={dims:[f,h,z],cost,e};
   }
   return best?.e<.018?best.dims:null;

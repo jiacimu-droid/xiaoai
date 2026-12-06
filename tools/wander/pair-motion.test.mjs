@@ -55,3 +55,31 @@ test('missing ground samples and new obstacles stop both at the last accepted po
  blocked=true;assert.deepEqual(clock.step(.1),{kind:'blocked'});assert.equal(clock.step(.1),null);
  assert.equal(handholdStation({layout:{...layout,terrain:{...terrain,obstacles:[[4,4.1,1,3]]}},appearance},'walk'),null);
 });
+
+import {createHandAlignment,localHandLane,localHandStartMatches} from './pair-motion.mjs';
+test('nearby open street supports actual ten-metre paired travel after a short physical alignment',()=>{
+ const surface=createWalkSurface({walkable:[[-15,15,-15,15]]});
+ const stance={player:{x:0,y:0,z:0,yaw:0,target:null,moving:false},companion:{x:1.4,y:0,z:.1,target:null,moving:false}};
+ const floor={...surface,heightAt:(x,z)=>surface.allowed(x,z)?0:null};
+ const trail=localHandLane(floor,stance);
+ assert(trail);
+ assert(localHandStartMatches(trail,stance));
+ assert(!localHandStartMatches(trail,{...stance,player:{...stance.player,x:.15}}));
+ const align=createHandAlignment(floor);
+ assert(align.begin(trail,stance));
+ let state;for(let i=0;i<30;i++){state=align.step(.1);if(state.kind==='ready')break;}
+ assert.equal(state.kind,'ready');
+ const pair=createPairMotion({surface:floor});
+ const snapshot=Object.fromEntries(Object.entries(state.poses).map(([k,p])=>[k,{...p,target:null}]));
+ assert(pair.begin(trail.tracks,snapshot,true));
+ let moved;for(let i=0;i<160;i++){moved=pair.step(.1);if(moved.kind==='arrived')break;}
+ assert.equal(moved.kind,'arrived');
+ assert(Math.abs(Math.hypot(moved.poses.player.x-snapshot.player.x,moved.poses.player.z-snapshot.player.z)-10)<1e-5);
+});
+test('space that only looks wide must not let a pair cross a divider or a different floor',()=>{
+ const actual=createWalkSurface({walkable:[[-15,15,-15,15]],obstacles:[[.55,.85,-15,15]]});
+ const v={player:{x:0,y:0,z:0,target:null,moving:false},companion:{x:1.45,y:0,z:0,target:null,moving:false}};
+ assert.equal(localHandLane({...actual,heightAt:()=>0},v),null);
+ assert.equal(localHandLane({...actual,heightAt:()=>0},{...v,companion:{...v.companion,y:.22}}),null);
+ assert.equal(localHandLane({...actual,heightAt:()=>0},{...v,companion:{...v.companion,x:4}}),null);
+});

@@ -40,7 +40,9 @@ export function createLegPose(THREE){
   const phase=(t/cycle+side*.5)%1,travel=cycle*stance*speed,half=travel*.5;
   if(phase<=stance)return {x:half-phase*cycle*speed,lift:0};
   const u=(phase-stance)/(1-stance);
-  return {x:-half+travel*u*u*(3-2*u),lift:.107*Math.sin(Math.PI*u)};
+  const slope=-cycle*(1-stance)*speed;
+  return {x:-half+travel*u*u*(3-2*u)+slope*u*(1-u)*(1-2*u),
+   lift:.087*Math.sin(Math.PI*u)**2};
  }
  function solve(nodes,target,forward){
   const [hip,knee,foot,mid]=nodes,H=pos(hip),K=pos(knee),F=pos(foot);

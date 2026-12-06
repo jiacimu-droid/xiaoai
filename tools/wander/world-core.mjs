@@ -1,5 +1,5 @@
 import {matchesSouthSurvey, southSolid, southRouteClear, southLaneId, southLaneOriginal, southLaneClear, sameSouthPoint} from './south-solid.mjs';
-import {createPairMotion} from './pair-motion.mjs';
+import {createPairMotion,createHandAlignment,localHandLane,localHandStartMatches} from './pair-motion.mjs';
 import {readTeaSeats,atSeatReady,teaSeatPose} from './tea-seat-motion.mjs';
 // Shared collision samples for free movement and local map links.
 export function createWalkSurface(terrain, permitted=()=>true) {
@@ -247,7 +247,31 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   let mode=restored&&savedCheckpoint.mode!=="follow"?"wait":"follow";
   const surface={allowed,clearLine,heightAt};
-  const pair=createPairMotion({surface}),jog=createPairMotion({surface,jog:true,speed:3.1});
+  let handFloorAt=null;
+  const handSurface={allowed,clearLine,heightAt:(x,z)=>heightAt(x,z)??handFloorAt?.(x,z)??null};
+  const pair=createPairMotion({surface:handSurface}),jog=createPairMotion({surface,jog:true,speed:3.1});
+  const alignment=createHandAlignment(handSurface);
+  let alignmentState='idle';
+  function stageHandWalk(lane){
+   if(seated||pair.active()||jog.active()||!Object.values(actors).every(parked)||!alignment.begin(lane,snapshot()))return false;
+   mode='independent';alignmentState='moving';return true;
+  }
+  function stopHandAlignment(){
+   const was=alignment.clear();
+   if(was)for(const a of Object.values(actors)){a.moving=false;a.animation='idle';}
+   alignmentState='idle';return was;
+  }
+  function advanceHandAlignment(dt){
+   const step=alignment.step(dt);if(!step)return false;
+   alignmentState=step.kind;
+   for(const [role,a] of Object.entries(actors)){
+    const pose=step.poses?.[role];
+    if(pose){Object.assign(a,pose);a.offPath=true;}
+    else a.moving=false;
+    a.gaitRate=a.moving?.56:1;a.animation=a.moving?'walk':'idle';
+   }
+   return true;
+  }
   let pairState={kind:"idle"},jogState={kind:"idle"};
   function beginPairJog(lane){
     if(!layout.riverJog||seated||pair.active()||!Object.values(actors).every(parked)||
@@ -590,7 +614,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     if(!finite(seconds)||seconds<0)throw new Error("Invalid frame time");
     // A suspended WebView must not simulate hours of missed frames.
     const dt=Math.min(seconds,0.1);
-    if(advanceTeaSeats(dt)||advancePair(dt))return;
+    if(advanceTeaSeats(dt)||advanceHandAlignment(dt)||advancePair(dt))return;
     const p=actors.player,c=actors.companion;
     const walkingHome=mode==="follow"&&(traffic&&within(traffic.zone,p)||arcadeTraffic&&within(arcadeTraffic,p));
     if(walkingHome){
@@ -686,5 +710,8 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
-  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,routePreview,routeBlockedSeconds,queuedMove,tick,tickRoamFrame,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
+  return {setHandFloor:fn=>{handFloorAt=typeof fn==='function'?fn:null;},
+    localHandWalk:()=>Object.values(actors).every(parked)?localHandLane(handSurface,snapshot()):null,
+    localHandStartMatches:lane=>Object.values(actors).every(parked)&&localHandStartMatches(lane,snapshot()),
+    stageHandWalk,stopHandAlignment,handAlignmentState:()=>alignmentState,unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,routePreview,routeBlockedSeconds,queuedMove,tick,tickRoamFrame,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
 }

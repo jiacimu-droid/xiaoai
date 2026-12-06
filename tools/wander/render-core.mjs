@@ -86,31 +86,42 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     return null;
   }
+  world.setHandFloor?.(flatStreetHeight);
   const liveContact=!hasShadows?createLiveContact(THREE,scene,manifest.layout.terrain,flatStreetHeight):null;
   const shadowCadence=hasShadows?createShadowCadence():null;
   const chunkBounds=new Map(manifest.layout.chunks.map(c=>[c.id,c]));
   const stations={hold:handholdStation(manifest),walk:handholdStation(manifest,"walk")};
-  const handPose=(stations.hold||stations.walk)?createHandPose(THREE):null;
-  const legPose=stations.walk?createLegPose(THREE):null;
+  const handPose=createHandPose(THREE),legPose=createLegPose(THREE);
+  let localWalk=null;
   let handPhase="idle",handMode="hold",handMix=0,handTime=0,handGap=null,palmGap=null,walkOutcome=null;
   const canPose=()=>Boolean(handPose&&actors.get("player")?.arms&&actors.get("companion")?.arms);
   const canWalk=()=>Boolean(legPose&&canPose()&&actors.get("player")?.legs&&actors.get("companion")?.legs);
   const participants=(snap,mode=handMode)=>handholdState(stations[mode],snap,4,
     records.get(stations[mode]?.chunk)?.status==="loaded"?[stations[mode].chunk]:[],mode==="walk"?canWalk():canPose());
-  function beginHands(intent="hold"){
-    if(closed||(world.teaSeatStatus?.().kind??"idle")!=="idle"||!["hold","walk"].includes(intent)||["held","aligning","walking"].includes(handPhase)||
-       !participants(world.snapshot(),intent)?.ready)return false;
-    handPose.reset();legPose?.clearFrame();handMode=intent;handPhase="aligning";handMix=0;
+  function nearbyHandWalk(){
+    if(closed||!canWalk()||!['idle','unreachable'].includes(handPhase))return null;
+    const p=world.snapshot().player;
+    if(![...records.values()].some(r=>r.status==='loaded'&&r.chunk&&p.x>=r.chunk.minX&&p.x<=r.chunk.maxX&&p.z>=r.chunk.minZ&&p.z<=r.chunk.maxZ))return null;
+    return world.localHandWalk?.();
+  }
+  function beginHands(intent="hold",lane=null){
+    if(closed||(world.teaSeatStatus?.().kind??"idle")!=="idle"||!["hold","walk"].includes(intent)||
+       ["held","positioning","aligning","walking"].includes(handPhase))return false;
+    if(lane){
+      if(intent!=='walk'||!canWalk()||!world.stageHandWalk?.(lane))return false;
+    }else if(!participants(world.snapshot(),intent)?.ready)return false;
+    localWalk=lane;
+    handPose.reset();legPose?.clearFrame();handMode=intent;handPhase=lane?"positioning":"aligning";handMix=0;
     handTime=0;handGap=null;palmGap=null;walkOutcome=null;return true;
   }
   function releaseHands(hard=false){
     if(!handPose)return;
-    if(world.stopPairWalk?.())walkOutcome="cancelled";
+    if(world.stopPairWalk?.()||world.stopHandAlignment?.())walkOutcome="cancelled";
     handGap=null;palmGap=null;
     if(!hard&&handMix>.001&&["held","aligning","walking"].includes(handPhase)){
       handPhase="releasing";return;
     }
-    handPhase="idle";handMix=0;handTime=0;handPose.reset();legPose?.clearFrame();
+    handPhase="idle";handMix=0;handTime=0;localWalk=null;handPose.reset();legPose?.clearFrame();
   }
   let closed=false,ready=false,time=0,active=0;
   const vending=stopPlan(manifest);
@@ -576,7 +587,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     handPose?.clearFrame();legPose?.clearFrame();
     actors.get("player")?.hair?.clear();
     for(const a of actors.values()){a.relaxedHands?.clear();a.standingArms?.clear();}
-    const station=stations[handMode],pair=world.pairStatus?.()??{kind:"idle"};
+    const station=localWalk??stations[handMode],pair=world.pairStatus?.()??{kind:"idle"};
+    if(handPhase==='positioning'){
+      const state=world.handAlignmentState?.();
+      if(state==='ready')handPhase='aligning';
+      else if(state!=='moving'){releaseHands(true);handPhase='unreachable';walkOutcome='blocked';}
+    }
     if(handPhase==="walking"&&pair.kind!=="walking"){
       walkOutcome=pair.kind==="arrived"?"arrived":pair.kind==="blocked"?"blocked":"cancelled";
       releaseHands(walkOutcome!=="arrived");
@@ -585,7 +601,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const endingWalk=handMode==="walk"&&handPhase==="releasing";
     const stillPaired=!snap.player.moving&&!snap.companion.moving&&
       Math.hypot(snap.player.x-snap.companion.x,snap.player.z-snap.companion.z)<.98;
-    if(activeHands&&handPhase!=="walking"&&!(endingWalk&&stillPaired)&&!participants(snap)?.ready){
+    const linedUp=localWalk?['player','companion'].every(role=>!snap[role].moving&&
+      Math.hypot(snap[role].x-station.tracks[role].start.x,snap[role].z-station.tracks[role].start.z)<.024):participants(snap)?.ready;
+    if(activeHands&&handPhase!=="walking"&&!(endingWalk&&stillPaired)&&!linedUp){
       releaseHands(true);activeHands=false;
     }
     const sink=handPhase==="walking"?.039*Math.min(1,pair.seconds/.26,pair.remaining/.24):0;
@@ -596,7 +614,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const look=canFace?dialogueFacing(snap.companion,snap.player):null;
     const playerLook=!activeHands&&seat.kind==="idle"&&!mealPlay&&!bedroomRest?.amount("player")?
       dialogueFacing(snap.player,residentSpeaker??(look===null?null:snap.companion)):null;
-    syncActor("player",snap.player,dt,mealPlay?.mask&1?0:activeHands?station.yaw:null,sink,seat,false,playerLook,motionDt);
+    syncActor("player",snap.player,dt,mealPlay?.mask&1?0:activeHands?station.yaw:null,sink,seat,handPhase==="walking",playerLook,motionDt);
     const companionTurning=syncActor("companion",snap.companion,dt,mealPlay?.mask&2?0:activeHands?station.yaw:null,sink,seat,handPhase==="walking",look,motionDt);
     if(bedroomRest)for(const role of ['player','companion']){
       const amount=bedroomRest.amount(role),a=actors.get(role);
@@ -1023,7 +1041,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
   const parcelGrip=(role,target)=>actors.get(role)?.grip?.(target)===true;
-  return {start,frame,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit:id=>actors.get('player')?.outfit?.(id)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,showWallPhoto,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,beginHands,releaseHands,dispose};
+  return {start,frame,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit:id=>actors.get('player')?.outfit?.(id)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,showWallPhoto,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};
 }
 
 
