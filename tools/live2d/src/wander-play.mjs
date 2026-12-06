@@ -2024,6 +2024,11 @@ if(config)try{
   unlocked:()=>eastRecord.done&&!!southUI?.hasSaved(),hideRoutes:()=>{orienteerUI?.pause();parcelUI?.pause();showRoutes(false);},
   walk(role,id){stopDrive();stopMetroGlance();cancelHands(true);if(role==='player')runtime.command('companion',{type:'wait'});else invalidateCompanion();return runtime.command(role,{type:'move',node:id});}
  });
+ // Keep stable labels out of repeated DOM writes; compute the final
+ // instruction and arrival text before publishing each of them once.
+ function hudText(node,text){
+  if(node.textContent!==text)node.textContent=text;
+ }
  function updateHUD(){
   if(document.hidden||viewState!=='ready')return;
   syncLight();
@@ -2068,14 +2073,14 @@ if(config)try{
   const busyHands=invitation.pending()||['held','positioning','aligning','walking'].includes(phase);
   const focus=invitation.pending()?pendingIntent:status.handMode;
   handWalk.hidden=!hs?.nearby||!status.handRigReady||!!busyHands||(hs.player&&hs.companion)||!!ws?.ready;
-  handWalk.textContent=hs?.player?'让同伴站到旁边':'到灯下并肩位';
+  hudText(handWalk,hs?.player?'让同伴站到旁边':'到灯下并肩位');
   strollWalk.hidden=!ws?.nearby||!status.walkRigReady||!!busyHands||(ws.player&&ws.companion)||!!hs?.ready;
-  strollWalk.textContent=ws?.player?'请同伴到散步位':'去散步起点';
+  hudText(strollWalk,ws?.player?'请同伴到散步位':'去散步起点');
   handAction.hidden=busyHands?focus!=='hold':!hs?.ready;
   strollAction.hidden=busyHands?focus!=='walk':!ws?.ready;
   handAction.disabled=strollAction.disabled=phase==='releasing'||(awaiting&&!busyHands);
-  handAction.textContent=phase==='held'?'松手':busyHands?'取消牵手':'邀请牵手';
-  strollAction.textContent=phase==='walking'?'松手停下':busyHands?'取消散步':'邀请牵手散步';
+  hudText(handAction,phase==='held'?'松手':busyHands?'取消牵手':'邀请牵手');
+  hudText(strollAction,phase==='walking'?'松手停下':busyHands?'取消散步':'邀请牵手散步');
   if(status.walkOutcome!==lastOutcome){
    lastOutcome=status.walkOutcome;
    if(lastOutcome==='arrived')showHandNote('这一小段路，一起走完啦。');
@@ -2100,14 +2105,14 @@ if(config)try{
   const stopOn=!mailOn&&!!stopStatus&&(stopIntent||stopStatus.nearby)&&!posing?.canShoot&&!posing?.player;
   mailRoute.hidden=!mailStatus;
   mailAction.hidden=!mailOn||!(mailStatus?.canFile||(mailStatus?.filed&&mailStatus.nearby));
-  if(!mailAction.hidden)mailAction.textContent=mailStatus.filed?'读留存的信':'给未来留封信';
+  if(!mailAction.hidden)hudText(mailAction,mailStatus.filed?'读留存的信':'给未来留封信');
   mailHelp.hidden=!mailOn||!mailStatus?.player||mailStatus.filed||mailStatus.partner;
   const mailGoal=mailStatus?.filed?'那封信已收进纪念册。':!mailStatus?.player?'去老屋门前，找墙上的信箱。':
    !mailStatus.partner?'在信箱前等同伴到旁边。':!mailStatus.ready?'等门前街景载入。':'都到了，把这张合影留给未来的你们。';
   stopRoute.hidden=!stopStatus;
   stopAction.hidden=!stopOn||!(stopStatus?.canTrade||(stopStatus?.spent&&stopStatus.nearby));
   updatePickup(status);
-  if(!stopAction.hidden)stopAction.textContent=stopStatus.waiting&&status.vendingReady?'去取饮品':stopStatus.spent?'看小票':'挑饮品';
+  if(!stopAction.hidden)hudText(stopAction,stopStatus.waiting&&status.vendingReady?'去取饮品':stopStatus.spent?'看小票':'挑饮品');
   stopHelp.hidden=!stopOn||!stopStatus?.player||!stopStatus.hasStamp||stopStatus.partner;
   const stopGoal=!stopStatus?'':stopStatus.waiting?'饮品在贩卖机取货口，走开也会留着。':stopStatus.spent?'两瓶饮品的小票已经收进纪念册。':
     !stopStatus.hasStamp?'先在街灯下留一张合影，就有一枚漫游章。':
@@ -2121,21 +2126,21 @@ if(config)try{
   arcadeEnter.hidden=!arcadeOn||!ag.unlocked||!ag.ready||ag.playerAt||!!av;
   arcadeEscort.hidden=!arcadeOn||!ag.unlocked||!ag.ready||!ag.playerAt||ag.partnerAt||!!av;
   arcadeExit.hidden=!arcadeOn||!ag.unlocked||!(ag.inside||ag.partnerInside)||!!av;
-  arcadeExit.textContent=ag?.inside?'走出街机房':'请同伴走出来';
+  hudText(arcadeExit,ag?.inside?'走出街机房':'请同伴走出来');
   arcadeStart.hidden=!arcadeOn||!ag.canPlay||!!av;
-  arcadeStart.textContent=arcadeSaved.plays?'再玩一局':'开始同频灯格';
+  hudText(arcadeStart,arcadeSaved.plays?'再玩一局':'开始同频灯格');
   arcadePanel.hidden=!av;arcadeAsk.hidden=!av||arcadeLocal||av.pickedRight!==null||!!av.feedback||av.done;
   arcadeAsk.disabled=awaiting;arcadePractice.hidden=!av||arcadeLocal||av.done;
   arcadeNext.hidden=!av||!av.feedback&&!av.done;
-  arcadeNext.textContent=av?.done||av?.feedback==='hit'&&av.round===2?'保存双人纪念票':av?.feedback==='miss'?'换一排再试':'下一轮';
+  hudText(arcadeNext,av?.done||av?.feedback==='hit'&&av.round===2?'保存双人纪念票':av?.feedback==='miss'?'换一排再试':'下一轮');
   if(av){
-   arcadeText.textContent=av.done?'三组灯都接通了。':av.feedback==='miss'?'这两格不一样。':av.feedback==='hit'?'两台灯接上啦！':'第 '+(av.round+1)+' / 3 轮，找两台都有的图案。';
+   hudText(arcadeText,av.done?'三组灯都接通了。':av.feedback==='miss'?'这两格不一样。':av.feedback==='hit'?'两台灯接上啦！':'第 '+(av.round+1)+' / 3 轮，找两台都有的图案。');
    for(const [i,b] of leftKeys.entries()){
-    b.textContent=ARCADE_ICONS[av.left[i]];b.disabled=av.pickedLeft!==null||!!av.feedback||av.done;
+    hudText(b,ARCADE_ICONS[av.left[i]]);b.disabled=av.pickedLeft!==null||!!av.feedback||av.done;
     b.setAttribute('aria-pressed',String(av.pickedLeft===i));
    }
    for(const [i,b] of rightKeys.entries()){
-    b.textContent=ARCADE_ICONS[av.right[i]];b.disabled=av.pickedRight!==null||!!av.feedback||av.done;b.hidden=!arcadeLocal;
+    hudText(b,ARCADE_ICONS[av.right[i]]);b.disabled=av.pickedRight!==null||!!av.feedback||av.done;b.hidden=!arcadeLocal;
     b.setAttribute('aria-pressed',String(av.pickedRight===i));
    }
   }
@@ -2151,9 +2156,9 @@ if(config)try{
    lensLabel=lensMode;
    document.body.dataset.arcadeFocus=cabinetView??'pair';
    lookLeft.setAttribute('aria-pressed',String(cabinetView==='left'));lookRight.setAttribute('aria-pressed',String(cabinetView==='right'));
-   lookLeft.textContent=cabinetView==='left'?'返回双人视角':'看左台';lookRight.textContent=cabinetView==='right'?'返回双人视角':'看右台';
+   hudText(lookLeft,cabinetView==='left'?'返回双人视角':'看左台');hudText(lookRight,cabinetView==='right'?'返回双人视角':'看右台');
    lensStatus.hidden=!cabinetView;
-   if(cabinetView)lensStatus.textContent=lensMode==='watch'?'这是同伴的台。可以看，按哪格由同伴选。':'点机器屏幕上的图案，或用下方按钮。';
+   if(cabinetView)hudText(lensStatus,lensMode==='watch'?'这是同伴的台。可以看，按哪格由同伴选。':'点机器屏幕上的图案，或用下方按钮。');
   }
   document.body.dataset.arcadeMatch=av?.feedback??'none';
   document.body.dataset.arcadePlays=String(arcadeSaved.plays);
@@ -2167,11 +2172,11 @@ if(config)try{
   eastWalk.hidden=!eastOn||!es.nearSquare||es.done||es.playerAt;
   eastHelp.hidden=!eastOn||!es.nearSquare||!es.canAsk;
   eastHelp.disabled=awaiting;
-  eastHelp.textContent=select.value&&!eastFallback?'问同伴要不要看另一块':'请同伴去另一块牌';
+  hudText(eastHelp,select.value&&!eastFallback?'问同伴要不要看另一块':'请同伴去另一块牌');
   eastRead.hidden=!eastOn||!es.nearSquare||!readEast||es.done;
-  eastRead.textContent=readEast===status.eastFocus?'记下这块牌':readEast==='player'?'看看第一块牌':'看看同伴找到的牌';
+  hudText(eastRead,readEast===status.eastFocus?'记下这块牌':readEast==='player'?'看看第一块牌':'看看同伴找到的牌');
   eastProof.hidden=!eastOn||!es.nearSquare||!(es.done||es.canAnswer);
-  eastProof.textContent=es?.done?'翻看东广场明信片':'拼一拼两块牌的记号';
+  hudText(eastProof,es?.done?'翻看东广场明信片':'拼一拼两块牌的记号');
   const eastGoal=es?.done?'你们的东广场明信片已存好。':!es?.nearSquare?'沿地铁里的通路走到东口。':
    !es?.ready?'先走过东口，等广场载入。':es.clues===3?'两块牌都读过了，站在各自牌前拼起记号。':
    es.clues===1?'你看到了月亮。等同伴读另一块牌。':es.clues===2?'同伴看到了银杏。去看看你那一块。':'找两块深蓝色街牌。你和同伴可以分头去。';
@@ -2186,12 +2191,12 @@ if(config)try{
   const metroOn=!!ms&&(ms.near||metroIntent)&&!posing?.player&&!busyHands&&!es?.nearSquare;
   metroRoute.hidden=!ms;
   metroWalk.hidden=!metroOn||!ms.near||ms.done||ms.canPlayer||(ms.clues===3?ms.exitPlayer:!!(ms.clues&1));
-  metroWalk.textContent=ms?.clues===3?'回到自己的出口位':'走到黄色出口牌下';
+  hudText(metroWalk,ms?.clues===3?'回到自己的出口位':'走到黄色出口牌下');
   metroHelp.hidden=!metroOn||!ms.near||ms.done||ms.canPartner||(ms.clues===3?ms.exitPartner:!!(ms.clues&2));
-  metroHelp.textContent=ms?.clues===3?'请同伴到另一出口位':'请同伴去看另一块牌';
+  hudText(metroHelp,ms?.clues===3?'请同伴到另一出口位':'请同伴去看另一块牌');
   metroProof.hidden=!metroOn||!ms.near||!(ms.canPlayer||ms.canPartner||ms.canFinish||ms.done);
   if(metroGlance&&(!metroOn||(metroGlance==='player'?!ms.canPlayer:!ms.canPartner)))stopMetroGlance();
-  metroProof.textContent=ms?.done?'翻看西口车票':ms?.canFinish?'收好双人车票':ms?.canPlayer?(metroGlance==='player'?'记下黄色出口牌':'抬头看黄色出口牌'):(metroGlance==='partner'?'记下同伴旁的指示牌':'看看同伴找到的指示牌');
+  hudText(metroProof,ms?.done?'翻看西口车票':ms?.canFinish?'收好双人车票':ms?.canPlayer?(metroGlance==='player'?'记下黄色出口牌':'抬头看黄色出口牌'):(metroGlance==='partner'?'记下同伴旁的指示牌':'看看同伴找到的指示牌'));
   const metroGoal=metroGlance==='player'?'出口 A1–6，黄色的那块。':metroGlance==='partner'?'同伴看到的是洗手间的牌。这个方向不是出口。':ms?.done?'你们一起找到了西口。车票已经夹进纪念册。':!ms?.near?'沿街继续走，前面有地铁西口。':
     !ms.ready?'正加载站厅，沿左边的亮门框往里走。':ms.clues===3?'黄色牌指向出口，同伴排除了另一条岔路。回西口，在门外分别停好。':
     ms.clues===1?'你找到了出口牌。再请同伴去里面看另一块指示牌。':
@@ -2226,10 +2231,10 @@ if(config)try{
   const sitting=status.teaSeat.kind!=='idle';
   seatButton.hidden=!(ts?.player&&ts.partner&&ts.ready&&status.teaSeatOK&&!sitting&&!seatTravel);
   seatButton.disabled=awaiting||!!seatOffer;
-  seatButton.textContent=seatManual?'手动安排入座':'一起坐一会儿';
+  hudText(seatButton,seatManual?'手动安排入座':'一起坐一会儿');
   seatStand.hidden=!sitting;
   seatStand.disabled=status.teaSeat.kind==='rising';
-  seatStand.textContent=status.teaSeat.kind==='rising'?'正在起身…':'起身';
+  hudText(seatStand,status.teaSeat.kind==='rising'?'正在起身…':'起身');
   document.body.dataset.teaSeat=status.teaSeat.kind;
   document.body.dataset.teaCup=status.teaCupBusy?'playing':'idle';
   document.body.dataset.teaCupPhase=status.teaCupPhase;
@@ -2253,22 +2258,22 @@ if(config)try{
   }
   const teaOn=!!ts?.near&&!busyHands;
   teaRoute.hidden=!ts;
-  teaRoute.textContent=heldForTable()&&!placedDrinks()?'带饮品去茶间':'去茶间配杯茶';
+  hudText(teaRoute,heldForTable()&&!placedDrinks()?'带饮品去茶间':'去茶间配杯茶');
   tableAction.hidden=!heldForTable()||sitting||!teaOn||!ts?.player||!status.drinkTableReady;
-  tableAction.textContent=placedDrinks()?'换个摆放位置':'摆放带回的饮品';
+  hudText(tableAction,placedDrinks()?'换个摆放位置':'摆放带回的饮品');
   if(placement.open&&!placementScope())placement.close();
   document.body.dataset.drinkTable=status.drinkTableVisible?'placed':status.drinkTableReady?'empty':'unavailable';
   document.body.dataset.drinkTableFocus=String(status.drinkTableFocus);
   if(!teaOn)teaMessage.hidden=true;
   if(!ts?.indoors)teaManualFallback=false;
   teaHelp.hidden=!teaOn||!ts?.player||ts.partner||!!select.value&&!teaManualFallback;
-  teaHelp.textContent=teaManualFallback?'手动指路（不调用模型）':'请同伴到茶桌另一侧';
+  hudText(teaHelp,teaManualFallback?'手动指路（不调用模型）':'请同伴到茶桌另一侧');
   teaSet.hidden=sitting||!teaOn||!ts?.canFrame||!status.teaFrameReady||teaRecord?.jpeg===album?.jpeg;
-  teaSet.textContent=teaRecord?'换上这次的合影':'把合影放进相框';
+  hudText(teaSet,teaRecord?'换上这次的合影':'把合影放进相框');
   teaLook.hidden=sitting||!teaOn||!ts?.player||!status.teaPhotoVisible;
-  teaLook.textContent=status.teaFocus?'返回街景视角':'看看相框';
+  hudText(teaLook,status.teaFocus?'返回街景视角':'看看相框');
   teaExit.hidden=!teaOn||!ts.indoors&&!insideTeaRoom(tea.interior,snap.companion);
-  teaExit.textContent=ts?.indoors?'走出茶间':'请同伴出来';
+  hudText(teaExit,ts?.indoors?'走出茶间':'请同伴出来');
   const teaGoal=!tableAction.hidden?(placedDrinks()?'两罐饮品在'+teaDisplayName()+'上。':'给带回的两罐饮品找个位置。'):sitting?(status.teaSeat.kind==='seated'?(status.teaCupBusy?(status.teaCupPhase==='returning'?'先把杯子放好，再起身。':'在茶桌旁喝一口茶。'):(status.teaCupReady?(select.value?'各选一杯茶，喝完就能收录到茶谱。':'给两人配两杯茶，喝完就能收录到茶谱。'):'坐在茶桌旁。按「起身」或推摇杆可继续走。')):'等这段坐下或起身的动作走完。'):seatTravel?'两个人先走到各自的坐垫旁。':!ts?.indoors?'穿过打开的院门，前面亮着灯的是茶间。门窄，同伴先在外面让路。':
    !ts.player?'沿茶桌左侧走到相框旁的标记。':
    !ts.partner?'你到茶桌旁了，接下来请同伴到另一侧。':
@@ -2280,7 +2285,7 @@ if(config)try{
   document.body.dataset.teaPicture=String(!!status.teaPhotoVisible);
   document.body.dataset.teaFocus=String(!!status.teaFocus);
   const teaMark=teaOn&&ts.indoors&&!ts.player?tea.player:teaOn&&ts.indoors&&!ts.partner?tea.partner:null;
-  $('#goal').textContent=teaOn?teaGoal:arcadeOn?arcadeGoal:eastOn?eastGoal:metroOn?metroGoal:mailOn?mailGoal:stopOn?stopGoal:tripOn?tripGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(guideState?.hint??part?.label??puzzle.label(stage));
+  let goalText=teaOn?teaGoal:arcadeOn?arcadeGoal:eastOn?eastGoal:metroOn?metroGoal:mailOn?mailGoal:stopOn?stopGoal:tripOn?tripGoal:posing?(posing.player?(posing.partner?(posing.ready?'都到齐了。拍一张吧。':'都到齐了，等街景加载好就能拍。'):'你到位了，等同伴站到旁边。'):(album?'可再去街灯下合影，或翻开纪念册。':'往新街深处走。街灯下有两个合影位。')):(guideState?.hint??part?.label??puzzle.label(stage));
   $('#activityPotion').disabled=!status.ready||!status.loaded.length||!!arcadeGame||!!southUI?.isOpen();
   photoRoute.hidden=!posing;
   photoAction.hidden=!posing?.canShoot;
@@ -2290,18 +2295,18 @@ if(config)try{
   help.hidden=!part?.needsPartner||!!guideState;
   journal.hidden=part?.index!==4&&!sofaPhoto;
   parcelUI?.refresh(!sitting&&!arcadeOn&&!southUI?.isOpen()&&!status.vendingFocus,{view:snap,chapter:part?.index,loaded:status.loaded});
-  if(parcelUI?.goal())$('#goal').textContent=parcelUI.goal();
+  if(parcelUI?.goal())goalText=parcelUI.goal();
   orienteerUI?.refresh(!sitting&&!arcadeOn&&!southUI?.isOpen()&&!status.vendingFocus&&!book.open,
     {view:snap,chapter:part?.index,loaded:status.loaded,selection:actor,yaw:cameraYaw});
   runtime.followCourseCompanion(!!orienteerUI?.active()&&actor==='companion');
-  if(orienteerUI?.goal())$('#goal').textContent=orienteerUI.goal();
+  if(orienteerUI?.goal())goalText=orienteerUI.goal();
   tofuUI?.refresh(!sitting&&!arcadeOn&&!southUI?.isOpen()&&!status.vendingFocus&&!book.open,{view:snap,chapter:part?.index,status});
-  if(tofuUI?.goal())$('#goal').textContent=tofuUI.goal();
+  if(tofuUI?.goal())goalText=tofuUI.goal();
   const ordinaryStreet=!sitting&&!arcadeOn&&!status.vendingFocus&&!book.open&&!document.hidden;
   riverBenchUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!document.querySelector('dialog[open]')});
   riverJogUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!southUI?.isOpen()&&
    !document.querySelector('dialog[open]')&&!conversations?.isOpen&&!$('#chrome').classList.contains('clean')});
-  if(status.teaSeat.site==='river')$('#goal').textContent=
+  if(status.teaSeat.site==='river')goalText=
    status.teaSeat.kind==='seated'?'在河畔歇一会儿。想继续走时，随时可以起身。':
    status.teaSeat.kind==='lowering'?'两个人正在各自坐下。':'先起身，再继续走。';
   theatreUI.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!southUI?.isOpen(),
@@ -2318,7 +2323,7 @@ if(config)try{
   riverShutter.hidden=!portraitSite;
   riverShutter.disabled=portraitBusy||shooting;
   if(portraitSite&&!portraitBusy&&riverShutter.textContent!==portraitLabel(portraitSite))
-   riverShutter.textContent=portraitLabel(portraitSite);
+   hudText(riverShutter,portraitLabel(portraitSite));
 
   neighborhood.refresh({view:snap,status,visible:ordinaryStreet&&!theatreUI.active()});
   const following=runtime.followingResident(),dismissResident=$('#dismissResident');
@@ -2354,20 +2359,22 @@ if(config)try{
   document.body.dataset.streetWeather=weatherState.mode;
   document.body.dataset.streetRain=weatherState.count?'falling':weatherState.inside?'sheltered':'none';
   const optionalGoal=riverJogUI?.goal()??lostUI?.goal()??rehearsalUI?.goal()??swatchUI?.goal()??mealUI?.goal()??giftUI?.goal()??shopUI?.goal()??recordUI?.goal()??bedroomUI?.goal()??theatreUI.goal()??meetupUI?.goal()??streetUI?.goal()??houseUI?.goal();
-  if(atMall)$('#goal').textContent=MALL_NAME+' · 衣饰、饰品、家居';
-  else if(optionalGoal)$('#goal').textContent=optionalGoal;
+  if(atMall)goalText=MALL_NAME+' · 衣饰、饰品、家居';
+  else if(optionalGoal)goalText=optionalGoal;
+  hudText($('#goal'),goalText);
   runtime.mark(sitting||atMall||$('#chrome').classList.contains('clean')?null:arcadeOn?(av?null:!ag.playerAt?arcade.player:!ag.partnerAt?arcade.companion:null):guidedRoute?.point??riverJogUI?.marker()??lostUI?.marker()??rehearsalUI?.marker()??swatchUI?.marker()??mealUI?.marker()??giftUI?.marker()??shopUI?.marker()??recordUI?.marker()??bedroomUI?.marker()??theatreUI.marker()??meetupUI?.marker()??streetUI?.marker()??houseUI?.marker()??tofuUI?.marker()??orienteerUI?.marker()??parcelUI?.marker()??teaMark??eastMark??metroMark??(!strollWalk.hidden&&ws?.nearby?(ws.player?handStations.walk.companion:handStations.walk.player):!handWalk.hidden&&hs?.nearby?(hs.player?handStations.hold.companion:handStations.hold.player):mailOn?(mailStatus.filed||mailStatus.canFile?null:mailStatus.player?mail.partner:mail.player):stopOn?(stopStatus.spent||stopStatus.canTrade?null:stopStatus.player?stop.partner:stop.player):
     posing?(posing.canShoot?null:posing.player?photo.partner:photo.player):nodes.get(guideState?.node??part?.node)));
   document.body.dataset.chapter=String(part?.index??-1);
-  $('#status').textContent=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';
+  let statusText=status.ready&&status.loaded.length>0?'':'正在载入三维街区…';
   document.body.dataset.stage=String(stage);
   const here=places.get(snap.player.node);
   if(here&&snap.player.target===null&&!snap.player.moving&&
      (snap.player.node!==SOUTH_LANE_WALK.id||status.loaded.includes('south_street'))&&
      (snap.player.node!==EAST_AVENUE.id||status.loaded.includes('east_candidate'))){
-   $('#status').textContent='已到达：'+here;
+   statusText='已到达：'+here;
    document.body.dataset.landmark=snap.player.node;
   }else delete document.body.dataset.landmark;
+  hudText($('#status'),statusText);
   document.body.dataset.ready=String(status.ready&&status.loaded.length>0);
   southUI?.refresh({view:snap,stage,side:part});
   saveStandingCheckpoint(status);
