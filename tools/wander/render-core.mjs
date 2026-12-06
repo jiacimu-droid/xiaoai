@@ -69,6 +69,31 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
     });
   }
+  // This loader decodes a fresh ImageBitmap per GLB image with the shared
+  // Three.js loader cache off. GPU texture disposal alone does not close it.
+  function ownMapImages(gltf){
+    if(typeof ImageBitmap==="undefined"||THREE.Cache?.enabled!==false||
+       gltf.parser?.textureLoader?.isImageBitmapLoader!==true)return null;
+    const images=new Set(),materials=new Set();
+    gltf.scene.traverse(o=>{
+      for(const m of Array.isArray(o.material)?o.material:[o.material]){
+        if(!m||materials.has(m))continue;
+        materials.add(m);
+        for(const t of Object.values(m))if(t?.isTexture&&t.image instanceof ImageBitmap)images.add(t.image);
+      }
+    });
+    return images;
+  }
+  function closeMapImages(images){
+    if(images)for(const image of images)image.close();
+    images?.clear();
+  }
+  function removeChunkRoot(rec){
+    if(!rec.root)return;
+    rec.oldStreet?.dispose();scene.remove(rec.root);disposeTree(rec.root);
+    closeMapImages(rec.images);rec.images=null;rec.root=null;
+    if(hasShadows)renderer.shadowMap.needsUpdate=true;
+  }
   function flagShadows(root, actor){
     if(!hasShadows)return;
     root.traverse(node=>{
@@ -409,14 +434,19 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   function loadChunk(rec){
     rec.status="loading";active++;
     Promise.resolve().then(()=>loader.loadAsync(rec.url)).then(gltf=>{
-      if(closed||records.get(rec.id)!==rec){disposeTree(gltf.scene);return;}
+      const images=ownMapImages(gltf);
+      if(closed||records.get(rec.id)!==rec){disposeTree(gltf.scene);closeMapImages(images);return;}
       if(!rec.wanted&&time-rec.lastWanted>=unloadDelay){
         // A decode cannot be canceled safely. Do not install a late chunk
         // now behind the camera; it can be requested again when needed.
-        records.delete(rec.id);disposeTree(gltf.scene);return;
+        records.delete(rec.id);disposeTree(gltf.scene);closeMapImages(images);return;
       }
       rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
-      if(districtDecor&&isStreetscapeSource(rec.id,rec.url))districtDecor.bindSource(rec.root);
+      if(districtDecor&&isStreetscapeSource(rec.id,rec.url)){
+        // Cottage scenery retains texture clones of this donor even after the
+        // original chunk leaves the streaming window; those images stay live.
+        districtDecor.bindSource(rec.root);
+      }else rec.images=images;
       flagShadows(rec.root,false);
       rec.contactFloors=streetAsphaltPads(THREE,rec.id,rec.url,rec.root);
       batchStreetMeshes(THREE,rec.id,rec.url,gltf);
@@ -516,7 +546,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       rec.wanted=false;
       if(!tofuRestricted&&rec.status!=="queued"&&time-rec.lastWanted<unloadDelay)continue;
       if(rec.id===tea?.chunk){cancelTeaCups();teaCups=null;swatchPreview(null);rec.swatch?.dispose();}
-      if(rec.root){rec.oldStreet?.dispose();scene.remove(rec.root);disposeTree(rec.root);if(hasShadows)renderer.shadowMap.needsUpdate=true;}
+      removeChunkRoot(rec);
       records.delete(id);errors.delete(id);
     }
     pump();
@@ -1029,7 +1059,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   function dispose(){
     cancelTeaCups();teaCups=null;
     if(closed)return;releaseHands(true);cancelHomeMeal();closed=true;ready=false;
-    for(const rec of records.values())if(rec.root){rec.swatch?.dispose();rec.oldStreet?.dispose();scene.remove(rec.root);disposeTree(rec.root);}
+    for(const rec of records.values()){rec.swatch?.dispose();removeChunkRoot(rec);}
     records.clear();arcadeDisplay?.dispose();liveContact?.dispose();photoContact?.dispose();photoContact=null;
     for(const a of actors.values()){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.root);scene.remove(a.root);disposeTree(a.root);}
     actors.clear();

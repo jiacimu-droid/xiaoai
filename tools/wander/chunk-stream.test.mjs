@@ -8,28 +8,33 @@ const chunk=(id,x,z)=>({id,url:id+'.glb',minX:x-2,maxX:x+2,minZ:z-2,maxZ:z+2});
 const actor=url=>({url,clips:{idle:'Idle',walk:'Walk',run:'Run'}});
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 
-function fixture(chunks,{position=[0,0,0],maxConcurrent=1}={}){
+function fixture(chunks,{position=[0,0,0],maxConcurrent=1,makeImage=null,districtDecor=null}={}){
   const layout={
     nodes:[{id:'start',x:0,y:0,z:0},{id:'end',x:100,y:0,z:0}],
     edges:[['start','end']],chunks,spawn:{player:'start',companion:'start'},
   };
   const world=createWanderWorld(layout), scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera();
   camera.position.set(...position);
-  const pending=new Map(),started=[],released=[];
+  const pending=new Map(),started=[],released=[],images=new Map();
   function glb(url){
     const scene=new THREE.Group(),geometry=new THREE.BoxGeometry(),material=new THREE.MeshBasicMaterial();
     geometry.addEventListener('dispose',()=>released.push(url));
     scene.add(new THREE.Mesh(geometry,material));
-    return {scene,animations:['Idle','Walk','Run'].map(name=>new THREE.AnimationClip(name,1,[]))};
+    if(makeImage&&!['hero.glb','companion.glb'].includes(url)){
+      const image=makeImage(url);images.set(url,image);
+      material.map=new THREE.Texture(image);
+      material.emissiveMap=material.map.clone();
+    }
+    return {scene,parser:{textureLoader:{isImageBitmapLoader:true}},animations:['Idle','Walk','Run'].map(name=>new THREE.AnimationClip(name,1,[]))};
   }
   const loader={loadAsync(url){
     if(url==='hero.glb'||url==='companion.glb')return Promise.resolve(glb(url));
     started.push(url);
     return new Promise(resolve=>pending.set(url,()=>resolve(glb(url))));
   }};
-  const view=createWanderRenderer({THREE,scene,camera,loader,world,maxConcurrent,unloadDelay:.5,
+  const view=createWanderRenderer({THREE,scene,camera,loader,world,maxConcurrent,unloadDelay:.5,districtDecor,
     renderer:{render(){},shadowMap:{}},manifest:{layout,actors:{player:actor('hero.glb'),companion:actor('companion.glb')}}});
-  return {view,world,started,released,complete:async url=>{assert.ok(pending.has(url),url);pending.get(url)();pending.delete(url);await flush();}};
+  return {view,world,started,released,images,complete:async url=>{assert.ok(pending.has(url),url);pending.get(url)();pending.delete(url);await flush();}};
 }
 
 test('nearby ground gets the scarce decode slot even when backdrop is listed first',async()=>{
@@ -86,4 +91,27 @@ test('a view interruption freezes routes in place and discards prior arrival rec
  assert.equal(world.snapshot().player.node,'end');
  world.interruptMotion();
  assert.deepEqual(world.drainEvents(),[],'stale arrivals must not resume as fresh successes');
+});
+
+
+test('unloading releases a real loader-owned bitmap once, but not the shared scenery donor or a live chunk',async t=>{
+  class Bitmap {count=0;close(){this.count++;}}
+  const old=globalThis.ImageBitmap;globalThis.ImageBitmap=Bitmap;
+  t.after(()=>{if(old)globalThis.ImageBitmap=old;else delete globalThis.ImageBitmap;});
+  const donor={...chunk('center',0,0),url:'models/district_center.glb'};
+  const {view,world,images,complete}=fixture([donor,chunk('ground',0,0),chunk('destination',100,0)],
+    {maxConcurrent:2,makeImage:()=>new Bitmap(),districtDecor:{bindSource(){},needsSource:()=>false}});
+  await view.start();await flush();await complete('models/district_center.glb');await complete('ground.glb');
+  const ground=images.get('ground.glb'), center=images.get('models/district_center.glb');
+  assert.equal(ground.count,0);
+  assert.ok(world.command('player',{type:'move',node:'end'}));
+  for(let i=0;i<650;i++)view.frame(.1);
+  assert.equal(world.snapshot().player.node,'end');
+  assert.equal(ground.count,1,'two textures referring to one image release it once');
+  assert.equal(center.count,0,'the donor texture source survives in cottage scenery');
+  await flush();
+  view.dispose();
+  await complete('destination.glb');
+  assert.equal(images.get('destination.glb').count,1,'late decode after shutdown is released');
+  assert.equal(ground.count,1);
 });
