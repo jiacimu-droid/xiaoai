@@ -165,6 +165,35 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   }catch(e){if(settings.open&&rev===modelRequest)modelStatus.textContent=e.message;}
   finally{if(settings.open&&rev===modelRequest)save.disabled=model.disabled=false;}
  };
+ function offerCompanionSpeech(turn,receipt){
+  chatVoice.offer(turn.role,receipt);
+  if(!autoSpeak||typeof receipt!=='string'||!(/^[a-f0-9-]{36}$/).test(receipt))return null;
+  const playing=chatVoice.toggle(turn.role);autoPlaying=playing;
+  void playing.finally(()=>{if(autoPlaying===playing)autoPlaying=null;});
+  return playing;
+ }
+ async function speakOnArrival(turn,arrival){
+  const valid=()=>openChat===turn&&chat.open&&!doc.hidden&&turn.current()&&arrival.current();
+  if(!valid())return;
+  turn.pending=true;status.textContent='等'+turn.name+'开口…';render(turn);
+  try{
+   const reply=await native.call({type:'gameChat',session,speaker:'companion',
+    role:turn.role,scene:turn.scene(),recent:[],arrival:arrival.id,voiceForeground:true});
+   if(!valid()){if(openChat===turn)closeChat();return;}
+   const words=text(reply?.speech,500);
+   if(!words)throw Error('这次没有收到开场。你也可以先开口。');
+   turn.lines=[...turn.lines,{role:'assistant',text:words}].slice(-lastLines);
+   try{storage.setItem(turn.key,JSON.stringify(turn.lines));}catch{}
+   status.textContent='';offerCompanionSpeech(turn,reply.voiceReceipt);
+  }catch(e){
+   if(valid())status.textContent=e.message;
+  }finally{
+   if(openChat===turn){
+    turn.pending=false;
+    if(!arrival.current())closeChat();else render(turn);
+   }
+  }
+ }
  form.onsubmit=async e=>{
   e.preventDefault();
   const turn=openChat,message=text(input.value,300);
@@ -184,15 +213,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    const editing=input.value.trim()!==message;
    if(!editing)input.value='';
    status.textContent='';
-   let playback=null;
-   if(turn.speaker==='companion'){
-    chatVoice.offer(turn.role,reply.voiceReceipt);
-    if(autoSpeak&&typeof reply.voiceReceipt==='string'&&/^[a-f0-9-]{36}$/.test(reply.voiceReceipt)){
-     const playing=chatVoice.toggle(turn.role);
-     autoPlaying=playback=playing;
-     void playing.finally(()=>{if(autoPlaying===playing)autoPlaying=null;});
-    }
-   }
+   const playback=turn.speaker==='companion'?offerCompanionSpeech(turn,reply.voiceReceipt):null;
    const picked=choices.find(choice=>choice.id===reply.actionId);
    if(picked&&turn.enact&&!editing){
     status.textContent='准备'+picked.label+'。可以发消息，或点「稍等」。';
@@ -216,18 +237,20 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   }
  };
  return {
-  open({speaker,person,role,name,persona='',seed=[],scene,current,choices,enact,onClose}){
-   if(chat.open||!current()||doc.hidden)return false;
+  open({speaker,person,role,name,persona='',seed=[],scene,current,choices,enact,onClose,arrival}){
+   if(chat.open||!current()||doc.hidden||arrival&&(speaker!=='companion'||!arrival.current()))return false;
    stopDrive();
    const key='wander-game-chat-v1:'+speaker+':'+(speaker==='companion'?role:person+(role?':'+role:''));
    const openingLines=seed.flatMap((line,index)=>[
     ...(index>0?[{role:'user',text:line.ask}]:[]),{role:'assistant',text:line.reply}]);
    openChat={speaker,person,role,name,persona,seed,scene,current,key,openingLines,lines:history(key),pending:false,choices,enact,onClose};
    chat.toggleAttribute('data-companion-chat',speaker==='companion');
-   names.textContent=name;input.value='';status.textContent='';
+   names.textContent=name;input.value='';status.textContent=arrival?'等'+name+'开口…':'';
    input.placeholder='发给'+name;
    render(openChat);form.hidden=false;compose.setAttribute('aria-expanded','true');
-   showChat();transcript.focus({preventScroll:true});return true;
+   showChat();transcript.focus({preventScroll:true});
+   if(arrival)void speakOnArrival(openChat,arrival);
+   return true;
   },
   openSettings:models,boundRole,setVoiceEnabled:on=>chatVoice.setEnabled(on),
   setAutoplay(on){

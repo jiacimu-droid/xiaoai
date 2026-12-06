@@ -1,11 +1,11 @@
 import {atMeetup,meetupComplete,meetupNames,meetupOptions,meetupTransit,meetupKey,readMeetups,sameMeetupOrigin,saveMeetup} from './meetup.mjs';
 
-export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,closeRoutes,notice,offerVoice,
+export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,closeRoutes,notice,offerVoice,onArrive,
  storage=localStorage,now=()=>performance.now()}){
  const make=(where,id,label)=>{
   const b=doc.createElement('button');b.type='button';b.id=id;b.hidden=true;b.textContent=label;doc.querySelector(where).append(b);return b;
  };
- const route=make('.routeButtons','meetupRoute','问伙伴想去哪儿'),
+ const route=make('#routeAtlas .atlasActions','meetupRoute','问伙伴想去哪儿'),
   join=make('.chapterControls','meetupJoin','去和伙伴会合'),
   stop=make('.chapterControls','meetupStop','结束这段同游');
  const memoir=doc.createElement('p');doc.querySelector('#bookStory').prepend(memoir);
@@ -82,8 +82,11 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
    saved=result;showBook();cancel('你们在'+turn.site.name+'会合了。');
   }catch{
    if(!turn.failed)notice('你们已经碰面，但这次没存进纪念册。可以重试。');
-   turn.failed=true;
+   turn.failed=true;return;
   }
+  // Clear the completed movement before opening the dialogue. A reload of
+  // the memo is not a new arrival and never makes another model call.
+  onArrive?.({site:turn.site,role:turn.role});
  }
  function refresh(f){
   frame=f; const r=run,v=f.view,key=meetupKey(selection()?.id);

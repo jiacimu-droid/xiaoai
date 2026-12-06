@@ -26,7 +26,7 @@ import {homeMealLayout} from '../../wander/home-meal.mjs';
 import {mountHomeMeal} from '../../wander/home-meal-ui.mjs';
 import {shopLayout} from '../../wander/corner-shop.mjs';
 import {mountCornerShop} from '../../wander/corner-shop-ui.mjs';
-import {meetupPlaces} from '../../wander/meetup.mjs';
+import {meetupPlaces,meetupComplete} from '../../wander/meetup.mjs';
 import {mountMeetup} from '../../wander/meetup-ui.mjs';
 import {bedroomLayout} from '../../wander/home-bedroom.mjs';
 import {mountBedsideGift} from '../../wander/bedside-gift-ui.mjs';
@@ -1571,12 +1571,12 @@ if(config)try{
   return viewState==='ready'&&!document.hidden&&select.value===role&&!!role&&!runtime.status().vendingFocus&&
    Math.hypot(player.x-companion.x,player.y-companion.y,player.z-companion.z)<5.0;
  }
- function messageCompanion(){
+ function messageCompanion(arrival){
   const role=select.value;
-  if(!conversations||!canTalkToPartner(role))return false;
+  if(!conversations||!canTalkToPartner(role)||arrival?.role&&arrival.role!==role)return false;
   showRoutes(false);
   const opened=conversations.open({speaker:'companion',role,name:select.selectedOptions[0].textContent,
-   current:()=>canTalkToPartner(role),onClose:()=>runtime.setCompanionConversation(false),choices:()=>{
+   arrival,current:()=>canTalkToPartner(role),onClose:()=>runtime.setCompanionConversation(false),choices:()=>{
     const status=runtime.status(),{companion}=runtime.snapshot();
     return canRoam(status)&&!awaiting&&!companion.moving&&!companion.target
      ?roamOptions(roamPlaces,runtime.routeMeters).filter(choice=>choice.id!=='wait'):[];
@@ -1645,7 +1645,7 @@ if(config)try{
   },
  });
  meetupUI=window.WanderRoleNative?mountMeetup(document,{
-  sites:meetupPlaces(config),runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
+  sites:meetupPlaces(config),runtime,notice:roleNotice,closeRoutes:()=>{if(atlas.dialog.open)atlas.dialog.close();showRoutes(false);},
   selection:()=>select.value?{id:select.value,name:select.selectedOptions[0].textContent}:null,
   canAsk:()=>!awaiting&&!roamTurn&&!arrival&&canRoam(runtime.status())&&!theatreUI.active()&&!conversations?.isOpen,
   prepare(){
@@ -1663,6 +1663,11 @@ if(config)try{
    finally{awaiting=false;}
   },
   offerVoice:(role,receipt)=>voice.offer(role,receipt),
+  onArrive({site,role}){
+   if(document.querySelector('dialog[open]'))return;
+   messageCompanion({id:site.id,role,current:()=>canTalkToPartner(role)&&
+    meetupComplete(site,runtime.snapshot(),runtime.status().loaded)});
+  },
  }):null;
  const shopUI=mountCornerShop(document,{
   runtime,notice:roleNotice,rolePort:activityRolePort,

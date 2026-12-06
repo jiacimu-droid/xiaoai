@@ -104,6 +104,8 @@
   const visitor=data.speaker==='visitor',resident=data.speaker==='resident';
   const message=clean(data.message,300),persona=clean(data.persona,900);
   const facts=clean(data.scene,420);
+  const isArrival=data.arrival!=null;
+  const meetupNames={river:'河畔步道',street:'老街暖灯下',newstreet:'长街灯下',metro:'地铁西口外'};
   const allowed=['xiaohua','xiaoyan','ximen','yeyan'];
   const history=Array.isArray(data.recent)?data.recent:null;
   const offered=data.options??[];
@@ -111,7 +113,9 @@
    offered.every(o=>/^(?:follow|roam[0-2])$/.test(o?.id??'')&&typeof o.label==='string'&&clean(o.label,48)&&o.label.trim().length<=48)&&
    new Set(offered.map(o=>o.id)).size===offered.length;
   const boundResident=resident&&data.role!=null&&data.role!=='';
-  if(data.voiceForeground!==true||!validSession(data)||!message||data.message.trim().length>300||
+  const validInput=isArrival?data.speaker==='companion'&&typeof data.arrival==='string'&&Object.hasOwn(meetupNames,data.arrival)&&
+    !message&&Array.isArray(offered)&&!offered.length:!!message&&data.message.trim().length<=300;
+  if(data.voiceForeground!==true||!validSession(data)||!validInput||
      (visitor?!role:resident?(!allowed.includes(data.person)||!persona||boundResident&&!role):data.speaker!=='companion'||!role)||!validOptions||
      !history||history.length>8||history.some(m=>!['user','assistant'].includes(m?.role)||!clean(m.text,500)||m.text.trim().length>500)){
    finish({error:'对话内容不完整，或角色已经不在身边。'});return;
@@ -125,14 +129,14 @@
   try{
    const identity=resident&&!boundResident?'虚构的东京街区居民资料：'+persona:
     rolePrompt(role);
-   const behavior=offered.length?'只输出 JSON：{"speech":"自然发言","actionId":"给定动作或留空"}。可以只说话；只有本人确实想现在走才填给定 ID，不得声称已经走到。':
+   const behavior=isArrival?'刚刚真实会合，请按本人的性格先开口，只说自己的一句短台词。没收到玩家新发言，不代说、不编造过去或动作。':offered.length?'只输出 JSON：{"speech":"自然发言","actionId":"给定动作或留空"}。可以只说话；只有本人确实想现在走才填给定 ID，不得声称已经走到。':
     '只输出要说的话，不补造已经发生的动作或剧情。';
    const context=offered.length?JSON.stringify({scene:facts,options:offered.map(o=>({id:o.id,label:o.label.trim()}))}):facts;
    const result=await sendChatRaw(cfg,[
-    {role:'system',content:identity+'\n你在《与你漫游》的现场。按本人的性格自然接一句话。'+behavior},
-    {role:'user',content:'游戏现场：'+context},
-    ...history.map(m=>({role:m.role,content:m.text.trim()})),
-    {role:'user',content:message},
+    {role:'system',content:identity+'\n你在《与你漫游》的现场。'+(isArrival?'':'按本人的性格自然接一句话。')+behavior},
+    {role:'user',content:(isArrival?'游戏程序事件（不是玩家发言）：两人实际会合于'+meetupNames[data.arrival]+'。':'')+'游戏现场：'+context},
+    ...(isArrival?[]:[...history.map(m=>({role:m.role,content:m.text.trim()})),
+      {role:'user',content:message}]),
    ],{auxiliary:true,maxTokens:300,signal:controller.signal});
    const raw=typeof result==='string'?result.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''):'';
    let speech=clean(raw,500),actionId=null;

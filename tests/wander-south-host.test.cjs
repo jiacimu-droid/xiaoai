@@ -80,3 +80,14 @@ test('a late companion reply after leaving does not issue a voice receipt',async
  const call=h.call(gameTalk());h.world.__wanderVoiceLeave(port);resolve('迟到的回复。');await call;
  assert.match(h.out[0].error,/已离开/);assert.equal(h.out[0].voiceReceipt,undefined);
 });
+
+test('a real meetup opens from a program event, never a fabricated user message',async()=>{
+ const h=harness(()=> '你来啦，我们一起看看灯吧。');
+ const q=gameTalk();delete q.message;q.arrival='street';
+ await h.call({...q,arrival:'nonexistent'});assert(h.out[0].error);assert.equal(h.inbound.length,0);
+ await h.call({...q,message:'假的玩家原话'});assert(h.out[1].error);assert.equal(h.inbound.length,0);
+ await h.call(q);assert.equal(h.out[2].voiceReceipt,token);assert.equal(h.inbound.length,1);
+ assert.equal(h.inbound[0].length,2);
+ assert.match(h.inbound[0][1].content,/游戏程序事件（不是玩家发言）：两人实际会合于老街暖灯下/);
+ assert.equal(h.out[2].speech,'你来啦，我们一起看看灯吧。');
+});
