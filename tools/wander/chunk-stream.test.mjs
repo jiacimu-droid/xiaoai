@@ -1,5 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
+import {createMapImagePool,embeddedMapImageKeys} from './shared-map-images.mjs';
 import * as THREE from '../live2d/node_modules/three/build/three.module.js';
 import {createWanderWorld} from './world-core.mjs';
 import {createWanderRenderer} from './render-core.mjs';
@@ -111,7 +113,65 @@ test('unloading releases a real loader-owned bitmap once, but not the shared sce
   assert.equal(center.count,0,'the donor texture source survives in cottage scenery');
   await flush();
   view.dispose();
+  assert.equal(center.count,1,'shutdown releases the scenery donor after its last render');
   await complete('destination.glb');
   assert.equal(images.get('destination.glb').count,1,'late decode after shutdown is released');
   assert.equal(ground.count,1);
+});
+
+function map(mark,num=1){
+ const bitmap={mark,closed:0,close(){this.closed++;}};
+ const source={data:bitmap},textures=Array.from({length:num},(_,i)=>({
+   isTexture:true,source,wrapS:i+1,get image(){return this.source.data;},
+ }));
+ return [bitmap,textures];
+}
+function embedded(mark){
+ const [image,ts]=map(mark,2), root={traverse(fn){fn({material:{map:ts[0],coat:ts[1]}});}};
+ const associations=new Map(ts.map(t=>[t,{textures:0}]));
+ const parser={
+   associations,json:{textures:[{source:0}],images:[{mimeType:'image/png',bufferView:0,name:'same filename'}]},
+   getDependency:(kind,idx)=>{
+     assert.equal(kind,'bufferView');assert.equal(idx,0);
+     return Uint8Array.of(mark,8,9).buffer;
+   },
+ };
+ return {image,ts,root,parser};
+}
+test('embedded image identity uses exact bytes and keeps clone sampling state',async()=>{
+ const a=embedded(41),b=embedded(41),c=embedded(42),pool=createMapImagePool();
+ const leases=await Promise.all([a,b,c].map(async o=>{
+   const set=new Set([o.image]);return [set,await embeddedMapImageKeys(o.root,o.parser,set,webcrypto.subtle)];
+ }));
+ const [aa,bb,cc]=leases.map(x=>pool.own(...x));
+ assert.equal(b.image.closed,1);assert.equal(c.image.closed,0);
+ assert.equal(b.ts[0].source,a.ts[0].source);
+ assert.equal(b.ts[1].source,a.ts[0].source);
+ assert.notEqual(b.ts[1].wrapS,b.ts[0].wrapS);
+ assert.notEqual(a.ts[0].source,c.ts[0].source,'an equal name is not proof of identical image');
+ pool.release(aa);assert.equal(a.image.closed,0,'the other chunk holds the image for reupload');
+ pool.release(bb);assert.equal(a.image.closed,1);
+ pool.release(bb);assert.equal(a.image.closed,1);
+ pool.release(cc);assert.equal(c.image.closed,1);
+ const reload=embedded(41),lease=new Set([reload.image]);
+ pool.own(lease,await embeddedMapImageKeys(reload.root,reload.parser,lease,webcrypto.subtle));
+ assert.equal(reload.ts[0].image.closed,0,'reloading the district uses a live image');
+ pool.release(lease);assert.equal(reload.image.closed,1);
+});
+test('unknown texture associations and unsupported image sources are not shared',async()=>{
+ const a=embedded(41),as=new Set([a.image]);
+ a.parser.associations.delete(a.ts[1]);
+ assert.deepEqual(await embeddedMapImageKeys(a.root,a.parser,as,webcrypto.subtle),[]);
+ a.parser.associations.set(a.ts[1],{textures:0});
+ a.parser.json.images[0].uri='photo.png';
+ assert.deepEqual(await embeddedMapImageKeys(a.root,a.parser,as,webcrypto.subtle),[]);
+ assert.equal(await embeddedMapImageKeys(a.root,a.parser,as,null),null);
+ a.parser.json.images[0].uri=undefined;a.parser.getDependency=()=>Promise.reject(Error('no bytes'));
+ assert.deepEqual(await embeddedMapImageKeys(a.root,a.parser,as,webcrypto.subtle),[]);
+});
+test('two identical distinct bitmaps in one chunk hold only one lease',()=>{
+ const [a,at]=map(1),[b,bt]=map(1),pool=createMapImagePool(),lease=new Set([a,b]);
+ pool.own(lease,[[a,at,'same'],[b,bt,'same']]);
+ assert.equal(b.closed,1);assert.equal(a.closed,0);assert.equal(bt[0].image,a);
+ pool.release(lease);assert.equal(a.closed,1);
 });

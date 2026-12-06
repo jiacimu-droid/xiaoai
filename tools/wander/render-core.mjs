@@ -50,6 +50,7 @@ function chunkDistance2(bounds,point){
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
 import {RECORD,inRecordShop} from './record-shop.mjs';
 import {lockPackScenery,staticChunkBounds,createSceneryCuller} from './static-scenery.mjs';
+import {embeddedMapImageKeys,createMapImagePool} from './shared-map-images.mjs';
 import {isStreetscapeSource} from './authored-streetscape.mjs';
 import {atWallPhoto,WALL_PHOTO_LENS} from './home-wall-photo.mjs';
 
@@ -84,10 +85,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     });
     return images;
   }
-  function closeMapImages(images){
-    if(images)for(const image of images)image.close();
-    images?.clear();
-  }
+  const mapImagePool=createMapImagePool();
+  let retainedDonor=null,donorBound=false;
+  const closeMapImages=mapImagePool.release;
+  const classicMap=(id,url)=>['west','center','east'].includes(id)&&url===`models/district_${id}.glb`;
   function removeChunkRoot(rec){
     if(!rec.root)return;
     rec.oldStreet?.dispose();scene.remove(rec.root);disposeTree(rec.root);
@@ -434,18 +435,22 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   function loadChunk(rec){
     rec.status="loading";active++;
-    Promise.resolve().then(()=>loader.loadAsync(rec.url)).then(gltf=>{
+    Promise.resolve().then(()=>loader.loadAsync(rec.url)).then(async gltf=>{
       const images=ownMapImages(gltf);
+      const keys=!closed&&records.get(rec.id)===rec&&classicMap(rec.id,rec.url)?
+        await embeddedMapImageKeys(gltf.scene,gltf.parser,images).catch(()=>null):null;
       if(closed||records.get(rec.id)!==rec){disposeTree(gltf.scene);closeMapImages(images);return;}
       if(!rec.wanted&&time-rec.lastWanted>=unloadDelay){
         // A decode cannot be canceled safely. Do not install a late chunk
         // now behind the camera; it can be requested again when needed.
         records.delete(rec.id);disposeTree(gltf.scene);closeMapImages(images);return;
       }
+      mapImagePool.own(images,keys);
       rec.root=gltf.scene;rec.status="loaded";scene.add(rec.root);
-      if(districtDecor&&isStreetscapeSource(rec.id,rec.url)){
+      if(!donorBound&&districtDecor&&isStreetscapeSource(rec.id,rec.url)){
         // Cottage scenery retains texture clones of this donor even after the
         // original chunk leaves the streaming window; those images stay live.
+        donorBound=true;retainedDonor=images;
         districtDecor.bindSource(rec.root);
       }else rec.images=images;
       flagShadows(rec.root,false);
@@ -1073,6 +1078,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     cancelTeaCups();teaCups=null;
     if(closed)return;releaseHands(true);cancelHomeMeal();closed=true;ready=false;
     for(const rec of records.values()){rec.swatch?.dispose();removeChunkRoot(rec);}
+    closeMapImages(retainedDonor);retainedDonor=null;
     records.clear();arcadeDisplay?.dispose();liveContact?.dispose();photoContact?.dispose();photoContact=null;
     for(const a of actors.values()){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.root);scene.remove(a.root);disposeTree(a.root);}
     actors.clear();
