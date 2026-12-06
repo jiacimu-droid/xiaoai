@@ -3,7 +3,7 @@ import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {buildSwatch} from './tea-swatch-scene.mjs';
 import assert from 'node:assert/strict';
 import {NEIGHBOR_KEY} from './resident-stories.mjs';
-import {SWATCH_KEY,SWATCH_LAYBY,swatchLayout,swatchUnlocked,swatchView,storeSwatch,readSwatch} from './tea-swatch.mjs';
+import {SWATCH_KEY,SWATCH_LAYBY,swatchLayout,swatchUnlocked,swatchView,storeSwatch,readSwatch,readSwatchPair} from './tea-swatch.mjs';
 const jpeg='data:image/jpeg;base64,/9j/2Q==';
 const tea={interior:[-3,3,-3,3],street:{x:8,z:0},chunk:'tea_room',player:{x:-1,z:-1},partner:{x:1,z:1}};
 const positions={player:{...tea.player,moving:false,target:null},companion:{...tea.partner,moving:false,target:null}};
@@ -29,17 +29,26 @@ test('both people must stop at their separate tea positions with real art loaded
   [{...positions,player:{...positions.player,moving:true}},4,ready]
  ])assert.ok(!swatchView(tea,world,chapter,status)?.canShoot);
 });
-test('only a valid side and JPEG persist, with a single atomic replacement',()=>{
- const data=new Map(),storage={setItem:(k,v)=>data.set(k,v)};
+test('a legacy warm photo is kept when adding or retaking the cool photo, atomically',()=>{
+ const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ const orig={version:1,side:'left',jpeg:'/9j/2Q=='};
+ const alt='data:image/jpeg;base64,/9j/AP/Z';
+ data.set(SWATCH_KEY,JSON.stringify(orig));
  assert.equal(storeSwatch(storage,'unknown',jpeg),null);
  assert.equal(storeSwatch(storage,'right','data:image/png;base64,/9j/2Q=='),null);
- const original=storeSwatch(storage,'left',jpeg);
- assert.deepEqual(readSwatch(data.get(SWATCH_KEY)),original);
- assert.throws(()=>storeSwatch({setItem(){throw Error('quota');}},'right',jpeg),/quota/);
- assert.deepEqual(readSwatch(data.get(SWATCH_KEY)),original);
- assert.equal(storeSwatch(storage,'right',jpeg).side,'right');
- assert.equal(readSwatch(data.get(SWATCH_KEY)).side,'right');
+ assert.deepEqual(readSwatchPair(data.get(SWATCH_KEY)),{left:orig,right:null});
+ assert.throws(()=>storeSwatch({...storage,setItem(){throw Error('quota');}},'right',alt),/quota/);
+ assert.deepEqual(JSON.parse(data.get(SWATCH_KEY)),orig);
+ const two=storeSwatch(storage,'right',alt);
+ assert.equal(two.right.jpeg,'/9j/AP/Z');
+ assert.deepEqual(two.left,orig);
+ assert.deepEqual(readSwatchPair(data.get(SWATCH_KEY)),two);
+ assert.equal(storeSwatch(storage,'right',jpeg).left.jpeg,orig.jpeg);
  assert.equal(readSwatch(JSON.stringify({version:2,side:'right',jpeg:'/9j/2Q=='})),null);
+ assert.equal(readSwatchPair(JSON.stringify({version:2,left:'/9j/2Q==',right:'corrupt'})),null);
+ data.set(SWATCH_KEY,'invalid');
+ assert.equal(storeSwatch(storage,'left',jpeg),null);
+ assert.equal(data.get(SWATCH_KEY),'invalid');
 });
 
 test('the stage requires all real support samples and vanishes cleanly on unload',()=>{

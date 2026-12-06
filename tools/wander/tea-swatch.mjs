@@ -41,9 +41,32 @@ export function readSwatch(raw){
   return v?.version===1?makeSwatchRecord(v.side,'data:image/jpeg;base64,'+v.jpeg):null;
  }catch{return null;}
 }
+// Read the original single-photo save without rewriting it. New pairs are
+// written atomically, with at most one real image for each light.
+export function readSwatchPair(raw){
+ if(raw===null)return {left:null,right:null};
+ const old=readSwatch(raw);
+ if(old)return {left:null,right:null,[old.side]:old};
+ if(typeof raw!=='string'||raw.length>600200)return null;
+ try{
+  const obj=JSON.parse(raw);
+  if(obj?.version!==2)return null;
+  const next={};
+  for(const side of ['left','right']){
+   const value=obj[side];
+   next[side]=value===null?null:typeof value==='string'?
+    makeSwatchRecord(side,'data:image/jpeg;base64,'+value):null;
+   if(value!==null&&!next[side])return null;
+  }
+  return next.left||next.right?next:null;
+ }catch{return null;}
+}
 export function storeSwatch(storage,side,url){
  const record=makeSwatchRecord(side,url);
  if(!record)return null;
- storage.setItem(SWATCH_KEY,JSON.stringify(record));
- return record;
+ const saved=readSwatchPair(storage.getItem(SWATCH_KEY));
+ if(!saved)return null;
+ const next={...saved,[side]:record};
+ storage.setItem(SWATCH_KEY,JSON.stringify({version:2,left:next.left?.jpeg??null,right:next.right?.jpeg??null}));
+ return next;
 }

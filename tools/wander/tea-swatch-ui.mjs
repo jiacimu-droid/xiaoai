@@ -1,4 +1,4 @@
-import {SWATCH_KEY,SWATCHES,readSwatch,storeSwatch,swatchUnlocked,swatchView} from './tea-swatch.mjs';
+import {SWATCH_KEY,SWATCHES,readSwatchPair,storeSwatch,swatchUnlocked,swatchView} from './tea-swatch.mjs';
 
 export function mountTeaSwatch(doc,{runtime,tea,layby,walk,closeRoutes,pauseOthers,notice,storage=localStorage,unlocked=()=>swatchUnlocked(storage)}){
  if(!tea)return null;
@@ -14,16 +14,34 @@ export function mountTeaSwatch(doc,{runtime,tea,layby,walk,closeRoutes,pauseOthe
  const exit=add('button','.chapterControls','swatchExit','走回街上');
  const partnerExit=add('button','.chapterControls','swatchPartnerExit','请同伴走回街上');
  const note=add('p','#bookStory','swatchNote');
- const thumb=add('img','#bookStory','swatchThumb');thumb.width=270;thumb.height=152;
- thumb.style.maxWidth='100%';thumb.style.height='auto';thumb.alt='两个人在茶间拍下的服装样片';
- let thumbUrl=null,saved=null,frame=null,active=false,side='left',lens=false,busy=null,going=false,leaving=false,detouring=false,goal=null,marker=null,compared=0;
- try{saved=readSwatch(storage.getItem(SWATCH_KEY));}catch{}
+ const plate=add('div','#bookStory','swatchPair');
+ plate.setAttribute('aria-label','茶间服装样片对照');
+ Object.assign(plate.style,{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:'8px',maxWidth:'556px'});
+ const thumbs=Object.fromEntries(['left','right'].map(key=>{
+  const figure=doc.createElement('figure');figure.style.margin='0';plate.append(figure);
+  const thumb=doc.createElement('img');thumb.alt=SWATCHES[key].label+'的布料样片';thumb.width=270;thumb.height=152;
+  Object.assign(thumb.style,{display:'block',maxWidth:'100%',height:'auto'});figure.append(thumb);
+  const label=doc.createElement('figcaption');label.textContent=SWATCHES[key].label;figure.append(label);
+  return [key,{figure,thumb,jpeg:null,url:null}];
+ }));
+ let saved=null,frame=null,active=false,side='left',lens=false,busy=null,going=false,leaving=false,detouring=false,goal=null,marker=null,compared=0;
+ try{saved=readSwatchPair(storage.getItem(SWATCH_KEY));}catch{}
+ const anySaved=()=>!!(saved?.left||saved?.right);
  function show(){
-  note.hidden=thumb.hidden=!saved;
-  if(saved){note.textContent='试拍只剩二十分钟 · 茶间服装样片：'+SWATCHES[saved.side].label+'，只拍布料、缝线和扣子。';
-   const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(saved.jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
-   if(thumbUrl)URL.revokeObjectURL(thumbUrl);
-   thumb.src=thumbUrl=url;}
+  note.hidden=!anySaved();
+  plate.style.display=anySaved()?'grid':'none';
+  note.textContent='茶间服装样片 · '+(saved?.left&&saved?.right?'把暖灯和冷灯摆在一起，看缝线怎么变。':'只拍布料、缝线和扣子。另一盏灯也可以单独留一张。');
+  for(const key of ['left','right']){
+   const slot=thumbs[key],jpeg=saved?.[key]?.jpeg??null;
+   slot.figure.hidden=!jpeg;
+   if(slot.jpeg===jpeg)continue;
+   if(slot.url)URL.revokeObjectURL(slot.url);
+   slot.jpeg=jpeg;
+   if(jpeg){
+    slot.url=URL.createObjectURL(new Blob([Uint8Array.from(atob(jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
+    slot.thumb.src=slot.url;
+   }else{slot.url=null;slot.thumb.removeAttribute('src');}
+  }
  }
  show();
  const live=()=>swatchView(tea,runtime.snapshot(),frame?.chapter,runtime.status());
@@ -76,11 +94,12 @@ export function mountTeaSwatch(doc,{runtime,tea,layby,walk,closeRoutes,pauseOthe
   if(!v.partner){step.hidden=false;step.textContent='请同伴去灯架旁';step.disabled=c.target===tea.partner.id;marker=tea.partner;
    goal='另一侧是灯架位。等同伴走进去，再一起比两边的灯。';return;}
   if(!v.canShoot){goal=!v.ready?'等茶间加载后，再看布料。':!runtime.status().swatchReady?'这张茶桌没能装好灯架，可以先回街上。':'暂时不能取景，先结束其他动作。';return;}
-  if(!lens){step.hidden=false;step.textContent='看布料样片';goal=saved?'样片已留在纪念册，也能重拍。':'不拍人。先看暖灯和冷灯各照出什么样的缝线。';return;}
+  if(!lens){step.hidden=false;step.textContent='看布料样片';goal=anySaved()?'样片已留在纪念册，也能重拍。':'不拍人。先看暖灯和冷灯各照出什么样的缝线。';return;}
   if(runtime.status().swatchSide!==side){clearLens();return;}
   if(runtime.status().swatchDrawn===side)compared|=side==='left'?1:2;
   lamp.hidden=shoot.hidden=false;lamp.disabled=!!busy;shoot.disabled=!!busy||compared!==3||runtime.status().swatchDrawn!==side;
   lamp.textContent=SWATCHES[side==='left'?'right':'left'].label;
+  shoot.textContent=(saved?.[side]?'重拍':'拍下')+(side==='left'?'暖灯样片':'冷灯样片');
   goal=busy?'正在把这一帧留在纪念册。':'在看：'+SWATCHES[side].label+'。'+(compared===3?'选喜欢的一版拍下来。':'换另一边看看，再决定拍哪版。');
  }
  function preview(){
@@ -114,7 +133,9 @@ export function mountTeaSwatch(doc,{runtime,tea,layby,walk,closeRoutes,pauseOthe
    if(busy!==run||doc.hidden||!live()?.canShoot||runtime.status().swatchSide!==run.side)return;
    const next=storeSwatch(storage,run.side,photo?.url);
    if(!next){notice('这张没拍成，旧样片还在。可以再按一次。');return;}
-   saved=next;show();clearLens();notice('真正拍下来的布料样片，已留在纪念册。');
+   saved=next;show();
+   notice(saved.left&&saved.right?'两张样片都存好了，可以在纪念册并排对照。':
+    '这张存好了。换另一盏灯再拍，不会盖掉刚才这张。');
   }catch{if(busy===run)notice('没能保存这张，旧样片还在。可以再试。');}
   finally{if(busy===run)busy=null;refresh(frame);}
  };
@@ -122,6 +143,6 @@ export function mountTeaSwatch(doc,{runtime,tea,layby,walk,closeRoutes,pauseOthe
  exit.onclick=()=>{if(!exit.hidden&&!exit.disabled&&!doc.hidden){clearLens();if(move('player',tea.exit))leaving=true;refresh(frame);}};
  partnerExit.onclick=()=>{if(!partnerExit.hidden&&!partnerExit.disabled&&!doc.hidden&&partnerIn())move('companion',tea.partnerExit);};
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)pause();});
- doc.defaultView.addEventListener('pagehide',e=>{if(!e.persisted&&thumbUrl)URL.revokeObjectURL(thumbUrl);});
- return {refresh,pause,goal:()=>goal,marker:()=>marker,done:()=>!!saved};
+ doc.defaultView.addEventListener('pagehide',e=>{if(!e.persisted)for(const slot of Object.values(thumbs))if(slot.url)URL.revokeObjectURL(slot.url);});
+ return {refresh,pause,goal:()=>goal,marker:()=>marker,done:anySaved};
 }
