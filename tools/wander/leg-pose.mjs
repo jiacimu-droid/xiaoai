@@ -1,5 +1,6 @@
 const LEG_NAMES={
  player:[['thigh_L','calf_L','foot_L'],['thigh_R','calf_R','foot_R']],
+ hashira:['R','L'].map(s=>['Thigh_1','Calf_1','Foot_1'].map(k=>s+'_'+k)),
  companion:[['thigh_twist.l','leg_stretch.l','foot.l','thigh_stretch.l'],['thigh_twist.r','leg_stretch.r','foot.r','thigh_stretch.r']],
 };
 const key=n=>n.replace(/[^a-z0-9]/gi,'').toLowerCase();
@@ -77,8 +78,9 @@ export function createLegPose(THREE){
    for(const [side,nodes] of actor.legs.entries()){
     const before=nodes.map(joint=>({joint,p:joint.position.clone(),q:joint.quaternion.clone()}));
     const c=footCycle(seconds+(role==='companion'?.12:0),side);
-    const target=new Vector3(poses[role].x,poses[role].y+.069+c.lift,poses[role].z)
-      .addScaledVector(front,c.x).addScaledVector(right,(side?1:-1)*(role==='companion'?.051:.071));
+    const rest=actor.ankles?.[side];
+    const target=new Vector3(poses[role].x,poses[role].y+(rest?.y??.069)+c.lift,poses[role].z)
+      .addScaledVector(front,(rest?.z??0)+c.x).addScaledVector(right,rest?.x??(side?1:-1)*(role==='companion'?.051:.071));
     const ok=solve(nodes,target,front);
     for(const {joint,p,q} of before){
      joint.position.lerp(p,ok?1-blend:1);joint.quaternion.slerp(q,ok?1-blend:1);

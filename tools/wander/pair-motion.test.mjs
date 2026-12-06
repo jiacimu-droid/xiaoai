@@ -83,3 +83,31 @@ test('space that only looks wide must not let a pair cross a divider or a differ
  assert.equal(localHandLane({...actual,heightAt:()=>0},{...v,companion:{...v.companion,y:.22}}),null);
  assert.equal(localHandLane({...actual,heightAt:()=>0},{...v,companion:{...v.companion,x:4}}),null);
 });
+
+import {Bone,Group} from '../live2d/node_modules/three/build/three.module.js';
+import {bindHoldingArms,isReviewedPairAvatar} from './hand-pose.mjs';
+import {bindWalkingLegs} from './leg-pose.mjs';
+test('custom handhold uses only reviewed pack avatars with actual complete limb chains',()=>{
+ const cfg={url:'avatars/sanemi.glb',customAvatar:true};
+ assert.equal(isReviewedPairAvatar(cfg),true);
+ for(const variants of [{url:'avatars/shinobu.glb'},{url:'avatars/fake.glb'},{scale:.93},{yawOffset:Math.PI},{customAvatar:false}]){
+  assert.equal(isReviewedPairAvatar({...cfg,...variants}),false);
+ }
+ const model=new Group();
+ const add=(parent,name)=>{
+  const b=new Bone();b.name=name;parent.add(b);return b;
+ };
+ for(const s of ['L','R']){
+  for(const parts of [['UpperArm_1','Forearm_1','Hand_1','FingerC_2'],['Thigh_1','Calf_1','Foot_1']]){
+   let parent=model;for(const part of parts)parent=add(parent,s+'_'+part);
+  }
+ }
+ assert.equal(bindHoldingArms(model,'player'),null);
+ assert.equal(bindWalkingLegs(model,'companion'),null);
+ assert.deepEqual(bindHoldingArms(model,'hashira').map(a=>a.knuckle.name),['L_FingerC_2','R_FingerC_2']);
+ assert.deepEqual(bindWalkingLegs(model,'hashira').map(a=>a[2].name),['R_Foot_1','L_Foot_1']);
+ add(model,'L_Forearm_1');
+ assert.equal(bindHoldingArms(model,'hashira'),null,'duplicate names must not bind the wrong joint');
+ model.getObjectByName('R_Foot_1').removeFromParent();
+ assert.equal(bindWalkingLegs(model,'hashira'),null,'an incomplete leg cannot be posed');
+});

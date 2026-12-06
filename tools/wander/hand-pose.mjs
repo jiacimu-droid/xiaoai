@@ -1,5 +1,6 @@
 const ARM_NAMES={
  player:[['upperarm_L','lowerarm_L','hand_L','middle_01_L'],['upperarm_R','lowerarm_R','hand_R','middle_01_R']],
+ hashira:['L','R'].map(s=>['UpperArm_1','Forearm_1','Hand_1','FingerC_2'].map(k=>s+'_'+k)),
  companion:[['arm_stretch.l','forearm_stretch.l','hand.l','middle1.l'],['arm_stretch.r','forearm_stretch.r','hand.r','middle1.r']],
 };
 const normalized=n=>n.toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -121,4 +122,11 @@ export function createHandPose(THREE){
   return {spacing,wristGap,palmGap,contact:weight>=.96&&wristGap>=.045&&wristGap<=.11&&palmGap<=.095&&error<.035};
  }
  return {clearFrame,reset,apply};
+}
+
+// Only rig profiles validated with the actual embedded models use this path.
+const reviewedPairAvatars=new Set(['avatars/sanemi.glb','avatars/obanai.glb']);
+export function isReviewedPairAvatar(config){
+ return config.customAvatar===true&&reviewedPairAvatars.has(config.url)&&
+  (config.scale??1)===1&&(config.yawOffset??0)===0;
 }

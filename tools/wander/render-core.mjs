@@ -23,7 +23,7 @@ import {teaDrinks} from './tea-drinks.mjs';
 import {stopPlan} from './street-stop.mjs';
 import {vendingItems} from './vending-items.mjs';
 import {handholdStation,handholdState} from './handhold.mjs';
-import {bindHoldingArms,createHandPose} from './hand-pose.mjs';
+import {bindHoldingArms,createHandPose,isReviewedPairAvatar} from './hand-pose.mjs';
 import {bindRelaxedHands,bindStandingArms,dialogueFacing} from './relaxed-hands.mjs';
 import {bindWalkingLegs,createLegPose} from './leg-pose.mjs';
 import {relaxForPhoto} from './photo-relax.mjs';
@@ -121,8 +121,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   const handPose=createHandPose(THREE),legPose=createLegPose(THREE);
   let localWalk=null;
   let handPhase="idle",handMode="hold",handMix=0,handTime=0,handGap=null,palmGap=null,walkOutcome=null;
-  const canPose=()=>Boolean(handPose&&actors.get("player")?.arms&&actors.get("companion")?.arms);
-  const canWalk=()=>Boolean(legPose&&canPose()&&actors.get("player")?.legs&&actors.get("companion")?.legs);
+  const canPose=()=>Boolean(handPose&&actors.get("player")?.handRig?.arms&&actors.get("companion")?.handRig?.arms);
+  const canWalk=()=>Boolean(legPose&&canPose()&&actors.get("player")?.handRig?.legs&&actors.get("companion")?.handRig?.legs);
   const participants=(snap,mode=handMode)=>handholdState(stations[mode],snap,4,
     records.get(stations[mode]?.chunk)?.status==="loaded"?[stations[mode].chunk]:[],mode==="walk"?canWalk():canPose());
   function nearbyHandWalk(){
@@ -314,14 +314,27 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       scene.add(root);
       flagShadows(root,true);
       const stock=!config.customAvatar&&config.url===`models/${role}.glb`;
-      const arms=bindHoldingArms(root,role);
+      const arms=config.customAvatar?null:bindHoldingArms(root,role);
+      const legs=!config.customAvatar&&(legPose||seatMap)?bindWalkingLegs(root,role):null;
+      let handRig={root,arms,legs};
+      if(isReviewedPairAvatar(config)){
+        const customArms=bindHoldingArms(root,"hashira"),customLegs=bindWalkingLegs(root,"hashira");
+        root.updateMatrixWorld(true);
+        const ankles=customLegs?.map(l=>root.worldToLocal(l[2].getWorldPosition(new THREE.Vector3())));
+        if(customArms&&ankles?.every((p,i)=>p.x*(i?1:-1)>.055&&Math.abs(p.x)<.29&&p.y>.045&&p.y<.19&&Math.abs(p.z)<.2)){
+          handRig={root,arms:customArms,legs:customLegs,ankles};
+          // At the duet speed it needs planted IK steps, not its solo walk clip.
+          const idle=gltf.animations.find(c=>c.name===config.clips?.idle);
+          actions.set("pairWalk",mixer.clipAction(idle.clone()));
+        }
+      }
       const height=new THREE.Box3().setFromObject(root).max.y;
       actors.set(role,{root,role,mixer,actions,height,hair:role==='player'?bindPlayerHair(THREE,root,config):null,outfit:role==='player'?bindPlayerOutfit(root,config):null,uniformColor:role==='player'?createUniformColors(root,config):null,calibratedGait:!!gait,
         jogRig:(role==='player'&&config.url==='models/player.glb'&&!config.customAvatar&&!!bindWalkingLegs(root,role)||
                 role==='companion'&&!!gait)&&(config.scale??1)===1,
         relaxedHands:stock?bindRelaxedHands(THREE,root,role):null,
         standingArms:stock?bindStandingArms(THREE,root,arms,gltf.animations.find(c=>c.name===config.clips?.idle),role,config.yawOffset??0):null,
-        grip:bindParcelGrip(THREE,root),state:null,yawOffset:config.yawOffset??0,arms:config.customAvatar?null:arms,legs:!config.customAvatar&&(legPose||seatMap)?bindWalkingLegs(root,role):null});
+        grip:bindParcelGrip(THREE,root),state:null,yawOffset:config.yawOffset??0,arms,legs,handRig});
     }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
   }
   let mealPlay=null,mealReceipt=null;
@@ -684,9 +697,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       handTime+=dt;
       if(handPhase==="releasing")handMix=Math.max(0,handMix-dt*5);
       else if(facing)handMix=Math.min(1,handMix+dt*4.3);
-      if(handPhase==="walking")legPose.apply(player,companion,snap,pair.seconds,pair.remaining,station.yaw);
+      if(handPhase==="walking")legPose.apply(player.handRig,companion.handRig,snap,pair.seconds,pair.remaining,station.yaw);
       let pose=null;
-      if(handMix>0&&facing)pose=handPose.apply(player,companion,handMix,station.yaw);
+      if(handMix>0&&facing)pose=handPose.apply(player.handRig,companion.handRig,handMix,station.yaw);
       if(handPhase==="releasing"&&handMix===0)releaseHands(true);
       else if(handPhase!=="releasing"){
         if(pose?.contact){
