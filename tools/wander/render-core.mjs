@@ -318,11 +318,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       const legs=!config.customAvatar&&(legPose||seatMap)?bindWalkingLegs(root,role):null;
       let handRig={root,arms,legs};
       if(isReviewedPairAvatar(config)){
-        const customArms=bindHoldingArms(root,"hashira"),customLegs=bindWalkingLegs(root,"hashira");
+        const rig=config.url==="avatars/shinobu.glb"?"shinobu":"hashira";
+        const customArms=bindHoldingArms(root,rig),customLegs=bindWalkingLegs(root,rig);
         root.updateMatrixWorld(true);
         const ankles=customLegs?.map(l=>root.worldToLocal(l[2].getWorldPosition(new THREE.Vector3())));
         if(customArms&&ankles?.every((p,i)=>p.x*(i?1:-1)>.055&&Math.abs(p.x)<.29&&p.y>.045&&p.y<.19&&Math.abs(p.z)<.2)){
-          handRig={root,arms:customArms,legs:customLegs,ankles};
+          handRig={root,arms:customArms,legs:customLegs,ankles,wideReach:config.url==="avatars/tengen.glb"};
           // At the duet speed it needs planted IK steps, not its solo walk clip.
           const idle=gltf.animations.find(c=>c.name===config.clips?.idle);
           actions.set("pairWalk",mixer.clipAction(idle.clone()));

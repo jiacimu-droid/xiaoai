@@ -1,5 +1,6 @@
 const LEG_NAMES={
  player:[['thigh_L','calf_L','foot_L'],['thigh_R','calf_R','foot_R']],
+ shinobu:['right','left'].map(s=>['thigh','knee','ankle'].map(k=>'leg_'+s+'_'+k)),
  hashira:['R','L'].map(s=>['Thigh_1','Calf_1','Foot_1'].map(k=>s+'_'+k)),
  companion:[['thigh_twist.l','leg_stretch.l','foot.l','thigh_stretch.l'],['thigh_twist.r','leg_stretch.r','foot.r','thigh_stretch.r']],
 };

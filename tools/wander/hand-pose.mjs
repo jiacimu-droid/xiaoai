@@ -1,5 +1,6 @@
 const ARM_NAMES={
  player:[['upperarm_L','lowerarm_L','hand_L','middle_01_L'],['upperarm_R','lowerarm_R','hand_R','middle_01_R']],
+ shinobu:['left','right'].map(s=>['shoulder_2','elbow','wrist','finger_3b'].map(k=>'arm_'+s+'_'+k)),
  hashira:['L','R'].map(s=>['UpperArm_1','Forearm_1','Hand_1','FingerC_2'].map(k=>s+'_'+k)),
  companion:[['arm_stretch.l','forearm_stretch.l','hand.l','middle1.l'],['arm_stretch.r','forearm_stretch.r','hand.r','middle1.r']],
 };
@@ -57,10 +58,14 @@ export function createHandPose(THREE){
   center.addScaledVector(front,z);
   return [center.clone().addScaledVector(side,-.037),center.clone().addScaledVector(side,.037)];
  }
- function choosePads(a,b,side,front){
+ function choosePads(a,b,side,front,reachRange){
   let best=null;
   // Only once after alignment. Per-frame work is a pair of closed-form solves.
-  for(const f of [.36,.43,.50,.57,.64])for(const h of [.19,.23,.27,.30,.33])for(const z of [.035,.065,.09]){
+  // Tengen's shoulder is higher: search more candidate positions between
+  // the two bodies, without changing either arm's reach or the contact test.
+  const fractions=reachRange?[.20,.25,.30,.36,.43,.50,.57,.64,.70,.75,.80]:[.36,.43,.50,.57,.64];
+  const drops=reachRange?[.075,.105,.145,.19,.23,.27,.30,.33]:[.19,.23,.27,.30,.33];
+  for(const f of fractions)for(const h of drops)for(const z of [.035,.065,.09]){
    const [p,q]=wristTargets(a.A,b.A,side,front,[f,h,z]);
    const da=p.distanceTo(a.A),db=q.distanceTo(b.A);
    const e=Math.max(0,da-a.l1-a.l2+.013,Math.abs(a.l1-a.l2)+.005-da)+
@@ -103,7 +108,7 @@ export function createHandPose(THREE){
   side.normalize();const front=new Vector3(Math.sin(yaw),0,Math.cos(yaw));
   const a=nearArm(player.arms,pointC),b=nearArm(companion.arms,pointP);
   const g=[geometry(a),geometry(b)];
-  if(!basis)basis=choosePads(...g,side,front);
+  if(!basis)basis=choosePads(...g,side,front,player.wideReach||companion.wideReach);
   if(!basis)return null;
   const to=wristTargets(g[0].A,g[1].A,side,front,basis);
   restore=[...a.joints,...b.joints].map(bone=>({bone,p:bone.position.clone(),q:bone.quaternion.clone()}));
@@ -127,7 +132,7 @@ export function createHandPose(THREE){
 // Only rig profiles validated with the actual embedded models use this path.
 const reviewedPairAvatars=new Set([
  'avatars/sanemi.glb','avatars/obanai.glb','avatars/giyu.glb','avatars/gyomei.glb',
- 'avatars/mitsuri.glb','avatars/muichiro.glb','avatars/kyojuro.glb',
+ 'avatars/mitsuri.glb','avatars/muichiro.glb','avatars/kyojuro.glb','avatars/tengen.glb','avatars/shinobu.glb',
 ]);
 export function isReviewedPairAvatar(config){
  return config.customAvatar===true&&reviewedPairAvatars.has(config.url)&&

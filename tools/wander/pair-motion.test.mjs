@@ -89,9 +89,9 @@ import {bindHoldingArms,isReviewedPairAvatar} from './hand-pose.mjs';
 import {bindWalkingLegs} from './leg-pose.mjs';
 test('custom handhold uses only reviewed pack avatars with actual complete limb chains',()=>{
  const cfg={url:'avatars/sanemi.glb',customAvatar:true};
- for(const id of ['sanemi','obanai','giyu','gyomei','mitsuri','muichiro','kyojuro'])
+ for(const id of ['sanemi','obanai','giyu','gyomei','mitsuri','muichiro','kyojuro','tengen','shinobu'])
   assert.equal(isReviewedPairAvatar({...cfg,url:'avatars/'+id+'.glb'}),true);
- for(const variants of [{url:'avatars/shinobu.glb'},{url:'avatars/tengen.glb'},{url:'avatars/fake.glb'},{scale:.93},{yawOffset:Math.PI},{customAvatar:false}]){
+ for(const variants of [{url:'avatars/fake.glb'},{scale:.93},{yawOffset:Math.PI},{customAvatar:false}]){
   assert.equal(isReviewedPairAvatar({...cfg,...variants}),false);
  }
  const model=new Group();
@@ -111,4 +111,21 @@ test('custom handhold uses only reviewed pack avatars with actual complete limb 
  assert.equal(bindHoldingArms(model,'hashira'),null,'duplicate names must not bind the wrong joint');
  model.getObjectByName('R_Foot_1').removeFromParent();
  assert.equal(bindWalkingLegs(model,'hashira'),null,'an incomplete leg cannot be posed');
+});
+
+test('Shinobu uses her weighted elbow, wrist and ankle chains rather than the other Hashira names',()=>{
+ const model=new Group(),legRoot=new Group();model.add(legRoot);
+ for(const side of ['left','right']){
+  for(const [prefix,parts,root] of [['arm',['shoulder_2','elbow','wrist','finger_3b'],model],
+   ['leg',['thigh','knee','ankle'],legRoot]]){
+   let parent=root;
+   for(const part of parts){const joint=new Bone();joint.name=prefix+'_'+side+'_'+part;parent.add(joint);parent=joint;}
+  }
+ }
+ assert.equal(bindHoldingArms(model,'hashira'),null);
+ assert.equal(bindWalkingLegs(model,'hashira'),null);
+ assert.deepEqual(bindHoldingArms(model,'shinobu').map(a=>a.joints[2].name),['arm_left_wrist','arm_right_wrist']);
+ assert.deepEqual(bindWalkingLegs(model,'shinobu').map(a=>a[2].name),['leg_right_ankle','leg_left_ankle']);
+ model.getObjectByName('arm_right_wrist').removeFromParent();
+ assert.equal(bindHoldingArms(model,'shinobu'),null);
 });
