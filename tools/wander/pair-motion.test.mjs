@@ -89,8 +89,9 @@ import {bindHoldingArms,isReviewedPairAvatar} from './hand-pose.mjs';
 import {bindWalkingLegs} from './leg-pose.mjs';
 test('custom handhold uses only reviewed pack avatars with actual complete limb chains',()=>{
  const cfg={url:'avatars/sanemi.glb',customAvatar:true};
- assert.equal(isReviewedPairAvatar(cfg),true);
- for(const variants of [{url:'avatars/shinobu.glb'},{url:'avatars/fake.glb'},{scale:.93},{yawOffset:Math.PI},{customAvatar:false}]){
+ for(const id of ['sanemi','obanai','giyu','gyomei','mitsuri','muichiro','kyojuro'])
+  assert.equal(isReviewedPairAvatar({...cfg,url:'avatars/'+id+'.glb'}),true);
+ for(const variants of [{url:'avatars/shinobu.glb'},{url:'avatars/tengen.glb'},{url:'avatars/fake.glb'},{scale:.93},{yawOffset:Math.PI},{customAvatar:false}]){
   assert.equal(isReviewedPairAvatar({...cfg,...variants}),false);
  }
  const model=new Group();

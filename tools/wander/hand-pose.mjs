@@ -125,7 +125,10 @@ export function createHandPose(THREE){
 }
 
 // Only rig profiles validated with the actual embedded models use this path.
-const reviewedPairAvatars=new Set(['avatars/sanemi.glb','avatars/obanai.glb']);
+const reviewedPairAvatars=new Set([
+ 'avatars/sanemi.glb','avatars/obanai.glb','avatars/giyu.glb','avatars/gyomei.glb',
+ 'avatars/mitsuri.glb','avatars/muichiro.glb','avatars/kyojuro.glb',
+]);
 export function isReviewedPairAvatar(config){
  return config.customAvatar===true&&reviewedPairAvatars.has(config.url)&&
   (config.scale??1)===1&&(config.yawOffset??0)===0;
