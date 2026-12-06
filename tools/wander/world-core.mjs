@@ -86,6 +86,58 @@ export function createWalkSurface(terrain, permitted=()=>true) {
   return {walkable,allowed,clearLine,heightAt};
 }
 
+// Static index for the repeated nearest-waypoint lookup during physical
+// motion. Keep the original 3-D distance and manifest tie order; coordinate
+// samples, collision and the route graph are still authoritative.
+export function indexWanderWaypoints(nodes){
+ const ordered=Array.from(nodes,(node,order)=>({node,order}));
+ function build(rows,byX){
+  if(rows.length<=7)return {rows};
+  const axis=byX?'x':'z';
+  rows.sort((a,b)=>a.node[axis]-b.node[axis]||a.order-b.order);
+  const i=rows.length>>1,pivot=rows[i];
+  return {axis,pivot,low:build(rows.slice(0,i),!byX),high:build(rows.slice(i+1),!byX)};
+ }
+ const tree=build(ordered,true);
+ function nearest(p){
+  let best=null,meters=Infinity,rank=Infinity;
+  function visit(row){
+   const n=row.node;
+   const distance=Math.hypot(p.x-n.x,p.y-n.y,p.z-n.z);
+   if(distance<meters||distance===meters&&row.order<rank){
+    best=n;meters=distance;rank=row.order;
+   }
+  }
+  function search(branch){
+   if(branch.rows){for(const q of branch.rows)visit(q);return;}
+   const delta=p[branch.axis]-branch.pivot.node[branch.axis];
+   const first=delta<0?branch.low:branch.high,other=delta<0?branch.high:branch.low;
+   search(first);
+   if(Math.abs(delta)<=meters){visit(branch.pivot);search(other);}
+  }
+  search(tree);return best;
+ }
+ nearest.within=function(p,radius,visit){
+  const border=radius+.000000001;
+  function search(branch){
+   if(branch.rows){
+    for(const q of branch.rows)check(q);
+    return;
+   }
+   const delta=p[branch.axis]-branch.pivot.node[branch.axis];
+   if(delta<=border)search(branch.low);
+   if(Math.abs(delta)<=border)check(branch.pivot);
+   if(delta>=-border)search(branch.high);
+  }
+  function check({node,order}){
+   const dx=node.x-p.x,dz=node.z-p.z;
+   const distance=Math.hypot(dx,dz);
+   if(distance<=radius)visit(node,order,dx,dz,distance);
+  }
+  search(tree);
+ };
+ return nearest;
+}
 // Wander shared simulation v0.1 — engine-independent, metres, Y-up.
 // Input: exported navigation graph and GLB chunk bounds. No placeholder geometry.
 // The renderer and each app's AI adapter must call this module; not an app entry point.
@@ -119,6 +171,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   const get = id => {const n=nodes.get(id); if(!n)throw new Error("Unknown navigation node: "+id);return n;};
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+  const nearestWaypoint=indexWanderWaypoints(nodes.values());
   for (const edge of layout.edges || []) {
     if(!Array.isArray(edge)||edge.length!==2||edge[0]===edge[1])throw new Error("Invalid navigation edge");
     const a=get(edge[0]),b=get(edge[1]);
@@ -301,10 +354,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     for(const [role,a] of Object.entries(actors)){
       if(step.poses){
         Object.assign(a,step.poses[role]);a.offPath=true;a.gaitRate=1;
-        let closest,near=Infinity;
-        for(const n of nodes.values()){
-          const d=distance(a,n);if(d<near){closest=n;near=d;}
-        }
+        const closest=nearestWaypoint(a);
         if(closest)a.node=closest.id;
       }
       a.moving=step.kind==="walking"&&dt>0;
@@ -563,8 +613,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
         const surveyedY=heightAt(a.x,a.z);
         if(surveyedY!==null)a.y=surveyedY;
       }else a.animation='idle';
-      let best=null,dist=Infinity;
-      for(const n of nodes.values()){const d=distance(a,n);if(d<dist){best=n;dist=d;}}
+      const best=nearestWaypoint(a);
       if(best)a.node=best.id;
       return;
     }
@@ -628,22 +677,22 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     advance("player",dt);
     const yielding=mode==="follow"&&spacing&&(c.yieldTarget||p.blockedByActor&&stepAside(p,c));
     if(mode==="follow"&&!walkingHome&&!yielding){
-      // Choose a reachable preceding waypoint rather than crossing walls directly.
-      let goal=p.node;
-      if(spacing){
-        // Prefer a place beside the player rather than sending both actors
-        // to the same waypoint. Nearby nodes still use the authored graph.
-        const forwardX=Math.sin(p.yaw),forwardZ=Math.cos(p.yaw);
-        let score=Infinity; goal=null;
-        for(const n of nodes.values()){
-          const dx=n.x-p.x,dz=n.z-p.z,d=Math.hypot(dx,dz);
-          if(d<1.05||d>4.25)continue;
-          const fit=Math.abs(d-2.15)+Math.abs(dx*forwardX+dz*forwardZ)*.55+.04*distance(c,n);
-          if(fit<score){score=fit;goal=n.id;}
+      const separation=distance(p,c);
+      // No goal is consumed while the companion is already within range.
+      // When apart, query only the local authored waypoints that can score.
+      if(separation>2.4){
+        let goal=p.node;
+        if(spacing){
+          const forwardX=Math.sin(p.yaw),forwardZ=Math.cos(p.yaw);
+          let score=Infinity,rank=Infinity;goal=null;
+          nearestWaypoint.within(p,4.25,(n,order,dx,dz,d)=>{
+           if(d<1.05)return;
+           const fit=Math.abs(d-2.15)+Math.abs(dx*forwardX+dz*forwardZ)*.55+.04*distance(c,n);
+           if(fit<score||fit===score&&order<rank){score=fit;goal=n.id;rank=order;}
+          });
         }
-      }
-      if(goal&&distance(p,c)>2.4&&c.route.at(-1)!==goal&&c.node!==goal)route("companion",goal);
-      if(!spacing&&distance(p,c)<1.1)stop("companion");
+        if(goal&&c.route.at(-1)!==goal&&c.node!==goal)route("companion",goal);
+      }else if(!spacing&&separation<1.1)stop("companion");
     }
     advance("companion",dt);
     detourIfBlocked("player");

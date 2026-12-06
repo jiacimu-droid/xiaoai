@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {roamLandmarks,roamOptions,roamReplyFits,enactRoamChoice} from './free-roam.mjs';
-import {createWanderWorld} from './world-core.mjs';
+import {createWanderWorld,indexWanderWaypoints} from './world-core.mjs';
 
 const point=(id,x,z=1)=>({id,x,y:0,z});
 const layout={
@@ -263,4 +263,34 @@ test('when sliding along a wall, face actual motion without disabling collision'
  assert.equal(p.yaw,0);
  assert.equal(p.animation,'walk');
  assert(p.gaitRate>.5&&p.gaitRate<.8);
+});
+
+test('indexed waypoints are identical to 3-D scan, including cross-floor and author-order ties',()=>{
+ const nodes=Array.from({length:900},(_,i)=>({id:i,x:i%35,z:(i/35|0),y:i%3*.5}));
+ nodes.unshift({id:'first',x:0,y:1,z:0},{id:'second',x:0,y:1,z:0});
+ const nearest=indexWanderWaypoints(nodes);
+ assert.equal(nearest({x:0,y:1,z:0}).id,'first');
+ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+ for(let i=0;i<500;i++){
+  const origin={x:i*1.391%40-3,y:i*.133%2,z:i*3.57%31-3};
+  const expected=nodes.reduce((best,n)=>distance(origin,n)<distance(origin,best)?n:best);
+  assert.equal(nearest(origin),expected);
+ }
+});
+test('ordinary motion does not revisit distant waypoint coordinates',()=>{
+ let read=0;
+ const nodes=Array.from({length:1024},(_,i)=>({id:i,get x(){read++;return (i%32)*2;},z:(i/32|0)*2,y:0}));
+ const index=indexWanderWaypoints(nodes);read=0;
+ for(let i=0;i<20;i++)assert(index({x:i+2.05,z:i+2.05,y:0}));
+ assert(read<900,'must not read all 1024 waypoints for every motion tick');
+});
+
+test('local following search returns the full distance-filtered set on all floors',()=>{
+ const nodes=Array.from({length:500},(_,i)=>({id:i,x:(i%26)*.45,y:i%5,z:(i/26|0)*1.2}));
+ const search=indexWanderWaypoints(nodes);
+ for(const p of [{x:4,y:1,z:6},{x:-1,y:2,z:8},{x:11,y:0,z:15}]){
+  const want=nodes.filter(n=>Math.hypot(n.x-p.x,n.z-p.z)<=4.25).map(n=>n.id);
+  const got=[];search.within(p,4.25,(n,order)=>got.push(order));
+  assert.deepEqual(got.sort((a,b)=>a-b),want);
+ }
 });
