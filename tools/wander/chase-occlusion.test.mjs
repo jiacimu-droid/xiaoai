@@ -27,3 +27,22 @@ test('camera index respects authored transforms and transparent foliage',()=>{
  const hit=camera.clip(index,0,1,0,4,1,0);
  assert(hit&&hit.x>1.6&&hit.x<1.8);
 });
+
+test('camera tests only overlapping spatial buckets without changing effective near-wall stop',()=>{
+ const scene=new T.Group();
+ scene.add(mesh([8,3,.2],0,1.5,2));
+ for(let z=0;z<24;z++)for(let x=0;x<20;x++)scene.add(mesh([1,3,1],30+x*3,1.5,30+z*3));
+ // An oversized facade is indexed once, but still blocks exactly when hit.
+ scene.add(mesh([100,3,.2],0,1.5,-8));
+ const camera=makeChaseOcclusion(T),index=camera.makeIndex(scene);
+ const prototype=T.Box3.prototype,previous=prototype.intersectsBox;
+ let tested=0;
+ prototype.intersectsBox=function(box){tested++;return previous.call(this,box);};
+ try{
+  const front=camera.clip(index,0,1.2,0,0,1.2,5);
+  assert(front&&Math.abs(front.z-1.66)<1e-4);
+  const back=camera.clip(index,0,1.2,0,0,1.2,-12);
+  assert(back&&Math.abs(back.z+7.66)<1e-4);
+  assert(tested<12,'two camera queries should not scan '+index.length+' distant bounds');
+ }finally{prototype.intersectsBox=previous;}
+});
