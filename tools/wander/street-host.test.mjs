@@ -408,10 +408,10 @@ test('synced dialogue allows only offered navigation, preserves XiaoAi role iden
  const req={type:'gameChat',speaker:'companion',role:'one',message:'去哪',scene:'两人在街上',recent:[],session,portId,voiceForeground:true,
   options:[{id:'follow',label:'跟上玩家'},{id:'roam0',label:'走到茶间'}]};
  const send=async data=>{await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...req,...data}));return answer;};
- assert.deepEqual(await send(),{speech:'一起过去吧',actionId:'roam0'});
+ assert.deepEqual(await send(),{speech:'一起过去吧',actionId:'roam0',voiceReceipt:ticket});
  assert.match(system,/XiaoAi local role/);
  reply='{"speech":"先等等","actionId":"gate"}';
- assert.deepEqual(await send(),{speech:'先等等'});
+ assert.deepEqual(await send(),{speech:'先等等',voiceReceipt:ticket});
  const before=requests;
  assert.ok((await send({options:[{id:'gate',label:'旧动作'}]})).error);
  assert.ok((await send({speaker:'resident',person:'xiaoyan',persona:'旧街居民'})).error);
