@@ -17,7 +17,7 @@ import {createUniformColors} from './uniform-colors.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {bindParcelGrip} from './parcel-grip.mjs';
 import {selectAvatarGait} from './companion-locomotion.mjs';
-import {makeChaseOcclusion} from './chase-occlusion.mjs';
+import {makeChaseOcclusion,fixedRoomNearest} from './chase-occlusion.mjs';
 import {createShadowCadence} from './shadow-cadence.mjs';
 import {teaDrinks} from './tea-drinks.mjs';
 import {stopPlan} from './street-stop.mjs';
@@ -451,7 +451,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       flagShadows(rec.root,false);
       rec.contactFloors=streetAsphaltPads(THREE,rec.id,rec.url,rec.root);
       batchStreetMeshes(THREE,rec.id,rec.url,gltf);
-      if(lockPackScenery(rec.id,rec.url,gltf)&&sceneryCull)
+      const fixed=lockPackScenery(rec.id,rec.url,gltf);
+      if(fixed&&sceneryCull)
         rec.boundsForDraw=staticChunkBounds(THREE,rec.id,rec.root);
       rec.oldStreet=bindOldStreetDetail(THREE,rec.id,rec.url,rec.root);
       if(rec.oldStreet&&outdoorChase)rec.outdoorSolids=outdoorChase.makeIndex(rec.root,oldStreetBarrier);
@@ -495,6 +496,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
           }
         });
         rec.root.updateMatrixWorld(true);
+        if(fixed&&rec.id!==tea?.chunk)rec.roomNearest=fixedRoomNearest(THREE,rec.cameraSolids);
         if(rec.id===tea?.chunk){
           teaCups=teaCupObjects(THREE,rec.root,manifest.layout.teaSeats);
           colorTeaCups(teaCups,tableTasting);
@@ -742,9 +744,14 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       head.set(p.x,p.y+h,p.z);
       line.set(tx-p.x,ty-head.y,tz-p.z).normalize();
       ray.set(head,line);ray.near=.12;ray.far=distance;
-      hits.length=0;ray.intersectObjects(room.cameraSolids,false,hits);
-      if(hits.length){
-        const good=Math.max(.27,hits[0].distance-.22);
+      let hit;
+      if(room.roomNearest)hit=room.roomNearest(ray);
+      else{
+        hits.length=0;ray.intersectObjects(room.cameraSolids,false,hits);
+        hit=hits[0]?.distance??null;
+      }
+      if(hit!==null){
+        const good=Math.max(.27,hit-.22);
         tx=head.x+line.x*good;ty=head.y+line.y*good;tz=head.z+line.z*good;
         // Don't ease through a nearby wall while the player crosses a doorway.
         blend=1;

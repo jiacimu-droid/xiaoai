@@ -93,3 +93,40 @@ export function makeChaseOcclusion(THREE){
  }
  return {makeIndex,clip};
 }
+
+
+// Cache a ray only for the studio's locked indoor structure, not rooms
+// whose actual props can be moved. Keep original material, front/back face,
+// layer and near-plane semantics; bounds only rule out impossible hits.
+export function fixedRoomNearest(T,solids){
+ if(!solids?.length||!T.Box3||!T.Vector3)return null;
+ const bounds=[];
+ for(const mesh of solids){
+  if(mesh.matrixWorldAutoUpdate!==false||mesh.raycast!==T.Mesh.prototype.raycast||
+     mesh.isSkinnedMesh||mesh.isInstancedMesh||mesh.isBatchedMesh||mesh.morphTargetInfluences?.length||
+     !mesh.geometry?.attributes?.position)return null;
+  const box=new T.Box3();
+  if(mesh.geometry.boundingBox)box.copy(mesh.geometry.boundingBox);
+  else box.setFromBufferAttribute(mesh.geometry.attributes.position);
+  box.applyMatrix4(mesh.matrixWorld);
+  if(!box||box.isEmpty()||![...box.min.toArray(),...box.max.toArray()].every(Number.isFinite))return null;
+  bounds.push(box.expandByScalar(.0001));
+ }
+ const lastOrigin=new T.Vector3(),lastDir=new T.Vector3(),entry=new T.Vector3(),hits=[];
+ let lastNear=NaN,lastFar=NaN,lastMask=NaN,cached=null;
+ return raycaster=>{
+  const {ray,near,far}=raycaster,mask=raycaster.layers.mask;
+  if(near===lastNear&&far===lastFar&&mask===lastMask&&lastOrigin.equals(ray.origin)&&lastDir.equals(ray.direction))return cached;
+  lastOrigin.copy(ray.origin);lastDir.copy(ray.direction);lastNear=near;lastFar=far;lastMask=mask;
+  let first=Infinity;
+  for(let i=0;i<solids.length;i++){
+   const box=bounds[i],limit=Math.min(first,far);
+   if(!box.containsPoint(ray.origin)&&(!ray.intersectBox(box,entry)||
+     entry.distanceToSquared(ray.origin)>(limit+.0001)**2))continue;
+   hits.length=0;raycaster.intersectObject(solids[i],false,hits);
+   if(hits.length)first=Math.min(first,hits[0].distance);
+  }
+  cached=Number.isFinite(first)?first:null;
+  return cached;
+ };
+}
