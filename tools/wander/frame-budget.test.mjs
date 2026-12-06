@@ -60,3 +60,32 @@ test('viewport applies layout dimensions and scale in one pass and skips identic
  assert.equal(projections,2);
  assert.deepEqual(writes,[[568,320,.97],[320,568,.74],[320,568,.8]]);
 });
+
+
+test('foreground stalls no longer discard each slow interval, but one hitch is not a downgrade',()=>{
+ const b=frameBudget({weak:true}),initial=b.size(568,320,1);
+ let t=0,last,changes=[];
+ for(let i=0;i<118;i++)last=b.frame(t+=i===12?410:1000/60);
+ assert.equal(last.scale,initial);assert.equal(last.goal,60);
+ for(let i=0;i<90;i++){
+  last=b.frame(t+=i%2?305:340);
+  if(last.changed)changes.push(last.scale);
+ }
+ assert.equal(changes.length,2);
+ assert(last.scale<initial&&last.scale>=.74);assert.equal(last.goal,30);
+});
+test('real pauses and very long discontinuities never masquerade as repeated foreground stalls',()=>{
+ const b=frameBudget(),initial=b.size(680,380,1.5);
+ let t=0,last;
+ for(let i=0;i<60;i++){
+  if(i%7===0)b.reset();
+  last=b.frame(t+=390);
+ }
+ assert.equal(last.scale,initial);assert.equal(last.goal,60);
+ b.reset();
+ for(let i=0;i<16;i++)last=b.frame(t+=330);
+ assert.equal(last.scale,initial);
+ last=b.frame(t+=3100);assert(last.draw&&!last.changed);
+ for(let i=0;i<16;i++)last=b.frame(t+=330);
+ assert.equal(last.scale,initial);
+});

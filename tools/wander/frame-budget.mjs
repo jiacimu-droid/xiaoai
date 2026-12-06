@@ -19,7 +19,10 @@ export function frameBudget({weak=false}={}){
   frame(t,{measure=true}={}){
    if(!Number.isFinite(t))return {draw:false};
    let changed=false;
-   if(!measure||previous!==null&&(t<=previous||t-previous>270))reset();
+   // The host resets on actual pause, resume and overlays. Count long but
+   // continuous foreground stalls; resetting on each one leaves the most
+   // overloaded devices stuck at the initial rendering load.
+   if(!measure||previous!==null&&(t<=previous||t-previous>2500))reset();
    if(previous!==null){
     if(windowStart===null)windowStart=previous;
     samples++;
