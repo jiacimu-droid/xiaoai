@@ -33,6 +33,25 @@ test('batching only immobile opaque private street meshes preserves positions, U
  assert.deepEqual(Array.from(merged.geometry.attributes.uv.array),[...g.attributes.uv.array,...g.attributes.uv.array]);
  assert.equal(released,0,'surviving geometry is not disposed');
 });
+test('batch copies exact transformed normals and tangents without cloning or mutating source geometry',()=>{
+ const {root,g,gltf,a,b}=fixture();
+ g.computeTangents();g.computeBoundingBox();g.computeBoundingSphere();
+ g.setAttribute('color',new T.Uint8BufferAttribute([0,255,128, 255,48,12, 10,20,30, 99,100,250],3,true));
+ a.rotation.set(.11,-.4,.2);a.scale.set(1.5,.8,.6);b.rotation.set(.7,.1,-.4);b.scale.set(.6,1.3,1);
+ root.updateWorldMatrix(true,true);
+ const inverse=root.matrixWorld.clone().invert();
+ const expected=[a,b].map(n=>g.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,n.matrixWorld)));
+ const before=Object.fromEntries(Object.entries(g.attributes).map(([name,data])=>[name,[...data.array]]));
+ g.clone=()=>assert.fail('temporary source geometry cloned');
+ assert.equal(batchStreetMeshes(T,'center','models/district_center.glb',gltf),1);
+ const merged=root.children.find(n=>n.name==='StreetBatch').geometry;
+ for(const [name,data] of Object.entries(merged.attributes)){
+  assert.deepEqual([...data.array],expected.flatMap(mesh=>[...mesh.attributes[name].array]),name);
+  assert.deepEqual([...g.attributes[name].array],before[name],name+' source was written');
+  assert.equal(data.normalized,g.attributes[name].normalized);
+ }
+ assert.deepEqual([...merged.index.array],[...g.index.array,...[...g.index.array].map(i=>i+4)]);
+});
 test('contact picks measured terrain and refuses missing patches, raised feet and curbs',()=>{
  const p={x:0,y:.14,z:0};
  assert.deepEqual(surveyedContact(()=>.14,p),{h:.14,dx:0,dz:0});

@@ -25,7 +25,7 @@ export function batchStreetMeshes(T,id,url,gltf){
  if(!root?.parent?.isScene||!Object.hasOwn(tiles,id)||url!=='models/'+tiles[id]+'.glb'||gltf.animations?.length!==0)return 0;
  root.updateWorldMatrix(true,true);
  const inverse=root.matrixWorld.clone().invert(),matrix=new T.Matrix4(),center=new T.Vector3(),size=new T.Vector3(),box=new T.Box3();
- const groups=new Map(),refs=new Map();
+ const groups=new Map(),refs=new Map(),vector=new T.Vector3(),normalMatrix=new T.Matrix3();
  root.traverse(n=>{if(n.geometry)refs.set(n.geometry,(refs.get(n.geometry)??0)+1);});
  root.traverseVisible(n=>{
   if(keepStreetDetail(id,url,n))return;
@@ -50,16 +50,33 @@ export function batchStreetMeshes(T,id,url,gltf){
   const vertices=items.reduce((sum,i)=>sum+i.mesh.geometry.attributes.position.count,0);
   const total=items.reduce((sum,i)=>sum+i.mesh.geometry.index.count,0);
   const batch=new T.BufferGeometry(),index=new Uint16Array(total),arrays={};
-  for(const [name,a] of Object.entries(attrs))arrays[name]=new a.array.constructor(vertices*a.itemSize);
+  for(const [name,a] of Object.entries(attrs)){
+   const array=arrays[name]=new a.array.constructor(vertices*a.itemSize);
+   const copy=new T.BufferAttribute(array,a.itemSize,a.normalized);copy.gpuType=a.gpuType;
+   batch.setAttribute(name,copy);
+  }
   let v=0,k=0;
   for(const {mesh,transform} of items){
-   const g=mesh.geometry.clone();g.applyMatrix4(transform);
-   for(const [name,a] of Object.entries(g.attributes))arrays[name].set(a.array,v*a.itemSize);
+   const g=mesh.geometry;
+   // Copy straight into the final batch; cloning source geometries here also
+   // rebuilt each source's cached bounds even though only final bounds matter.
+   for(const [name,a] of Object.entries(g.attributes)){
+    arrays[name].set(a.array,v*a.itemSize);
+    const out=batch.attributes[name];
+    const operation=name==='position'?0:name==='normal'?1:name==='tangent'?2:-1;
+    if(operation<0)continue;
+    if(operation===1)normalMatrix.getNormalMatrix(transform);
+    for(let i=0;i<a.count;i++){
+     vector.fromBufferAttribute(a,i);
+     if(operation===0)vector.applyMatrix4(transform);
+     else if(operation===1)vector.applyNormalMatrix(normalMatrix);
+     else vector.transformDirection(transform);
+     // Tangent handedness (w), colors and UVs remain the original bytes.
+     out.setXYZ(v+i,vector.x,vector.y,vector.z);
+    }
+   }
    for(const i of g.index.array)index[k++]=i+v;
-   v+=g.attributes.position.count;g.dispose();
-  }
-  for(const [name,a] of Object.entries(attrs)){
-   const copy=new T.BufferAttribute(arrays[name],a.itemSize,a.normalized);copy.gpuType=a.gpuType;batch.setAttribute(name,copy);
+   v+=g.attributes.position.count;
   }
   batch.setIndex(new T.BufferAttribute(index,1));batch.computeBoundingSphere();
   const mesh=new T.Mesh(batch,source.material);mesh.name='StreetBatch';
