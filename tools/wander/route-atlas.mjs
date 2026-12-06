@@ -10,6 +10,20 @@ import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
 
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const initialYaw=-.16,initialPitch=.63;
+const indoorStops=new Map([
+ [MALL.lobby.id,[
+  [MALL.fashion.id,'百货 · 衣饰柜台','从玻璃门厅进店，在衣饰柜台挑衣服配色和发带。'],
+  [MALL.jewelry.id,'百货 · 饰品柜台','走到饰品柜台看看月牙胸针等小配饰。'],
+  [MALL.home.id,'百货 · 家居柜台','绕过门厅中央的展台，到家居柜台挑小夜灯和花瓶。'],
+ ]],
+ [RECORD.points.foyer.id,[
+  [RECORD.points.deck.id,'唱片铺 · 唱机','进唱片铺走到唱机边，可以选唱片；一起听仍需要同伴到位。'],
+ ]],
+ [SHOP.points.inside.id,[
+  [SHOP.points.aisle.id,'食品店 · 饭团货架','穿过门口到木架前，看看昆布和三文鱼饭团。'],
+  [SHOP.points.till.id,'食品店 · 收银台','穿过门口和货架，走到实物收银台。'],
+ ]],
+]);
 const streetStops=[
  [MAP_HOME,'家 · 河畔小屋','你们在这条街的家。可以歇脚、点灯，把买到的东西摆上书桌。'],
  [MAP_BEDROOM,'家 · 卧室','沿河进小屋，再穿过客厅走到自己的床边。到后点「躺下休息」就能躺下。'],
@@ -36,10 +50,16 @@ export function atlasPlaces(layout,residents=[]){
  const nodes=new Map(layout.nodes.map(n=>[n.id,n]));
  const destinations=Array.isArray(layout.destinations)?layout.destinations.filter(d=>typeof d?.label==='string'&&d.label.trim().length&&d.label.trim().length<=12):[];
  const seen=new Set();
- return [...streetStops,...destinations.map(d=>[d.id,d.label.trim(),'沿街步行到这个地点。']),
+ const stops=streetStops.flatMap(stop=>{
+  const [id]=stop;
+  const available=id===MALL.lobby.id?layout.mall:id===RECORD.points.foyer.id?layout.recordShop:
+   id===SHOP.points.inside.id?layout.cornerShop:false;
+  return available&&nodes.has(id)?[stop,...indoorStops.get(id).map(row=>[...row,false,id])]:[stop];
+ });
+ return [...stops,...destinations.map(d=>[d.id,d.label.trim(),'沿街步行到这个地点。']),
   ...residents.map(r=>[r.meet.id,r.name,'通常能在'+r.area+'遇见这位街坊。',true])]
   .filter(([id])=>nodes.has(id)&&(id!==MAP_BEDROOM||layout.bedroom)&&!seen.has(id)&&seen.add(id))
-  .map(([id,name,description,resident=false])=>({id,name,description,resident,point:nodes.get(id)}));
+  .map(([id,name,description,resident=false,indoorParent])=>({id,name,description,resident,point:nodes.get(id),...(indoorParent?{indoorParent}:{})}));
 }
 const indoorTips=new Map([
  [MALL.lobby.id,{inside:inMall,line:'去雾汀百货逛逛吧。沿玻璃门厅走进去，能看到几个不同的柜台。'}],
@@ -158,7 +178,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
   for(const [place,button] of points.slice().sort(([a],[b])=>Number(b.id===MAP_HOME)-Number(a.id===MAP_HOME)||Number(b===current)-Number(a===current))){
    const [gx,gy]=xy(place.point),[x,y]=xy({...place.point,y:place.point.y+2.4});
    button.hidden=x<15||x>w-15||y<15||y>h-15||
-    (!keySpots.has(place.id)&&place!==current&&zoom===1);
+    (place.indoorParent?place!==current:!keySpots.has(place.id)&&place!==current&&zoom===1);
    button.style.left=x+'px';button.style.top=y+'px';
    if(!button.hidden){
     ctx.strokeStyle=place===current?'#f5c1d4b0':'#c0bbd277';ctx.lineWidth=1;

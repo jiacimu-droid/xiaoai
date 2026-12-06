@@ -31,7 +31,16 @@ test('the mall is a seamless branch of the walk graph with a door and three phys
   assert.equal(world.snapshot().player.node,MALL[id].id);
   if(id!=='lobby')assert.equal(mallCounter(world.snapshot().player),id);
  }
- assert.ok(atlasPlaces(layout).some(place=>place.id===MALL.lobby.id));
+ const places=atlasPlaces(layout);
+ const foyer=places.findIndex(place=>place.id===MALL.lobby.id);
+ assert.ok(foyer>=0);
+ for(const [i,id] of ['fashion','jewelry','home'].entries()){
+  assert.deepEqual(places[foyer+1+i],{
+   id:MALL[id].id,name:'百货 · '+MALL.counters[i].name+'柜台',
+   description:places[foyer+1+i].description,point:MALL[id],resident:false,indoorParent:MALL.lobby.id,
+  });
+ }
+ assert.equal(atlasPlaces({...layout,mall:false}).some(p=>p.indoorParent===MALL.lobby.id),false);
  assert.equal(world.routePreview('player','no-such-node'),null);
 });
 

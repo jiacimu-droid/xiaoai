@@ -19,7 +19,7 @@ export function miniMapLocation(player,places){
  if(mall&&inMall(player))return {name:MALL_NAME,place:mall};
  let nearest=null,best=24;
  for(const p of places){
-  if(p.resident)continue;
+  if(p.resident||p.indoorParent)continue;
   const q=p.point;
   const d=Math.hypot(player.x-q.x,player.z-q.z,2*(player.y-q.y));
   if(d<best){best=d;nearest=p;}
