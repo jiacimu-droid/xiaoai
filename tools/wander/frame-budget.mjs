@@ -46,3 +46,21 @@ export function frameBudget({weak=false}={}){
   },
  };
 }
+
+// Resize the WebGL buffer atomically. Three's setPixelRatio() also resizes,
+// so following it with setSize() clears/reallocates the canvas twice.
+export function bindFrameBuffer(renderer,camera){
+ let width=0,height=0,scale=0;
+ return {
+  size(w,h,s){
+   if(w===width&&h===height&&s===scale)return false;
+   if(w*height!==h*width||!width){camera.aspect=w/h;camera.updateProjectionMatrix();}
+   renderer.setDrawingBufferSize(w,h,s);
+   width=w;height=h;scale=s;
+   return true;
+  },
+  scale(s){
+   return width>0&&this.size(width,height,s);
+  },
+ };
+}

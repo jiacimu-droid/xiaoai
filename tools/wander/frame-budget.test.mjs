@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {frameBudget} from './frame-budget.mjs';
+import {bindFrameBuffer,frameBudget} from './frame-budget.mjs';
 import {MAP_HOME,mapPoint,miniMapLocation} from './minimap.mjs';
 import {HOME} from './home-room.mjs';
 
@@ -43,4 +43,20 @@ test('saved battery mode never promotes itself above thirty display slots',()=>{
  budget.setPreference('auto');
  let fast=0;for(let n=600;n<660;n++)fast+=Number(budget.frame(n*1000/60).draw);
  assert.equal(fast,60);
+});
+
+test('viewport applies layout dimensions and scale in one pass and skips identical observer measurements',()=>{
+ const writes=[],renderer={setDrawingBufferSize:(...args)=>writes.push(args)};
+ let projections=0;
+ const camera={updateProjectionMatrix:()=>{projections++;}};
+ const buffer=bindFrameBuffer(renderer,camera);
+ assert.equal(buffer.scale(.9),false);
+ assert(buffer.size(568,320,.97));
+ assert.equal(buffer.size(568,320,.97),false);
+ assert(buffer.size(320,568,.74));
+ assert(buffer.scale(.8));
+ assert.equal(buffer.size(320,568,.8),false);
+ assert.equal(camera.aspect,320/568);
+ assert.equal(projections,2);
+ assert.deepEqual(writes,[[568,320,.97],[320,568,.74],[320,568,.8]]);
 });

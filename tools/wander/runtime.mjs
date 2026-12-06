@@ -1,5 +1,5 @@
 import {memoirFrameGate} from './memoir-frame.mjs';
-import {frameBudget} from './frame-budget.mjs';
+import {bindFrameBuffer,frameBudget} from './frame-budget.mjs';
 import {buildMall} from './mall-scene.mjs';
 import {inMall} from './mall.mjs';
 import {REHEARSAL,createRehearsal,inRehearsal,rehearsalMode,rehearsalReady} from './street-rehearsal.mjs';
@@ -457,12 +457,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   let closed=false,paused=false,raf=0,last=0,contextLost=false,recovering=false;
   const reader=memoirFrameGate(),book=document.getElementById('book');
   let photoTask=null,fastPhoto=true;
+  const buffer=bindFrameBuffer(renderer,camera);
   function resize(){
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
-    camera.aspect=w/h;camera.updateProjectionMatrix();
-    const scale=cadence.size(w,h,globalThis.devicePixelRatio||1);
-    if(renderer.getPixelRatio()!==scale)renderer.setPixelRatio(scale);
-    renderer.setSize(w,h,false);
+    buffer.size(w,h,cadence.size(w,h,globalThis.devicePixelRatio||1));
   }
   function loop(t){
     if(closed||paused||contextLost||renderer.getContext().isContextLost())return;
@@ -472,7 +470,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     const overlay=reader.frame(t,book?.open===true&&book.classList.contains('winterMemoir'));
     if(overlay.changed)cadence.reset();
     const decision=overlay.reading?overlay:cadence.frame(t);
-    if(decision.changed&&!overlay.reading)renderer.setPixelRatio(decision.scale);
+    if(decision.changed&&!overlay.reading)buffer.scale(decision.scale);
     if(decision.draw){
       const dt=last===0?0:(t-last)/1000;
       updateLight(dt);
