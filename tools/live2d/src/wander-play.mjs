@@ -1,3 +1,4 @@
+import {createCottageSpeechBarrier} from '../../wander/home-scene-facts.mjs';
 import {homeSofaLayout,mountHomeSofa} from '../../wander/home-sofa.mjs';
 import {mountClearHud} from '../../wander/clear-hud.mjs';
 import {mountWinterMemoir} from '../../wander/winter-memoir.mjs';
@@ -102,6 +103,7 @@ const config=await fetch(base+'manifest.json').then(r=>{
   .reduce((pack,extend)=>extend(pack),{...manifest,layout});
 }).catch(e=>{$('#fault').hidden=false;$('#fault').textContent=e.message;return null});
 if(config)try{
+ const cottageWallBetween=createCottageSpeechBarrier(config.layout);
  const story=createStreetStory(config.layout.nodes,save.progress);
  const photo=photoPlan(config.layout);
  const metro=stationPlan(config),tea=teaRoomPlan(config),teaSeats=readTeaSeats(config.layout);
@@ -1579,7 +1581,7 @@ if(config)try{
  function canTalkToPartner(role){
   const snapshot=runtime.snapshot(),{player,companion}=snapshot,status=runtime.status();
   return viewState==='ready'&&!document.hidden&&select.value===role&&!!role&&!status.vendingFocus&&
-   teaLocalConversationAllowed(tea,snapshot,status)&&Math.hypot(player.x-companion.x,player.y-companion.y,player.z-companion.z)<5.0;
+   teaLocalConversationAllowed(tea,snapshot,status)&&!cottageWallBetween(snapshot)&&Math.hypot(player.x-companion.x,player.y-companion.y,player.z-companion.z)<5.0;
  }
  function messageCompanion(arrival){
   const role=select.value;
@@ -1626,6 +1628,7 @@ if(config)try{
    return;
   }
   if(messageCompanion()||residentUI?.message(true))return;
+  if(select.value&&cottageWallBetween(runtime.snapshot())){tellWhereToMessage('你们之间隔着墙。走到门口或同一间房，就能和同伴说话。');return;}
   tellWhereToMessage(select.value?'走到同伴或街坊身边，就可以发消息。':'靠近一位街坊，或在「角色连接」选择同行角色。');
  };
  const neighborhood=mountNeighborhood(document,{

@@ -11,6 +11,53 @@ const midpoint=(a,b)=>.5*(a+b);
 const bedPoint=([a,b,c,d])=>[midpoint(a,b)-.25,BEDROOM.bedTop+.055,midpoint(c,d)];
 const pairNear=(p,q)=>p&&q&&Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<5;
 
+// The model can hear across an open doorway, not through the cottage shell.
+// Use the authored wall slabs, not the camera cutaway, the path to the
+// room, or furniture/actor collision padding. Switching the lens cannot
+// turn a wall or closed window into an opening.
+export function createCottageSpeechBarrier({riverHome,bedroom,riverHomeLounge}={}){
+ if(!riverHome)return ()=>false;
+ const h=HOME,b=BEDROOM,l=HOME_LOUNGE;
+ const walls=[
+  [h.west,h.west+h.wall,h.south,h.doorSouth],
+  [h.west,h.west+h.wall,h.doorNorth,h.north],
+  [h.west,h.east,h.south,h.south+h.wall],
+  [h.west,h.east,h.north-h.wall,h.north],
+ ];
+ if(!bedroom)walls.push([h.east-h.wall,h.east,h.south,h.north]);
+ else{
+  walls.push([h.east-h.wall,h.east,b.south,b.doorSouth],
+   [h.east-h.wall,h.east,b.doorNorth,b.north],
+   [b.west,b.east,b.south,b.south+b.wall],
+   [b.east-b.wall,b.east,b.south,b.north]);
+  if(!riverHomeLounge)walls.push([b.west,b.east,b.north-b.wall,b.north]);
+  else{
+   const [left,right]=l.opening;
+   walls.push([b.west,left,b.north-b.wall,b.north],[right,b.east,b.north-b.wall,b.north],
+    [l.west,l.west+l.wall,l.south,l.north],[l.east-l.wall,l.east,l.south,l.north],
+    [l.west,l.east,l.north-l.wall,l.north]);
+  }
+ }
+ function hitsSlab(a,b,dx,dz){
+  let enter=0,exit=1;
+  for(const [from,delta,lo,hi] of [[a.x,dx,b[0],b[1]],[a.z,dz,b[2],b[3]]]){
+   if(Math.abs(delta)<1e-9){if(from<lo||from>hi)return false;continue;}
+   const t=(lo-from)/delta,u=(hi-from)/delta;
+   enter=Math.max(enter,Math.min(t,u));exit=Math.min(exit,Math.max(t,u));
+   if(exit-enter<=1e-8)return false;
+  }
+  return exit-enter>1e-8;
+ }
+ return ({player,companion}={})=>{
+  if(!player||!companion||Math.abs(player.y-h.floor)>.65||Math.abs(companion.y-h.floor)>.65)return false;
+  const dx=companion.x-player.x,dz=companion.z-player.z;
+  if(!Number.isFinite(dx)||!Number.isFinite(dz)||Math.hypot(dx,dz)>=5)return false;
+  const near=Math.max(player.x,companion.x)>=h.west&&Math.min(player.x,companion.x)<=l.east&&
+   Math.max(player.z,companion.z)>=h.south&&Math.min(player.z,companion.z)<=(riverHomeLounge?l.north:h.north);
+  return near&&walls.some(wall=>hitsSlab(player,wall,dx,dz));
+ };
+}
+
 export function homeSceneFacts({view,ready={},photo=false,clearRay}={}){
  const owner=view?.player,observer=view?.companion;
  if(!observer||typeof clearRay!=='function')return '';

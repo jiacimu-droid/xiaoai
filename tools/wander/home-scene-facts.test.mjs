@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {homeSceneFacts,createHomeSight} from './home-scene-facts.mjs';
+import {homeSceneFacts,createHomeSight,createCottageSpeechBarrier} from './home-scene-facts.mjs';
 import {buildHomeRoom} from './home-room-scene.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
 import {HOME} from './home-room.mjs';
@@ -40,4 +40,28 @@ test('wall occlusion, not just Euclidean proximity, removes facts; unmounted roo
   assert.equal(homeSceneFacts({view,ready:{},clearRay:()=>true}),'');
   assert.equal(homeSceneFacts({view:{player:view.companion,companion:view.player},ready,clearRay:()=>true}),'');
  }finally{opaque.geometry.dispose();opaque.material.dispose();study.dispose();}
+});
+
+test('cottage speech cannot cross the real walls or glass, but passes each doorway in either direction',()=>{
+ const closed=createCottageSpeechBarrier({riverHome:true,bedroom:true,riverHomeLounge:true});
+ const pairs=[
+  [-44.14,11.89,-42.44,11.83,true], // old porch side against the study wall
+  [-44.08,10.41,-42.83,10.41,false], // exterior doorway
+  [-39.69,11.54,-37.80,10.96,true], // close across the study/bedroom partition
+  [-40.69,10.24,-38.45,10.53,false], // actual open connector
+  [-37.80,10.96,-37.45,13.45,true], // north bedroom wall
+  [-33.67,10.97,-33.67,13.79,false], // actual lounge opening
+  [-37.68,14.60,-39.92,14.60,true], // glass beside the sofa
+  [-39.03,14.90,-38.5,15,true], // either side of wall thickness
+  [-38.11,14.10,-35.95,16.58,false], // same room
+  [-45.4,13,-43.68,12.73,false], // do not block street outside
+ ];
+ for(const [x,z,xx,zz,hit] of pairs){
+  const p=point(x,z),q=point(xx,zz);
+  assert.equal(closed({player:p,companion:q}),hit,[x,z,xx,zz].join(','));
+  assert.equal(closed({player:q,companion:p}),hit,'reverse direction');
+ }
+ const old=createCottageSpeechBarrier({riverHome:true});
+ assert(old({player:point(-40,10.4),companion:point(-38.3,10.4)}),'old house still had a closed east wall');
+ assert(!createCottageSpeechBarrier()({player:point(-40,10.4),companion:point(-38.3,10.4)}));
 });
