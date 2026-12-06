@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as three from '../live2d/node_modules/three/build/three.module.js';
 import {withResidents,nearbyResident,stageResidents,conversationLens} from './residents.mjs';
+import {withHashiraResidents} from './hashira-residents.mjs';
 import {residentPatrol} from './resident-follow.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
 
@@ -188,4 +189,33 @@ test('conversation lens tracks the actual speaker upper body and adapts to model
  assert.equal(tall.aim[2],1.5);
  assert.ok(conversationLens(player,{x:0,y:0,z:.65,height:2},2).fov>tall.fov);
  assert.ok(conversationLens(player,{x:0,y:0,z:1.5,height:2},.5).fov>tall.fov);
+});
+
+test('nine-pillar visitors can be greeted without disabling their collider or real walls',async()=>{
+ const pt=(x,z)=>({x,y:.05,z,target:null,moving:false});
+ const a={...pt(0,0),id:'n2'},b={...pt(8,0),id:'s12'};
+ const make=(obstacles=[])=>withHashiraResidents({hashiraLocal:true,layout:{
+  nodes:[a,b],edges:[[a.id,b.id]],terrain:{walkable:[[-6,14,-8,8]],obstacles},
+ }});
+ const original=make();
+ assert.equal(original.residentPlan.length,2);
+ async function exercise({layout},site,blocked){
+  const scene=new three.Scene(),body=new three.Group();
+  const mesh=new three.Mesh(new three.BoxGeometry(.5,1.6,.4),new three.MeshBasicMaterial());mesh.position.y=.8;body.add(mesh);
+  const idle=new three.AnimationClip('idle',1,[new three.NumberKeyframeTrack('.rotation[x]',[0,1],[0,0])]);
+  const level=stageResidents({THREE:three,scene,loader:{loadAsync:async()=>({scene:body,animations:[idle]})},plan:[site],terrain:layout.terrain});
+  const player={...site.meet,moving:false,target:null};
+  level.update(player,['center'],.02);await new Promise(setImmediate);
+  assert.ok(level.loaded().includes(site.id));
+  assert.equal(createWalkSurface(layout.terrain).allowed(site.p.x,site.p.z),false);
+  assert.equal(createWalkSurface(layout.terrain).allowed(player.x,player.z),true);
+  assert.equal(level.nearby(player,site.id)?.id,blocked?undefined:site.id);
+  assert.equal(Boolean(level.dialogueTarget(site.id,player)),!blocked);
+  level.dispose();
+ }
+ for(const site of original.residentPlan)await exercise(original,site,false);
+ const site=original.residentPlan[0],mid=pt((site.p.x+site.meet.x)/2,(site.p.z+site.meet.z)/2);
+ const wall=[mid.x-.04,mid.x+.04,mid.z-.04,mid.z+.04];
+ await exercise({...original,layout:{...original.layout,terrain:{...original.layout.terrain,
+  obstacles:[...original.layout.terrain.obstacles,wall]}}},site,true);
 });

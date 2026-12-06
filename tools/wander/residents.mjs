@@ -171,8 +171,11 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
  function localSurface(slot){
   if(!terrain)return null;
   const p=slot.r.p;
+  // Visitors have a different standing footprint; only ignore this person's
+  // own obstacle for sight and their own movement, not for player movement.
+  const own=slot.r.standingCollider??[p.x-.34,p.x+.34,p.z-.34,p.z+.34];
   return slot.surface??=createWalkSurface({...terrain,obstacles:(terrain.obstacles??[]).filter(o=>
-   !(o[0]===p.x-.34&&o[1]===p.x+.34&&o[2]===p.z-.34&&o[3]===p.z+.34))});
+   !(o[0]===own[0]&&o[1]===own[1]&&o[2]===own[2]&&o[3]===own[3]))});
  }
  function clearTalk(slot,from,player){
   if(!terrain)return true;

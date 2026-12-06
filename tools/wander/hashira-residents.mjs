@@ -46,7 +46,7 @@ export function withHashiraResidents(manifest){
     const next=createWalkSurface({...layout.terrain,obstacles:[...obstacles,rect]});
     if(!next.clearLine(anchor,meet)||!next.clearLine(meet,anchor))continue;
     chosen={id,name,area:anchor.id===anchors[0]||anchor.id===anchors[1]?area:'东京街区',
-     url,p,yaw:Math.atan2(mx-x,mz-z),meet,anchor:anchor.id,zone:'visitor',visitor:true,line};
+     url,p,yaw:Math.atan2(mx-x,mz-z),meet,anchor:anchor.id,zone:'visitor',visitor:true,line,standingCollider:rect};
     obstacles.push(rect);edges.push([anchor,meet]);break find;
    }
   }
