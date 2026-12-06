@@ -68,7 +68,7 @@ import {handholdStation,handholdState,createHandholdInvitation,HOLD_ALTERNATIVES
 import {STATION_KEY,emptyStation,parseStation,stationPlan,stationState,saveStation} from '../../wander/station.mjs';
 import {stationOpportunity,stationChoices,stationReplyFits} from '../../wander/station-role.mjs';
 import {lightKey,lightLabels,nextLight,savedLight,LIGHT_CLOCK_KEY,readLightClock,phoneLight} from '../../wander/lighting.mjs';
-import {TEA_ROOM_KEY,teaRoomPlan,teaRoomState,insideTeaRoom,parseTeaPhoto,installTeaPhoto} from '../../wander/tea-room.mjs';
+import {TEA_ROOM_KEY,teaRoomPlan,teaRoomState,insideTeaRoom,parseTeaPhoto,installTeaPhoto,teaLocalConversationAllowed,teaConversationFacts} from '../../wander/tea-room.mjs';
 import {teaPlayerReady,teaInvitation,teaChoices,teaReplyMatches,enactTeaChoice,confirmTeaArrival} from '../../wander/tea-role.mjs';
 import {readTeaSeats,atSeatReady} from '../../wander/tea-seat-motion.mjs';
 import {TEA_BOOK,TEAS,TASTING_ACTIONS,mountTeaTasting,parseTeaBook,teaPairTitle,teaOrderResult,writeTeaTasting} from '../../wander/tea-tasting.mjs';
@@ -1571,9 +1571,9 @@ if(config)try{
 
  $('#bookPotion').onclick=()=>{stopDrive();showRoutes(false);showBook('story');};
  function canTalkToPartner(role){
-  const {player,companion}=runtime.snapshot();
-  return viewState==='ready'&&!document.hidden&&select.value===role&&!!role&&!runtime.status().vendingFocus&&
-   Math.hypot(player.x-companion.x,player.y-companion.y,player.z-companion.z)<5.0;
+  const snapshot=runtime.snapshot(),{player,companion}=snapshot,status=runtime.status();
+  return viewState==='ready'&&!document.hidden&&select.value===role&&!!role&&!status.vendingFocus&&
+   teaLocalConversationAllowed(tea,snapshot,status)&&Math.hypot(player.x-companion.x,player.y-companion.y,player.z-companion.z)<5.0;
  }
  function messageCompanion(arrival){
   const role=select.value;
@@ -1592,9 +1592,9 @@ if(config)try{
     roamTurn=choice.node?{name,role,node:choice.node,place:choice.place,position:runtime.snapshot().companion,lastProgress:performance.now()}:{name,role,follow:true};
     stopRoam.hidden=false;roleNotice(name+'：'+words);return true;
    },scene:()=>{
-    const {companion}=runtime.snapshot(),seat=runtime.status().teaSeat;
+    const snapshot=runtime.snapshot(),{companion}=snapshot,status=runtime.status(),seat=status.teaSeat;
     const at=seat?.site==='river'&&seat.kind==='seated'?'河畔长椅。你们正并排坐着看河面':seat?.site==='sofa'&&seat.kind==='seated'?'河畔小屋的临水客厅。你们正并排坐在沙发上':places.get(companion.node)??'东京街区';
-    const grounded=runtime.companionHomeFacts();
+    const grounded=teaConversationFacts(tea,snapshot,status)||runtime.companionHomeFacts();
     return (grounded||at+'。你的三维形象'+(body||select.selectedOptions[0].textContent)+'和玩家在附近。')+
      (grounded&&seat?.site==='sofa'&&seat.kind==='seated'?'你们正并排坐在沙发上。':'')+
      (outfits.label()&&(!grounded||grounded.includes('玩家也在这间房。'))?'玩家现在穿着'+outfits.label()+'。':'');

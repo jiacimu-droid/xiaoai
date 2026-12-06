@@ -199,6 +199,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   e.preventDefault();
   const turn=openChat,message=text(input.value,300);
   if(!turn||!message||turn.pending||doc.hidden)return;
+  if(!turn.current()){closeChat();return;}
   holdDeparture();autoPlaying=null;chatVoice.clear();turn.pending=true;turn.sending=message;status.textContent='等对方回复…';render(turn);
   const recent=[...turn.openingLines,...turn.lines].slice(-lastLines);
   try{

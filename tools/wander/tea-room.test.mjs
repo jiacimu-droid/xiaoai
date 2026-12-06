@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {teaRoomPlan,teaRoomState,installTeaPhoto,parseTeaPhoto,TEA_ROOM_KEY} from './tea-room.mjs';
+import {teaRoomPlan,teaRoomState,teaLocalConversationAllowed,teaConversationFacts,installTeaPhoto,parseTeaPhoto,TEA_ROOM_KEY} from './tea-room.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
 
 const entry=(id,x,z)=>({id,x,y:.14,z});
@@ -90,4 +90,30 @@ test('fast ground lookup keeps the original exact survey edge, holes, and fallba
  assert(hit.allowed(2.55,2.55));assert(!hit.allowed(2.6,2.55));assert(!hit.allowed(1.58,2));
  const steep={...valid,cm:[14,40,16,16,14,14]};
  assert.equal(createWalkSurface({sampled:steep}).heightAt(.01,.01),null);
+});
+
+test('local tea dialogue never crosses the door or talks about a room that has not loaded',()=>{
+ const plan=teaRoomPlan(config),room={loaded:['room']},outside={player:still(nodes[3]),companion:still(nodes[4])};
+ const inside={player:still(nodes[1]),companion:still(nodes[2])};
+ assert(teaLocalConversationAllowed(plan,outside,room));
+ assert.equal(teaConversationFacts(plan,outside,room),'');
+ for(const view of [{...inside,player:outside.player},{...inside,companion:outside.companion}]){
+  assert(!teaLocalConversationAllowed(plan,view,room));
+  assert.equal(teaConversationFacts(plan,view,room),'');
+ }
+ assert(!teaLocalConversationAllowed(plan,inside,{loaded:[]}));
+ assert.equal(teaConversationFacts(plan,inside,{loaded:[]}), '');
+ assert.match(teaConversationFacts(plan,inside,room),/西边茶间室内/);
+});
+
+test('room dialogue only describes displayed props and the current pose',()=>{
+ const plan=teaRoomPlan(config),view={player:still(nodes[1]),companion:still(nodes[2])};
+ const live={loaded:['room'],teaSeatOK:true,teaFrameReady:true};
+ assert.match(teaConversationFacts(plan,view,live),/目前没摆入合影/);
+ assert.doesNotMatch(teaConversationFacts(plan,view,{...live,teaFrameReady:false,teaPhotoVisible:true}),/相框/);
+ const seated=teaConversationFacts(plan,view,{...live,teaPhotoVisible:true,teaSeat:{site:'tea',kind:'seated'},teaCupBusy:true});
+ assert.match(seated,/已分别坐在茶桌两侧/);
+ assert.match(seated,/相框里摆着合影/);
+ assert.match(seated,/还在进行/);
+ assert.doesNotMatch(teaConversationFacts(plan,view,{...live,teaSeat:{site:'tea',kind:'lowering'}}),/已分别坐/);
 });

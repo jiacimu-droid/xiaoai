@@ -27,6 +27,26 @@ export function teaRoomState(plan,view,{chapter,loaded=[],album}={}){
  const near=indoors||Math.hypot(view.player.x-plan.street.x,view.player.z-plan.street.z)<9;
  return {player,partner,indoors,near,ready:loaded.includes(plan.chunk),canFrame:player&&partner&&loaded.includes(plan.chunk)&&!!album};
 }
+// A nearby coordinate is not a view through the door or a loaded room.
+export function teaLocalConversationAllowed(plan,view,status){
+ if(!plan)return true;
+ const player=insideTeaRoom(plan.interior,view?.player);
+ const companion=insideTeaRoom(plan.interior,view?.companion);
+ return player===companion&&(!companion||status?.loaded?.includes(plan.chunk)===true);
+}
+
+export function teaConversationFacts(plan,view,status){
+ if(!plan||!insideTeaRoom(plan.interior,view?.companion)||!teaLocalConversationAllowed(plan,view,status))return '';
+ const facts=['你在西边茶间室内，玩家也在这间房。'];
+ if(status.teaSeat?.site==='tea'&&status.teaSeat.kind==='seated')
+  facts.push('你们已分别坐在茶桌两侧。');
+ else if(status.teaSeatOK)facts.push('茶桌两侧各有一张坐垫。');
+ if(status.teaFrameReady)facts.push(status.teaPhotoVisible?'墙上的相框里摆着合影。':'墙上有相框，目前没摆入合影。');
+ if(status.teaCupBusy)facts.push('端杯或放杯的动作还在进行，不能说已经一起喝完。');
+ else if(status.teaCupReady)facts.push('茶杯在茶桌上。');
+ return facts.join('');
+}
+
 export function installTeaPhoto({storage,plan,view,chapter,loaded,album,frameReady}){
  const state=teaRoomState(plan,view,{chapter,loaded,album});
  const record=typeof album?.jpeg==='string'?photoRecord('data:image/jpeg;base64,'+album.jpeg):null;
