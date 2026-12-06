@@ -173,3 +173,39 @@ test('ordinary walking makes the same safe progress at 5 FPS without catching up
  for(let i=0;i<50;i++)slow.tickRoamFrame(.20);
  assert.deepEqual(slow.drainEvents(),[{type:'arrived',role:'companion',node:'s5'}]);
 });
+
+test('changing the map goal mid-street can turn back from where you stand',()=>{
+ const map={nodes:[point('start',1,1),point('far',13,1),point('home',1,5),point('friend',13,5)],
+  edges:[['start','far'],['start','home'],['far','friend']],
+  spawn:{player:'start',companion:'friend'},terrain:{walkable:[[0,15,0,7]]}};
+ const w=createWanderWorld(map);
+ w.command('companion',{type:'wait'});
+ assert(w.command('player',{type:'move',node:'far',requireClear:true}));
+ step(w,20);
+ const start=w.snapshot().player;
+ assert(start.x>4&&start.x<5);
+ const preview=w.routePreview('player','home');
+ assert.deepEqual(preview.map(q=>[q.x,q.z]),[[start.x,1],[1,1],[1,5]]);
+ assert(w.routeMeters('player','home')<8);
+ assert(w.command('player',{type:'move',node:'home',requireClear:true}));
+ step(w,1);
+ assert(w.snapshot().player.x<start.x,'first step should be back toward home');
+ step(w,55);
+ assert.deepEqual(w.drainEvents(),[{type:'arrived',role:'player',node:'home'}]);
+});
+
+test('turning on a street does not bypass a stationary person or cut the corner',()=>{
+ const map={nodes:[point('start',1,1),point('far',13,1),point('home',1,5),point('friend',4,1),point('bend',13,5)],
+  edges:[['start','far'],['start','home'],['far','bend']],
+  spawn:{player:'start',companion:'friend'},terrain:{walkable:[[0,15,0,2],[0,2,0,7],[12,15,0,7],[0,15,4,7]]}};
+ const w=createWanderWorld(map);
+ w.command('companion',{type:'wait'});
+ // A model-directed route can queue a walk even if a waiting avatar blocks the junction.
+ assert(w.command('player',{type:'move',node:'far'}));
+ step(w,9);
+ const p=w.snapshot().player;assert(p.x>2&&p.x<3);
+ assert.deepEqual(w.routePreview('player','home').map(q=>[q.x,q.z]),[[p.x,1],[1,1],[1,5]]);
+ assert(w.command('player',{type:'move',node:'home',requireClear:true}));
+ for(let i=0;i<45;i++){w.tick(.1);const p=w.snapshot().player;assert(p.x<=2||p.z===1);}
+ assert.deepEqual(w.drainEvents(),[{type:'arrived',role:'player',node:'home'}]);
+});

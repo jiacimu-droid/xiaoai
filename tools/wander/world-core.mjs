@@ -378,7 +378,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   function planRoute(role,dest,requireClear=false){
     const a=actors[role],target=nodes.get(dest);
     if(!a||!target)return null;
-    // Finish the current edge before changing course; never cut through geometry.
+    // A player partway along a surveyed edge can turn along that same edge.
     const mid=(a.route.length||!walkable.length)&&distance(a,get(a.node))>0.00001;
     const other=otherActor(role),avoid=keepClear(other);
     // A following companion already yields to the player in tick(). Do not
@@ -388,7 +388,10 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     const stationary=parked(other);
     // Try visible road entries in distance order, not just the nearest node.
     const offGraph=walkable.length&&(a.offPath||typeof a.route[0]==="object");
-    const entries=offGraph?reachableEntries(a):[get(mid?(a.route[0]??a.node):a.node)];
+    const previous=get(a.node), next=!offGraph&&mid?get(a.route[0]??a.node):previous;
+    const twoEnds=role==="player"&&walkable.length&&!offGraph&&mid&&previous.neighbors.some(([id])=>id===next.id)&&
+      Math.abs(distance(a,previous)+distance(a,next)-distance(previous,next))<.00001;
+    const entries=offGraph?reachableEntries(a):twoEnds?[next,previous]:[next];
     function find(avoidActor){
       // Reverse reachability avoids repeated weighted searches from dead ends.
       const seen=new Set([dest]),queue=[target];
@@ -398,14 +401,22 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
           seen.add(id);queue.push(n);
         }
       }
+      let best=null,bestCost=Infinity;
       for(const entry of entries){
         const join=offGraph||a.offPath||mid;
         if(!seen.has(entry.id))continue;
         if(offGraph&&!clearLine(a,entry))continue;
         if(avoidActor&&join&&avoid(a,entry))continue;
         const p=path(entry.id,dest,avoidActor?avoid:null);
-        if(p!==null)return join?[entry.id,...p]:p;
+        if(p===null)continue;
+        const steps=join?[entry.id,...p]:p;
+        if(!twoEnds)return steps;
+        // The cost includes the remaining partial edge in either direction.
+        let from=a,cost=0;
+        for(const id of steps){const to=get(id);cost+=distance(from,to);from=to;}
+        if(cost<bestCost-.00001){best=steps;bestCost=cost;}
       }
+      if(best)return best;
       if(offGraph&&role==="player"){
         const joined=aroundCorner(a,entries.filter(n=>seen.has(n.id)),avoidActor?avoid:null);
         if(joined){
