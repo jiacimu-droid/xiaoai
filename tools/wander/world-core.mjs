@@ -519,7 +519,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
       else{const speed=Math.min(1,d/Math.max(.001,budget));a.drive={x:dx/d*speed,z:dz/d*speed};}
     }
     if(a.drive){
-      const startX=a.x,startZ=a.z;
+      const startX=a.x,startZ=a.z,wasRunning=a.animation==='run';
       const length=Math.hypot(a.drive.x,a.drive.z)*budget;
       const count=Math.max(1,Math.ceil(length/.08));
       const dx=a.drive.x*budget/count,dz=a.drive.z*budget/count;
@@ -528,15 +528,20 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
         if(dz&&allowed(a.x,a.z+dz)){if(!occupied(role,a.x,a.z+dz)){a.z+=dz;a.moving=true;}else a.blockedByActor=true;}
       }
       if(a.moving){
-        a.gaitRate=Math.min(1,Math.hypot(a.x-startX,a.z-startZ)/budget);
-        a.yaw=Math.atan2(a.drive.x,a.drive.z);
+        const movedX=a.x-startX,movedZ=a.z-startZ,actual=Math.hypot(movedX,movedZ)/dt;
+        // Run is a speed ceiling, not an animation lock. A small nudge or
+        // wall slide can still be a walk. Keep a small hysteresis band so
+        // the two animation clips do not restart at a shaky thumb boundary.
+        const sprint=a.speed>2&&actual>(wasRunning?1.90:2.15);
+        a.animation=sprint?'run':'walk';
+        a.gaitRate=Math.min(1.28,actual/(sprint?3.1:1.65));
+        a.yaw=Math.atan2(movedX,movedZ);
         const surveyedY=heightAt(a.x,a.z);
         if(surveyedY!==null)a.y=surveyedY;
-      }
+      }else a.animation='idle';
       let best=null,dist=Infinity;
       for(const n of nodes.values()){const d=distance(a,n);if(d<dist){best=n;dist=d;}}
       if(best)a.node=best.id;
-      a.animation=a.moving?(a.speed>2?"run":"walk"):"idle";
       return;
     }
     while(a.route.length&&budget>0){

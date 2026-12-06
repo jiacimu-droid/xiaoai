@@ -56,17 +56,28 @@ test('a newly occupied destination invalidates the choice and stop keeps the ava
  assert.equal(changed.snapshot().companion.target,null);
 });
 
-test('joystick travel reduces the walk or run clip rate, and full press restores it',()=>{
+test('one jog setting can still creep and walk, with hysteresis before switching to run',()=>{
  const world=createWanderWorld(layout);
  world.command('companion',{type:'wait'});
  world.command('player',{type:'run'});
  world.command('player',{type:'drive',x:0,z:.4});
  step(world,1);
- assert.equal(world.snapshot().player.animation,'run');
- assert(Math.abs(world.snapshot().player.gaitRate-.4)<1e-9);
- world.command('player',{type:'drive',x:0,z:1});
- step(world,1);
- assert(Math.abs(world.snapshot().player.gaitRate-1)<1e-9);
+ assert.equal(world.snapshot().player.animation,'walk');
+ assert(Math.abs(world.snapshot().player.gaitRate-(.4*3.1/1.65))<1e-9);
+ function drive(z){
+  world.command('player',{type:'drive',x:0,z});
+  step(world,1);
+  return world.snapshot().player;
+ }
+ assert.equal(drive(.65).animation,'walk');
+ assert.equal(drive(.75).animation,'run');
+ assert.equal(drive(.65).animation,'run');
+ assert.equal(drive(.55).animation,'walk');
+ assert.equal(drive(.04).animation,'walk');
+ assert(drive(.04).gaitRate<.08);
+ const sprint=drive(1);
+ assert.equal(sprint.animation,'run');
+ assert(Math.abs(sprint.gaitRate-1)<1e-9);
 });
 
 
@@ -236,4 +247,20 @@ test('the route jam clock advances only in physics time against a real obstructi
  step(w,100);
  assert.equal(w.snapshot().player.node,'end');
  assert.equal(w.routeBlockedSeconds('player'),0);
+});
+
+test('when sliding along a wall, face actual motion without disabling collision',()=>{
+ const map={nodes:[point('start',1.73,1),point('friend',-1,5),point('far',1,5)],
+  edges:[['start','far']],spawn:{player:'start',companion:'friend'},
+  terrain:{walkable:[[-2,7,0,7]],obstacles:[[2,2.5,0,4]]}};
+ const world=createWanderWorld(map);
+ world.command('companion',{type:'wait'});
+ world.command('player',{type:'run'});
+ world.command('player',{type:'drive',x:1,z:.38});
+ step(world,5);
+ const p=world.snapshot().player;
+ assert(Math.abs(p.x-1.73)<1e-9&&p.z>1.4);
+ assert.equal(p.yaw,0);
+ assert.equal(p.animation,'walk');
+ assert(p.gaitRate>.5&&p.gaitRate<.8);
 });

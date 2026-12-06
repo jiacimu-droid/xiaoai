@@ -362,7 +362,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       a.state=state;
     }
     if(state==="walk"||state==="run"){
-      const rate=Math.max(.25,pose.gaitRate??1);
+      const rate=Math.max(.08,pose.gaitRate??1);
       a.gaitRate=(a.gaitRate??1)+(rate-(a.gaitRate??1))*(1-Math.exp(-dt*14));
       a.actions.get(state).setEffectiveTimeScale(a.gaitRate);
     }else a.gaitRate=1;
