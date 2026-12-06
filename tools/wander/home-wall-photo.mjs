@@ -1,6 +1,8 @@
 import {HOME,inHome} from './home-room.mjs';
 import {photoRecord} from './street-photo.mjs';
 
+// Shared with the physical prop; this is the front face of the actual frame.
+export const HOME_FRAME_POINT=Object.freeze([-40.32,HOME.floor+1.18,HOME.north-HOME.wall-.075]);
 export const HOME_WALL_PHOTO='wander-home-wall-photo-v1';
 // In the clear space between the rug and desk, facing the wall, not from
 // behind the player or a furnishing. This is the actual room camera pose.

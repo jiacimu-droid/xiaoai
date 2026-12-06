@@ -25,6 +25,7 @@ import {stageResidents} from './residents.mjs';
 import {makePlateProps} from './street-errand-props.mjs';
 import {makeOpeningLetterProps} from './street-story.mjs';
 import {buildHomeRoom} from './home-room-scene.mjs';
+import {homeSceneFacts,createHomeSight} from './home-scene-facts.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {makeParcelProp} from './parcel-prop.mjs';
 import {createWanderWorld,createWalkSurface} from "./world-core.mjs";
@@ -619,7 +620,15 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    return {command,residentLocations:()=>residents?.locations()??[],
+    function companionHomeFacts(){
+      if(closed||paused||recovering||contextLost||document.hidden||!view.status().ready)return '';
+      const rooms=[readingRoom?.group,bedroomScene?.group].filter(Boolean);
+      if(!rooms.length)return '';
+      return homeSceneFacts({view:world.snapshot(),
+        ready:{study:!!readingRoom,bedroom:!!bedroomScene,lounge:!!bedroomScene&&manifest.layout.riverHomeLounge===true},
+        photo:readingRoom?.wallPhoto.visible()===true,clearRay:createHomeSight(THREE,rooms)});
+    }
+    return {command,companionHomeFacts,residentLocations:()=>residents?.locations()??[],
     pendingRoute(role){
       const restMove=restCommands[role],cupMove=afterCup?.move;
       if(restMove?.type==="move")return {node:restMove.node,phase:"stand"};

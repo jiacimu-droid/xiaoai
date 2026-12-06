@@ -1588,10 +1588,12 @@ if(config)try{
     roamTurn=choice.node?{name,role,node:choice.node,place:choice.place,position:runtime.snapshot().companion,lastProgress:performance.now()}:{name,role,follow:true};
     stopRoam.hidden=false;roleNotice(name+'：'+words);return true;
    },scene:()=>{
-    const {player}=runtime.snapshot(),seat=runtime.status().teaSeat;
-    const at=seat?.site==='river'&&seat.kind==='seated'?'河畔长椅。你们正并排坐着看河面':seat?.site==='sofa'&&seat.kind==='seated'?'河畔小屋的临水客厅。你们正并排坐在沙发上':places.get(player.node)??'东京街区';
-    return at+'。你的三维形象'+(body||select.selectedOptions[0].textContent)+'和玩家在同一地点。'+
-     (outfits.label()?'玩家现在穿着'+outfits.label()+'。':'');
+    const {companion}=runtime.snapshot(),seat=runtime.status().teaSeat;
+    const at=seat?.site==='river'&&seat.kind==='seated'?'河畔长椅。你们正并排坐着看河面':seat?.site==='sofa'&&seat.kind==='seated'?'河畔小屋的临水客厅。你们正并排坐在沙发上':places.get(companion.node)??'东京街区';
+    const grounded=runtime.companionHomeFacts();
+    return (grounded||at+'。你的三维形象'+(body||select.selectedOptions[0].textContent)+'和玩家在附近。')+
+     (grounded&&seat?.site==='sofa'&&seat.kind==='seated'?'你们正并排坐在沙发上。':'')+
+     (outfits.label()&&(!grounded||grounded.includes('玩家也在这间房。'))?'玩家现在穿着'+outfits.label()+'。':'');
    }});
   if(opened)runtime.setCompanionConversation(true);
   return opened;

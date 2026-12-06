@@ -1,7 +1,7 @@
 import {HOME,inHome} from './home-room.mjs';
 import {MALL_GOODS} from './mall.mjs';
 import {BEDROOM,inBedroom} from './home-bedroom.mjs';
-import {buildWallPhoto} from './home-wall-photo.mjs';
+import {buildWallPhoto,HOME_FRAME_POINT} from './home-wall-photo.mjs';
 
 export function buildHomeRoom(T,bedroom=false){
  const h=HOME,w=h.west,e=h.east,s=h.south,n=h.north,y=h.floor,midX=(w+e)/2,midZ=(s+n)/2;
@@ -137,7 +137,7 @@ export function buildHomeRoom(T,bedroom=false){
  part(paper,-40.32,y+1.18,n-h.wall-.066,.614,.366,.009,{parent:leafPanel});
  for(let i=0;i<7;i++)
   part(i%2?sage:olive,-40.46+i*.044,y+1.18+.075*Math.sin(i*.71),n-h.wall-.073,.12,.056,.01,{rz:.67-i*.12,g:pillow,parent:leafPanel});
- const wallPhoto=buildWallPhoto(T,body,leafPanel,[-40.32,y+1.18,n-h.wall-.075]);
+ const wallPhoto=buildWallPhoto(T,body,leafPanel,HOME_FRAME_POINT);
  // Switch and the light it controls on the actual north table, close to
  // the player's lamp mark. A real light is enabled only while indoors.
  const lx=h.points.lamp.x, lz=(dz0+dz1)/2;

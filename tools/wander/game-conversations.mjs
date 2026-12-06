@@ -19,6 +19,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  #wanderModelPicker::backdrop{background:#131a25aa}
  #wanderModelPicker h2{margin:0 0 8px;font-size:20px}
  #wanderModelPicker :is(button,select){color:#332c22;background:#fff5e6;border:1px solid #aa9778;border-radius:8px}
+ #wanderGameChat[data-companion-chat] #gameChatLines{white-space:pre-wrap;max-height:min(28dvh,9rem);overflow:auto;overflow-wrap:anywhere}
  #wanderModelPicker p{line-height:1.45}
  #wanderModelPicker select{max-width:100%;width:100%;margin-bottom:8px;padding:6px}
  `);
@@ -100,8 +101,13 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  }
  function render(turn){
   const last=turn.lines.filter(item=>item.role==='assistant').at(-1);
-  const words=last?.text??turn.seed.at(-1)?.reply??'';
-  if(transcript.textContent!==words){transcript.textContent=words;transcript.scrollTop=0;}
+  const companion=turn.speaker==='companion';
+  const lines=[...turn.openingLines,...turn.lines,...(turn.sending?[{role:'user',text:turn.sending}]:[])].slice(-lastLines);
+  const words=companion?lines.map(line=>(line.role==='user'?'你':turn.name)+'：'+line.text).join('\n'):
+   last?.text??turn.seed.at(-1)?.reply??'';
+  if(transcript.textContent!==words){
+   transcript.textContent=words;transcript.scrollTop=companion?transcript.scrollHeight:0;
+  }
   transcript.hidden=!words;
   chat.hidden=!words&&!status.textContent;
   submit.disabled=turn.pending;
@@ -149,7 +155,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   e.preventDefault();
   const turn=openChat,message=text(input.value,300);
   if(!turn||!message||turn.pending||doc.hidden)return;
-  holdDeparture();turn.pending=true;status.textContent='等对方回复…';render(turn);
+  holdDeparture();turn.pending=true;turn.sending=message;status.textContent='等对方回复…';render(turn);
   const recent=[...turn.openingLines,...turn.lines].slice(-lastLines);
   try{
    const choices=turn.choices?.()??[];
@@ -158,6 +164,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    if(openChat!==turn||!chat.open||doc.hidden||!turn.current())return;
    const words=text(reply?.speech,500);
    if(!words)throw new Error('角色这次没有给出可读的回复。');
+   turn.sending=null;
    turn.lines=[...turn.lines,{role:'user',text:message},{role:'assistant',text:words}].slice(-lastLines);
    try{storage.setItem(turn.key,JSON.stringify(turn.lines));}catch{}
    const editing=input.value.trim()!==message;
@@ -177,7 +184,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   }catch(e){
    if(openChat===turn&&chat.open)status.textContent=e.message;
   }finally{
-   if(openChat===turn){turn.pending=false;render(turn);}
+   if(openChat===turn){turn.pending=false;turn.sending=null;render(turn);}
   }
  };
  return {
@@ -188,6 +195,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    const openingLines=seed.flatMap((line,index)=>[
     ...(index>0?[{role:'user',text:line.ask}]:[]),{role:'assistant',text:line.reply}]);
    openChat={speaker,person,role,name,persona,seed,scene,current,key,openingLines,lines:history(key),pending:false,choices,enact,onClose};
+   chat.toggleAttribute('data-companion-chat',speaker==='companion');
    names.textContent=name;input.value='';status.textContent='';
    input.placeholder='发给'+name;
    render(openChat);form.hidden=false;compose.setAttribute('aria-expanded','true');
