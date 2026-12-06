@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {lockSceneryMatrices,lockPackScenery} from './static-scenery.mjs';
+import {lockSceneryMatrices,lockPackScenery,staticChunkBounds,createSceneryCuller} from './static-scenery.mjs';
 
 function fixture(){
  const scene=new T.Scene(),root=new T.Group(),child=new T.Group();
@@ -40,4 +40,24 @@ test('animated and unreviewed children, transformed scene, tea and vending never
  scene.position.x=3;assert.equal(lockSceneryMatrices(root),0);scene.position.x=0;
  const group=new T.Group();scene.add(group);group.add(root);assert.equal(lockSceneryMatrices(root),0);
  assert.equal(root.matrixAutoUpdate,true);assert.equal(child.matrixWorldAutoUpdate,true);
+});
+
+test('whole out-of-frame street is skipped only during draw and stops skipping at the frustum edge',()=>{
+ const {root,child,mesh}=fixture();
+ assert.equal(lockSceneryMatrices(root),3);
+ const boundsForDraw=staticChunkBounds(T,'west',root);
+ assert(boundsForDraw);
+ assert.equal(staticChunkBounds(T,'tea_outside',root),null);
+ mesh.frustumCulled=false;
+ assert.equal(staticChunkBounds(T,'west',root),null);
+ mesh.frustumCulled=true;
+ const camera=new T.PerspectiveCamera(50,1,.1,60),api=createSceneryCuller(T);
+ const live={root,boundsForDraw};
+ const originalVisibility=root.visible;
+ camera.position.set(0,3,0);camera.lookAt(-15,3,0);
+ api.hide(camera,[live]);assert.equal(root.visible,false);api.restore();assert.equal(root.visible,originalVisibility);
+ camera.lookAt(mesh.getWorldPosition(new T.Vector3()));
+ api.hide(camera,[live]);assert.equal(root.visible,true);api.restore();
+ root.visible=false;camera.lookAt(-15,3,0);
+ api.hide(camera,[live]);api.restore();assert.equal(root.visible,false);
 });

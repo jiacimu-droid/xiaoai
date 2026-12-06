@@ -45,3 +45,53 @@ export function lockPackScenery(id,url,gltf){
     !Array.isArray(gltf?.animations)||gltf.animations.length)return 0;
  return lockSceneryMatrices(gltf.scene);
 }
+
+
+// Only the outdoor batches with no runtime child insertion belong here.
+const cullable=new Set(['west','center','east','new_street_surface','new_street_facades',
+ 'new_street_vista','next_street_join','next_street_details','next_street_backdrop']);
+
+export function staticChunkBounds(T,id,root){
+ if(!cullable.has(id)||!root||root.matrixWorldAutoUpdate!==false)return null;
+ const box=new T.Box3(),sphere=new T.Sphere(),lo=new T.Vector3(),hi=new T.Vector3();
+ let safe=true;
+ root.traverse(o=>{
+  if(!safe)return;
+  if(o.isLight||o.isInstancedMesh||o.isBatchedMesh||o.isSprite||o.isLine||o.isPoints||o.isSkinnedMesh||
+     o.matrixWorldAutoUpdate!==false){safe=false;return;}
+  if(!o.isMesh)return;
+  if(!o.frustumCulled||!o.geometry||o.boundingSphere!==undefined){safe=false;return;}
+  if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+  if(!o.geometry.boundingSphere){safe=false;return;}
+  sphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+  if(![sphere.center.x,sphere.center.y,sphere.center.z,sphere.radius].every(Number.isFinite)||sphere.radius<0){
+   safe=false;return;
+  }
+  // Include the same world bounding sphere the renderer uses for each mesh.
+  // A single rejecting plane therefore proves every child would be skipped.
+  box.expandByPoint(lo.copy(sphere.center).addScalar(-sphere.radius));
+  box.expandByPoint(hi.copy(sphere.center).addScalar(sphere.radius));
+ });
+ // Rounding error near a frustum edge must favor drawing.
+ return safe&&!box.isEmpty()?box.expandByScalar(.02):null;
+}
+
+export function createSceneryCuller(T){
+ const clip=new T.Frustum(),matrix=new T.Matrix4(),hidden=[];
+ return {
+  hide(camera,records){
+   if(!camera?.isPerspectiveCamera||camera.isArrayCamera||camera.parent||
+      !camera.matrixWorldAutoUpdate)return;
+   camera.updateMatrixWorld();
+   clip.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+   for(const rec of records){
+    if(!rec.boundsForDraw||!rec.root?.visible||clip.intersectsBox(rec.boundsForDraw))continue;
+    rec.root.visible=false;hidden.push(rec.root);
+   }
+  },
+  restore(){
+   for(const root of hidden)root.visible=true;
+   hidden.length=0;
+  },
+ };
+}

@@ -49,7 +49,7 @@ function chunkDistance2(bounds,point){
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
 import {RECORD,inRecordShop} from './record-shop.mjs';
-import {lockPackScenery} from './static-scenery.mjs';
+import {lockPackScenery,staticChunkBounds,createSceneryCuller} from './static-scenery.mjs';
 import {isStreetscapeSource} from './authored-streetscape.mjs';
 import {atWallPhoto,WALL_PHOTO_LENS} from './home-wall-photo.mjs';
 
@@ -105,6 +105,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     renderer.shadowMap.needsUpdate=true;
   }
   const records=new Map(),actors=new Map();
+  const sceneryCull=!hasShadows&&THREE.Frustum?createSceneryCuller(THREE):null;
   function flatStreetHeight(x,z){
     for(const r of records.values())for(const [a,b,c,d,h] of r.contactFloors??[]){
       if(x>=a-.012&&x<=b+.012&&z>=c+.08&&z<=d-.08)return h;
@@ -450,7 +451,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       flagShadows(rec.root,false);
       rec.contactFloors=streetAsphaltPads(THREE,rec.id,rec.url,rec.root);
       batchStreetMeshes(THREE,rec.id,rec.url,gltf);
-      lockPackScenery(rec.id,rec.url,gltf);
+      if(lockPackScenery(rec.id,rec.url,gltf)&&sceneryCull)
+        rec.boundsForDraw=staticChunkBounds(THREE,rec.id,rec.root);
       rec.oldStreet=bindOldStreetDetail(THREE,rec.id,rec.url,rec.root);
       if(rec.oldStreet&&outdoorChase)rec.outdoorSolids=outdoorChase.makeIndex(rec.root,oldStreetBarrier);
       if(rec.id===vending?.id){
@@ -974,8 +976,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const soften=finalCamera===camera?oldStreet:null;
     try{
       soften?.beforeMainCamera(camera.position);
+      // Normal draw only. Keeping the roots out of this traversal must not
+      // change picking, streaming, shadows, or independently framed photos.
+      sceneryCull?.hide(finalCamera,records.values());
       renderer.render(scene,finalCamera);
     }finally{
+      sceneryCull?.restore();
       soften?.afterMainCamera();
       if(readingActor)readingActor.visible=visible;
     }
