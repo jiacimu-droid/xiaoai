@@ -54,6 +54,12 @@ export function boardActivities(state){
  const items=[];
  if(state.chapter!==4&&state.main)
   items.push({route:'main',group:'故事',title:'第一盏为你留的灯',hint:state.hint||'从两盏街灯开始，和同伴一起找回散落的信纸。',status:'故事进行中',go:'main',button:'查看当前步骤'});
+ if(state.chapter===4&&state.commission){
+  const job=state.commission;
+  items.push({route:'jobRecipient',group:'打工',title:job.title,hint:'交给'+job.name+' · '+job.area+'。到了记得和对方说话，把东西交过去。',
+   status:'委托进行中',reward:'交付后获得 '+job.pay+' 枚零钱',go:'jobRecipient',button:'去找'+job.name,
+   jobId:job.id,walkNode:job.node});
+ }
  if(state.jobs)items.push({route:'jobs',group:'打工',title:'街坊委托',hint:'找街坊接一件差事，送到指定的人手里就能拿到零钱。',go:'jobs',button:'看委托'});
  if(state.mall)items.push({route:'mall',group:'散步',title:'雾汀百货',hint:'进河畔的玻璃门，看看衣饰、饰品和家居。',go:'mall',button:'前往百货'});
  for(const item of activityChoices(state)){
@@ -74,7 +80,7 @@ export function visibleActivities(items,filter){
 
 function measuredDistance(item,distanceFor){
  if(!item?.go||item.go!==item.route)return null;
- const meters=distanceFor(item.route);
+ const meters=distanceFor(item.route,item.walkNode);
  return Number.isFinite(meters)&&meters>=0?meters:null;
 }
 
@@ -116,10 +122,10 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
  const go=button('',detail,()=>{
   if(!chosen?.go)return;
   const fresh=visibleActivities(boardActivities(read()),active).find(item=>item.route===chosen.route);
-  if(!fresh?.go||fresh.go!==chosen.go){render();return;}
+  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId){render();return;}
   const id=fresh.go;
   dialog.close();
-  if(id==='main')pickMain();else goTo(id);
+  if(id==='main')pickMain();else goTo(id,fresh.jobId);
  });
  const distance=make('small',null,detail);
  const hint=make('p',null,detail),status=make('small',null,detail),reward=make('small',null,detail);
@@ -230,7 +236,7 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
   const state=read();
   if(!state.ready)return;
   if(!filterPicked&&state.chapter===4){
-   const next=visibleActivities(boardActivities(state),firstTime).length?firstTime:'全部';
+   const next=state.commission?'打工':visibleActivities(boardActivities(state),firstTime).length?firstTime:'全部';
    if(next!==active){active=next;page=0;chosen=null;}
   }
   dialog.showModal();render(state);

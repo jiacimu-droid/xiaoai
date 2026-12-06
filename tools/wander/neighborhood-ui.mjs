@@ -22,6 +22,11 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  function load(){
   try{return readEconomy(storage);}catch{return null;}
  }
+ function currentCommission(){
+  const saved=load(),job=saved?.job&&JOBS[saved.job],to=job&&find(job.to);
+  if(!to)return null;
+  return {id:saved.job,title:job.title,name:to.name,area:to.area,pay:job.pay,node:to.meet.id};
+ }
  const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null});
  function apply(action,id,person,slot){
   const status=runtime.status(),{player}=runtime.snapshot();
@@ -136,6 +141,13 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  record=load();arrange();
  return {
   openJobs:()=>open('jobs'),
+  currentCommission,
+  continueCommission(id){
+   const job=currentCommission();
+   if(frame?.visible&&job?.id===id&&!doc.hidden&&!doc.querySelector('dialog[open]')){
+    openResident(find(JOBS[id].to));
+   }
+  },
   residentChoices(person){
    const current=load();
    if(!current)return [];

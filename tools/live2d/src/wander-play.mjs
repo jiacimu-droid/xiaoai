@@ -1746,8 +1746,8 @@ if(config)try{
   eastRoute:east?.entrance,arcadeRoute:arcade?.exitPlayer,
   stopRoute:stop?.player,mailRoute:mail?.player,
  };
- const activityBoard=mountActivityBoard(document,{menu:explore,distanceFor(route){
-  const target=activityDestinations[route]?.id;
+ const activityBoard=mountActivityBoard(document,{menu:explore,distanceFor(route,walkNode){
+  const target=walkNode??activityDestinations[route]?.id;
   return target&&nodes.has(target)?runtime.routeMeters('player',target):null;
  },read(){
   const {side}=read(),status=runtime.status();
@@ -1755,13 +1755,14 @@ if(config)try{
    const button=document.getElementById(id);
    return [id,!!button&&(!button.hidden||id==='southRoute'&&!!southUI||id==='mailRoute'&&!!mail||id==='tofuRoute'&&!!storefront)&&!button.disabled];
   }));
-  return {ready:status.ready&&status.loaded.length>0,jobs:!!config.residentPlan?.length,mall:status.mallReady,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
+  return {ready:status.ready&&status.loaded.length>0,jobs:!!config.residentPlan?.length,commission:neighborhood.currentCommission(),mall:status.mallReady,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
    earned:{lost:!!lostUI?.done(),swatch:!!swatchUI?.done(),photo:!!album,tea:!!teaBook.last,metro:metroRecord.done,east:eastRecord.done,arcade:arcadeSaved.plays>0,
     south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done(),orient:!!orienteerUI?.done(),tofu:!!tofuUI?.done(),home:!!houseUI?.shared(),plates:!!streetUI?.done(),nightMap:!!residentUI?.done(),theatre:theatreUI.done(),cornerShop:!!shopUI?.done(),recordShop:!!recordUI?.done(),rehearsal:!!rehearsalUI?.done(),riverJog:!!riverJogUI?.done()}};
  },pickMain(){
   const target=[guideMove,guideLocal,action].find(b=>!b.hidden&&!b.disabled);
   if(hud.open())target?.focus();
- },goTo(id){
+ },goTo(id,jobId){
+  if(id==='jobRecipient'){neighborhood.continueCommission(jobId);return;}
   if(id==='jobs'){neighborhood.openJobs();return;}
   if(id==='mall'){atlas.open(MALL.lobby.id);return;}
   const control=document.getElementById(id);

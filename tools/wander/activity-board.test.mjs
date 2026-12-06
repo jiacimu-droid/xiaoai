@@ -90,8 +90,9 @@ test('board suggests a first outing, honours a chosen tab, and rejects stale lau
  globalThis.ResizeObserver=class { observe(){} };
  globalThis.requestAnimationFrame=()=>1;
  let state={ready:true,main:true,jobs:true,chapter:1,available};
- const launched=[],doc={body:new Node('body'),createElement:tag=>new Node(tag)};
- const board=mountActivityBoard(doc,{menu:new Node('button'),read:()=>state,pickMain:()=>launched.push('main'),goTo:id=>launched.push(id)});
+ const launched=[],jobTarget={id:'battery',title:'送一块备用电池',name:'西门',area:'雾汀百货',pay:28,node:'mall-resident'};
+ const doc={body:new Node('body'),createElement:tag=>new Node(tag)};
+ const board=mountActivityBoard(doc,{menu:new Node('button'),read:()=>state,pickMain:()=>launched.push('main'),goTo:(id,job)=>launched.push(job?[id,job]:id),distanceFor:(id,node)=>id==='jobRecipient'&&node==='mall-resident'?23.7:null});
  const find=match=>board.dialog.nodes().find(match);
  const tab=text=>find(n=>n.tag==='button'&&n.textContent===text);
  try{
@@ -114,6 +115,24 @@ test('board suggests a first outing, honours a chosen tab, and rejects stale lau
   assert.deepEqual(launched,['main','photoRoute']);
   board.open();
   assert.equal(tab('全部').attrs['aria-pressed'],'true');
+  board.dialog.close();
+  const returning=mountActivityBoard(doc,{menu:new Node('button'),read:()=>state,pickMain:()=>{},
+   goTo:(id,job)=>launched.push([id,job]),distanceFor:(_id,node)=>node==='mall-resident'?23.7:null});
+  state={...state,jobs:true,commission:jobTarget};
+  const current=text=>returning.dialog.nodes().find(el=>el.textContent===text);
+  returning.open();
+  assert.equal(current('打工').attrs['aria-pressed'],'true');
+  assert.ok(current('委托进行中'));
+  assert.ok(current('交付后获得 28 枚零钱'));
+  assert.ok(returning.dialog.nodes().some(el=>el.textContent.includes('24 米')));
+  state={...state,commission:{...jobTarget,id:'tickets',title:'送两张戏票',name:'小花'}};
+  current('去找西门').onclick();
+  assert.equal(returning.dialog.open,true);
+  assert.equal(current('去找西门'),undefined);
+  current('去找小花').onclick();
+  assert.deepEqual(launched.at(-1),['jobRecipient','tickets']);
+  state={...state,commission:null};returning.open();
+  assert.equal(current('去找小花'),undefined);
  }finally{
   if(previous===undefined)delete globalThis.ResizeObserver;else globalThis.ResizeObserver=previous;
   if(previousFrame===undefined)delete globalThis.requestAnimationFrame;else globalThis.requestAnimationFrame=previousFrame;
