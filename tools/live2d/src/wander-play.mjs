@@ -1615,7 +1615,7 @@ if(config)try{
   offerVoice:(role,receipt)=>voice.offer(role,receipt),
  }):null;
  const shopUI=mountCornerShop(document,{
-  runtime,notice:roleNotice,
+  runtime,notice:roleNotice,rolePort:activityRolePort,
   arcadeOffer:()=>arcade&&(eastRecord.done?
    {label:'去双人街机赢体验券',go:()=>arcadeRoute.click()}:
    east?{label:'先去东广场解锁街机',go:()=>eastRoute.click()}:null),

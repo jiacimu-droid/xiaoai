@@ -1,7 +1,8 @@
 import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopBalance,canShopSelect,SHIFT_KEY,readShift,changeShift} from './corner-shop.mjs';
 import {inHome} from './home-room.mjs';
+import {CHECKOUT_INVITATION,checkoutCanAsk,checkoutReachable,checkoutChoice,checkoutProgress} from './checkout-invite.mjs';
 
-export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer,storage=localStorage}){
+export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer,rolePort,storage=localStorage}){
  if(!runtime.status().cornerShopReady)return null;
  const button=(selector,id,text)=>{
   const b=doc.createElement('button');b.type='button';b.hidden=true;b.id=id;b.textContent=text;doc.querySelector(selector).append(b);return b;
@@ -9,6 +10,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  const route=button('.routeButtons','cornerShopRoute','暖灯便利店');
  const p=button('.chapterControls','cornerShopAction','去货架看一看');
  const partner=button('.chapterControls','cornerShopPartner','请同伴进店');
+ const cancelInvite=button('.chapterControls','cornerShopInviteCancel','取消这次邀请');
  const earn=button('.chapterControls','cornerShopEarn','去双人街机赢体验券');
  const exit=button('.chapterControls','cornerShopExit','走回街上');
  const kelp=button('.chapterControls','cornerShopKelp','选昆布饭团');
@@ -27,7 +29,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   pay.textContent=pay.hidden?'':'暖灯便利店 · 两人一起理好两格饭团，交班时领了一张店内体验券。';
  }
  paintShift();
- let record=readShop(null),frame=null,focus=false,guide=null,goal=null;
+ let record=readShop(null),frame=null,focus=false,guide=null,goal=null,checkout=null;
  try{record=readShop(storage.getItem(SHOP_KEY));}catch{}
  function paint(){
   runtime.setCornerShop(record);
@@ -37,7 +39,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  }
  const balance=()=>{try{return shopBalance(storage);}catch{return null;}};
  doc.defaultView.addEventListener('storage',e=>{
-  if(e.storageArea===storage&&e.key===SHOP_KEY){record=readShop(e.newValue);paint();}
+  if(e.storageArea===storage&&e.key===SHOP_KEY){dropCheckout();record=readShop(e.newValue);paint();}
   if(e.storageArea===storage&&e.key===SHIFT_KEY){shift=readShift(e.newValue);paintShift();}
  });
  paint();
@@ -88,19 +90,54 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  shiftB.onclick=()=>sortStock(shiftB,'salmon');
  route.onclick=()=>{
   if(!allowed(route))return;
-  pauseOthers();shiftFocus=false;focus=true;
+  dropCheckout();pauseOthers();shiftFocus=false;focus=true;
   if(record.stage==='bag')go('player',SHOP.points.home);else go('player',SHOP.points.inside);
  };
  route.addEventListener('focus',()=>{route.textContent=record.stage==='bag'?'便利店：把小食带回家':'暖灯便利店';});
- kelp.onclick=()=>{if(allowed(kelp))advance('select','kelp');};
- salmon.onclick=()=>{if(allowed(salmon))advance('select','salmon');};
- partner.onclick=()=>{if(allowed(partner))go('companion',SHOP.points.guest);};
+ kelp.onclick=()=>{if(allowed(kelp)){dropCheckout();advance('select','kelp');}};
+ salmon.onclick=()=>{if(allowed(salmon)){dropCheckout();advance('select','salmon');}};
+ const canRespond=t=>checkout===t&&rolePort?.role()===t.role&&frame?.visible&&frame.chapter===4&&!doc.hidden&&
+  !doc.querySelector('dialog[open]')&&!runtime.status().recovering&&record.stage==='selected'&&record.choice===t.snack;
+ function dropCheckout(words){
+  const t=checkout;checkout=null;
+  if(t?.phase==='walking'&&runtime.snapshot().companion.target===SHOP.points.guest.id)runtime.command('companion',{type:'halt'});
+  if(words)notice(words);
+ }
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden)dropCheckout();});
+ doc.defaultView.addEventListener('pagehide',()=>dropCheckout());
+ cancelInvite.onclick=()=>{if(allowed(cancelInvite))dropCheckout('先不问了，饭团和体验券都没动。');};
+ partner.onclick=async()=>{
+  if(!allowed(partner)||checkout)return;
+  const role=rolePort?.role();
+  if(!role){go('companion',SHOP.points.guest);return;}
+  const origin=runtime.snapshot(),guest=SHOP.points.guest.id;
+  if(!rolePort.available()||!checkoutCanAsk(origin)||!checkoutReachable(runtime.routeMeters('companion',guest))){
+   notice('等你在柜台停好、同伴也在附近，再问问。');return;
+  }
+  const t={role,phase:'asking',snack:record.choice,origin};checkout=t;
+  notice('等同伴自己决定要不要过来。');
+  try{
+   const answer=await rolePort.ask(role,origin,CHECKOUT_INVITATION);
+   if(!canRespond(t)){if(checkout===t)dropCheckout();return;}
+   const view=runtime.snapshot(),decision=checkoutChoice(origin,view,answer,runtime.routeMeters('companion',guest));
+   if(decision!=='accept'){
+    dropCheckout(decision==='declined'?'同伴这次没过来，体验券还没用。':
+     decision==='stale'?'位置变了，这次邀请没有继续。':'没有收到明确选择，不会让同伴走过来。');
+    return;
+   }
+   if(!runtime.command('companion',{type:'move',node:guest,requireClear:true})){
+    dropCheckout('同伴想过来，但柜台旁暂时走不通。');return;
+   }
+   Object.assign(t,{phase:'walking',last:view.companion,progress:performance.now()});
+   notice('同伴愿意过来。等走到柜台，再由你决定要不要用体验券。');
+  }catch(e){if(checkout===t)dropCheckout(canRespond(t)?(e.message||'这次邀请没送到。'):null);}
+ };
  earn.onclick=()=>{
   if(!allowed(earn)||balance()!==0)return;
   const offer=arcadeOffer?.();
   if(offer){focus=false;offer.go();}
  };
- exit.onclick=()=>{if(allowed(exit)){focus=shiftFocus=false;go('player',SHOP.points.porch);}};
+ exit.onclick=()=>{if(allowed(exit)){dropCheckout();focus=shiftFocus=false;go('player',SHOP.points.porch);}};
  p.onclick=()=>{
   if(!allowed(p))return;
   const v=runtime.snapshot(),s=shopScope(v);
@@ -117,7 +154,19 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   const active=f.visible&&f.chapter===4&&f.status.cornerShopReady,v=f.view,s=shopScope(v);
   route.hidden=!active;route.textContent=record.stage==='bag'?'便利店：把小食带回家':'暖灯便利店';
   p.hidden=partner.hidden=kelp.hidden=salmon.hidden=exit.hidden=earn.hidden=true;
-  shiftButton.hidden=shiftA.hidden=shiftB.hidden=shiftStop.hidden=true;
+  shiftButton.hidden=shiftA.hidden=shiftB.hidden=shiftStop.hidden=cancelInvite.hidden=true;
+  if(checkout){
+   const t=checkout;
+   if(!canRespond(t)||!s.till)dropCheckout();
+   else if(t.phase==='asking'){
+    if(!checkoutCanAsk(v)||checkoutChoice(t.origin,v,null,0)==='stale')dropCheckout('位置变了，这次邀请没有继续。');
+   }else{
+    const next=checkoutProgress(t,v,performance.now());
+    if(next==='arrived'){
+     checkout=null;notice('同伴已经走到柜台旁。要结账时再用体验券。');
+    }else if(next==='blocked'||next==='left')dropCheckout('同伴还没到柜台，体验券没扣。');
+   }
+  }
   doc.body.dataset.cornerShop=s.inside?'inside':'outside';doc.body.dataset.shopSnack=record.stage;
   if(!active)return;
   if(!s.inside&&record.stage!=='bag'&&focus&&!v.player.target&&Math.hypot(v.player.x-58,v.player.z-17.25)>9)focus=false;
@@ -158,7 +207,11 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
     goal=shiftButton.hidden?'没有体验券了。和同伴在双人街机完整接通三组灯，就能拿一张。':
      '没有体验券了。可以在店里一起补货领一张，也可以去双人街机赢。';return;
    }
-   partner.hidden=s.partner||!selected;partner.disabled=!!v.companion.target||v.companion.moving;
+   const bound=!!rolePort?.role();
+   partner.hidden=s.partner||!selected||!!checkout||bound&&!s.till;
+   partner.disabled=bound?(!rolePort.available()||!checkoutCanAsk(v)):!!v.companion.target||v.companion.moving;
+   partner.textContent=bound?'问同伴要不要来柜台':'请同伴进店';
+   cancelInvite.hidden=!checkout;
    kelp.hidden=salmon.hidden=!s.shelf;
    p.hidden=!selected&&s.shelf;
    p.disabled=!!v.player.target||v.player.moving||selected&&s.till&&!s.partner;
@@ -173,5 +226,5 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    goal=s.home?'把买来的小食放到桌上吧。':'把背包里的饭团带回小屋。';
    guide=s.home?null:SHOP.points.home;
   }else if(s.inside)goal='小屋还留着上次的饭团。吃完桌上那份，再来挑新的。';
- },sync(next){record=next;paint();},pause(){focus=shiftFocus=false;},working:()=>shiftFocus,done:()=>shopHistory(record).brought>0,goal:()=>goal,marker:()=>guide};
+ },sync(next){dropCheckout();record=next;paint();},pause(){dropCheckout();focus=shiftFocus=false;},working:()=>shiftFocus,done:()=>shopHistory(record).brought>0,goal:()=>goal,marker:()=>guide};
 }
