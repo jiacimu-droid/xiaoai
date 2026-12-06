@@ -24,6 +24,7 @@ export function mountWanderMenu(doc,{runtime,voice,prefs,prepare,closeMenu,clean
  };
  const visual=addGroup('画面','自动模式按手机性能提速，省电模式最高 30 帧。');
  const fps=btn(visual);fps.id='wanderFpsSetting';visual.append(q('lightProfile'),q('streetWeather'));
+ const clock=q('lightClock');if(clock)visual.append(clock);
  fps.hidden=typeof runtime.setFramePreference!=='function';
  const sound=addGroup('声音','对白仍显示字幕；开启时也只会在你点「听这句」后播放。');
  const speech=btn(sound);speech.id='wanderVoiceSetting';

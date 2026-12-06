@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lightLabels,lightNames,lightKey,validLight,savedLight,lightStudy,nextLight,lightBlend,advanceLight} from './lighting.mjs';
+import {lightLabels,lightNames,lightKey,validLight,savedLight,lightStudy,nextLight,lightBlend,advanceLight,lightForMinute,phoneLight,readLightClock} from './lighting.mjs';
 test('keep existing dusk unless a supported local lighting choice was saved',()=>{
  for(const bad of [undefined,null,'rain','__proto__',{},'']) {
   assert(!validLight(bad));assert.equal(savedLight(bad),'amber');assert.equal(lightStudy(bad),lightStudy('amber'));
@@ -34,4 +34,13 @@ test('cottage entrance fades only on its actual door path and is reversible by p
  assert.equal(cottageShelter(p(HOME.west),null,null,null,false),0);
  assert.equal(testAt(p(BEDROOM.west,10.42)),1);
  assert.equal(testAt(p(-33.67,HOME_LOUNGE.south)),1);
+});
+
+test('phone lighting follows local sun phases across sunrise, sunset and midnight',()=>{
+ const windows=[0,329,330,419,420,1019,1020,1169,1170,1439];
+ assert.deepEqual(windows.map(lightForMinute),['evening','evening','amber','amber','daylight','daylight','amber','amber','evening','evening']);
+ for(const m of [-1,1440,NaN,7.1])assert.equal(lightForMinute(m),'amber');
+ assert.equal(phoneLight(new Date(2026,11,6,12,30)),'daylight');
+ assert.equal(phoneLight(new Date(2026,11,7,1,25)),'evening');
+ assert(!readLightClock(null));assert(!readLightClock('true'));assert(readLightClock('phone'));
 });

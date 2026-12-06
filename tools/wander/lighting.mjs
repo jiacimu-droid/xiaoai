@@ -7,6 +7,19 @@ const tones={
 export const lightNames=Object.freeze(['daylight','amber','evening']);
 export const lightLabels=Object.freeze({daylight:'白昼',amber:'暮色',evening:'夜灯'});
 export const lightKey='wander-local-light-v1';
+export const LIGHT_CLOCK_KEY='wander-local-light-clock-v1';
+export const readLightClock=value=>value==='phone';
+// Local civil time only: no location access, network or game-save changes.
+// The warm preset also serves the brief dawn interval.
+export function lightForMinute(minute){
+ if(!Number.isInteger(minute)||minute<0||minute>=1440)return 'amber';
+ if(minute<330||minute>=1170)return 'evening';
+ if(minute<420||minute>=1020)return 'amber';
+ return 'daylight';
+}
+export function phoneLight(date=new Date()){
+ return lightForMinute(date.getHours()*60+date.getMinutes());
+}
 export const validLight=k=>lightNames.includes(k);
 Object.values(tones).forEach(Object.freeze);
 export const lightStudy=k=>validLight(k)?tones[k]:tones.amber;

@@ -67,7 +67,7 @@ import {nextStreetPlan,nextStreetOpportunity,nearNextStreet} from '../../wander/
 import {handholdStation,handholdState,createHandholdInvitation,HOLD_ALTERNATIVES,WALK_ALTERNATIVES} from '../../wander/handhold.mjs';
 import {STATION_KEY,emptyStation,parseStation,stationPlan,stationState,saveStation} from '../../wander/station.mjs';
 import {stationOpportunity,stationChoices,stationReplyFits} from '../../wander/station-role.mjs';
-import {lightKey,lightLabels,nextLight,savedLight} from '../../wander/lighting.mjs';
+import {lightKey,lightLabels,nextLight,savedLight,LIGHT_CLOCK_KEY,readLightClock,phoneLight} from '../../wander/lighting.mjs';
 import {TEA_ROOM_KEY,teaRoomPlan,teaRoomState,insideTeaRoom,parseTeaPhoto,installTeaPhoto} from '../../wander/tea-room.mjs';
 import {teaPlayerReady,teaInvitation,teaChoices,teaReplyMatches,enactTeaChoice,confirmTeaArrival} from '../../wander/tea-role.mjs';
 import {readTeaSeats,atSeatReady} from '../../wander/tea-seat-motion.mjs';
@@ -87,8 +87,9 @@ let lastStage=0;try{lastStage=Number(localStorage.getItem(key)||0);}catch{}
 const puzzle=createLanternWalk(lastStage);
 const storyKey='wander-pocket-letter-v1';
 let save={};try{save=JSON.parse(localStorage.getItem(storyKey)||'{}')||{};}catch{}
-let actor='player',running=false,lighting='amber';
-try{lighting=savedLight(localStorage.getItem(lightKey));}catch{}
+let actor='player',running=false,manualLight='amber',phoneClock=false;
+try{manualLight=savedLight(localStorage.getItem(lightKey));phoneClock=readLightClock(localStorage.getItem(LIGHT_CLOCK_KEY));}catch{}
+let lighting=phoneClock?phoneLight():manualLight;
 let streetWeather='dry';
 try{streetWeather=readWeather(localStorage.getItem(WEATHER_KEY));}catch{}
 const config=await fetch(base+'manifest.json').then(r=>{
@@ -1379,13 +1380,40 @@ if(config)try{
  };
  showStation.onclick=()=>showBook('station');
  const lightButton=$('#lightProfile');
- const showLight=()=>{const label=lightLabels[lighting];lightButton.textContent='光线：'+label;$('#cityLight').textContent='· 东京'+label;};
- lightButton.onclick=()=>{
-  const set=nextLight(lighting);
-  if(!runtime.selectLight(set))return;
-  lighting=set;showLight();
-  try{localStorage.setItem(lightKey,set);}catch{}
+ const clockButton=document.createElement('button');clockButton.type='button';clockButton.id='lightClock';
+ let clockMinute=null;
+ const showLight=()=>{
+  const label=lightLabels[lighting];
+  lightButton.textContent='光线：'+label;
+  lightButton.disabled=phoneClock;
+  $('#cityLight').textContent='· 东京'+label;
+  clockButton.textContent=phoneClock?'随手机时间：开':'随手机时间：关';
+  clockButton.setAttribute('aria-pressed',String(phoneClock));
  };
+ function setLight(set){
+  if(set!==lighting&&runtime.selectLight(set))lighting=set;
+  showLight();
+ }
+ function syncLight(force=false){
+  if(!phoneClock||document.hidden)return;
+  const now=Date.now(),minute=Math.floor(now/60000);
+  if(!force&&minute===clockMinute)return;
+  clockMinute=minute;
+  setLight(phoneLight(new Date(now)));
+ }
+ lightButton.onclick=()=>{
+  if(phoneClock)return;
+  manualLight=nextLight(manualLight);setLight(manualLight);
+  try{localStorage.setItem(lightKey,manualLight);}catch{}
+ };
+ clockButton.onclick=()=>{
+  const next=!phoneClock;
+  try{localStorage.setItem(LIGHT_CLOCK_KEY,next?'phone':'manual');}
+  catch{roleNotice('光线设置没存住，保持原状。');return;}
+  phoneClock=next;
+  if(next)syncLight(true);else setLight(manualLight);
+ };
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncLight(true);});
  showLight();
  const weatherButton=document.createElement('button');
  weatherButton.type='button';weatherButton.id='streetWeather';lightButton.after(weatherButton);
@@ -1824,6 +1852,7 @@ if(config)try{
  $('#restore').onclick=()=>{$('#chrome').classList.remove('clean');$('#restore').hidden=true;jarHeld=false;jar.focus();updateHUD();};
  let wanderPrefs=readWanderPrefs(null);
  try{wanderPrefs=readWanderPrefs(localStorage.getItem(WANDER_PREFS));}catch{}
+ lightButton.after(clockButton);
  gameMenu=mountWanderMenu(document,{runtime,voice,outfits,prefs:wanderPrefs,prepare(){closeStreetDialogue();stopDrive();showRoutes(false);},
   closeMenu:()=>showPotions(false),clean:cleanScreen});
  
@@ -1979,6 +2008,7 @@ if(config)try{
  });
  function updateHUD(){
   if(document.hidden||viewState!=='ready')return;
+  syncLight();
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
   if(roamTurn?.node){
    const turn=roamTurn,body=snap.companion,now=performance.now();
