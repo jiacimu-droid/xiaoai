@@ -1418,26 +1418,25 @@ if(config)try{
   orienteerUI?.pause();parcelUI?.pause();tofuUI?.pause();stopMetroGlance();stopDrive();cancelHands(true);
   if(!runtime.command('player',{type:'move',node:place.id,requireClear:true}))return false;
   showRoutes(false);
-  guidedRoute={place,point,last:runtime.snapshot().player,progress:performance.now()};
+  guidedRoute={place,point,progress:performance.now()};
   routeText.textContent='前往'+place.name;routeToast.hidden=false;cancelRoute.hidden=false;
   return true;
  }
  function guidanceStatus(player){
   if(!guidedRoute)return;
-  const {place,point,last,progress}=guidedRoute;
+  const {place,point,progress}=guidedRoute;
   const pending=runtime.pendingRoute('player');
   if(pending?.node===place.id){
    const title=(pending.phase==='cups'?'放好茶杯后前往':'起身后前往')+place.name;
    if(routeText.textContent!==title)routeText.textContent=title;
-   guidedRoute.last=player;guidedRoute.progress=performance.now();
+   guidedRoute.progress=performance.now();
    return;
   }
   if(player.target===place.id){
    const title='前往'+place.name;
    if(routeText.textContent!==title)routeText.textContent=title;
-   if(Math.hypot(player.x-last.x,player.z-last.z)>.09){
-    guidedRoute.last=player;guidedRoute.progress=performance.now();
-   }else if(performance.now()-progress>6200){
+   if(player.moving)guidedRoute.progress=performance.now();
+   if(runtime.routeBlockedSeconds('player')>6.2){
     stopGuidance();roleNotice('前往'+place.name+'的路上遇到阻挡，已停下。');
    }
   }else if(player.target===null&&Math.hypot(player.x-point.x,player.z-point.z)<.38){

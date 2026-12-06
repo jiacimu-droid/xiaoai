@@ -202,7 +202,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   const actors={};
   for(const role of roles){
     const n=restored?.[role].n??get(layout.spawn[role]);
-    actors[role]={node:n.id,x:n.x,y:n.y,z:n.z,yaw:restored?.[role].yaw??0,route:[],animation:"idle",moving:false,speed:1.65,drive:null,offPath:false,yieldTarget:null,blockedByActor:false,lastDetour:""};
+    actors[role]={node:n.id,x:n.x,y:n.y,z:n.z,yaw:restored?.[role].yaw??0,route:[],animation:"idle",moving:false,speed:1.65,drive:null,offPath:false,yieldTarget:null,blockedByActor:false,routeBlocked:0,lastDetour:""};
   }
   const otherActor=role=>actors[role==="player"?"companion":"player"];
   const parked=other=>spacing&&!other.moving&&!other.drive&&!other.route.length&&!other.yieldTarget;
@@ -227,6 +227,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     const alternate=path(start.id,dest,keepClear(other));
     if(!alternate?.length||alternate[0]===a.route[0])return;
     a.route=distance(a,start)>.00001?[start.id,...alternate]:alternate;
+    a.routeBlocked=0;
   }
   function occupied(role,x,z){
     const other=actors[role==="player"?"companion":"player"], me=actors[role];
@@ -450,7 +451,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     const a=actors[role];
     a.drive=null;a.yieldTarget=null;a.lastDetour="";
     a.offPath=false;
-    a.route=plan;
+    a.route=plan;a.routeBlocked=0;
     return true;
   }
   function stop(role){
@@ -556,7 +557,11 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
       }else break;
     }
     a.animation=a.moving?(a.speed>2?"run":"walk"):"idle";
+    // Only actual physics steps against another body count as a route jam.
+    // Rendering, asset loads and WebView pauses do not advance this clock.
+    if(dt>0)a.routeBlocked=a.route.length&&a.blockedByActor&&!a.moving?a.routeBlocked+dt:0;
   }
+  const routeBlockedSeconds=role=>actors[role]?.route.length?actors[role].routeBlocked:0;
   function stepAside(p,c){
     if(c.yieldTarget)return true;
     const next=p.route.length?routePoint(p.route[0]):null;
@@ -660,7 +665,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     for(const role of roles){
       const a=actors[role];
       a.route=[];a.drive=null;a.yieldTarget=null;a.moving=false;a.animation="idle";
-      a.blockedByActor=false;a.lastDetour="";a.gaitRate=1;
+      a.blockedByActor=false;a.routeBlocked=0;a.lastDetour="";a.gaitRate=1;
       a.offPath=walkable.length>0&&distance(a,get(a.node))>.00001;
     }
     events.length=0;
@@ -676,5 +681,5 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
-  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,routePreview,queuedMove,tick,tickRoamFrame,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
+  return {unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,routePreview,routeBlockedSeconds,queuedMove,tick,tickRoamFrame,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
 }

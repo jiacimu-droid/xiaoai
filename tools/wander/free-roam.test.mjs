@@ -209,3 +209,31 @@ test('turning on a street does not bypass a stationary person or cut the corner'
  for(let i=0;i<45;i++){w.tick(.1);const p=w.snapshot().player;assert(p.x<=2||p.z===1);}
  assert.deepEqual(w.drainEvents(),[{type:'arrived',role:'player',node:'home'}]);
 });
+
+
+test('the route jam clock advances only in physics time against a real obstruction',()=>{
+ const map={nodes:[point('start',1,1),point('end',12,1),point('friend',5,1),point('side',5,5)],
+  edges:[['start','end'],['friend','side']],
+  spawn:{player:'start',companion:'friend'},terrain:{walkable:[[0,13,0,7]]}};
+ const w=createWanderWorld(map);
+ w.command('companion',{type:'wait'});
+ assert(w.command('player',{type:'move',node:'end'}));
+ w.tickRoamFrame(8); // A long renderer gap advances just one ordinary physics step.
+ assert.equal(w.routeBlockedSeconds('player'),0);
+ step(w,28);
+ assert(w.routeBlockedSeconds('player')>0&&w.routeBlockedSeconds('player')<2);
+ const contact=w.snapshot().player;
+ assert(Math.abs(contact.x-4.2)<.005);
+ const before=w.routeBlockedSeconds('player');
+ w.tickRoamFrame(8);
+ assert(w.routeBlockedSeconds('player')-before<.101);
+ step(w,70);
+ assert(w.routeBlockedSeconds('player')>6.2);
+ assert(w.command('companion',{type:'move',node:'side'}));
+ step(w,16);
+ assert.equal(w.routeBlockedSeconds('player'),0);
+ assert(w.snapshot().player.x>contact.x);
+ step(w,100);
+ assert.equal(w.snapshot().player.node,'end');
+ assert.equal(w.routeBlockedSeconds('player'),0);
+});
