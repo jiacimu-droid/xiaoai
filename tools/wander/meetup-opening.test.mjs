@@ -11,8 +11,8 @@ function fixture({saved=false,diskError=false}={}){
  const key=meetupKey('r');
  if(saved)data.set(key,'{"version":1,"places":["river"]}');
  const storage={getItem:k=>data.get(k),setItem(k,v){if(diskError)throw Error('full');data.set(k,v);}};
- const doc={hidden:false,body:{dataset:{}},
-  createElement(){return {hidden:false,closest:()=>null};},
+ const doc={hidden:false,body:{dataset:{},append(){}},
+  createElement(){return {hidden:false,closest:()=>null,append(){},setAttribute(){}};},
   querySelector(k){if(!hosts.has(k))hosts.set(k,{append:b=>buttons[b.id]=b,prepend(){}});return hosts.get(k);}
  };
  let frame={visible:true,chapter:4,view:{player:point('from-p',0),companion:point('from-c',2)},status:{loaded:['river']}};

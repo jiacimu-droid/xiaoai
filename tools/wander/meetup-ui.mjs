@@ -1,15 +1,56 @@
 import {atMeetup,meetupComplete,meetupNames,meetupOptions,meetupTransit,meetupKey,readMeetups,sameMeetupOrigin,saveMeetup} from './meetup.mjs';
 
-export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,closeRoutes,notice,offerVoice,onArrive,
+export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,closeRoutes,notice,offerVoice,onArrive,chooseInvitedRole,
  storage=localStorage,now=()=>performance.now()}){
  const make=(where,id,label)=>{
   const b=doc.createElement('button');b.type='button';b.id=id;b.hidden=true;b.textContent=label;doc.querySelector(where).append(b);return b;
  };
  const route=make('#routeAtlas .atlasActions','meetupRoute','问伙伴想去哪儿'),
   join=make('.chapterControls','meetupJoin','去和伙伴会合'),
-  stop=make('.chapterControls','meetupStop','结束这段同游');
+  stop=make('.chapterControls','meetupStop','结束这段同游'),
+  fromInvite=make('.chapterControls','meetupFromChat','查看见面邀请');
+ const invitePanel=doc.createElement('dialog');
+ invitePanel.id='meetupChatCard';invitePanel.className='wander-sheet';invitePanel.setAttribute('aria-labelledby','meetupChatTitle');
+ doc.body.append(invitePanel);
+ const heading=doc.createElement('h2'),detail=doc.createElement('p'),invitationWords=doc.createElement('p'),note=doc.createElement('p');
+ heading.id='meetupChatTitle';heading.textContent='聊天里的见面邀请';note.setAttribute('role','status');
+ const actions=doc.createElement('div');actions.className='bookNav';
+ const accept=doc.createElement('button'),later=doc.createElement('button');
+ accept.type=later.type='button';accept.textContent='前往会合';later.textContent='稍后再去';
+ actions.append(accept,later);invitePanel.append(heading,detail,invitationWords,note,actions);
+ later.onclick=()=>invitePanel.close();
  const memoir=doc.createElement('p');doc.querySelector('#bookStory').prepend(memoir);
- let frame=null,run=null,owner=null,saved=[],goal=null,marker=null;
+ let frame=null,run=null,owner=null,saved=[],goal=null,marker=null,chatInvite=null;
+ function showInvitation(data){
+  if(!data||typeof data.id!=='string'||!data.id||typeof data.role!=='string'||!data.role)return false;
+  chatInvite={id:data.id,role:data.role,site:sites.find(p=>p.id===data.site)};
+  detail.textContent='原邀约地点：'+String(data.location??'').slice(0,100);
+  if(chatInvite.site&&chatInvite.site.name!==data.location)detail.textContent+='。3D 会合点：'+chatInvite.site.name;
+  invitationWords.textContent=String(data.message??'').slice(0,500);
+  accept.disabled=!chatInvite.site;
+  note.textContent=chatInvite.site?'两人都到位才算赴约。':'这处旧地点还没有对应的 3D 会合点，邀请仍保留。';
+  fromInvite.hidden=false;
+  return true;
+ }
+ fromInvite.onclick=()=>{if(chatInvite&&!run&&!doc.hidden&&!doc.querySelector('dialog[open]'))invitePanel.showModal();};
+ accept.onclick=()=>{
+  const invite=chatInvite,site=invite?.site;
+  if(!site||run||!frame?.visible||doc.hidden||!canAsk()){note.textContent='请先停下当前活动。';return;}
+  const view=runtime.snapshot();
+  if(!sameMeetupOrigin(view,view)){note.textContent='两人先停稳，再前往会合。';return;}
+  const meters=runtime.routeMeters('companion',site.companion.id),yours=runtime.routeMeters('player',site.player.id);
+  if(!Number.isFinite(meters)||meters<0||meters>55||!Number.isFinite(yours)||yours<0||yours>55){
+   note.textContent='这里离会合点太远，往'+site.name+'附近走走再试。';return;
+  }
+  const role=chooseInvitedRole?.(invite.role);
+  if(!role){note.textContent='原来邀请你的角色已经不可用。';return;}
+  prepare();invitePanel.close();closeRoutes();
+  if(!atMeetup(view.companion,site.companion)&&(!runtime.command('companion',{type:'move',node:site.companion.id,requireClear:true}))){
+   notice('去'+site.name+'的路暂时走不通，邀请仍保留。');return;
+  }
+  run={phase:'walking',role:invite.role,name:role,site,invite,position:view.companion,progress:now()};
+  notice(role+'会在'+site.name+'等你。');
+ };
  function showBook(){
   memoir.hidden=!saved.length;
   memoir.textContent=saved.length?'伙伴先选了地方，我们后来在这里会合过：'+saved.map(k=>meetupNames[k]).join('、')+'。':'';
@@ -29,7 +70,7 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
   if(!sameMeetupOrigin(v,v))return [];
   return meetupOptions(sites,runtime.routeMeters);
  }
- const still=(r)=>run===r&&!doc.hidden&&frame?.visible&&frame.chapter===4&&selection()?.id===r.role;
+ const still=(r)=>run===r&&!doc.hidden&&frame?.visible&&(r.invite||frame.chapter===4)&&selection()?.id===r.role;
  route.onclick=async()=>{
   if(route.hidden||route.disabled||run)return;
   const offered=eligible();if(offered.length<3)return;
@@ -76,6 +117,12 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
  stop.onclick=()=>cancel('这段同游到这里啦。');
  function finish(turn,view,loaded){
   if(!still(turn))return;
+  if(turn.invite){
+   if(!meetupComplete(turn.site,view,loaded))return;
+   chatInvite=null;fromInvite.hidden=true;cancel('你们在'+turn.site.name+'会合了。');
+   onArrive?.({site:turn.site,role:turn.role,meetingInvitationId:turn.invite.id});
+   return;
+  }
   try{
    const result=saveMeetup(storage,turn.site,view,loaded,turn.role);
    if(!result)return;
@@ -97,6 +144,7 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
   }
   const choice=run||route.closest('[hidden]:not(#meetupRoute)')?[]:eligible();
   route.hidden=!f.visible||!selection()?.id||f.chapter!==4||!sites.length;
+  fromInvite.hidden=!chatInvite||!!run||!f.visible;
   route.disabled=!!run||choice.length<3;
   join.hidden=stop.hidden=true;goal=marker=null;
   doc.body.dataset.meetup=r?.phase??'idle';
@@ -130,5 +178,5 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
   join.disabled=!r.failed&&(!!v.player.target||v.player.moving||!marker);
   join.textContent=r.failed?'重试保存这次会合':'去和伙伴会合';
  }
- return {refresh,cancel,active:()=>!!run,goal:()=>goal,marker:()=>marker,done:()=>saved.length>0};
+ return {refresh,cancel,showInvitation,active:()=>!!run,goal:()=>goal,marker:()=>marker,done:()=>saved.length>0};
 }

@@ -8,6 +8,7 @@ const places=Object.freeze([
  ['street','老街的暖灯下','errand_companion_return',null,['center']],
  ['newstreet','长街灯下','newstreet_20','newstreet_20_side',['new_street_surface','new_street_facades']],
  ['metro','地铁西口外','metro_exit_you','metro_exit_partner',['metro_apron']],
+ ['entry','旧鸟居前','n12','s12',['east'],true],
 ]);
 export function meetupKey(role){return typeof role==='string'&&role.length>0&&role.length<=128?'wander-places-together-v1:'+encodeURIComponent(role):null;}
 export const meetupNames=Object.freeze(Object.fromEntries(places.map(([id,name])=>[id,name])));
@@ -15,15 +16,15 @@ export const meetupNames=Object.freeze(Object.fromEntries(places.map(([id,name])
 export function meetupPlaces(config){
  const nodes=new Map(config.layout.nodes.map(p=>[p.id,p]));
  const chunks=new Set(config.layout.chunks.map(c=>c.id));
- return places.flatMap(([id,name,p,c,required])=>{
+ return places.flatMap(([id,name,p,c,required,inviteOnly])=>{
   const player=nodes.get(p),companion=nodes.get(c??config.streetErrand?.playerReturn.id);
   return valid(player)&&valid(companion)&&player.id!==companion.id&&gap(player,companion)>=1.5&&
     gap(player,companion)<=4&&Math.abs(player.y-companion.y)<.25&&required.every(x=>chunks.has(x))?
-   [{id,name,player,companion,required}]:[];
+   [{id,name,player,companion,required,...(inviteOnly?{inviteOnly:true}:{})}]:[];
  });
 }
 export function meetupOptions(places,routeMeters){
- const choices=places.map(site=>({...site,meters:routeMeters('companion',site.companion.id),playerMeters:routeMeters('player',site.player.id)}))
+ const choices=places.filter(site=>!site.inviteOnly).map(site=>({...site,meters:routeMeters('companion',site.companion.id),playerMeters:routeMeters('player',site.player.id)}))
   .filter(q=>finite(q.meters)&&q.meters>=1&&q.meters<=cap&&finite(q.playerMeters)&&q.playerMeters>=0&&q.playerMeters<=cap)
   .sort((a,b)=>a.meters-b.meters).slice(0,3);
  return [{id:'wait',label:'留在原地歇一会儿'},{id:'follow',label:'跟上玩家，一起走'},

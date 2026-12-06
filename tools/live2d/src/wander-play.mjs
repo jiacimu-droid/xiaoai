@@ -120,7 +120,7 @@ if(config)try{
  const storefront=tofuPlan(config),parcelPlan=relayPlan(config);
  const course=orienteerPlan(config);
  let requestGeneration=0, awaiting=false, arrival=null, stationPending=null,teaPending=null,teaManualFallback=false;
- let roamTurn=null,meetupUI=null,mealUI=null,recordUI=null,lostUI=null;
+ let roamTurn=null,meetupUI=null,mealUI=null,recordUI=null,lostUI=null,chatMeetingInvite=null;
  let viewState='ready',handleViewState=null;
  let seatOffer=null,seatTravel=null,seatLine=null,seatManual=false;
  let eastPending=null,eastIntent=false,eastFallback=false,eastRecord=parseEast(null);
@@ -663,7 +663,11 @@ if(config)try{
    else if([...select.options].some(o=>o.value===data.suggestedRole))select.value=data.suggestedRole;
    else if(matching.length===1)select.value=matching[0];
 
-   if(select.options.length===1)roleNotice('还没有可供选择的应用角色。');
+   if(data.meetingInvitation){
+    chatMeetingInvite=data.meetingInvitation;
+    meetupUI?.showInvitation(chatMeetingInvite);
+   }else if(data.meetingInvitationUnavailable)roleNotice('这份见面邀请已处理、已失效，或原角色不可用。');
+   else if(select.options.length===1)roleNotice('还没有可供选择的应用角色。');
   }).catch(e=>roleNotice(e.message));
   select.onchange=()=>{
    try{localStorage.setItem(bodyKey,select.value);}catch{}
@@ -1663,12 +1667,19 @@ if(config)try{
    finally{awaiting=false;}
   },
   offerVoice:(role,receipt)=>voice.offer(role,receipt),
-  onArrive({site,role}){
+  chooseInvitedRole(id){
+   const option=[...select.options].find(o=>o.value===id&&!o.dataset.builtin);
+   if(!option)return null;
+   // Invitation-specific binding is not a change to the user's default.
+   select.value=id;return option.textContent;
+  },
+  onArrive({site,role,meetingInvitationId}){
    if(document.querySelector('dialog[open]'))return;
-   messageCompanion({id:site.id,role,current:()=>canTalkToPartner(role)&&
+   messageCompanion({id:site.id,role,meetingInvitationId,current:()=>canTalkToPartner(role)&&
     meetupComplete(site,runtime.snapshot(),runtime.status().loaded)});
   },
  }):null;
+ if(chatMeetingInvite)meetupUI?.showInvitation(chatMeetingInvite);
  const shopUI=mountCornerShop(document,{
   runtime,notice:roleNotice,rolePort:activityRolePort,
   arcadeOffer:()=>arcade&&(eastRecord.done?
