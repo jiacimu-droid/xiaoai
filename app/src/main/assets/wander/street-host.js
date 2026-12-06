@@ -100,7 +100,7 @@
   const matching=chars.filter(r=>[r?.name,r?.remark].some(n=>sanemiNames.includes(clean(n,80))));
   return matching.length===1?matching[0]:null;
  }
- async function gameChat(data,role,finish){
+ async function gameChat(data,role,ticket,finish){
   const visitor=data.speaker==='visitor',resident=data.speaker==='resident';
   const message=clean(data.message,300),persona=clean(data.persona,900);
   const facts=clean(data.scene,420);
@@ -144,7 +144,13 @@
     }catch{speech='';}
    }
    if(issued!==voiceTurn||(!resident||boundResident)&&!availableRole(role)){finish({error:'你已离开这段对话。'});return;}
-   finish(speech?{speech,...(actionId?{actionId}:{})}:{error:'角色这轮没有说话。'});
+   if(!speech){finish({error:'角色这轮没有说话。'});return;}
+   const resultLine={speech,...(actionId?{actionId}:{})};
+   if(data.speaker==='companion'){
+    voiceLine={role,session:data.session,portId:data.portId,token:ticket,words:speech};
+    resultLine.voiceReceipt=ticket;
+   }
+   finish(resultLine);
   }catch{finish({error:'游戏模型暂时没接通，请检查「游戏 API」。'});}
   finally{clearTimeout(timer);picking=false;}
  }
@@ -183,7 +189,7 @@
   if(visitor&&data.person==='hashira_sanemi'&&data.hashiraAvailable===true&&!role){
    finish({error:'请在「角色 API」给不死川实弥绑定你已有的 App 角色。'});return;
   }
-  if(data.type==='gameChat'){await gameChat(data,role,finish);return;}
+  if(data.type==='gameChat'){await gameChat(data,role,ticket,finish);return;}
   if(data.type==='listen'||data.type==='stopVoice'){
    const line=voiceLine;
    if(!role||!line||line.role!==role||line.portId!==data.portId||line.session!==data.session||

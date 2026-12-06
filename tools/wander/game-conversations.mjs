@@ -1,4 +1,5 @@
 import {mountSceneDialogue} from './scene-dialogue.mjs';
+import {makeWanderVoice} from './voice-controls.mjs';
 
 const lastLines=8;
 const text=(s,max)=>typeof s==='string'?s.trim().slice(0,max):'';
@@ -72,9 +73,22 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  const form=doc.getElementById('messageComposer'),input=doc.getElementById('gameChatInput');
  const submit=doc.getElementById('gameChatSubmit'),compose=doc.getElementById('talkPartner');
  const status=add('p',dialoguePanel);status.className='talkStatus';status.setAttribute('role','status');
+ const hear=button('听这句',dialoguePanel);hear.id='gameChatListen';hear.hidden=true;
+ const audioStatus=add('p',dialoguePanel);audioStatus.className='talkStatus';
+ audioStatus.setAttribute('role','status');audioStatus.hidden=true;
+ const chatVoice=makeWanderVoice(native,session,({available,playing,status})=>{
+  hear.hidden=!available;hear.textContent=playing?'停止语音':'听这句';
+  hear.setAttribute('aria-pressed',String(playing));
+  audioStatus.hidden=!status;audioStatus.textContent=status;
+ });
  const stay=button('稍等',dialoguePanel);stay.id='gameChatStay';stay.hidden=true;
  doc.getElementById('gameChatClose').onclick=()=>{closeChat();compose.focus({preventScroll:true});};
  let openChat=null,modelRequest=0,departure=null;
+ hear.onclick=()=>{
+  const turn=openChat;
+  if(!turn||turn.speaker!=='companion'||!chat.open||doc.hidden||!turn.current()||turn.pending)return;
+  void chatVoice.toggle(turn.role);
+ };
  function holdDeparture(){
   if(!departure)return;
   clearTimeout(departure);departure=null;stay.hidden=true;
@@ -82,9 +96,9 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  }
  stay.onclick=holdDeparture;
  input.addEventListener('input',holdDeparture);
- doc.addEventListener('visibilitychange',()=>{if(doc.hidden)holdDeparture();});
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden){holdDeparture();chatVoice.clear();}});
  function closeChat(){
-  const turn=openChat;openChat=null;
+  const turn=openChat;openChat=null;chatVoice.clear();
   holdDeparture();form.hidden=true;compose.setAttribute('aria-expanded','false');
   if(chat.open)chat.close();
   turn?.onClose?.();
@@ -155,7 +169,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   e.preventDefault();
   const turn=openChat,message=text(input.value,300);
   if(!turn||!message||turn.pending||doc.hidden)return;
-  holdDeparture();turn.pending=true;turn.sending=message;status.textContent='等对方回复…';render(turn);
+  holdDeparture();chatVoice.clear();turn.pending=true;turn.sending=message;status.textContent='等对方回复…';render(turn);
   const recent=[...turn.openingLines,...turn.lines].slice(-lastLines);
   try{
    const choices=turn.choices?.()??[];
@@ -170,6 +184,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    const editing=input.value.trim()!==message;
    if(!editing)input.value='';
    status.textContent='';
+   if(turn.speaker==='companion')chatVoice.offer(turn.role,reply.voiceReceipt);
    const picked=choices.find(choice=>choice.id===reply.actionId);
    if(picked&&turn.enact&&!editing){
     status.textContent='准备'+picked.label+'。可以发消息，或点「稍等」。';
@@ -201,7 +216,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    render(openChat);form.hidden=false;compose.setAttribute('aria-expanded','true');
    showChat();transcript.focus({preventScroll:true});return true;
   },
-  openSettings:models,boundRole,
+  openSettings:models,boundRole,setVoiceEnabled:on=>chatVoice.setEnabled(on),
   close(){if(settings.open)settings.close();closeChat();},
   isTalkingTo:id=>chat.open&&openChat?.person===id,
   refresh(){if(chat.open&&openChat&&!openChat.current())closeChat();},

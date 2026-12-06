@@ -55,3 +55,28 @@ test('old lantern keeps saving the original event, not a south event',async()=>{
  await h.call({type:'remember',role:'r',session:q.session,portId:port,voiceForeground:true,receipt:token,event:'first-lantern'});
  assert(h.out[1].saved);assert.equal(h.world.chars[0].memories[0].id,'wander-first-lantern');
 });
+
+const gameTalk=()=>({type:'gameChat',speaker:'companion',role:'r',session:'1764530034111-abcdef',portId:port,
+ voiceForeground:true,message:'你看见了什么？',scene:'两人已走到同一间房。',recent:[],options:[]});
+test('ordinary companion reply is heard only after an explicit request for that same line',async()=>{
+ const h=harness(()=> '我看见了一张相框。');
+ let audioRequests=0;
+ h.world.DB.get=k=>k==='ttsConfig'?{key:'test-key',group:'test-group',voice:'test-voice'}:null;
+ h.world.minimaxSpeak=async(words)=>{audioRequests++;assert.equal(words,'我看见了一张相框。');return 'blob:local-test';};
+ h.world.URL={revokeObjectURL(){}};
+ h.world.Audio=class{async play(){queueMicrotask(()=>this.onended?.());}pause(){} removeAttribute(){} load(){}};
+ await h.call(gameTalk());
+ assert.equal(h.out[0].voiceReceipt,token);assert.equal(audioRequests,0);assert.equal(h.inbound.length,1);
+ const play={...gameTalk(),type:'listen',voiceReceipt:token};
+ await h.call({...play,session:'1764530034112-other'});
+ assert(h.out[1].error);assert.equal(audioRequests,0);
+ await h.call(play);
+ assert.equal(h.out[2].played,true);assert.equal(audioRequests,1);assert.equal(h.inbound.length,1);
+ h.world.__wanderVoiceLeave(port);
+ await h.call(play);assert(h.out[3].error);assert.equal(audioRequests,1);
+});
+test('a late companion reply after leaving does not issue a voice receipt',async()=>{
+ let resolve;const h=harness(()=>new Promise(r=>resolve=r));
+ const call=h.call(gameTalk());h.world.__wanderVoiceLeave(port);resolve('迟到的回复。');await call;
+ assert.match(h.out[0].error,/已离开/);assert.equal(h.out[0].voiceReceipt,undefined);
+});

@@ -1874,7 +1874,7 @@ if(config)try{
  let wanderPrefs=readWanderPrefs(null);
  try{wanderPrefs=readWanderPrefs(localStorage.getItem(WANDER_PREFS));}catch{}
  lightButton.after(clockButton);
- gameMenu=mountWanderMenu(document,{runtime,voice,outfits,prefs:wanderPrefs,prepare(){closeStreetDialogue();stopDrive();showRoutes(false);},
+ gameMenu=mountWanderMenu(document,{runtime,voice:{setEnabled(on){voice.setEnabled(on);conversations?.setVoiceEnabled(on);}},outfits,prefs:wanderPrefs,prepare(){closeStreetDialogue();stopDrive();showRoutes(false);},
   closeMenu:()=>showPotions(false),clean:cleanScreen});
  
  $('#dismissResident').onclick=()=>{runtime.dismissResident();$('#dismissResident').hidden=true;};
