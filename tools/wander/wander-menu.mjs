@@ -1,8 +1,8 @@
 export const WANDER_PREFS='wander-game-display-v1';
 export function readWanderPrefs(raw){
- const base={frames:'auto',voice:true};
+ const base={frames:'auto',voice:true,chatAutoplay:false};
  if(typeof raw!=='string'||raw.length>256)return base;
- try{const data=JSON.parse(raw);return {frames:data?.frames==='battery'?'battery':'auto',voice:data?.voice!==false};}
+ try{const data=JSON.parse(raw);return {frames:data?.frames==='battery'?'battery':'auto',voice:data?.voice!==false,chatAutoplay:data?.chatAutoplay===true};}
  catch{return base;}
 }
 export function mountWanderMenu(doc,{runtime,voice,prefs,prepare,closeMenu,clean,outfits,storage=localStorage}){
@@ -26,8 +26,9 @@ export function mountWanderMenu(doc,{runtime,voice,prefs,prepare,closeMenu,clean
  const fps=btn(visual);fps.id='wanderFpsSetting';visual.append(q('lightProfile'),q('streetWeather'));
  const clock=q('lightClock');if(clock)visual.append(clock);
  fps.hidden=typeof runtime.setFramePreference!=='function';
- const sound=addGroup('声音','对白仍显示字幕；开启时也只会在你点「听这句」后播放。');
+ const sound=addGroup('声音','关闭场景对白朗读会同时关闭自动播放和点听，字幕仍会显示。');
  const speech=btn(sound);speech.id='wanderVoiceSetting';
+ const autoplay=btn(sound);autoplay.id='wanderChatAutoplay';
  const wallet=q('streetWallet');if(wallet){
   addGroup('随身物品').append(wallet);wallet.addEventListener('click',()=>shell.close(),{capture:true});
  }
@@ -46,16 +47,22 @@ export function mountWanderMenu(doc,{runtime,voice,prefs,prepare,closeMenu,clean
   fps.setAttribute('aria-pressed',String(prefs.frames==='battery'));
   speech.textContent=prefs.voice?'场景对白朗读：开':'场景对白朗读：关';
   speech.setAttribute('aria-pressed',String(prefs.voice));
+  autoplay.textContent=prefs.chatAutoplay?'聊天回复自动播放：开':'聊天回复自动播放：关';
+  autoplay.setAttribute('aria-pressed',String(prefs.chatAutoplay));
+  autoplay.disabled=!prefs.voice;
+ 
  }
+ function applySound(){voice.setEnabled(prefs.voice);voice.setAutoplay?.(prefs.chatAutoplay);}
  function save(change){
   const next={...prefs,...change};
   try{storage.setItem(WANDER_PREFS,JSON.stringify(next));}
   catch{feedback.textContent='设置没存住，保持原来的选项。';feedback.hidden=false;return;}
   prefs=next;feedback.hidden=true;
-  runtime.setFramePreference?.(next.frames);voice.setEnabled(next.voice);paint();
+  runtime.setFramePreference?.(next.frames);applySound();paint();
  }
  fps.onclick=()=>save({frames:prefs.frames==='auto'?'battery':'auto'});
  speech.onclick=()=>save({voice:!prefs.voice});
+ autoplay.onclick=()=>{if(prefs.voice)save({chatAutoplay:!prefs.chatAutoplay});};
  function open(){
   if(shell.open||doc.querySelector('dialog[open]:not(.sceneConversation)'))return;
   closeMenu();prepare();feedback.hidden=true;shell.showModal();shell.scrollTop=0;
@@ -83,6 +90,6 @@ export function mountWanderMenu(doc,{runtime,voice,prefs,prepare,closeMenu,clean
  @media(orientation:portrait){#wanderSettings{width:min(91vw,380px)}}
  `;
  q('chrome').classList.add('wander-menu-ready');
- runtime.setFramePreference?.(prefs.frames);voice.setEnabled(prefs.voice);paint();
+ runtime.setFramePreference?.(prefs.frames);applySound();paint();
  return {open,close:closeMenu};
 }

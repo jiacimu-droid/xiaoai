@@ -83,7 +83,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  });
  const stay=button('稍等',dialoguePanel);stay.id='gameChatStay';stay.hidden=true;
  doc.getElementById('gameChatClose').onclick=()=>{closeChat();compose.focus({preventScroll:true});};
- let openChat=null,modelRequest=0,departure=null;
+ let openChat=null,modelRequest=0,departure=null,autoSpeak=false,autoPlaying=null;
  hear.onclick=()=>{
   const turn=openChat;
   if(!turn||turn.speaker!=='companion'||!chat.open||doc.hidden||!turn.current()||turn.pending)return;
@@ -91,14 +91,14 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  };
  function holdDeparture(){
   if(!departure)return;
-  clearTimeout(departure);departure=null;stay.hidden=true;
+  if(departure.timer!==null)clearTimeout(departure.timer);departure=null;stay.hidden=true;
   status.textContent='先停在这里。';
  }
  stay.onclick=holdDeparture;
  input.addEventListener('input',holdDeparture);
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden){holdDeparture();chatVoice.clear();}});
  function closeChat(){
-  const turn=openChat;openChat=null;chatVoice.clear();
+  const turn=openChat;openChat=null;autoPlaying=null;chatVoice.clear();
   holdDeparture();form.hidden=true;compose.setAttribute('aria-expanded','false');
   if(chat.open)chat.close();
   turn?.onClose?.();
@@ -169,7 +169,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   e.preventDefault();
   const turn=openChat,message=text(input.value,300);
   if(!turn||!message||turn.pending||doc.hidden)return;
-  holdDeparture();chatVoice.clear();turn.pending=true;turn.sending=message;status.textContent='等对方回复…';render(turn);
+  holdDeparture();autoPlaying=null;chatVoice.clear();turn.pending=true;turn.sending=message;status.textContent='等对方回复…';render(turn);
   const recent=[...turn.openingLines,...turn.lines].slice(-lastLines);
   try{
    const choices=turn.choices?.()??[];
@@ -184,17 +184,30 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    const editing=input.value.trim()!==message;
    if(!editing)input.value='';
    status.textContent='';
-   if(turn.speaker==='companion')chatVoice.offer(turn.role,reply.voiceReceipt);
+   let playback=null;
+   if(turn.speaker==='companion'){
+    chatVoice.offer(turn.role,reply.voiceReceipt);
+    if(autoSpeak&&typeof reply.voiceReceipt==='string'&&/^[a-f0-9-]{36}$/.test(reply.voiceReceipt)){
+     const playing=chatVoice.toggle(turn.role);
+     autoPlaying=playback=playing;
+     void playing.finally(()=>{if(autoPlaying===playing)autoPlaying=null;});
+    }
+   }
    const picked=choices.find(choice=>choice.id===reply.actionId);
    if(picked&&turn.enact&&!editing){
     status.textContent='准备'+picked.label+'。可以发消息，或点「稍等」。';
     stay.hidden=false;
-    departure=setTimeout(()=>{
-     departure=null;stay.hidden=true;
-     if(openChat!==turn||!chat.open||doc.hidden||!turn.current())return;
-     if(turn.enact(picked,words))closeChat();
-     else status.textContent='这段路暂时走不通。';
-    },6500);
+    const planned={timer:null};departure=planned;
+    const schedule=()=>{
+     if(departure!==planned)return;
+     planned.timer=setTimeout(()=>{
+      departure=null;stay.hidden=true;
+      if(openChat!==turn||!chat.open||doc.hidden||!turn.current())return;
+      if(turn.enact(picked,words))closeChat();
+      else status.textContent='这段路暂时走不通。';
+     },6500);
+    };
+    if(playback)void playback.then(schedule,schedule);else schedule();
    }
   }catch(e){
    if(openChat===turn&&chat.open)status.textContent=e.message;
@@ -217,6 +230,10 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    showChat();transcript.focus({preventScroll:true});return true;
   },
   openSettings:models,boundRole,setVoiceEnabled:on=>chatVoice.setEnabled(on),
+  setAutoplay(on){
+   autoSpeak=on===true;
+   if(!autoSpeak&&autoPlaying){autoPlaying=null;chatVoice.stop();}
+  },
   close(){if(settings.open)settings.close();closeChat();},
   isTalkingTo:id=>chat.open&&openChat?.person===id,
   refresh(){if(chat.open&&openChat&&!openChat.current())closeChat();},
