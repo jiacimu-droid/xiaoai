@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {createWanderDrafts} from './game-conversations.mjs';
 import assert from 'node:assert/strict';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from './role-bridge.mjs';
 test('only actual stage destinations are offered and old model outputs are ignored',()=>{
@@ -26,4 +27,20 @@ test('the real role sees the cooperative stop rather than the occupied player cl
  const options=roleOptions(2,nodes,[{id:'newstreet_0'},{id:'newstreet_24'}],2);
  assert.equal(options.find(x=>x.id==='end').node,'newstreet_22');
  assert.equal(roleOptions(2,nodes,[],3).find(x=>x.id==='gate').node,'s12');
+});
+
+test('a closed Wander draft stays with its exact speaker, not their visible name or other drafts',()=>{
+ const d=createWanderDrafts(),a='companion:a',b='companion:b',resident='resident:a';
+ d.park(a,'  下一句话  ');
+ assert.equal(d.take(b),'');assert.equal(d.take(resident),'');
+ assert.equal(d.take(a),'  下一句话  ');assert.equal(d.take(a),'');
+});
+test('closing an in-flight turn does not restore the submitted text, but preserves newly typed words',()=>{
+ const d=createWanderDrafts(),key='companion:a';
+ d.park(key,' 已经发送 ','已经发送');
+ assert.equal(d.take(key),'');
+ d.park(key,'接下来想说','已经发送');
+ assert.equal(d.take(key),'接下来想说');
+ d.park(key,'将被清掉');d.park(key,'  ');
+ assert.equal(d.take(key),'');
 });

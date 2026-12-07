@@ -2,7 +2,24 @@ import {mountSceneDialogue} from './scene-dialogue.mjs';
 import {makeWanderVoice} from './voice-controls.mjs';
 
 const lastLines=8;
+const messageLimit=300;
 const text=(s,max)=>typeof s==='string'?s.trim().slice(0,max):'';
+
+// Drafts stay in this game session, not transcript history or persistent storage.
+export function createWanderDrafts(){
+ const drafts=new Map();
+ return {
+  park(key,value,submitted){
+   const draft=typeof value==='string'?value.slice(0,messageLimit):'';
+   const trimmed=text(draft,messageLimit);
+   drafts.delete(key);
+   if(!trimmed||trimmed===submitted)return;
+   if(drafts.size>=24)drafts.delete(drafts.keys().next().value);
+   drafts.set(key,draft);
+  },
+  take(key){const draft=drafts.get(key)??'';drafts.delete(key);return draft;},
+ };
+}
 
 export function mountGameConversations(doc,{native,session,storage=localStorage,stopDrive,roleSelect,residents=[]}){
  function add(tag,parent,words){
@@ -82,6 +99,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   audioStatus.hidden=!status;audioStatus.textContent=status;
  });
  const stay=button('稍等',dialoguePanel);stay.id='gameChatStay';stay.hidden=true;
+ const drafts=createWanderDrafts();
  const localButton=button('',dialoguePanel);localButton.id='gameChatLocalAction';localButton.hidden=true;
  // This is a user's local scene action, never an action requested by model output.
  function refreshLocalAction(turn){
@@ -114,6 +132,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden){holdDeparture();chatVoice.clear();}});
  function closeChat(){
   const turn=openChat;openChat=null;autoPlaying=null;chatVoice.clear();
+  if(turn){drafts.park(turn.key,input.value,turn.submitted);input.value='';}
   holdDeparture();form.hidden=true;compose.setAttribute('aria-expanded','false');
   localButton.hidden=true;
   if(chat.open)chat.close();
@@ -214,10 +233,10 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  }
  form.onsubmit=async e=>{
   e.preventDefault();
-  const turn=openChat,message=text(input.value,300);
+  const turn=openChat,message=text(input.value,messageLimit);
   if(!turn||!message||turn.pending||doc.hidden)return;
   if(!turn.current()){closeChat();return;}
-  holdDeparture();autoPlaying=null;chatVoice.clear();turn.pending=true;turn.sending=message;status.textContent='等对方回复…';render(turn);
+  holdDeparture();autoPlaying=null;chatVoice.clear();turn.pending=true;turn.sending=message;turn.submitted=message;status.textContent='等对方回复…';render(turn);
   const recent=[...turn.openingLines,...turn.lines].slice(-lastLines);
   try{
    const choices=turn.choices?.()??[];
@@ -231,6 +250,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    try{storage.setItem(turn.key,JSON.stringify(turn.lines));}catch{}
    const editing=input.value.trim()!==message;
    if(!editing)input.value='';
+   turn.submitted=null;
    status.textContent='';
    const playback=turn.speaker==='companion'?offerCompanionSpeech(turn,reply.voiceReceipt):null;
    const picked=choices.find(choice=>choice.id===reply.actionId);
@@ -264,7 +284,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
     ...(index>0?[{role:'user',text:line.ask}]:[]),{role:'assistant',text:line.reply}]);
    openChat={speaker,person,role,name,persona,seed,scene,current,key,openingLines,lines:history(key),pending:false,choices,enact,onClose,localAction};
    chat.toggleAttribute('data-companion-chat',speaker==='companion');
-   names.textContent=name;input.value='';status.textContent=arrival?'等'+name+'开口…':'';
+   names.textContent=name;input.value=drafts.take(key);status.textContent=arrival?'等'+name+'开口…':'';
    input.placeholder='发给'+name;
    render(openChat);form.hidden=false;compose.setAttribute('aria-expanded','true');
    showChat();transcript.focus({preventScroll:true});
