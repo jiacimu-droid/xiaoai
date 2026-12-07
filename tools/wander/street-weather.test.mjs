@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {createStreetWeather,readWeather,weatherLabel,nextWeather,weatherCover,easeWeather,streetWeatherFact,rainGround} from './street-weather.mjs';
+import {createStreetWeather,readWeather,weatherLabel,nextWeather,weatherCover,easeWeather,streetWeatherFact,rainGround,cottageRainView} from './street-weather.mjs';
+
+import {HOME,inHome} from './home-room.mjs';
 
 const p={x:0,y:0,z:0};
 test('optional drizzle stays lightweight, falls in world space and clears on suspend',()=>{
@@ -75,4 +77,22 @@ test('rain on an unsurveyed street follows the loaded asphalt without filling ga
  }
  w.frame({x:2,y:0,z:2},.05);assert(!w.mesh.visible);
  loaded=false;assert.equal(floor(1,0),null);w.dispose();
+});
+
+test('under the real cottage doorway, exterior rain continues without any indoor lines or full-room work',()=>{
+ let queries=0;
+ const w=createStreetWeather(T,{floorAt:()=>{queries++;return HOME.floor;},
+  covered:q=>inHome(q,-.06),viewOutside:q=>cottageRainView(q,HOME)});
+ w.select('drizzle');
+ const {porch,threshold,companion}=HOME.points;
+ assert(inHome(threshold));assert(cottageRainView(threshold,HOME));
+ assert(inHome(companion));assert(!cottageRainView(companion,HOME));
+ w.frame(porch,.033);assert(w.mesh.visible);
+ w.frame(threshold,.033);assert(w.mesh.visible);assert(w.status().inside);
+ const count=w.status().count,drops=w.mesh.geometry.getAttribute('position').array;
+ for(let j=0;j<6*count;j+=3)assert(!inHome({x:drops[j],y:HOME.floor,z:drops[j+2]},0),'line endpoint under the roof');
+ const nearQueries=queries;
+ w.frame(companion,.033);assert(w.status().inside);assert(!w.mesh.visible);assert.equal(queries,nearQueries);
+ w.frame(threshold,.033);assert(w.mesh.visible);
+ w.select('dry');w.frame(threshold,.033);assert(!w.mesh.visible);w.dispose();
 });

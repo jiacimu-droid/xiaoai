@@ -35,7 +35,7 @@ import {lightStudy,lightBlend,validLight,advanceLight,cottageShelter} from './li
 import {photoCrop,samePhotoPositions} from "./photo-readback.mjs";
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {createStreetSky} from './street-sky.mjs';
-import {createStreetWeather,readWeather,validWeather,weatherCover,easeWeather,streetWeatherFact,rainGround} from './street-weather.mjs';
+import {createStreetWeather,readWeather,validWeather,weatherCover,easeWeather,streetWeatherFact,rainGround,cottageRainView} from './street-weather.mjs';
 import {buildRiverWalk,riverLamps} from './river-walk.mjs';
 import {southPlan} from './south-lights.mjs';
 import {arcadePlan,inArcade} from './arcade.mjs';
@@ -227,7 +227,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(!rain){
       const floorSurvey=createWalkSurface(manifest.layout.terrain);
       rain=createStreetWeather(THREE,{lowMemory:(globalThis.navigator?.deviceMemory??4)<=2,
-        floorAt:rainGround(floorSurvey,(x,z)=>renderedStreetFloor(x,z)),covered:roofOver});
+        floorAt:rainGround(floorSurvey,(x,z)=>renderedStreetFloor(x,z)),
+        // Account for the small inward slant of a streak at the roof edge.
+        covered:q=>!!(readingRoom&&inHome(q,-.06))||roofOver(q),
+        viewOutside:q=>!!readingRoom&&cottageRainView(q,HOME)});
       scene.add(rain.mesh);
     }
     return rain;

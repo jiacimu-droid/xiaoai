@@ -29,7 +29,13 @@ export function easeWeather(current,target,dt){
 const unit=(n)=>((Math.imul(n^0x85ebca6b,0x27d4eb2d)>>>0)%16777216)/16777216;
 // One bounded reusable line mesh, with feet cut off at the surveyed ground.
 // Use only local geometry; no audio, network, material rewrites or RNG state.
-export function createStreetWeather(T,{lowMemory=false,floorAt,covered}){
+// At the real west doorway, rain outside should remain visible from
+// under the roof. Deep indoors the emitter stays suspended.
+export function cottageRainView(p,home){
+ return !!p&&!!home&&Math.abs(p.y-home.floor)<.16&&
+  p.x>=home.west-.06&&p.x<=home.west+1.7&&p.z>=home.doorSouth-.24&&p.z<=home.doorNorth+.24;
+}
+export function createStreetWeather(T,{lowMemory=false,floorAt,covered,viewOutside=()=>false}){
  const limit=lowMemory?112:176,span=10,height=5.5;
  const geometry=new T.BufferGeometry(),points=new Float32Array(limit*6);
  const position=new T.BufferAttribute(points,3).setUsage(T.DynamicDrawUsage);
@@ -52,7 +58,7 @@ export function createStreetWeather(T,{lowMemory=false,floorAt,covered}){
   frame(p,dt){
    if(mode!=='drizzle'){inside=false;if(mesh.visible)hide();return;}
    inside=covered(p);
-   if(inside){if(mesh.visible)hide();return;}
+   if(inside&&!viewOutside(p)){if(mesh.visible)hide();return;}
    if(!p||![p.x,p.y,p.z].every(Number.isFinite)){hide();return;}
    time=(time+Math.max(0,Math.min(.1,Number.isFinite(dt)?dt:0)))%900;
    const wrap=v=>(v%span+span)%span;
