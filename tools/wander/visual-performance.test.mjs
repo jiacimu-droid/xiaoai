@@ -67,7 +67,13 @@ test('contact picks measured terrain and refuses missing patches, raised feet an
 test('sky shades gaps late without writing depth or covering transparent materials',()=>{
  const sky=createStreetSky(T,lightStudy('amber'));
  assert(sky.mesh.material.depthTest&&!sky.mesh.material.depthWrite&&!sky.mesh.material.transparent);
- assert(sky.mesh.renderOrder>0);sky.dispose();
+ assert(sky.mesh.renderOrder>0&&!sky.mesh.frustumCulled);
+ const geometry=sky.mesh.geometry;
+ assert.equal(geometry.index,null);
+ assert.deepEqual([...geometry.getAttribute('position').array],[-1,-1,0,3,-1,0,-1,3,0]);
+ assert.equal(lightStudy('daylight').stars,0);
+ assert.equal(sky.uniforms.stars.value,lightStudy('amber').stars);
+ sky.dispose();
 });
 
 test('only the surveyed near-eye lantern fades; ordinary scenery and photo appearance survive',()=>{

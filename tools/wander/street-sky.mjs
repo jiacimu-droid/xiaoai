@@ -1,17 +1,22 @@
-// World-oriented sky rendered around each active camera, including the
-// photograph camera. No world-position limit as the map grows.
+// Reconstruct world rays for the active perspective camera, including photos.
+// One clip-space triangle stays at the far depth behind opaque scenery.
 export function createStreetSky(THREE,tone){
- const geometry=new THREE.SphereGeometry(1,36,20);
+ const geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
  const material=new THREE.ShaderMaterial({
-  depthWrite:false,depthTest:true,side:THREE.BackSide,fog:false,
+  depthWrite:false,depthTest:true,fog:false,
   uniforms:{
    upper:{value:new THREE.Color(tone.upper)},horizon:{value:new THREE.Color(tone.horizon)},
    haze:{value:new THREE.Color(tone.fog)},stars:{value:tone.stars},cloud:{value:tone.cloud},
    time:{value:0},overcast:{value:0},
   },
   vertexShader:`varying vec3 vSky;
-    void main(){vSky=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0);
-    gl_Position.z=gl_Position.w;}`,
+    void main(){
+      vec3 ray=vec3((position.x+projectionMatrix[2][0])/projectionMatrix[0][0],
+        (position.y+projectionMatrix[2][1])/projectionMatrix[1][1],-1.);
+      vSky=vec3(dot(viewMatrix[0].xyz,ray),dot(viewMatrix[1].xyz,ray),dot(viewMatrix[2].xyz,ray));
+      gl_Position=vec4(position.xy,1.,1.);
+    }`,
   fragmentShader:`varying vec3 vSky;uniform vec3 upper,horizon,haze;
   uniform float stars,cloud,time,overcast;
   float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -23,7 +28,6 @@ export function createStreetSky(THREE,tone){
     vec3 dir=normalize(vSky);
     float high=smoothstep(-.06,.72,dir.y);
     vec3 color=mix(horizon,upper,high);
-    float angle=atan(dir.z,dir.x);
     vec2 ground=dir.xz;
     float ridge=.012+noise(ground*4.)*.039+noise(ground*14.)*.012;
     float land=1.-smoothstep(ridge-.012,ridge+.008,dir.y);
@@ -33,16 +37,20 @@ export function createStreetSky(THREE,tone){
     p=p*vec2(6.2,13.4)+vec2(time*.009,-time*.004);
     float wisps=noise(p)*.65+noise(p*2.27)*.24+noise(p*4.58)*.11;
     float cover=smoothstep(.52,.79,wisps)*cloud*smoothstep(.008,.12,dir.y);
-    vec2 cell=vec2(angle/6.2831853+.5,asin(clamp(dir.y,-1.,1.))/3.14159265+.5)*vec2(452.,226.);
-    vec2 id=floor(cell),d=fract(cell)-vec2(.5)+(vec2(hash(id+.11),hash(id+9.7))-.5)*.56;
-    float seed=hash(id+21.0),pixel=min(.21,max(.028,length(fwidth(cell))*.63));
-    float dotStar=(1.-smoothstep(.023,.050+pixel,length(d)))*step(.978,seed);
-    float moonDist=distance(dir,normalize(vec3(-.62,.218,.66)));
-    float moonHalo=exp(-moonDist*20.)*.18;
-    float moon=1.-smoothstep(.010,.014,moonDist);
-    color+=stars*(1.-cover)*smoothstep(.04,.21,dir.y)*
-      (vec3(.62,.76,1.)*dotStar*(.60+.40*hash(id+18.))+
-       vec3(.90,.91,1.)*(moon*1.65+moonHalo));
+    // Uniform across the draw, including the derivatives inside the star mask.
+    if(stars>0.){
+      float angle=atan(dir.z,dir.x);
+      vec2 cell=vec2(angle/6.2831853+.5,asin(clamp(dir.y,-1.,1.))/3.14159265+.5)*vec2(452.,226.);
+      vec2 id=floor(cell),d=fract(cell)-vec2(.5)+(vec2(hash(id+.11),hash(id+9.7))-.5)*.56;
+      float seed=hash(id+21.0),pixel=min(.21,max(.028,length(fwidth(cell))*.63));
+      float dotStar=(1.-smoothstep(.023,.050+pixel,length(d)))*step(.978,seed);
+      float moonDist=distance(dir,normalize(vec3(-.62,.218,.66)));
+      float moonHalo=exp(-moonDist*20.)*.18;
+      float moon=1.-smoothstep(.010,.014,moonDist);
+      color+=stars*(1.-cover)*smoothstep(.04,.21,dir.y)*
+        (vec3(.62,.76,1.)*dotStar*(.60+.40*hash(id+18.))+
+         vec3(.90,.91,1.)*(moon*1.65+moonHalo));
+    }
     vec3 cloudColor=mix(mix(horizon,vec3(.75,.79,.85),.36),upper*.56,stars);
     color=mix(color,cloudColor,cover);
     // Use the existing cloud noise and draw call; no separate weather sky mesh.
