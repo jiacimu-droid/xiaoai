@@ -304,7 +304,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(closed){disposeTree(root);return;}
     const mixer=new THREE.AnimationMixer(root),actions=new Map();
     try{
-      const gait=selectAvatarGait(THREE,root,config);
+      const gait=selectAvatarGait(THREE,root,config,gltf.animations.find(c=>c.name===config.clips?.idle));
       for(const state of ["idle","walk","run"]){
         const name=config.clips?.[state];
         const clip=gltf.animations.find(c=>c.name===name);
