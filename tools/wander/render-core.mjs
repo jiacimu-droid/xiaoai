@@ -327,7 +327,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         if(customArms&&ankles?.every((p,i)=>p.x*(i?1:-1)>.055&&Math.abs(p.x)<.29&&p.y>.045&&p.y<.19&&Math.abs(p.z)<.2)){
           handRig={root,arms:customArms,legs:customLegs,ankles,wideReach:config.url==="avatars/tengen.glb"};
           // At the duet speed it needs planted IK steps, not its solo walk clip.
-          const idle=gltf.animations.find(c=>c.name===config.clips?.idle);
+          const idle=gait?.idle??gltf.animations.find(c=>c.name===config.clips?.idle);
           actions.set("pairWalk",mixer.clipAction(idle.clone()));
         }
       }
