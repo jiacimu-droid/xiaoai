@@ -90,3 +90,24 @@ test('the shared departure is local, optional and uses separate reviewed clue si
  assert.equal(openingPairDeparture(v,2,{index:2},nodes,false),null);
  assert.equal(story.serialize().progress,1);
 });
+
+
+test('every story beat is committed before changing clues or unlocking the memoir',()=>{
+ const visits=[pair('n12','s12'),pair(LETTER.playerClue,'start'),
+  pair(LETTER.playerClue,LETTER.partnerClue),pair('n12','s12')];
+ const story=createStreetStory([...nodes.values()]);
+ let saved={progress:0};
+ for(let progress=0;progress<visits.length;progress++){
+  const v=visits[progress];
+  assert.throws(()=>story.advance(v,2,next=>{
+   assert.deepEqual(next,{progress:progress+1});
+   assert.equal(story.inspect(v,2).index,progress,'not visible during the write');
+   throw new Error('storage full');
+  }),/storage full/);
+  assert.deepEqual(story.serialize(),saved);
+  assert.equal(story.inspect(v,2).canAct,true,'the same action is still available');
+  assert.equal(story.advance(v,2,next=>{saved=next;}).index,progress+1);
+  assert.equal(createStreetStory([...nodes.values()],saved.progress).inspect(v,2).index,progress+1);
+ }
+ assert.equal(story.advance(visits[3],2,()=>assert.fail('must not commit twice')),null);
+});

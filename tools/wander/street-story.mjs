@@ -36,10 +36,14 @@ export function createStreetStory(nodes, initial=0){
   return {index,node:index<4?node:null,verb:verbs[index]||null,label:storyLabels[index],canAct:index<4&&playerReady&&partnerReady,
    needsPartner:playerReady&&!partnerReady,partnerNode:index===2?LETTER.partnerClue:index===3?LETTER.partnerGates[0]:null};
  }
- return {inspect,advance(view,lanternStage){
+ return {inspect,advance(view,lanternStage,persist){
    const state=inspect(view,lanternStage);
    if(!state?.canAct)return null;
-   progress++;
+   const next=progress+1;
+   // Persist the exact next beat before exposing it to props, navigation,
+   // unlocks or a role's memory receipt. A failed write remains retryable.
+   persist?.({progress:next});
+   progress=next;
    return inspect(view,lanternStage);
  },serialize:()=>({progress})};
 }

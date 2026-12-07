@@ -774,16 +774,31 @@ if(config)try{
  }
  controls.forEach(b=>b.disabled=false);
 
- action.onclick=()=>{
+ const storySaveError=document.createElement('p');
+ storySaveError.className='hint';
+ storySaveError.setAttribute('role','status');
+ storySaveError.hidden=true;
+ action.closest('#firstGuide').append(storySaveError);
+ action.onclick=event=>{
+  if(document.hidden){event.preventDefault();return;}
   const {view,stage}=read();
-  const next=story.advance(view,stage);
-  if(!next)return;
-  let saved=false;
-  try{localStorage.setItem(storyKey,JSON.stringify(story.serialize()));saved=true;}
-  catch{roleNotice('这次纪念册写入失败，离开后可能无法保留进度。');}
+  const failedSave="这一步没能保存，线索和进度都还在原处，可以再试一次。";
+  let next;
+  try{next=story.advance(view,stage,record=>localStorage.setItem(storyKey,JSON.stringify(record)));}
+  catch{
+   event.preventDefault();
+   storySaveError.textContent=failedSave;storySaveError.hidden=false;
+   return;
+  }
+  if(!next){event.preventDefault();return;}
+  storySaveError.hidden=true;
+  // Return to the street to reveal the new clue or open the completed book;
+  // otherwise the task dialog's backdrop covers the story text.
+  const taskDialog=$('#wanderTasks');
+  if(taskDialog?.open)taskDialog.close();
   $('#storyLine').hidden=false;$('#storyLine').textContent=storyText[next.index-1];
   if(next.index===4){
-   if(memory.settle({index:next.index,saved,view,role:select.value})){
+   if(memory.settle({index:next.index,saved:true,view,role:select.value})){
     remember.hidden=false;remember.textContent='让'+select.selectedOptions[0].textContent+'记住这一页';
    }
    stopDrive();journal.hidden=false;showBook('story');

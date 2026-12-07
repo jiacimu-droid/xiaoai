@@ -78,7 +78,7 @@ export function mountClearHud(doc,{talk,activities,prepare,openActivities,openMa
  #chromeContent .top.wander-compact:not(:has(:is(#roleSpeech,#storyLine,#handStatus,#metroMessage,#teaMessage,#fault,#stopFreeRoam,#listenRole,#voiceStatus):not([hidden]))){visibility:hidden}
  `;
  // Close only from an explicit gameplay action, never from the dialog's buttons.
- body.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled)dialog.close();});
+ body.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled&&!e.defaultPrevented)dialog.close();});
  function open(){
   if(dialog.open||doc.querySelector('dialog[open]'))return false;
   openingSeen=true;opening.hidden=true;prepare();dialog.showModal();return true;
