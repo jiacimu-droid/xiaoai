@@ -49,21 +49,31 @@ test('decoded snapshots apply once, fit the physical frame and release on remove
  const T={SRGBColorSpace:'srgb',LinearFilter:'linear',
   PlaneGeometry:class{dispose(){spare.geo=true;}},
   MeshStandardMaterial:class{dispose(){spare.mat=true;}},
-  Mesh:class{constructor(){this.position={set(){}};this.rotation={};this.scale={set:(...a)=>this.size=a};}removeFromParent(){}},
+  Mesh:class{constructor(geometry,material){this.material=material;this.position={set(){}};this.rotation={};this.scale={set:(...a)=>this.size=a};}removeFromParent(){}},
   TextureLoader:class{load(url,ok,progress,fail){assert.match(url,/^blob:/);pending={ok,fail};}}
  };
  let face;const leaf={visible:true},parent={add(x){face=x;}};
  const art=buildWallPhoto(T,parent,leaf,[0,1,2]);
  const ready=art.prepare(sofa);assert(leaf.visible&&!face.visible);
- let released=0;
+ let released=0,writes=0;
  pending.ok({image:{width:568,height:320},dispose(){released++;}});
  const proof=await ready;assert(leaf.visible&&!face.visible);
- assert(proof.apply());assert(!proof.apply());proof.discard();
+ assert(proof.apply(()=>writes++));assert(!proof.apply(()=>writes++));proof.discard();assert.equal(writes,1);
  assert(face.visible&&!leaf.visible);assert.equal(face.size[0],.604);
  assert(Math.abs(face.size[0]/face.size[1]-568/320)<1e-8);assert.equal(released,0);
- art.clear();assert(leaf.visible&&!face.visible);assert.equal(released,1);
+ const oldTexture=face.material?.map;
+ const replacement=art.prepare(river);
+ pending.ok({image:{width:720,height:480},dispose(){released++;}});
+ const pendingSwap=await replacement;
+ assert.throws(()=>pendingSwap.apply(()=>{throw Error('no space');}),/no space/);
+ assert(face.visible&&!leaf.visible);
+ assert.equal(face.material?.map,oldTexture);assert.equal(released,0);
+ pendingSwap.discard();assert.equal(released,1);
+ art.clear();assert(leaf.visible&&!face.visible);assert.equal(released,2);
 
  const invalid=art.prepare(river);pending.ok({image:{width:4000,height:320},dispose(){released++;}});assert.equal(await invalid,null);
- const late=art.prepare(river);art.dispose();pending.ok({image:{width:568,height:320},dispose(){released++;}});assert.equal(await late,null);
- assert.equal(released,3);assert.deepEqual(spare,{mat:true,geo:true});
+ const late=art.prepare(river);pending.ok({image:{width:568,height:320},dispose(){released++;}});
+ const closedSwap=await late;
+ art.dispose();assert(!closedSwap.apply(()=>writes++));assert.equal(writes,1);
+ assert.equal(released,4);assert.deepEqual(spare,{mat:true,geo:true});
 });

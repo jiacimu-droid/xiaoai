@@ -70,8 +70,13 @@ export function buildWallPhoto(T,parent,illustration,at){
      }
      map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
      let fresh=true;
-     end({apply(){if(!fresh)return false;fresh=false;if(closed){map.dispose();return false;}replace(map);return true;},
-      discard(){if(fresh){fresh=false;map.dispose();}}});
+     end({apply(persist){
+      if(!fresh)return false;
+      if(closed){fresh=false;map.dispose();return false;}
+      // Persist only after checking the real texture can still be installed.
+      // A failed write leaves the existing texture untouched for the caller.
+      persist?.();fresh=false;replace(map);return true;
+     },discard(){if(fresh){fresh=false;map.dispose();}}});
     },undefined,()=>end(null));
    }catch{end(null);}
   });
