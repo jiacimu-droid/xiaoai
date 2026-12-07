@@ -39,8 +39,17 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
   else notice('这个人物目前没法安全地躺到这张床上。');
  }
  function act(role){
-  if(doc.hidden||!frame?.visible||queued)return;
+  if(doc.hidden||!frame?.visible)return;
   const v=runtime.snapshot();
+  if(queued===role){
+   // Only stop the exact bedside route this button queued. Manual movement
+   // or a new navigation target must not be interrupted by a stale button.
+   queued=null;
+   if(v[role].target===B.points[role].id)runtime.command(role,{type:'halt'});
+   notice(role==='player'?'先不躺下了。':'已取消这次去床边的路线。');
+   return;
+  }
+  if(queued)return;
   if(atBedroom(v[role],B.points[role])){toggle(role);return;}
   if(walk(role,B.points[role].id))queued=role;
   else notice('床边有点挤，先让一下再走。');
@@ -86,10 +95,10 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
   cabinet.hidden=ornament.hidden=shade.hidden=!active||!inside;
   if(!active||!inside){queued=null;pending=0;if(s.decoration)runtime.cancelDecor();if(s.curtain)runtime.cancelCurtain();return;}
   resumeRest();
-  rest.disabled=!!queued||!s.restBusy.player&&(v.player.moving||!!v.player.target);
-  rest.textContent=queued==='player'?'正在走向床边…':s.restBusy.player?'从床上起来':'躺下休息';
-  other.disabled=!!queued||v.companion.moving||!!v.companion.target;
-  other.textContent=queued==='companion'?'同伴正在走向床边…':s.restBusy.companion?'让同伴起来':'让同伴躺下';
+  rest.disabled=queued!==null?queued!=='player':!s.restBusy.player&&(v.player.moving||!!v.player.target);
+  rest.textContent=queued==='player'?'取消去床边':s.restBusy.player?'从床上起来':'躺下休息';
+  other.disabled=queued!==null?queued!=='companion':v.companion.moving||!!v.companion.target;
+  other.textContent=queued==='companion'?'取消同伴去床边':s.restBusy.companion?'让同伴起来':'让同伴躺下';
   cabinet.disabled=!!s.decoration||!!s.curtain||!!v.player.target||v.player.moving||s.restBusy.player;
   ornament.disabled=shade.disabled=cabinet.disabled;
   shade.textContent=s.curtain?'正在拉窗帘…':windowReady(v)?(record.curtain?'合上窗帘':'拉开窗帘'):'到窗边';

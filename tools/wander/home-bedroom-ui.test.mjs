@@ -14,7 +14,11 @@ function make(){
  const data={player:standing(B.points.cross),companion:standing(HOME_LOUNGE.points.companion)};
  const status={bedroomReady:true,restBusy:{player:false,companion:false},resting:0};
  const calls=[];
- const rt={snapshot:()=>data,status:()=>status,setBedroom(){},bedroomToggle(role){
+ const rt={snapshot:()=>data,status:()=>status,setBedroom(){},command(role,{type}){
+  calls.push(type+':'+role);
+  data[role]={...data[role],target:null,moving:false};
+  return true;
+ },bedroomToggle(role){
   calls.push('rest:'+role);status.restBusy[role]=!status.restBusy[role];return true;
  }};
  const i=mountBedroom(doc,{runtime:rt,walk(role,id){calls.push('walk:'+role+':'+id);data[role].target=id;return true;},
@@ -44,6 +48,26 @@ test('diversion or hidden page cancels the pending action before arriving later'
  b.data.player=standing(B.points.player);b.doc.hidden=false;b.refresh();assert.equal(b.calls.length,2);
 });
 
+test('canceling a bedside approach halts just that route and allows a later rest',()=>{
+ const b=make();b.refresh();
+ b.press('bedroomPlayer');b.refresh();
+ assert.equal(b.knobs.get('bedroomPlayer').textContent,'取消去床边');
+ b.press('bedroomPlayer');assert.equal(b.calls.at(-2),'halt:player');
+ b.data.player=standing(B.points.player);b.refresh();
+ assert(!b.calls.includes('rest:player'));
+ b.press('bedroomPlayer');assert.equal(b.calls.at(-1),'rest:player');
+});
+test('canceling a stale approach never halts a replacement destination',()=>{
+ const b=make();b.refresh();
+ b.press('bedroomCompanion');b.refresh();
+ assert.equal(b.knobs.get('bedroomCompanion').textContent,'取消同伴去床边');
+ b.data.companion.target=B.points.door.id;
+ b.press('bedroomCompanion');assert(!b.calls.includes('halt:companion'));
+ assert.equal(b.data.companion.target,B.points.door.id);
+ b.data.companion=standing(B.points.companion);b.refresh();
+ assert(!b.calls.includes('rest:companion'));
+});
+
 test('housekeeping stays hidden outside the bedroom and while the page is hidden',()=>{
  const b=make();
  b.refresh();
@@ -62,7 +86,7 @@ test('tapping the bed follows the same confirmed bedside path and never bypasses
  b.refresh();
  assert.equal(b.knobs.get('bedroomPlayer').onclick(),true);
  assert.deepEqual(b.calls,['walk:player:bedroom_you']);
- b.refresh();assert.equal(b.knobs.get('bedroomPlayer').onclick(),false);
+ b.refresh();assert.equal(b.knobs.get('bedroomPlayer').disabled,false);
  b.data.player=standing(B.points.player);b.refresh();
  assert.deepEqual(b.calls,['walk:player:bedroom_you','rest:player']);
  b.refresh();assert.equal(b.knobs.get('bedroomPlayer').onclick(),true);
