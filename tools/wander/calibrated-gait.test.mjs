@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../live2d/node_modules/three/build/three.module.js';
 import {selectAvatarGait} from './companion-locomotion.mjs';
 import {bindHoldingArms} from './hand-pose.mjs';
-import {bindWalkingLegs} from './leg-pose.mjs';
+import {bindWalkingLegs,naturalStance} from './leg-pose.mjs';
 
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 function testRig(){
@@ -50,4 +50,65 @@ test('the stock player gets distinct deform-bone clips, while unsupported custom
  assert(walk.elbow>20&&run.elbow>walk.elbow+18);
  assert(run.knee>walk.knee+16&&run.lift>walk.lift+.10);
  assert(run.air>=4&&walk.air<=2,JSON.stringify({walk,run}));
+});
+
+test('stance uses actual hip sides, not the order of left/right names',()=>{
+ const a=naturalStance([.12,-.12],.8),b=naturalStance([-.12,.12],.8);
+ assert.deepEqual(a,b.reverse());
+ assert(a[0]>0&&a[1]<0&&a[0]-a[1]<.24);
+ assert.equal(naturalStance([0,0],.8),null);
+});
+
+test('wide rest legs and reversed bone names do not produce crossed feet or large abduction',()=>{
+ for(const reversed of [false,true]){
+  const root=testRig();
+  for(const side of ['L','R']){
+   const h=root.getObjectByName('thigh_'+side),k=root.getObjectByName('calf_'+side);
+   if(reversed)h.position.x*=-1;
+   k.position.x=Math.sign(h.position.x)*.13;
+  }
+  root.updateMatrixWorld(true);
+  const legs=bindWalkingLegs(root,'player');
+  const g=selectAvatarGait(THREE,root,{url:'models/player.glb'});
+  assert(g?.walk);
+  const mix=new THREE.AnimationMixer(root);mix.clipAction(g.walk).play();
+  for(let i=0;i<60;i++){
+   mix.setTime(i*g.walk.duration/60);root.updateMatrixWorld(true);
+   const feet=legs.map(l=>l[2].getWorldPosition(v(0,0,0)));
+   const hips=legs.map(l=>l[0].getWorldPosition(v(0,0,0)));
+   assert((feet[0].x-feet[1].x)*(hips[0].x-hips[1].x)>0,'crossed feet');
+   assert(Math.abs(feet[0].x-feet[1].x)<.19,'feet too wide');
+  }
+  mix.stopAllAction();mix.uncacheRoot(root);
+ }
+});
+
+test('recognized Hashira hierarchy works independent of avatar name, and idle keeps unrelated tracks',()=>{
+ const root=new THREE.Group();
+ const bone=(parent,name,x,y,z)=>{const o=new THREE.Bone();o.name=name;o.position.set(x,y,z);parent.add(o);return o;};
+ const h=bone(root,'C_Hips_1',0,.88,0),s=bone(h,'C_Spine_2',0,.15,0);
+ for(const [side,sign] of [['L',1],['R',-1]]){
+  const t=bone(h,side+'_Thigh_1',sign*.1,0,0),k=bone(t,side+'_Calf_1',sign*.14,-.36,0);
+  bone(k,side+'_Foot_1',sign*.06,-.39,0);
+  const u=bone(s,side+'_UpperArm_1',sign*.12,.1,0),e=bone(u,side+'_Forearm_1',sign*.2,0,0);
+  bone(e,side+'_Hand_1',sign*.17,0,0);
+ }
+ root.updateMatrixWorld(true);
+ const breath=new THREE.VectorKeyframeTrack(s.name+'.scale',[0,1],[1,1,1,1.02,1,1]);
+ const idle=new THREE.AnimationClip('idle',1,[breath]);
+ const g=selectAvatarGait(THREE,root,{customAvatar:true,url:'avatars/giyu.glb'},idle);
+ assert(g?.walk&&g.run&&g.idle);
+ assert(g.idle.tracks.some(t=>t.name===breath.name&&t.values[3]===breath.values[3]));
+ const legs=bindWalkingLegs(root,'hashira'),mix=new THREE.AnimationMixer(root);
+ for(const clip of [g.idle,g.walk,g.run]){
+  mix.stopAllAction();mix.clipAction(clip).reset().play();
+  for(let i=0;i<40;i++){
+   mix.setTime(clip.duration*i/40);root.updateMatrixWorld(true);
+   const feet=legs.map(l=>l[2].getWorldPosition(v(0,0,0)));
+   const hips=legs.map(l=>l[0].getWorldPosition(v(0,0,0)));
+   assert((feet[0].x-feet[1].x)*(hips[0].x-hips[1].x)>0);
+   assert(Math.abs(feet[0].x-feet[1].x)<.24);
+  }
+ }
+ mix.stopAllAction();mix.uncacheRoot(root);
 });
