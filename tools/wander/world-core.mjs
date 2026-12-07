@@ -561,14 +561,22 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     if(plan===null)return null;
     return [actor,...plan.map(routePoint)].map(({x,y,z})=>({x,y,z}));
   }
-  function routeMeters(role,dest){
-    const plan=planRoute(role,dest,true);
-    if(plan===null)return null;
-    let previous=planningActor(role),meters=0;
+  function routeLength(start,plan){
+    let previous=start,meters=0;
     for(const id of plan){
       const next=routePoint(id);meters+=distance(previous,next);previous=next;
     }
     return meters;
+  }
+  function routeMeters(role,dest){
+    const plan=planRoute(role,dest,true);
+    return plan===null?null:routeLength(planningActor(role),plan);
+  }
+  // The itinerary already being followed, not a speculative replan. Read
+  // only when drawing the navigation status, including any actual detour.
+  function followingMeters(role,dest){
+    const a=actors[role];
+    return a&&typeof dest==='string'&&a.route.at(-1)===dest?routeLength(a,a.route):null;
   }
   function route(role,dest,requireClear=false){
     const plan=planRoute(role,dest,requireClear);
@@ -817,5 +825,5 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   return {setHandFloor:fn=>{handFloorAt=typeof fn==='function'?fn:null;},
     localHandWalk:()=>Object.values(actors).every(parked)?localHandLane(handSurface,snapshot()):null,
     localHandStartMatches:lane=>Object.values(actors).every(parked)&&localHandStartMatches(lane,snapshot()),
-    stageHandWalk,stopHandAlignment,handAlignmentState:()=>alignmentState,unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,routePreview,routeBlockedSeconds,queuedMove,tick,tickRoamFrame,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
+    stageHandWalk,stopHandAlignment,handAlignmentState:()=>alignmentState,unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,followingMeters,routePreview,routeBlockedSeconds,queuedMove,tick,tickRoamFrame,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
 }

@@ -278,3 +278,24 @@ test('a follower can clear a doorway when the first nominal shoulder is inward',
   assert(separation>=.7998);
  }
 });
+
+
+test('navigation counts the travelled itinerary, not straight-line distance or a new route',()=>{
+ const w=createWanderWorld({
+  nodes:[N('a',0),N('bend',4),N('goal',4,4),N('c',-4,4),N('side',-4,-4)],
+  edges:[['a','bend'],['bend','goal'],['goal','c'],['a','side']],chunks:[],spawn:{player:'a',companion:'side'}
+ });
+ w.command('companion',{type:'wait'});
+ assert.equal(w.followingMeters('player','goal'),null);
+ assert(w.command('player',{type:'move',node:'goal'}));
+ assert.equal(w.followingMeters('player','goal'),8);
+ step(w,5);
+ const remaining=w.followingMeters('player','goal');
+ assert(remaining>4&&remaining<8);
+ assert.equal(w.followingMeters('player','c'),null);
+ assert(w.command('player',{type:'halt'}));
+ assert.equal(w.followingMeters('player','goal'),null);
+ assert(w.command('player',{type:'move',node:'goal'}));step(w,80);
+ assert.equal(w.snapshot().player.node,'goal');
+ assert.equal(w.followingMeters('player','goal'),null);
+});
