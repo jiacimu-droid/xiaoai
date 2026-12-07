@@ -5,9 +5,21 @@ public final class CompanionPulseClockTest {
     private static final long EPOCH = 1_800_000_000_000L;
 
     public static void main(String[] args) {
+        sharingWaitsForTheSelectedAppWithoutConsumingTheFirstSlot();
         usualWakeAndRoleChosenContinuation();
         fastModeHasOneContinuousLimit();
         promisesStayIndependentOfSleepAndEachOther();
+    }
+
+    private static void sharingWaitsForTheSelectedAppWithoutConsumingTheFirstSlot() {
+        long due=1_000L, foreground=16_000L;
+        check(!CompanionPulseClock.shareDue(due,due,true,false),"the confirmation window is not the selected app");
+        check(!CompanionPulseClock.shareDue(foreground,due,false,true),"do not capture before WebView can receive");
+        check(CompanionPulseClock.shareDue(foreground,due,true,true),"first foreground tick can take the first snapshot");
+        long next=foreground+CompanionPulseClock.PULSE;
+        check(!CompanionPulseClock.shareDue(next-1,next,true,true),"do not increase the sampling rate");
+        check(!CompanionPulseClock.shareDue(next,next,true,false),"never capture a different foreground app");
+        check(CompanionPulseClock.shareDue(next+1_000L,next,true,true),"when overdue, resume on return to the selected app");
     }
 
     private static void usualWakeAndRoleChosenContinuation() {

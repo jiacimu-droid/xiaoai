@@ -60,3 +60,41 @@ test('the report includes early script errors and native diagnostics without req
  assert.match(summary,/最近一次：診斷 &lt;測試&gt; &amp; 註記/);
  assert.doesNotMatch(summary,/<測試>/);
 });
+
+test('the error page updates live, sorts by latest occurrence, and never exports on open',async()=>{
+ const handlers={},saved=new Map(),frames=[],pages=[],rpcs=[];
+ const els={xaErrorPage:{classList:{contains:()=>pages.at(-1)==='xaErrorPage'}},xalBody:{},xalChips:{},xalSum:{}};
+ const env={
+  URL,location:{href:'https://appassets.androidplatform.net/assets/index.html',origin:'https://appassets.androidplatform.net'},
+  localStorage:{length:0},DB:{get:(k,d)=>saved.get(k)??d,set:(k,v)=>{saved.set(k,v);return true;}},
+  console:{error(){},warn(){}},document:{getElementById:id=>els[id],createElement:()=>({}),querySelectorAll:()=>[],head:{appendChild(){}},addEventListener(){}},
+  esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
+  go:id=>pages.push(id), addEventListener:(k,h)=>handlers[k]=h,setTimeout:()=>1,
+  requestAnimationFrame:fn=>frames.push(fn),
+  xaPerceptionRpc:async(action)=>{rpcs.push(action);return {ok:true,records:[{t:Date.now()-2000,m:'Android 应用崩溃'}]};}
+ };
+ env.window=env;env.top=env;
+ const c=vm.createContext(env);
+ vm.runInContext(early,c);vm.runInContext(runtime,c);
+ const t=Date.now()-1000;
+ c.__xaLogSink(t-100,'api','接口网络错误','');
+ assert.equal(frames.length,0);
+ await c.xaLogOpen();
+ assert.deepEqual(pages,['xaErrorPage']);
+ assert.deepEqual(rpcs,['runtime_exit_history']);
+ assert.match(els.xalBody.innerHTML,/Android 应用崩溃/);
+ assert.match(els.xalBody.innerHTML,/接口网络错误/);
+ assert.doesNotMatch(els.xalBody.innerHTML,/開機完成/);
+ c.__xaLogSink(t,'err','新脚本报错','');
+ c.__xaLogSink(t+10,'api','接口网络错误','');
+ assert.equal(frames.length,1);
+ frames.shift()();
+ assert.ok(els.xalBody.innerHTML.indexOf('接口网络错误')<els.xalBody.innerHTML.indexOf('新脚本报错'));
+ assert.match(els.xalBody.innerHTML,/×2/);
+ c.xaLogSetFilter('native');
+ assert.match(els.xalBody.innerHTML,/Android 应用崩溃/);
+ assert.doesNotMatch(els.xalBody.innerHTML,/接口网络错误/);
+ c.go('settings');
+ c.xaLog('store','关闭页面后仍记录');
+ assert.equal(frames.length,0);
+});

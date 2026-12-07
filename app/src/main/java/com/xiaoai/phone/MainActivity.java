@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.TreeSet;
 
 public final class MainActivity extends Activity {
+    private static final String SHARE_LOG="XaScreenShare";
     private static final String ORIGIN="https://appassets.androidplatform.net";
     private WebView web;
     private android.widget.FrameLayout webHost;
@@ -44,14 +45,19 @@ public final class MainActivity extends Activity {
                 return;
             }
             service.captureSharedScreen(pkg,frame->{
-                if(web==null||CompanionPulseService.listener!=this)return;
+                if(web==null||CompanionPulseService.listener!=this){
+                    android.util.Log.d(SHARE_LOG,"bridge skipped: WebView changed");
+                    return;
+                }
                 boolean sharing=CompanionPulseService.isSharing(role,session,pkg);
                 if(!sharing||!frame.optBoolean("ok")){
+                    android.util.Log.d(SHARE_LOG,sharing?"capture rejected":"bridge skipped: sharing stopped");
                     if(sharing)CompanionPulseService.shareFeedback(frame.optString("why"));
                     if(perceptionDue)backgroundPulse(role,revision);
                     return;
                 }
-                CompanionPulseService.shareFeedback("已获取真实画面");
+                CompanionPulseService.shareFeedback("已获取画面，等待视觉模型处理");
+                android.util.Log.d(SHARE_LOG,"bridge dispatch: JPEG chars="+frame.optString("image").length());
                 JSONObject event=PhoneService.json("role",role,"source","screen","session",session,
                     "image",frame.optString("image"),"at",System.currentTimeMillis(),
                     "perceptionDue",perceptionDue,"revision",revision,"delivery",delivery);
@@ -279,16 +285,28 @@ public final class MainActivity extends Activity {
                             respond.accept(PhoneService.result(false,"请先在设置开启无障碍、浮窗权限及通知权限",""));return;
                         }
                         String pkg=command.optString("pkg"),role=command.optString("role");
-                        if(role.isEmpty()||PhoneService.blockedPackage(this,pkg)||getPackageManager().getLaunchIntentForPackage(pkg)==null){
+                        Intent target=PhoneService.blockedPackage(this,pkg)?null:getPackageManager().getLaunchIntentForPackage(pkg);
+                        if(role.isEmpty()||target==null){
                             respond.accept(PhoneService.result(false,"请选择可共享的普通应用及角色",""));return;
                         }
                         new android.app.AlertDialog.Builder(this).setTitle("共享屏幕")
-                            .setMessage("仅在所选应用处于前台时，每5分钟获取一张真实画面并发送给当前角色配置的视觉模型服务。Android 11–13 使用屏幕截图并裁剪所选应用；请勿共享他人隐私或敏感页面。通知栏可随时停止。")
+                            .setMessage("确认后打开所选应用，只有该应用处于前台时才获取真实画面，并发送给当前角色配置的视觉模型服务；首张成功进入采集后，间隔至少5分钟。Android 11–13 使用屏幕截图并裁剪所选应用；请勿共享他人隐私或敏感页面。通知栏可随时停止。")
                             .setNegativeButton("取消",(d,w)->respond.accept(PhoneService.result(false,"已取消","")))
                             .setPositiveButton("开始共享",(d,w)->{
                                 floating.toggle(true);
                                 boolean ok=CompanionPulseService.startShare(this,role,pkg);
-                                respond.accept(PhoneService.result(ok,ok?"已开始共享":"系统未允许共享服务启动",""));
+                                if(!ok){
+                                    respond.accept(PhoneService.result(false,"系统未允许共享服务启动",""));return;
+                                }
+                                try{
+                                    startActivity(target);
+                                    android.util.Log.d(SHARE_LOG,"share started; waiting for selected app");
+                                    respond.accept(PhoneService.result(true,"已开始共享",""));
+                                }catch(RuntimeException e){
+                                    CompanionPulseService.stopShare(this);
+                                    android.util.Log.w(SHARE_LOG,"target launch failed: "+e.getClass().getSimpleName());
+                                    respond.accept(PhoneService.result(false,"无法打开所选应用，已结束共享",""));
+                                }
                             }).setOnCancelListener(d->respond.accept(PhoneService.result(false,"已取消",""))).show();
                         return;
                     }
@@ -302,6 +320,9 @@ public final class MainActivity extends Activity {
                         respond.accept(floating.toggle(command.optBoolean("enabled")));return;
                     }
                     if("status".equals(action)){statusReply=reply;respond.accept(status());return;}
+                    if("runtime_exit_history".equals(action)){
+                        respond.accept(runtimeExitHistory());return;
+                    }
                     if("accessibility_diagnostics_report".equals(action)){
                         respond.accept(PhoneService.json("ok",true,"report",AccessibilityDiagnostics.report(this,true,statusReply!=null)));
                         return;
@@ -461,6 +482,28 @@ public final class MainActivity extends Activity {
         }
         callback.onReceiveValue(selected);
     }}
+    private JSONObject runtimeExitHistory(){
+        JSONArray records=new JSONArray();
+        if(Build.VERSION.SDK_INT>=30){
+            try{
+                android.app.ActivityManager manager=getSystemService(android.app.ActivityManager.class);
+                if(manager!=null){
+                    for(android.app.ApplicationExitInfo info:manager.getHistoricalProcessExitReasons(getPackageName(),0,32)){
+                        final String label;
+                        switch(info.getReason()){
+                            case android.app.ApplicationExitInfo.REASON_CRASH: label="Android 应用崩溃";break;
+                            case android.app.ApplicationExitInfo.REASON_CRASH_NATIVE: label="Android 原生崩溃";break;
+                            case android.app.ApplicationExitInfo.REASON_ANR: label="Android 应用未响应（ANR）";break;
+                            default: continue;
+                        }
+                        records.put(PhoneService.json("t",info.getTimestamp(),"m",label));
+                        if(records.length()>=12)break;
+                    }
+                }
+            }catch(RuntimeException ignored){return PhoneService.result(false,"系统退出记录不可用","");}
+        }
+        return PhoneService.json("ok",true,"records",records);
+    }
     @Override public void onBackPressed(){if(townLandscape){web.evaluateJavascript("if(!window.__closeNightMarket?.() && window.__closeTownGame)window.__closeTownGame();",null);leaveLandscapeGame();return;}if(web.canGoBack())web.goBack();else if(CompanionPulseService.perceptionEnabled())moveTaskToBack(true);else super.onBackPressed();}
     @Override protected void onDestroy(){
         com.companion.wander.WanderRolePort.unbindHost(web);

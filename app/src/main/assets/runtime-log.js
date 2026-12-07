@@ -10,7 +10,7 @@
 if (window.__xaLogInstalled || typeof DB === 'undefined') return;
 window.__xaLogInstalled = true;
 
-var XAL={list:null,last:{},timer:0,f:'all',fold:{},shown:0,stat:null,frames:0};
+var XAL={list:null,last:{},timer:0,f:'problems',fold:new Set(),shown:0,stat:null,frames:0,refreshQueued:false,native:[],view:[]};
 var XA_LOG_CAP=400,XA_LOG_KEEP=220,XA_LOG_SHOWN=140;
 
 /* v1221：報告頭與開機行的版本由首頁膠囊讀，不要再寫死。
@@ -57,12 +57,13 @@ function xaLogSink(t,k,m,d){
     var key=k+'\u0001'+m;
     if(k==='err'||k==='cerr'||k==='promise'||k==='iframe')st.err++;
     var last=XAL.last[key];
-    if(last&&t-last.t<4000){last.l=t;last.n=(last.n||1)+1;if(d&&!last.d)last.d=d;xaLogTick();return 0}
+    if(last&&t-last.t<4000){last.l=t;last.n=(last.n||1)+1;if(d&&!last.d)last.d=d;xaLogTick();xaLogQueueRefresh();return 0}
     var e={t:t,k:k,m:m,d:d,n:1};
     L.push(e);XAL.last[key]=e;
     if(L.length>XA_LOG_CAP)L.splice(0,L.length-XA_LOG_CAP);
     if(Object.keys(XAL.last).length>600)XAL.last={};
     xaLogTick();
+    xaLogQueueRefresh();
     return 1;
   }catch(_){return 0}
 }
@@ -143,19 +144,20 @@ function xaLogStat(){
       +'累計 AI 呼叫 '+st.api+' 次成功、'+st.apiErr+' 次失敗；辦事完成 '+st.xa+' 單、卡住 '+st.xaFail+' 單。';
   }catch(e){}
 }
-var XA_LOG_KINDS={err:'腳本報錯',cerr:'console.error',promise:'Promise',iframe:'組件內',res:'資源載入',api:'接口',store:'存檔',xa:'辦事',warn:'提醒',boot:'開機',info:'記錄'};
+var XA_LOG_KINDS={err:'腳本報錯',cerr:'console.error',promise:'Promise',iframe:'組件內',res:'資源載入',api:'接口',store:'存檔',xa:'辦事',warn:'提醒',boot:'開機',info:'記錄',native:'Android'};
 function xaLogKind(k){return XA_LOG_KINDS[k]||k}
 function xaLogGroup(k){
-  if(k==='err'||k==='cerr'||k==='promise'||k==='iframe')return 'err';
+  if(k==='err'||k==='cerr'||k==='promise'||k==='iframe'||k==='native')return 'err';
   if(k==='api'||k==='res')return 'net';
   if(k==='xa')return 'xa';
   return 'other';
 }
-var XA_LOG_FILTERS=[['all','全部'],['err','報錯'],['net','網路'],['xa','辦事'],['other','其它']];
+var XA_LOG_FILTERS=[['problems','報錯'],['native','Android'],['net','網路'],['xa','辦事'],['all','全部']];
 function xaLogMatch(e){
   var f=XAL.f||'all';
   if(f==='all')return 1;
-  if(f==='err')return e.k==='err'||e.k==='cerr'||e.k==='promise'||e.k==='iframe';
+  if(f==='problems')return xaLogGroup(e.k)!=='other'||e.k==='store';
+  if(f==='native')return e.k==='native';
   if(f==='net')return e.k==='api'||e.k==='res';
   if(f==='xa')return e.k==='xa';
   return !(e.k==='err'||e.k==='cerr'||e.k==='promise'||e.k==='iframe'||e.k==='api'||e.k==='res'||e.k==='xa');
@@ -163,52 +165,56 @@ function xaLogMatch(e){
 function xaLogTime(t){
   try{
     var d=new Date(t),p=function(n){return (n<10?'0':'')+n};
-    return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+    return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
   }catch(e){return '--:--'}
 }
 function xaLogRows(){
   var out=[];
   try{
-    var L=xaLogLoad();
-    for(var i=L.length-1;i>=0;i--){if(xaLogMatch(L[i])){out.push(i);if(out.length>=XA_LOG_SHOWN)break}}
+    out=xaLogLoad().concat(XAL.native).filter(xaLogMatch)
+      .sort(function(a,b){return (b.l||b.t)-(a.l||a.t)})
+      .slice(0,XA_LOG_SHOWN);
   }catch(e){}
   return out;
 }
 function xaLogBody(){
-  var idxs=xaLogRows(),h='';
-  XAL.shown=idxs.length;
-  if(!idxs.length){
-    return '<div class="xal-empty">'+(xaLogLoad().length?'這個篩選底下沒有東西，換一個看看。':'還沒有記錄。正常用一陣子再回來看，有出錯才會出現東西。')+'</div>';
+  var items=XAL.view=xaLogRows(),h='';
+  XAL.shown=items.length;
+  if(!items.length){
+    return '<div class="xal-empty">這一類目前沒有報錯記錄。</div>';
   }
-  for(var i=0;i<idxs.length;i++){
-    var e=XAL.list[idxs[i]];
+  for(var i=0;i<items.length;i++){
+    var e=items[i];
     if(!e)continue;
     var g=xaLogGroup(e.k);
     var det=String(e.d||'');
-    var open=XAL.fold[idxs[i]];
-    h+='<div class="xal-row xal-'+g+(e.n>1?' xal-multi':'')+'" id="xalr'+idxs[i]+'">'
+    var open=XAL.fold.has(e);
+    h+='<div class="xal-row xal-'+g+(e.n>1?' xal-multi':'')+'" id="xalr'+i+'">'
       +'<div class="xal-hd">'
       +'<span class="xal-badge xal-b-'+g+'">'+esc(xaLogKind(e.k))+'</span>'
       +'<span class="xal-time">'+xaLogTime(e.t)+'</span>'
       +(e.n>1?('<span class="xal-n">×'+(e.n>99?'99+':e.n)+(e.l?(' 最近 '+xaLogTime(e.l)):'')+'</span>'):'')
       +'</div>'
-      +'<div class="xal-msg" onclick="xaLogFold('+idxs[i]+')">'+esc(e.m)+(det?'<span class="xal-more">'+(open?'收起':'展開')+'</span>':'')+'</div>'
-      +(det?('<div class="xal-det'+(open?' on':'')+'" id="xald'+idxs[i]+'">'+esc(det)+'</div>'):'')
+      +'<div class="xal-msg" onclick="xaLogFold('+i+')">'+esc(e.m)+(det?'<span class="xal-more">'+(open?'收起':'展開')+'</span>':'')+'</div>'
+      +(det?('<div class="xal-det'+(open?' on':'')+'" id="xald'+i+'">'+esc(det)+'</div>'):'')
       +'</div>';
   }
   return h;
 }
 function xaLogFold(i){
   try{
-    XAL.fold[i]=!XAL.fold[i];
+    var item=XAL.view[i];if(!item)return;
+    var open=!XAL.fold.has(item);
+    if(open)XAL.fold.add(item);else XAL.fold.delete(item);
     var d=document.getElementById('xald'+i),r=document.getElementById('xalr'+i);
-    if(d)d.classList.toggle('on',!!XAL.fold[i]);
-    if(r){var mo=r.querySelector('.xal-more');if(mo)mo.textContent=XAL.fold[i]?'收起':'展開'}
+    if(d)d.classList.toggle('on',open);
+    if(r){var mo=r.querySelector('.xal-more');if(mo)mo.textContent=open?'收起':'展開'}
   }catch(e){}
 }
 function xaLogSetFilter(f){XAL.f=f;xaLogRerender()}
 function xaLogRerender(){
   try{
+    if(!xaLogPageOpen())return;
     var b=document.getElementById('xalBody');if(b)b.innerHTML=xaLogBody();
     var c=document.getElementById('xalChips');
     if(c)c.innerHTML=XA_LOG_FILTERS.map(function(x){return '<button class="xal-chip'+(XAL.f===x[0]?' on':'')+'" onclick="xaLogSetFilter(\''+x[0]+'\')">'+x[1]+'</button>'}).join('');
@@ -216,31 +222,30 @@ function xaLogRerender(){
     if(s){var st=xaLogStatLoad();s.innerHTML='共 '+xaLogLoad().length+' 條（這頁顯示 '+XAL.shown+' 條）· 腳本報錯累計 '+st.err+' 次 · AI 呼叫 '+st.api+' 成／'+st.apiErr+' 敗 · 辦事 '+st.xa+' 成／'+st.xaFail+' 卡'}
   }catch(e){}
 }
-function xaLogOpen(){
+function xaLogPageOpen(){
+  return !!document.getElementById('xaErrorPage')?.classList?.contains('on');
+}
+function xaLogQueueRefresh(){
+  if(XAL.refreshQueued||!xaLogPageOpen())return;
+  XAL.refreshQueued=true;
+  requestAnimationFrame(function(){XAL.refreshQueued=false;xaLogRerender()});
+}
+async function xaLogRefresh(){
+  xaLogRerender();
+  if(!xaLogPageOpen()||typeof window.xaPerceptionRpc!=='function'||XAL.nativePending)return;
+  XAL.nativePending=true;
   try{
-    XAL.fold={};XAL.armClear=0;
-    xaLogLoad();
-    var st=xaLogStatLoad();
-    var h='<h3>運行日誌</h3>'
-      +'<div style="font-size:11px;color:var(--ink-soft);line-height:1.6;margin-bottom:8px">'
-      +'這一台自己記的：腳本報錯、接口叫不通、圖片音檔載入失敗、辦事卡住、存檔存不進去都會寫進來。清單留在這台裝置裡（記最後 '+XA_LOG_KEEP+' 條），重開網頁還在。'
-      +'<br>本次開機已記 '+st.boots+' 次開機。點任何一條可以看詳細，右下角可以複製整份報告或匯出檔。'
-      +'</div>'
-      +'<div class="xal-chips" id="xalChips"></div>'
-      +'<div class="xal-sum" id="xalSum"></div>'
-      +'<div id="xalBody" class="xal-list"></div>'
-      +'<div class="row" style="gap:8px;margin-top:12px">'
-      +'<button class="btn full ghost" onclick="xaLogCopy()">複製報告</button>'
-      +'<button class="btn full ghost" onclick="xaLogExport()">匯出 .txt</button>'
-      +'</div>'
-      +'<div class="row" style="gap:8px;margin-top:8px">'
-      +'<button class="btn full ghost" id="xalClr" onclick="xaLogClear()">清空</button>'
-      +'<button class="btn full" onclick="closeModal()">關閉</button>'
-      +'</div>';
-    modal(h);
+    var result=await window.xaPerceptionRpc('runtime_exit_history',{});
+    if(!result?.ok||!Array.isArray(result.records))return;
+    XAL.native=result.records.slice(0,12).filter(function(e){return Number.isFinite(e?.t)&&typeof e.m==='string'})
+      .map(function(e){return {k:'native',t:e.t,m:e.m.slice(0,100),d:''}});
     xaLogRerender();
-    xaLogFlush();
-  }catch(e){try{toast('日誌打不開：'+((e&&e.message)||''))}catch(_){}}
+  }catch(_){}
+  finally{XAL.nativePending=false;}
+}
+function xaLogOpen(){
+  XAL.f='problems';XAL.fold.clear();XAL.armClear=0;
+  go('xaErrorPage');return xaLogRefresh();
 }
 function xaLogText(){
   var L=[],push=function(s){L.push(s)};
@@ -313,6 +318,7 @@ function xaLogClear(){
     if(!XAL.armClear){XAL.armClear=1;if(b)b.textContent='再按一次確定清空';toast('再按一次才會真的清空');return}
     XAL.armClear=0;
     XAL.list=[];XAL.last={};XAL.fold={};
+    XAL.fold.clear();
     try{DB.set('xaLog',[])}catch(e){}
     xaLog('info','日誌已被機主清空','');
     xaLogFlush();xaLogRerender();xaLogStat();
@@ -352,6 +358,7 @@ function xaLogCss(){
       '.xal-chip.on{background:#2a251f;color:#f6f1e8;border-color:#2a251f}',
       '.xal-sum{font-size:11px;color:var(--ink-soft);line-height:1.6;margin:8px 0 4px}',
       '.xal-list{display:flex;flex-direction:column}',
+      '.xal-options{margin:16px 0;font-size:12px;color:var(--ink-soft)}',
       '.xal-row{border-bottom:1px solid var(--line);padding:8px 0}',
       '.xal-hd{display:flex;align-items:center;gap:6px;margin-bottom:3px}',
       '.xal-badge{font-size:10px;padding:1.5px 7px;border-radius:999px;color:#fff;background:#8a8a8a;flex:none}',
@@ -401,7 +408,7 @@ DB.set = function (key) {
 
 Object.assign(window, {
   xaLog, xaLogApiOK, xaLogApiErr, xaLogXa, xaLogStat, xaLogOpen,
-  xaFullLogText, xaLogCopy, xaLogExport, xaLogClear, xaLogFold,
+  xaFullLogText, xaLogCopy, xaLogExport, xaLogClear, xaLogFold, xaLogRefresh,
   xaLogSetFilter, v1217PeekRows
 });
 xaLogCss();

@@ -4,6 +4,9 @@ package com.xiaoai.phone;
 final class CompanionPulseClock {
     static final long MINUTE = 60_000L;
     static final long PULSE = 5 * MINUTE;
+    static boolean shareDue(long now,long next,boolean webReady,boolean targetForeground){
+        return webReady&&targetForeground&&now>=next;
+    }
     private static final long AWAKE_WINDOW = 15 * MINUTE;
     private static final long FAST_WINDOW = 30 * MINUTE;
 

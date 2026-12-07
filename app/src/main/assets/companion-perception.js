@@ -53,7 +53,11 @@ async function adjust(c,revision,choice){
 }
 let lastNativeDelivery=0;
 async function pulse(event){
- if(!await sync())return;
+ const screen=event.source==='screen';
+ if(!await sync()){
+  if(screen)console.warn('[XaScreenShare] WebView status unavailable');
+  return;
+ }
  const delivery=Number(event.delivery||0);
  if(delivery>0){
   // A native retry may arrive after the first invocation has already begun.
@@ -64,18 +68,25 @@ async function pulse(event){
   lastNativeDelivery=delivery;
  }
  const c=role(event.role),cfg=activeApi();
- if(!c||c.blocked||!cfg||c._replying||c._q>0||typeof callPhase!=='undefined'&&callPhase==='connected')return;
+ if(!c||c.blocked||!cfg||c._replying||c._q>0||typeof callPhase!=='undefined'&&callPhase==='connected'){
+  if(screen)console.debug('[XaScreenShare] frame skipped:',!cfg?'no model configured':!c||c.blocked?'role unavailable':'role busy');
+  return;
+ }
  /* v1222：這段時間是這個角色自己設定的睡眠時段，後台感知不替他半夜發消息；
     但如果他先前答應過「到點叫妳」，約定照樣要守，不能睡過去就當沒這回事 */
  if(typeof charSleeping==='function'&&charSleeping(c)){
   const dueNow=Array.isArray(c.perceptionReminders)&&c.perceptionReminders.some(r=>Number.isFinite(r?.at)&&r.at<=Date.now());
-  if(!dueNow)return;
+  if(!dueNow){if(screen)console.debug('[XaScreenShare] frame skipped: role asleep');return;}
  }
  const revision=event.revision??state?.revision;
  const regular=(event.source!=='screen'||event.perceptionDue)&&enabledFor(c,revision);
  const image=event.source==='screen'&&shareMatches(c,event)&&typeof event.image==='string'&&event.image.length<=800100&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(event.image)?event.image:'';
+ if(screen&&!image)console.debug('[XaScreenShare] no eligible JPEG: missing frame or old session');
  if(!regular&&!image)return;
- if(busy.has(c.id)&&!busy.get(c.id).signal.aborted)return;
+ if(busy.has(c.id)&&!busy.get(c.id).signal.aborted){
+  if(image)console.debug('[XaScreenShare] frame skipped: perception already running');
+  return;
+ }
  const ctrl=new AbortController();
  busy.set(c.id,ctrl);
  const userMessage=lastUser(c);
@@ -92,6 +103,7 @@ async function pulse(event){
    +(regular?'\n【后续安排】keep 沿用当前节律；normal 再清醒至少一个五分钟；fast 在确实需要紧密跟进时每分钟感知；sleep 休息，可在 schedule.wakeMinutes 填自选的醒来间隔。没有特别需要可以保持当前安排。':'');
   const observation='【现场】'+facts;
   const content=image?[{type:'text',text:observation},{type:'image_url',image_url:{url:image}}]:observation;
+  if(image)console.debug('[XaScreenShare] forwarding JPEG to vision API, chars='+image.length);
   const raw=await sendChatRaw(cfg,[{role:'system',content:buildSys(c,{perception:true})+instructions+(typeof replyRangePrompt==='function'?replyRangePrompt(c):'')},
    ...hist,{role:'user',content}],{auxiliary:true,noDigest:true,maxTokens:700,signal:ctrl.signal});
   if(!await sync()||!stillCurrent())return;
@@ -116,7 +128,12 @@ async function pulse(event){
    if(document.hidden)try{g.xaNotifyPost?.(c.remark||c.name,message,'chat');}catch(_){}
   }
   if(message&&typeof maybeSummarize==='function')try{maybeSummarize(c);}catch(_){}
-  if(image)visionFeedback='视觉感知已完成';
+  if(image){
+   visionFeedback='视觉感知已完成';
+   const entry=document.getElementById('xaShareEntry');
+   if(entry)entry.title=visionFeedback;
+   console.debug('[XaScreenShare] vision response processed');
+  }
   if(ids.size)await armReminders(c,revision);
   const mode=parsed.schedule?.mode;
   if(regular&&stillCurrent())await adjust(c,revision,{
@@ -124,9 +141,15 @@ async function pulse(event){
    wakeMinutes:mode==='sleep'?wakeMinutes(parsed.schedule.wakeMinutes):undefined
   });
  }catch(e){if(!ctrl.signal.aborted){
-  if(image){visionFeedback='视觉感知失败，请检查模型是否支持图片输入';const entry=document.getElementById('xaShareEntry');if(entry)entry.title=visionFeedback;}
+  if(image){
+   visionFeedback='视觉感知失败，请检查模型是否支持图片输入';
+   const entry=document.getElementById('xaShareEntry');
+   if(entry)entry.title=visionFeedback;
+   const status=/^API (\d{3})\b/.exec(String(e?.message||''))?.[1];
+   console.warn('[XaScreenShare] vision response failed:',status?'HTTP '+status:e instanceof SyntaxError?'invalid response JSON':'request failed');
+  }
   console.warn('Companion perception failed',e?.name||'Error');
-  try{if(typeof xaLog==='function')xaLog('err','后台感知失败：'+String(e?.message||e?.name||'Error').slice(0,200));}catch(_){}
+  try{if(typeof xaLog==='function')xaLog('err',image?visionFeedback:'后台感知失败：'+String(e?.message||e?.name||'Error').slice(0,200));}catch(_){}
  }}
  finally{
   clearTimeout(timer);
@@ -190,7 +213,7 @@ async function share(){
  if(!list.ok)return toast(list.why||'无法读取应用');
  const opts=(list.apps||[]).filter(a=>a.lockable).map(a=>'<option value="'+esc(a.pkg)+'">'+esc(a.label)+'</option>').join('');
  if(!opts)return toast('未找到可共享应用');
- modal('<h3>共享屏幕</h3><p>选择要和角色共享的应用。每5分钟截取一张真实应用画面，发送给已配置的视觉模型；离开该应用自动暂停，通知栏随时停止。</p><select id="xaSharePkg" style="width:100%">'+opts+'</select><button id="xaShareStart" class="btn full">开始共享</button>');
+ modal('<h3>共享屏幕</h3><p>确认后打开所选应用。画面以截图形式发给角色的视觉模型，不是实时直播。离开该应用自动暂停，通知栏随时停止。</p><select id="xaSharePkg" style="width:100%">'+opts+'</select><button id="xaShareStart" class="btn full">开始共享</button>');
  document.getElementById('xaShareStart').onclick=async()=>{
   const pkg=document.getElementById('xaSharePkg').value;
   closeModal();

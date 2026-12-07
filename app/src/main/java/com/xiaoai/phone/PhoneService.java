@@ -189,6 +189,13 @@ public final class PhoneService extends AccessibilityService {
     // Sharing has its own read-only path; it cannot grant any task or gesture access.
     private long shareWindowEpoch=0;
     private boolean sharingCapture=false;
+    boolean isSharedTargetForeground(String pkg){
+        if(instance!=this||locked()||blockedPackage(pkg))return false;
+        android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+        if(power==null||!power.isInteractive())return false;
+        AccessibilityNodeInfo root=getRootInActiveWindow();
+        return root!=null&&pkg.contentEquals(root.getPackageName()==null?"":root.getPackageName());
+    }
     private static final class SharedFrame {
         final int window; final Rect bounds; final List<Rect> masks; final long epoch;
         SharedFrame(int window,Rect bounds,List<Rect> masks,long epoch){this.window=window;this.bounds=bounds;this.masks=masks;this.epoch=epoch;}
@@ -227,6 +234,7 @@ public final class PhoneService extends AccessibilityService {
         final SharedFrame before=sharedFrame(pkg);
         if(before==null){cb.accept(result(false,"已暂停：未处于所选应用或当前页面受保护",""));return;}
         sharingCapture=true;
+        android.util.Log.d("XaScreenShare","capture requested: "+(android.os.Build.VERSION.SDK_INT>=34?"window":"cropped display"));
         try{
             TakeScreenshotCallback callback=new TakeScreenshotCallback(){
                 @Override public void onSuccess(ScreenshotResult shot){
@@ -252,8 +260,12 @@ public final class PhoneService extends AccessibilityService {
                         java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
                         if(!scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG,75,out)||out.size()>600000)throw new IllegalStateException("截图编码失败");
                         if(!before.matches(sharedFrame(pkg))){cb.accept(result(false,"窗口发生变化，已丢弃截图",""));return;}
+                        android.util.Log.d("XaScreenShare","capture encoded: "+scaled.getWidth()+"x"+scaled.getHeight()+", JPEG bytes="+out.size());
                         cb.accept(json("ok",true,"why","已获取真实应用画面","image","data:image/jpeg;base64,"+android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP)));
-                    }catch(RuntimeException e){cb.accept(result(false,"截图不可用",""));}
+                    }catch(RuntimeException e){
+                        android.util.Log.w("XaScreenShare","capture processing failed: "+e.getClass().getSimpleName());
+                        cb.accept(result(false,"截图不可用",""));
+                    }
                     finally{
                         if(scaled!=null&&scaled!=cropped)scaled.recycle();
                         if(cropped!=null&&cropped!=software)cropped.recycle();
@@ -261,11 +273,21 @@ public final class PhoneService extends AccessibilityService {
                         shot.getHardwareBuffer().close();sharingCapture=false;
                     }
                 }
-                @Override public void onFailure(int errorCode){sharingCapture=false;cb.accept(result(false,"系统未提供截图（"+errorCode+"）",""));}
+                @Override public void onFailure(int errorCode){
+                    sharingCapture=false;
+                    android.util.Log.w("XaScreenShare","Android capture error="+errorCode);
+                    String why=android.os.Build.VERSION.SDK_INT>=34&&errorCode==ERROR_TAKE_SCREENSHOT_SECURE_WINDOW
+                        ?"该页面受系统保护，不允许截图":"系统未提供截图（"+errorCode+"）";
+                    cb.accept(result(false,why,""));
+                }
             };
             if(android.os.Build.VERSION.SDK_INT>=34)takeScreenshotOfWindow(before.window,getMainExecutor(),callback);
             else takeScreenshot(android.view.Display.DEFAULT_DISPLAY,getMainExecutor(),callback);
-        }catch(RuntimeException e){sharingCapture=false;cb.accept(result(false,"系统截图不可用",""));}
+        }catch(RuntimeException e){
+            sharingCapture=false;
+            android.util.Log.w("XaScreenShare","capture request failed: "+e.getClass().getSimpleName());
+            cb.accept(result(false,"系统截图不可用",""));
+        }
     }
     private String observe(AccessibilityNodeInfo r){StringBuilder b=new StringBuilder();dump(r,b,0,new int[]{0});observedAt=SystemClock.elapsedRealtime();until=observedAt+180000;return "前台应用："+allowed+"；屏幕："+screenMetrics().widthPixels+"×"+screenMetrics().heightPixels+"；"+(b.length()==0?"没有可读控件；不要猜坐标":b.substring(0,Math.min(3500,b.length())));}
     private void finish(long g,Consumer<JSONObject> cb,boolean accepted,String why){

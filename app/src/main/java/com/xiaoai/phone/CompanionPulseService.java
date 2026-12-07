@@ -170,7 +170,9 @@ public final class CompanionPulseService extends Service {
         long t=now();
         if(!pkg.isEmpty()&&(PhoneService.instance==null||!android.provider.Settings.canDrawOverlays(this)||!Notifier.granted(this))){stopShare(this);}
         boolean ready=listener.ready();
-        boolean shareDue=ready&&!pkg.isEmpty()&&t>=nextShare;
+        PhoneService phone=PhoneService.instance;
+        boolean shareDue=CompanionPulseClock.shareDue(t,nextShare,ready,
+            ready&&!pkg.isEmpty()&&t>=nextShare&&phone!=null&&phone.isSharedTargetForeground(pkg));
         boolean wasAwake=clock.awake(), wasFast=clock.fast();
         boolean newDue=ready&&enabled&&clock.poll(t,System.currentTimeMillis());
         if(pendingRevision!=revision){pendingPulse=0;pendingRevision=revision;}
