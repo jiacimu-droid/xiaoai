@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {createWanderDrafts} from './game-conversations.mjs';
+import {createWanderDrafts,wanderConversationText} from './game-conversations.mjs';
 import assert from 'node:assert/strict';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from './role-bridge.mjs';
 test('only actual stage destinations are offered and old model outputs are ignored',()=>{
@@ -43,4 +43,18 @@ test('closing an in-flight turn does not restore the submitted text, but preserv
  assert.equal(d.take(key),'接下来想说');
  d.park(key,'将被清掉');d.park(key,'  ');
  assert.equal(d.take(key),'');
+});
+
+
+test('resident transcripts keep real exchanges and distinguish pending messages from scripted scene context',()=>{
+ const seed=[{reply:'街坊介绍'},{ask:'剧本选项',reply:'剧本台词'}];
+ const turn={speaker:'resident',name:'小花',openingLines:[{role:'user',text:'剧本选项'}],seed,lines:[]};
+ assert.equal(wanderConversationText(turn),'剧本台词');
+ const pending={...turn,sending:'晚上好'};
+ assert.equal(wanderConversationText(pending),'你（发送中）：晚上好');
+ const landed={...turn,lines:[{role:'user',text:'晚上好'},{role:'assistant',text:'晚上好呀'}]};
+ assert.equal(wanderConversationText(landed),'你：晚上好\n小花：晚上好呀');
+ assert.equal(wanderConversationText({...landed,lines:Array.from({length:10},(_,i)=>({role:'user',text:String(i)}))})
+  .split('\n').length,8);
+ assert.equal(wanderConversationText({...landed,speaker:'companion',sending:'走吧'}),'你：剧本选项\n你：晚上好\n小花：晚上好呀\n你：走吧');
 });

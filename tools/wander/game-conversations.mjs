@@ -5,6 +5,16 @@ const lastLines=8;
 const messageLimit=300;
 const text=(s,max)=>typeof s==='string'?s.trim().slice(0,max):'';
 
+// Only actual typed exchanges belong in a street conversation's transcript.
+ // Prior scripted choices are model context, not chat messages the player typed.
+export function wanderConversationText({speaker,name,openingLines,lines,sending,seed}){
+ const companion=speaker==='companion';
+ const pending=sending?[{role:'user',text:sending,pending:true}]:[];
+ const visible=[...(companion?openingLines:[]),...lines,...pending].slice(-lastLines);
+ if(!visible.length)return seed.at(-1)?.reply??'';
+ return visible.map(line=>(line.role==='user'?(line.pending&&!companion?'你（发送中）':'你'):name)+'：'+line.text).join('\n');
+}
+
 // Drafts stay in this game session, not transcript history or persistent storage.
 export function createWanderDrafts(){
  const drafts=new Map();
@@ -37,7 +47,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  #wanderModelPicker::backdrop{background:#131a25aa}
  #wanderModelPicker h2{margin:0 0 8px;font-size:20px}
  #wanderModelPicker :is(button,select){color:#332c22;background:#fff5e6;border:1px solid #aa9778;border-radius:8px}
- #wanderGameChat[data-companion-chat] #gameChatLines{white-space:pre-wrap;max-height:min(28dvh,9rem);overflow:auto;overflow-wrap:anywhere}
+ #wanderGameChat #gameChatLines{white-space:pre-wrap;max-height:min(28dvh,9rem);overflow:auto;overflow-wrap:anywhere}
  #wanderModelPicker p{line-height:1.45}
  #wanderModelPicker select{max-width:100%;width:100%;margin-bottom:8px;padding:6px}
  `);
@@ -149,13 +159,9 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   }catch{return [];}
  }
  function render(turn){
-  const last=turn.lines.filter(item=>item.role==='assistant').at(-1);
-  const companion=turn.speaker==='companion';
-  const lines=[...turn.openingLines,...turn.lines,...(turn.sending?[{role:'user',text:turn.sending}]:[])].slice(-lastLines);
-  const words=companion?lines.map(line=>(line.role==='user'?'你':turn.name)+'：'+line.text).join('\n'):
-   last?.text??turn.seed.at(-1)?.reply??'';
+  const words=wanderConversationText(turn);
   if(transcript.textContent!==words){
-   transcript.textContent=words;transcript.scrollTop=companion?transcript.scrollHeight:0;
+   transcript.textContent=words;transcript.scrollTop=transcript.scrollHeight;
   }
   transcript.hidden=!words;
   refreshLocalAction(turn);

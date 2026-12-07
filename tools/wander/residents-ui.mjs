@@ -112,6 +112,11 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   progress.textContent=record.ending?'试拍方案已收进纪念册。':
    next?nightMapNotes(record).length+' / 3 项确认 · 下一位 '+next.name:'初见话题 '+opening.length+' / 5';
   const scroll=actions.scrollTop;actions.replaceChildren();
+  if(online){
+   const chat=button('和'+person.name+'自由聊天',actions);
+   chat.dataset.residentChat=person.id;
+   chat.onclick=()=>{if(dialog.open&&active?.id===person.id)message();};
+  }
   for(const choice of talk.choices){
    const b=button(choice.ask,actions);
    if(choice.id!=='everyday')b.dataset.story='';
