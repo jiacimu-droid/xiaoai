@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createWanderWorld} from './world-core.mjs';
 import {riverLayout} from './river-walk.mjs';
 import {riverBenchLayout} from './river-bench.mjs';
-import {RIVER_JOG,riverJogLayout,atJogPad,readJog,saveJog,RIVER_JOG_KEY} from './river-jog.mjs';
+import {RIVER_JOG,riverJogLayout,atJogPad,readJog,saveJog,RIVER_JOG_KEY,mountRiverJog} from './river-jog.mjs';
 
 const p=(id,x,z)=>({id,x,y:.05,z});
 const base={nodes:[p('tea_street',-45.98,6.87),p('side',-48,6.87)],edges:[['tea_street','side']],
@@ -51,4 +51,38 @@ test('no completed record before both finishes, after an unobserved finish, or a
  assert.equal(readJog(storage.getItem(RIVER_JOG_KEY)).rounds,0);
  assert.equal(saveJog(storage,{drawn:true,seconds:w.jogStatus().seconds},w.snapshot(),true).rounds,1);
  assert.equal(readJog(storage.getItem(RIVER_JOG_KEY)).rounds,1);
+});
+
+test('nearby discovery and the activities modal both lead to a real run, without moving behind a dialog',()=>{
+ const layout={...checked,spawn:{player:'river_path_1',companion:'river_path_2'}};
+ const w=createWanderWorld(layout),store=new Map(),nodes=new Map(),notices=[];
+ const el=()=>({append(button){nodes.set(button.id,button);},prepend(n){nodes.set('memoir',n);}});
+ const doc={hidden:false,body:{dataset:{}},createElement:el,querySelector:()=>el()};
+ let starts=0,receipt=null,visibility=true,canPlan=true,chapter=4;
+ const lanes=()=>w.jogStatus();
+ w.command('companion',{type:'wait'});
+ const landed=()=>w.snapshot();
+ const refresh=()=>ui.refresh({view:landed(),status:{jogRigReady:true},chapter,visible:visibility,canPlan});
+ const walk=(role,node)=>w.command(role,{type:'move',node,requireClear:true});
+ const advance=(n=250)=>{for(let i=0;i<n;i++)w.tick(1/30);};
+ const ui=mountRiverJog(doc,{runtime:{snapshot:landed,riverJogState:()=>({active:lanes().kind==='walking',receipt}),
+  beginRiverJog(){starts++;return w.beginPairJog(lane);},stopRiverJog:()=>w.stopPairJog(),
+  clearRiverJogReceipt(){receipt=null;}},walk,notice:s=>notices.push(s),closeRoutes(){},beforeRun(){},
+  storage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}});
+ const action=nodes.get('riverJogAction'),route=nodes.get('riverJogRoute');
+ chapter=3;refresh();assert(action.hidden&&route.hidden);
+ chapter=4;visibility=false;canPlan=false;refresh();assert(action.hidden&&route.hidden);
+ canPlan=true;refresh();
+ assert.equal(route.hidden,false);assert.equal(action.hidden,true);
+ route.onclick();assert.equal(landed().player.node,'river_path_1');assert.equal(landed().player.target,null);
+ visibility=true;refresh();assert.equal(action.textContent,'河畔并肩跑');assert.equal(action.hidden,false);
+ assert.equal(ui.goal(),null);assert.equal(starts,0);
+ action.onclick();advance();refresh();assert(atJogPad(landed().player,'player','start'));
+ action.onclick();advance();refresh();assert(atJogPad(landed().companion,'companion','start'));
+ action.onclick();assert.equal(starts,1);assert.equal(lanes().kind,'walking');assert.equal(store.size,0);
+ advance();assert.equal(lanes().kind,'arrived');
+ receipt={drawn:true,seconds:lanes().seconds};refresh();refresh();
+ assert.equal(readJog(store.get(RIVER_JOG_KEY)).rounds,1);
+ assert.match(nodes.get('memoir').textContent,/两个人跑完 1 次/);
+ assert.equal(notices.filter(s=>s.includes('已记进纪念册')).length,1);
 });

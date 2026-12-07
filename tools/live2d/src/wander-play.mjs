@@ -2349,8 +2349,9 @@ if(config)try{
   if(tofuUI?.goal())goalText=tofuUI.goal();
   const ordinaryStreet=!sitting&&!arcadeOn&&!status.vendingFocus&&!book.open&&!document.hidden;
   riverBenchUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!document.querySelector('dialog[open]')});
-  riverJogUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!southUI?.isOpen()&&
-   !document.querySelector('dialog[open]')&&!conversations?.isOpen&&!$('#chrome').classList.contains('clean')});
+  const jogCanPlan=ordinaryStreet&&!southUI?.isOpen()&&!conversations?.isOpen&&!$('#chrome').classList.contains('clean');
+  riverJogUI?.refresh({view:snap,status,chapter:part?.index,canPlan:jogCanPlan,
+   visible:jogCanPlan&&!document.querySelector('dialog[open]')});
   if(status.teaSeat.site==='river')goalText=
    status.teaSeat.kind==='seated'?'在河畔歇一会儿。想继续走时，随时可以起身。':
    status.teaSeat.kind==='lowering'?'两个人正在各自坐下。':'先起身，再继续走。';

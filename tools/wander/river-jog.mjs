@@ -85,7 +85,8 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
   log.textContent=saved.rounds?'河畔并肩跑 · 两个人跑完 '+saved.rounds+' 次。':'';
  };
  paint();
- const allowed=()=>!!frame?.visible&&frame.chapter===4&&!frame.status.recovering&&!doc.hidden;
+ const ready=()=>frame?.chapter===4&&frame.status.jogRigReady&&!frame.status.recovering&&!doc.hidden;
+ const allowed=()=>ready()&&!!frame.visible;
  const near=p=>!!p&&Math.abs(p.y-.05)<.25&&dist(p,track('player').start)<3.05;
  const go=(role)=>{
   if(!walk(role,track(role).start.id)){notice('起跑线旁现在过不去，挪一步再试。');return false;}
@@ -104,8 +105,10 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
  };
  return {refresh(f){
   frame=f;goal=marker=null;
-  const s=runtime.riverJogState(),enabled=allowed()&&f.status.jogRigReady;
-  route.hidden=!enabled;route.disabled=s.active||!still(f.view.player);
+  const s=runtime.riverJogState(),enabled=allowed();
+  // The activity sheet is itself a dialog. Keep the outing listed while it
+  // is open, but do not let the underlying scene button run behind it.
+  route.hidden=!ready()||!(f.canPlan??f.visible);route.disabled=s.active||!still(f.view.player);
   activity.hidden=true;activity.disabled=false;
   doc.body.dataset.riverJog=s.active?'running':saved.rounds?'recorded':'idle';
   if(!enabled){
@@ -122,8 +125,14 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
   if(s.active){activity.hidden=false;activity.textContent='停下跑步';goal='两个人沿不同的线一起跑，想停随时停。';return;}
   if(wasRunning){wasRunning=false;focus=false;}
   if(!near(f.view.player)){if(focus&&still(f.view.player))focus=false;return;}
-  if(!focus)return;
-  const {player,companion}=f.view,you=atJogPad(player,'player','start'),mate=atJogPad(companion,'companion','start');
+  const {player,companion}=f.view;
+  if(!focus){
+   // A player who found the start on foot can join in directly. Do not
+   // replace their active task/waypoint until they take the invitation.
+   if(still(player)){activity.hidden=false;activity.textContent='河畔并肩跑';}
+   return;
+  }
+  const you=atJogPad(player,'player','start'),mate=atJogPad(companion,'companion','start');
   activity.hidden=false;activity.disabled=!still(player)||you&&!still(companion);
   activity.textContent=!you?'走到自己那条线':!mate?'手动让同伴去另一条线':'开始并肩跑';
   goal=!you?'先到河畔的浅绿起跑线。':!mate?'同伴要在另一条线站好，两个人才一起跑。':'两个人都在起跑线上了。';
