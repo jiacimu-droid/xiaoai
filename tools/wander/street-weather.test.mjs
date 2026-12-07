@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {createStreetWeather,readWeather,weatherLabel,nextWeather,weatherCover,easeWeather} from './street-weather.mjs';
+import {createStreetWeather,readWeather,weatherLabel,nextWeather,weatherCover,easeWeather,streetWeatherFact} from './street-weather.mjs';
 
 const p={x:0,y:0,z:0};
 test('optional drizzle stays lightweight, falls in world space and clears on suspend',()=>{
@@ -46,4 +46,13 @@ test('cloudy is a persistent, separate state between clear and drizzle',()=>{
  assert(weatherCover('dry')<weatherCover('cloudy')&&weatherCover('cloudy')<weatherCover('drizzle'));
  assert(easeWeather(0,weatherCover('cloudy'),5)<.06,'a stall does not skip the transition');
  assert.equal(easeWeather(.001,0,.05),0);
+});
+
+test('conversation weather stays local to the game and only claims shelter at the role position',()=>{
+ assert.equal(streetWeatherFact('invalid',true),'');
+ assert.equal(streetWeatherFact('dry',true),'游戏里的街区天气是晴朗。');
+ assert.equal(streetWeatherFact('cloudy',false),'游戏里的街区天气是阴天。');
+ assert.equal(streetWeatherFact('drizzle',false),'游戏里的街区天气是小雨。');
+ assert.equal(streetWeatherFact('drizzle',undefined),'游戏里的街区天气是小雨。');
+ assert.equal(streetWeatherFact('drizzle',true),'游戏里的街区天气是小雨。你所在的位置有遮挡，雨不会落进这里。');
 });

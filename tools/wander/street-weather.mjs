@@ -5,6 +5,12 @@ export const validWeather=value=>weatherModes.includes(value);
 export const readWeather=value=>validWeather(value)?value:'dry';
 export const weatherLabel=value=>labels[readWeather(value)];
 export const nextWeather=value=>weatherModes[(weatherModes.indexOf(readWeather(value))+1)%weatherModes.length];
+// A tiny in-game fact for the existing dialogue turn, not a forecast or a memory.
+export function streetWeatherFact(mode,sheltered){
+ if(!validWeather(mode))return '';
+ const setting='游戏里的街区天气是'+weatherLabel(mode)+'。';
+ return mode==='drizzle'&&sheltered===true?setting+'你所在的位置有遮挡，雨不会落进这里。':setting;
+}
 export const weatherCover=value=>value==='cloudy'?.70:value==='drizzle'?.93:0;
 export function easeWeather(current,target,dt){
  const step=Math.max(0,Math.min(.1,Number.isFinite(dt)?dt:0))*.58;

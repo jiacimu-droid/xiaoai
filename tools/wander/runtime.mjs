@@ -35,7 +35,7 @@ import {lightStudy,lightBlend,validLight,advanceLight,cottageShelter} from './li
 import {photoCrop} from "./photo-readback.mjs";
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {createStreetSky} from './street-sky.mjs';
-import {createStreetWeather,readWeather,validWeather,weatherCover,easeWeather} from './street-weather.mjs';
+import {createStreetWeather,readWeather,validWeather,weatherCover,easeWeather,streetWeatherFact} from './street-weather.mjs';
 import {buildRiverWalk,riverLamps} from './river-walk.mjs';
 import {southPlan} from './south-lights.mjs';
 import {arcadePlan,inArcade} from './arcade.mjs';
@@ -624,15 +624,21 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
+    const liveConversationScene=()=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden&&view.status().ready;
+    function companionStreetWeather(){
+      if(!liveConversationScene())return '';
+      const {companion}=world.snapshot();
+      return companion?streetWeatherFact(streetMode,roofOver(companion)):'';
+    }
     function companionHomeFacts(){
-      if(closed||paused||recovering||contextLost||document.hidden||!view.status().ready)return '';
+      if(!liveConversationScene())return '';
       const rooms=[readingRoom?.group,bedroomScene?.group].filter(Boolean);
       if(!rooms.length)return '';
       return homeSceneFacts({view:world.snapshot(),
         ready:{study:!!readingRoom,bedroom:!!bedroomScene,lounge:!!bedroomScene&&manifest.layout.riverHomeLounge===true},
         photo:readingRoom?.wallPhoto.visible()===true,clearRay:createHomeSight(THREE,rooms)});
     }
-    return {command,companionHomeFacts,residentLocations:()=>residents?.locations()??[],
+    return {command,companionHomeFacts,companionStreetWeather,residentLocations:()=>residents?.locations()??[],
     pendingRoute(role){
       const restMove=restCommands[role],cupMove=afterCup?.move;
       if(restMove?.type==="move")return {node:restMove.node,phase:"stand"};
