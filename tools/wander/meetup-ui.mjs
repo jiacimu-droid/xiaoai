@@ -1,10 +1,13 @@
 import {atMeetup,meetupComplete,meetupNames,meetupOptions,meetupTransit,meetupKey,readMeetups,sameMeetupOrigin,saveMeetup} from './meetup.mjs';
 
+const MAP_ROUTE_REFRESH_MS=250;
+
 export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,closeRoutes,notice,offerVoice,onArrive,chooseInvitedRole,
  storage=localStorage,now=()=>performance.now()}){
  const make=(where,id,label)=>{
   const b=doc.createElement('button');b.type='button';b.id=id;b.hidden=true;b.textContent=label;doc.querySelector(where).append(b);return b;
  };
+ const atlas=doc.querySelector('#routeAtlas');
  const route=make('#routeAtlas .atlasActions','meetupRoute','问伙伴想去哪儿'),
   join=make('.chapterControls','meetupJoin','去和伙伴会合'),
   stop=make('.chapterControls','meetupStop','结束这段同游'),
@@ -21,6 +24,7 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
  later.onclick=()=>invitePanel.close();
  const memoir=doc.createElement('p');doc.querySelector('#bookStory').prepend(memoir);
  let frame=null,run=null,owner=null,saved=[],goal=null,marker=null,chatInvite=null;
+ let nextRouteRead=0,routeAvailable=false;
  function showInvitation(data){
   if(!data||typeof data.id!=='string'||!data.id||typeof data.role!=='string'||!data.role)return false;
   chatInvite={id:data.id,role:data.role,site:sites.find(p=>p.id===data.site)};
@@ -64,16 +68,19 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
   if(old.phase==='waiting'&&old.joined&&v.player.target===old.site.player.id)runtime.command('player',{type:'wait'});
   if(message)notice(message);
  }
- function eligible(){
-  if(!frame?.visible||frame.chapter!==4||doc.hidden||!selection()?.id||!canAsk())return [];
-  const v=runtime.snapshot();
-  if(!sameMeetupOrigin(v,v))return [];
-  return meetupOptions(sites,runtime.routeMeters);
+ function canCheckRoutes(){
+  return !!atlas?.open&&!run&&!!frame?.visible&&frame.chapter===4&&!doc.hidden&&!!selection()?.id&&sites.length>0&&canAsk();
+ }
+ function eligible(v){
+  return sameMeetupOrigin(v,v)?meetupOptions(sites,runtime.routeMeters):[];
  }
  const still=(r)=>run===r&&!doc.hidden&&frame?.visible&&(r.invite||frame.chapter===4)&&selection()?.id===r.role;
  route.onclick=async()=>{
-  if(route.hidden||route.disabled||run)return;
-  const offered=eligible();if(offered.length<3)return;
+  if(route.hidden||route.disabled||!canCheckRoutes())return;
+  // The visible button can lag a route obstruction. Revalidate before asking
+  // the role; the UI's bounded refresh is never permission to start a request.
+  const offered=eligible(runtime.snapshot());
+  if(offered.length<3){routeAvailable=false;route.disabled=true;return;}
   const {id:role,name}=selection();
   prepare();closeRoutes();
   const turn={phase:'asking',role,name,origin:runtime.snapshot()};
@@ -142,10 +149,20 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
    try{if(key)saved=readMeetups(storage.getItem(key));}catch{}
    showBook();
   }
-  const choice=run||route.closest('[hidden]:not(#meetupRoute)')?[]:eligible();
-  route.hidden=!f.visible||!selection()?.id||f.chapter!==4||!sites.length;
+  route.hidden=!atlas?.open||!f.visible||!selection()?.id||f.chapter!==4||!sites.length;
   fromInvite.hidden=!chatInvite||!!run||!f.visible;
-  route.disabled=!!run||choice.length<3;
+  // Closed dialogs aren't [hidden]. Never run path searches for an unseen map
+  // from the per-frame refresh; while open only update button affordance.
+  if(!canCheckRoutes()||!sameMeetupOrigin(v,v)){
+   nextRouteRead=0;routeAvailable=false;
+  }else{
+   const ms=now();
+   if(ms>=nextRouteRead){
+    routeAvailable=eligible(v).length>=3;
+    nextRouteRead=ms+MAP_ROUTE_REFRESH_MS;
+   }
+  }
+  route.disabled=!routeAvailable;
   join.hidden=stop.hidden=true;goal=marker=null;
   doc.body.dataset.meetup=r?.phase??'idle';
   if(!r)return;
