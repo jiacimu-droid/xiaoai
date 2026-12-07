@@ -112,6 +112,37 @@ export function atlasBackdrop(makeCanvas){
   direct();
  }};
 }
+// World-plane projection/inverse for gestures. Keeping the same point
+// under the pinch midpoint lets two fingers slide over the zoomed streets.
+export function atlasProjection(bounds,w,h,yaw,pitch,zoom,center){
+ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const focus=center??{x:(bounds.west+bounds.east)/2,z:(bounds.south+bounds.north)/2};
+ const east=bounds.east-bounds.west,north=bounds.north-bounds.south;
+ const scale=Math.max(.001,Math.min((w-70)/Math.max(1,Math.abs(cy)*east+Math.abs(sy)*north),
+  (h-54)/Math.max(1,(Math.abs(sy)*east+Math.abs(cy)*north)*sp))*zoom);
+ const far=Math.max(180,east+north)*2.8;
+ return {
+  focus,
+  point(p){
+   const x=p.x-focus.x,z=p.z-focus.z,depth=z*cy-x*sy,per=1+depth/far;
+   return [w/2+(x*cy+z*sy)*scale*per,h/2+(depth*sp-p.y*cp*1.7)*scale*per];
+  },
+  ground(x,y){
+   const t=(y-h/2)/(scale*sp);
+   const s=Math.sqrt(Math.max(.1,1+4*t/far));
+   const depth=2*t/(1+s),side=(x-w/2)/(scale*(1+depth/far));
+   return {x:focus.x+side*cy-depth*sy,z:focus.z+side*sy+depth*cy};
+  },
+ };
+}
+export function atlasPinchFocus(bounds,w,h,yaw,pitch,fromZoom,toZoom,center,x,y,dx,dy){
+ if(toZoom===1)return null;
+ const before=atlasProjection(bounds,w,h,yaw,pitch,fromZoom,center);
+ const after=atlasProjection(bounds,w,h,yaw,pitch,toZoom,center);
+ const old=before.ground(x-dx,y-dy),now=after.ground(x,y);
+ return {x:clamp(after.focus.x+old.x-now.x,bounds.west,bounds.east),
+  z:clamp(after.focus.z+old.z-now.z,bounds.south,bounds.north)};
+}
 export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  const dialog=doc.getElementById('routeAtlas'),plot=doc.getElementById('atlasPlot');
  const canvas=doc.getElementById('atlasDrawing'),map=doc.getElementById('atlasMarkers');
@@ -191,16 +222,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  function draw(){
   const w=plot.clientWidth,h=plot.clientHeight;
   if(!w||!h||!ctx)return;
-  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
-  const focus=center??{x:(bounds.west+bounds.east)/2,z:(bounds.south+bounds.north)/2};
-  const east=bounds.east-bounds.west,north=bounds.north-bounds.south;
-  const scale=Math.min((w-70)/Math.max(1,Math.abs(cy)*east+Math.abs(sy)*north),
-   (h-54)/Math.max(1,(Math.abs(sy)*east+Math.abs(cy)*north)*sp))*zoom;
-  const xy=p=>{
-   const x=p.x-focus.x,z=p.z-focus.z,depth=z*cy-x*sy;
-   const perspective=1+depth/(Math.max(180,east+north)*2.8);
-   return [w/2+(x*cy+z*sy)*scale*perspective,h/2+(depth*sp-p.y*cp*1.7)*scale*perspective];
-  };
+  const {focus,point:xy}=atlasProjection(bounds,w,h,yaw,pitch,zoom,center);
   const dpi=Math.min(window.devicePixelRatio||1,2);
   if(canvas.width!==Math.round(w*dpi)||canvas.height!==Math.round(h*dpi)){
    canvas.width=Math.round(w*dpi);canvas.height=Math.round(h*dpi);
@@ -280,13 +302,20 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
   });
  }
  const points=buttons(map,places,true),tabs=buttons(list,places,false);
- function setZoom(value){zoom=clamp(value,1,3.5);center=zoom===1?null:current?.point;schedule();}
+ function setZoom(value){zoom=clamp(value,1,3.5);center=zoom===1?null:(center??current?.point);schedule();}
  function reset(){yaw=initialYaw;pitch=initialPitch;zoom=1;center=null;schedule();}
  function rotate(dx,dy){
   yaw=(yaw+dx*.009)%(2*Math.PI);pitch=clamp(pitch+dy*.007,.28,1.30);schedule();
  }
- orbitGestures(plot,{rotate,zoom(factor){setZoom(zoom*factor);}});
- plot.tabIndex=0;plot.setAttribute('aria-label','街区沙盘，拖动或用方向键旋转');
+ orbitGestures(plot,{rotate,pinchMove(factor,x,y,dx,dy){
+  const next=clamp(zoom*factor,1,3.5),rect=plot.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  center=atlasPinchFocus(bounds,plot.clientWidth,plot.clientHeight,yaw,pitch,zoom,next,center,
+   x-rect.left,y-rect.top,dx,dy);
+  zoom=next;schedule();
+ }});
+ plot.title='单指旋转，双指移动或缩放';
+ plot.tabIndex=0;plot.setAttribute('aria-label','街区沙盘，单指或方向键旋转，双指移动或缩放');
  plot.addEventListener('keydown',event=>{
   const angle={ArrowLeft:[-18,0],ArrowRight:[18,0],ArrowUp:[0,16],ArrowDown:[0,-16]}[event.key];
   if(!angle||event.target!==plot)return;

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {MAP_BEDROOM,indexMapRoads,mapPoint,miniMapLocation,mountMiniMap,residentMapDots,RESIDENT_DOT} from './minimap.mjs';
-import {atlasPlaces,atlasBackdrop} from './route-atlas.mjs';
+import {atlasPlaces,atlasBackdrop,atlasPinchFocus,atlasProjection} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM} from './home-bedroom.mjs';
 import {MALL,MALL_NAME} from './mall.mjs';
@@ -158,4 +158,22 @@ test('atlas works with no detached canvas context and paints geography directly'
   assert.equal(ctx,target);times++;
  });
  paint();paint();assert.equal(times,2);
+});
+
+
+test('a pinch follows its midpoint at rotated map angles and can reset to the overview',()=>{
+ const b={west:-100,east:100,south:-60,north:60},w=410,h=220;
+ for(const yaw of [-.9,0,1.6])for(const pitch of [.31,1.1]){
+  const from=atlasProjection(b,w,h,yaw,pitch,1.7,null);
+  const at=from.ground(218,90);
+  assert.ok(Math.hypot(...from.point({...at,y:0}).map((v,i)=>v-[218,90][i]))<1e-9);
+  for(const to of [1.7,2.4]){
+   const center=atlasPinchFocus(b,w,h,yaw,pitch,1.7,to,null,252,106,34,16);
+   const point=atlasProjection(b,w,h,yaw,pitch,to,center).point({...at,y:0});
+   assert.ok(Math.hypot(point[0]-252,point[1]-106)<1e-9);
+  }
+ }
+ assert.equal(atlasPinchFocus(b,w,h,0,.8,2,1,{x:14,z:8},210,102,0,0),null);
+ const edge=atlasPinchFocus(b,w,h,0,.8,2,2,null,210,102,900,0);
+ assert.equal(edge.x,b.west);
 });
