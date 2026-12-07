@@ -35,7 +35,7 @@ import {lightStudy,lightBlend,validLight,advanceLight,cottageShelter} from './li
 import {photoCrop} from "./photo-readback.mjs";
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {createStreetSky} from './street-sky.mjs';
-import {createStreetWeather,readWeather,validWeather,weatherCover,easeWeather,streetWeatherFact} from './street-weather.mjs';
+import {createStreetWeather,readWeather,validWeather,weatherCover,easeWeather,streetWeatherFact,rainGround} from './street-weather.mjs';
 import {buildRiverWalk,riverLamps} from './river-walk.mjs';
 import {southPlan} from './south-lights.mjs';
 import {arcadePlan,inArcade} from './arcade.mjs';
@@ -92,7 +92,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(hemi,sun,sun.target,rim);
   const sky=createStreetSky(THREE,tone);
-  let rain=null;
+  let rain=null,renderedStreetFloor=()=>null;
   scene.add(sky.mesh);
   const promenade=manifest.layout.riverWalk?buildRiverWalk(THREE,!!manifest.layout.riverBenchSeats,!!manifest.layout.mall):null;
   if(promenade){
@@ -227,7 +227,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(!rain){
       const floorSurvey=createWalkSurface(manifest.layout.terrain);
       rain=createStreetWeather(THREE,{lowMemory:(globalThis.navigator?.deviceMemory??4)<=2,
-        floorAt:floorSurvey.heightAt,covered:roofOver});
+        floorAt:rainGround(floorSurvey,(x,z)=>renderedStreetFloor(x,z)),covered:roofOver});
       scene.add(rain.mesh);
     }
     return rain;
@@ -391,6 +391,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(!theatreLens||!theatre.status().active||theatreMask(snapshot)!==3)return false;
     lens.position.set(-41.30,1.91,8.58);lens.lookAt(-41.79,1.55,12.25);return true;
   },hasShadows:shadows});
+  renderedStreetFloor=view.flatStreetHeight;
   function firstLanterns(stage){
     const lit=stage===1||stage===2;
     if(lit!==firstLit){firstLit=lit;lastFocus="";}

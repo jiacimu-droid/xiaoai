@@ -11,6 +11,16 @@ export function streetWeatherFact(mode,sheltered){
  const setting='游戏里的街区天气是'+weatherLabel(mode)+'。';
  return mode==='drizzle'&&sheltered===true?setting+'你所在的位置有遮挡，雨不会落进这里。':setting;
 }
+// A surveyed floor wins. In gaps use only a verified, loaded asphalt mesh,
+// never the actor height (which would put rain over blank space or water).
+export function rainGround(surface,asphalt){
+ return (x,z)=>{
+  const surveyed=surface.heightAt(x,z);
+  if(Number.isFinite(surveyed))return surveyed;
+  const visible=asphalt(x,z);
+  return Number.isFinite(visible)&&surface.allowed(x,z)?visible:null;
+ };
+}
 export const weatherCover=value=>value==='cloudy'?.70:value==='drizzle'?.93:0;
 export function easeWeather(current,target,dt){
  const step=Math.max(0,Math.min(.1,Number.isFinite(dt)?dt:0))*.58;

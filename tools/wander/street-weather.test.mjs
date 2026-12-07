@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {createStreetWeather,readWeather,weatherLabel,nextWeather,weatherCover,easeWeather,streetWeatherFact} from './street-weather.mjs';
+import {createStreetWeather,readWeather,weatherLabel,nextWeather,weatherCover,easeWeather,streetWeatherFact,rainGround} from './street-weather.mjs';
 
 const p={x:0,y:0,z:0};
 test('optional drizzle stays lightweight, falls in world space and clears on suspend',()=>{
@@ -55,4 +55,24 @@ test('conversation weather stays local to the game and only claims shelter at th
  assert.equal(streetWeatherFact('drizzle',false),'游戏里的街区天气是小雨。');
  assert.equal(streetWeatherFact('drizzle',undefined),'游戏里的街区天气是小雨。');
  assert.equal(streetWeatherFact('drizzle',true),'游戏里的街区天气是小雨。你所在的位置有遮挡，雨不会落进这里。');
+});
+
+test('rain on an unsurveyed street follows the loaded asphalt without filling gaps or roofs',()=>{
+ const surface={heightAt:x=>x<0?.25:null,allowed:(x,z)=>x<3&&z<4};
+ let loaded=false;
+ const floor=rainGround(surface,()=>loaded?.139:null);
+ assert.equal(floor(-1,0),.25);assert.equal(floor(1,0),null);
+ loaded=true;
+ assert.equal(floor(1,0),.139);assert.equal(floor(4,5),null);
+ const w=createStreetWeather(T,{lowMemory:true,floorAt:floor,covered:q=>q.z>1&&q.x>1});
+ w.select('drizzle');w.frame(p,.05);
+ assert(w.status().count>40&&w.status().count<=112);
+ const a=w.mesh.geometry.getAttribute('position').array;
+ for(let j=0;j<6*w.status().count;j+=6){
+  assert(Number.isFinite(floor(a[j],a[j+2])));
+  assert(a[j+4]>=floor(a[j],a[j+2])-.000001);
+  assert(!(a[j]>1&&a[j+2]>1));
+ }
+ w.frame({x:2,y:0,z:2},.05);assert(!w.mesh.visible);
+ loaded=false;assert.equal(floor(1,0),null);w.dispose();
 });
