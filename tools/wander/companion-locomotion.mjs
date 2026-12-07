@@ -30,23 +30,30 @@ function airborneLift(phase,stance){
 // GLTFLoader returns the unanimated rest rig. Sample in the same facing
 // frame the renderer uses for yaw=0 and restore the exact root afterwards.
 export function selectAvatarGait(THREE,root,config,idleClip){
- if((config.scale??1)!==1)return null;
+ const scale=config.scale??1;if(!Number.isFinite(scale)||scale<=0)return null;
  const saved=root.quaternion.clone();
  try{
   root.rotation.y=config.yawOffset??0;root.updateMatrixWorld(true);
   let role,gaits;
-  if(!config.customAvatar&&config.url==='models/player.glb'){
-   role='player';gaits=buildPlayerLocomotion(THREE,root);
-  }else if(!config.customAvatar&&config.url==='models/companion.glb'){
-   role='companion';gaits=buildCompanionLocomotion(THREE,root);
+  if((!config.customAvatar&&config.url==='models/player.glb')||
+     (config.customAvatar&&root.getObjectByName('pelvis')&&bindWalkingLegs(root,'player'))){
+   role='player';gaits=buildPlayerLocomotion(THREE,root,scale);
+  }else if((!config.customAvatar&&config.url==='models/companion.glb')||
+     (config.customAvatar&&root.getObjectByName('KazuhaRig')&&bindWalkingLegs(root,'companion'))){
+   role='companion';gaits=buildCompanionLocomotion(THREE,root,scale);
   }else if(config.customAvatar){
    role=bindWalkingLegs(root,'hashira')?'hashira':bindWalkingLegs(root,'shinobu')?'shinobu':null;
-   if(role)gaits=buildHashiraLocomotion(THREE,root,role);
+   if(role)gaits=buildHashiraLocomotion(THREE,root,role,scale);
   }
   if(!gaits)return null;
   const idle=idleClip&&narrowIdleStance(THREE,root,role,idleClip);
   return idle?{...gaits,idle}:gaits;
  }finally{root.quaternion.copy(saved);root.updateMatrixWorld(true);}
+}
+// The renderer applies config.scale after baking. Adjust the stride in
+// model units, and increase cadence for smaller bodies without overreaching.
+function scaledProfile(p,scale){
+ return {...p,speed:p.speed/scale,duration:p.duration*Math.max(.25,Math.min(1,scale))};
 }
 function stanceFor(legs,pos){
  const length=legs.reduce((sum,[h,k,f])=>sum+pos(h).distanceTo(pos(k))+pos(k).distanceTo(pos(f)),0)*.5;
@@ -106,11 +113,11 @@ function narrowIdleStance(THREE,root,role,clip){
  }
  const names=new Set(replacements.map(t=>t.name));
  return new THREE.AnimationClip(clip.name+'-natural-stance',clip.duration,
-  [...clip.tracks.filter(t=>!names.has(t.name)),...replacements]).optimize();
+  [...clip.tracks.filter(t=>!names.has(t.name)).map(t=>t.clone()),...replacements]).optimize();
 }
 // The basemesh uses twist helpers between limb joints. Rotate the actual
 // hierarchical deform chain; leave its translations and skin weights alone.
-export function buildPlayerLocomotion(THREE,root){
+export function buildPlayerLocomotion(THREE,root,scale=1){
  const pelvis=root.getObjectByName('pelvis'),spine=root.getObjectByName('spine_02');
  const legs=bindWalkingLegs(root,'player'),arms=bindHoldingArms(root,'player');
  if(!pelvis?.isBone||!spine?.isBone||!legs||!arms||arms.some(arm=>arm.flat))return null;
@@ -174,10 +181,10 @@ export function buildPlayerLocomotion(THREE,root){
    ...joints.map((bone,i)=>new THREE.QuaternionKeyframeTrack(bone.name+'.quaternion',times,rotations[i])),
   ]).optimize();
  }
- try{return {walk:bake('walk',profiles.walk),run:bake('run',profiles.run)};}finally{restore();}
+ try{return {walk:bake('walk',scaledProfile(profiles.walk,scale)),run:bake('run',scaledProfile(profiles.run,scale))};}finally{restore();}
 }
 
-export function buildCompanionLocomotion(THREE,root){
+export function buildCompanionLocomotion(THREE,root,scale=1){
  const rig=root.getObjectByName('KazuhaRig');
  const legs=bindWalkingLegs(root,'companion'),arms=bindHoldingArms(root,'companion');
  if(!rig||rig.parent!==root||!legs||!arms||!arms.every(a=>a.flat)
@@ -186,8 +193,7 @@ export function buildCompanionLocomotion(THREE,root){
  const pos=o=>o.getWorldPosition(v()), ori=o=>o.getWorldQuaternion(new Quaternion());
  const xAxis=v(1),front=v(0,0,1);
  const scan=limb=>limb.map(o=>({o,pos:o.position.clone(),rot:o.quaternion.clone()}));
- const rigRest=scan([rig])[0];
- const allRest=[rigRest,...scan([...legs.flat(),...arms.flatMap(a=>a.joints)])];
+ const allRest=[scan([rig])[0],...scan([...legs.flat(),...arms.flatMap(a=>a.joints)])];
  function restore(){
   for(const {o,pos,rot} of allRest){o.position.copy(pos);o.quaternion.copy(rot);}
   root.updateMatrixWorld(true);
@@ -267,12 +273,12 @@ export function buildCompanionLocomotion(THREE,root){
   }
   return new THREE.AnimationClip('kazuha-'+state,p.duration,tracks).optimize();
  }
- try{return {walk:bake('walk',gait.walk),run:bake('run',gait.run)};}finally{restore();}
+ try{return {walk:bake('walk',scaledProfile(gait.walk,scale)),run:bake('run',scaledProfile(gait.run,scale))};}finally{restore();}
 }
 
 // The converted XPS Hashira share a hierarchical deform rig; Shinobu
 // has her own validated aliases. Never select a clip by filename alone.
-function buildHashiraLocomotion(THREE,root,role){
+function buildHashiraLocomotion(THREE,root,role,scale=1){
  const legs=bindWalkingLegs(root,role);
  if(!legs||legs.some(l=>l.length!==3))return null;
  const {Vector3,Quaternion}=THREE,v=(x=0,y=0,z=0)=>new Vector3(x,y,z),qi=()=>new Quaternion();
@@ -351,5 +357,5 @@ function buildHashiraLocomotion(THREE,root,role){
    ...joints.map((joint,i)=>new THREE.QuaternionKeyframeTrack(joint.name+'.quaternion',times,rotations[i]))];
   return new THREE.AnimationClip(role+'-'+state,p.duration,tracks).optimize();
  }
- try{return {walk:bake('walk',profiles.walk),run:bake('run',profiles.run)};}finally{restore();}
+ try{return {walk:bake('walk',scaledProfile(profiles.walk,scale)),run:bake('run',scaledProfile(profiles.run,scale))};}finally{restore();}
 }
