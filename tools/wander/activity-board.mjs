@@ -48,7 +48,7 @@ const groups=[
 ];
 const symbols={故事:'灯',打工:'信',散步:'径',小活动:'星'};
 const pageSize=7;
-const firstTime='还没玩过',nearby='附近',nearLimit=70;
+const firstTime='还没玩过',nearby='附近',ongoing='进行中',nearLimit=70;
 
 export function boardActivities(state){
  const items=[];
@@ -58,7 +58,7 @@ export function boardActivities(state){
   const job=state.commission;
   items.push({route:'jobRecipient',group:'打工',title:job.title,hint:'交给'+job.name+' · '+job.area+'。到了记得和对方说话，把东西交过去。',
    status:'委托进行中',reward:'交付后获得 '+job.pay+' 枚零钱',go:'jobRecipient',button:'去找'+job.name,
-   jobId:job.id,walkNode:job.node});
+   ongoing:true,jobId:job.id,walkNode:job.node});
  }
  if(state.jobs)items.push({route:'jobs',group:'打工',title:'街坊委托',hint:'找街坊接一件差事，送到指定的人手里就能拿到零钱。',go:'jobs',button:'看委托'});
  if(state.mall)items.push({route:'mall',group:'散步',title:'雾汀百货',hint:'进河畔的玻璃门，看看衣饰、饰品和家居。',go:'mall',button:'前往百货'});
@@ -69,7 +69,7 @@ export function boardActivities(state){
   if(key==='cornerShop'&&state.carrySnack){
    const meal=state.carrySnack;
    items.unshift({...item,group:'打工',title:'带'+meal.name+'回家',hint:'饭团已经在背包里。回到河畔小屋的书桌旁，再亲手把它放下。',
-    reward:null,status:'带回家进行中',button:'继续带回家',walkNode:meal.node,carryId:meal.id});
+    reward:null,status:'带回家进行中',button:'继续带回家',ongoing:true,walkNode:meal.node,carryId:meal.id});
    continue;
   }
   const group=groups.find(([,keys])=>keys.has(key));
@@ -80,6 +80,7 @@ export function boardActivities(state){
 
 export function visibleActivities(items,filter){
  if(filter==='全部')return items;
+ if(filter===ongoing)return items.filter(item=>item.ongoing===true);
  // A detour to unlock a different outing is not the outing itself. Generic
  // entrances (jobs, mall) don't have a completion record and stay in 全部.
  if(filter===firstTime)return items.filter(item=>item.visited===false&&item.go===item.route);
@@ -150,7 +151,7 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
  const pageStatus=make('small',null,steps);pageStatus.setAttribute('aria-live','polite');
  const next=button('下一组',steps,()=>{page++;render();});
  let active='全部',chosen=null,visible=[],page=0,yaw=0,tilt=.70,frame=0,filterPicked=false;
- const filters=['全部',nearby,firstTime,...groups.map(([label])=>label)].map(label=>[label,button(label,tabs,()=>{
+ const filters=['全部',ongoing,nearby,firstTime,...groups.map(([label])=>label)].map(label=>[label,button(label,tabs,()=>{
   filterPicked=true;active=label;page=0;chosen=null;render();
  })]);
  const ctx=canvas.getContext('2d');
@@ -211,13 +212,16 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
  }
  function render(state=read()){
   const all=boardActivities(state);
-  if(state.chapter!==4&&active===firstTime){active='全部';page=0;}
+  const hasOngoing=all.some(item=>item.ongoing);
+  if((state.chapter!==4&&active===firstTime)||(active===ongoing&&!hasOngoing)){
+   active='全部';page=0;chosen=null;
+  }
   const items=active===nearby?rankNearbyOutings(all,distanceFor):active===firstTime?rankFirstOutings(all,distanceFor):visibleActivities(all,active);
   const maxPage=Math.max(0,Math.ceil(items.length/pageSize)-1);
   page=Math.max(0,Math.min(page,maxPage));
   const segment=items.slice(page*pageSize,(page+1)*pageSize);
   filters.forEach(([label,tab])=>{
-   tab.hidden=label===firstTime&&state.chapter!==4;
+   tab.hidden=(label===firstTime&&state.chapter!==4)||(label===ongoing&&!hasOngoing);
    tab.setAttribute('aria-pressed',String(label===active));
   });
   points.replaceChildren();
@@ -253,8 +257,8 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
   const state=read();
   if(!state.ready)return;
   if(!filterPicked&&state.chapter===4){
-   const hasCarry=!!state.carrySnack&&state.available?.cornerShopRoute===true;
-   const next=hasCarry||state.commission?'打工':visibleActivities(boardActivities(state),firstTime).length?firstTime:'全部';
+   const all=boardActivities(state);
+   const next=all.some(item=>item.ongoing)?ongoing:visibleActivities(all,firstTime).length?firstTime:'全部';
    if(next!==active){active=next;page=0;chosen=null;}
   }
   dialog.showModal();render(state);

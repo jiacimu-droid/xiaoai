@@ -146,7 +146,7 @@ test('board suggests a first outing, honours a chosen tab, and rejects stale lau
   state={...state,jobs:true,commission:jobTarget};
   const current=text=>returning.dialog.nodes().find(el=>el.textContent===text);
   returning.open();
-  assert.equal(current('打工').attrs['aria-pressed'],'true');
+  assert.equal(current('进行中').attrs['aria-pressed'],'true');
   assert.ok(current('委托进行中'));
   assert.ok(current('交付后获得 28 枚零钱'));
   assert.ok(returning.dialog.nodes().some(el=>el.textContent.includes('24 米')));
@@ -158,9 +158,15 @@ test('board suggests a first outing, honours a chosen tab, and rejects stale lau
   assert.deepEqual(launched.at(-1),['jobRecipient','tickets']);
   state={...state,commission:null};returning.open();
   assert.equal(current('去找小花'),undefined);
+  assert.equal(current('进行中').hidden,true);
   returning.dialog.close();
   state={...state,available:{cornerShopRoute:true},carrySnack:{id:1,name:'昆布饭团',node:'corner_shop_home'}};
   returning.open();
+  assert.ok(current('带昆布饭团回家'));
+  current('附近').onclick();
+  assert.equal(current('附近').attrs['aria-pressed'],'true');
+  assert.equal(current('进行中').hidden,false);
+  current('进行中').onclick();
   assert.ok(current('带昆布饭团回家'));
   state={...state,carrySnack:{...state.carrySnack,id:2,name:'三文鱼饭团'}};
   current('继续带回家').onclick();
@@ -181,4 +187,16 @@ test('nearby admits a revisitable location, requires a direct route, and uses th
   ['mailRoute','photoRoute','stopRoute','recordShopRoute','eastRoute','mall']);
  const early=boardActivities({chapter:0,main:true,home:true,mall:true});
  assert.deepEqual(rankNearbyOutings(early,id=>({homeVisit:3,mall:15})[id]).map(i=>i.route),['homeVisit','mall']);
+});
+
+test('ongoing isolates saved errands and packed food without counting finished or unavailable trips',()=>{
+ const job={id:'tickets',title:'送两张戏票',name:'小花',area:'老街',pay:20,node:'target'};
+ const bag={id:7,name:'昆布饭团',node:'home'};
+ const state={chapter:4,jobs:true,commission:job,carrySnack:bag,available:{...available,cornerShopRoute:true}};
+ const tasks=s=>visibleActivities(boardActivities(s),'进行中');
+ assert.deepEqual(tasks(state).map(i=>[i.route,i.jobId??i.carryId]),[['cornerShopRoute',7],['jobRecipient','tickets']]);
+ assert.deepEqual(tasks({...state,carrySnack:null}).map(i=>i.route),['jobRecipient']);
+ assert.deepEqual(tasks({...state,commission:null,carrySnack:null}),[]);
+ assert.deepEqual(tasks({...state,chapter:1,main:true}),[]);
+ assert.deepEqual(tasks({...state,available}),tasks({...state,carrySnack:null}));
 });
