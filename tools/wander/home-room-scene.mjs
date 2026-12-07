@@ -227,7 +227,7 @@ export function buildHomeRoom(T,bedroom=false){
  }
  const light=new T.PointLight(0xffd393,0,4.7,2);light.position.set(lx-.06,lampY+1e-2,lz-.17);light.visible=false;light.name='WanderReadingLamp';group.add(light);
  let lit=false;
- return {group,wallPhoto,surfaces:{floor:plank,wall:[lime]},set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
+ return {group,wallPhoto,deskLampObservation:()=>group.visible?{point:[lx,lampY,lz-.17],lit}:null,surfaces:{floor:plank,wall:[lime]},set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
   setKeepsake(slots){
    const {left,right}=h.displaySpots;
    deskSlots={left:slots?.left??(typeof slots==='string'?slots:null),right:slots?.right??null};

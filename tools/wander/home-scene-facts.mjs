@@ -58,7 +58,7 @@ export function createCottageSpeechBarrier({riverHome,bedroom,riverHomeLounge}={
  };
 }
 
-export function homeSceneFacts({view,ready={},photo=false,clearRay}={}){
+export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,clearRay}={}){
  const owner=view?.player,observer=view?.companion;
  if(!observer||typeof clearRay!=='function')return '';
  const room=rooms.find(r=>ready[r.id]&&r.inside(observer));
@@ -77,6 +77,16 @@ export function homeSceneFacts({view,ready={},photo=false,clearRay}={}){
  ]:[
   [[midpoint(sofa[0],sofa[1]),HOME_LOUNGE.floor+.56,midpoint(sofa[2],sofa[3])],'西侧靠墙是双人沙发'],
  ];
+ // These are visual states of mounted props, not the player's guesses or
+ // settings. Keep one room's objects out of another room's observations.
+ if(room.id==='study'&&deskLamp?.point&&typeof deskLamp.lit==='boolean'){
+  items.push([deskLamp.point,deskLamp.lit?'书桌上的台灯亮着':'书桌上的台灯没开']);
+ }
+ if(room.id==='bedroom'&&window?.point){
+  const label=window.curtain==='closed'?'东侧窗帘拉着':
+   window.curtain==='open'?'东侧窗帘拉开了':window.curtain==='partial'?'东侧窗帘半开着':'';
+  if(label)items.push([window.point,label]);
+ }
  const facts=items.filter(([point])=>close(point)).map(([,label])=>label);
  const withPlayer=pairNear(observer,owner)&&room.inside(owner)?
   '玩家也在这间房。':pairNear(observer,owner)?'玩家在附近，但不在这间房。':'';

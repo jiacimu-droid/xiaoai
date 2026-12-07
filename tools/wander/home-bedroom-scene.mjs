@@ -179,7 +179,11 @@ export function buildBedroom(T){
   }
   return false;
  }
- return {group,pickOwnBed,surfaces:{floor:[...paints,...lounge.surfaces.floor],wall:[white,...lounge.surfaces.wall]},set,setGift,frame(player,ornament=false,run=null,opening=0,tone={}){
+ return {group,pickOwnBed,windowObservation(){
+  if(!group.visible||!Number.isFinite(lastOpening)||lastOpening<0)return null;
+  return {point:[WINDOW.east-.30,1.50,WINDOW.middle],
+   curtain:lastOpening<.04?'closed':lastOpening>=.96?'open':'partial'};
+ },surfaces:{floor:[...paints,...lounge.surfaces.floor],wall:[white,...lounge.surfaces.wall]},set,setGift,frame(player,ornament=false,run=null,opening=0,tone={}){
   const p=drawerPose(ornament,run);
   drawer.position.x=-p.pull;vase.position.set(p.x,p.y,p.z);
   group.visible=player.x>-57&&player.x<-27&&player.z>-1&&player.z<29;

@@ -65,3 +65,32 @@ test('cottage speech cannot cross the real walls or glass, but passes each doorw
  assert(old({player:point(-40,10.4),companion:point(-38.3,10.4)}),'old house still had a closed east wall');
  assert(!createCottageSpeechBarrier()({player:point(-40,10.4),companion:point(-38.3,10.4)}));
 });
+
+test('companion sees current lamp and curtain state through actual cottage meshes, not unseen or unpainted props',()=>{
+ const study=buildHomeRoom(T,true),bedroom=buildBedroom(T);
+ const opaque=new T.Mesh(new T.BoxGeometry(3,2.4,.17),new T.MeshBasicMaterial());
+ let view={player:point(-41.44,11.49),companion:point(-40.44,10.39)};
+ const roomMeshes=[study.group,bedroom.group];
+ const facts=(mounts=ready,meshes=roomMeshes)=>homeSceneFacts({view,ready:mounts,
+  deskLamp:study.deskLampObservation(),window:bedroom.windowObservation(),clearRay:createHomeSight(T,meshes)});
+ try{
+  study.frame(view);
+  assert.equal(bedroom.windowObservation(),null,'no rendered curtain yet');
+  assert.match(facts(),/书桌上的台灯没开/);
+  study.set(true);
+  assert.match(facts(),/书桌上的台灯亮着/);
+  opaque.position.set(-40.8,1.2,11.37);
+  assert.doesNotMatch(facts(ready,[...roomMeshes,opaque]),/台灯/);
+  view={player:point(-36.7,10.4),companion:point(-35.85,10.6)};
+  study.frame(view);bedroom.frame(view.player);
+  assert.match(facts(),/东侧窗帘拉着/);
+  assert.doesNotMatch(facts(),/台灯/);
+  bedroom.frame(view.player,false,null,.5);
+  assert.match(facts(),/东侧窗帘半开着/);
+  bedroom.frame(view.player,false,null,1);
+  assert.match(facts(),/东侧窗帘拉开了/);
+  opaque.position.set(-34,1.2,10.6);opaque.rotation.y=Math.PI/2;
+  assert.doesNotMatch(facts(ready,[...roomMeshes,opaque]),/窗帘/);
+  assert.equal(facts({study:true}),'','an older pack has no bedroom observation');
+ }finally{opaque.geometry.dispose();opaque.material.dispose();study.dispose();bedroom.dispose();}
+});
