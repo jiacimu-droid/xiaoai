@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {handholdStation,handholdState,createHandholdInvitation,HOLD_ALTERNATIVES} from './handhold.mjs';
+import {handholdStation,handholdState,createHandholdInvitation,createHandLeadInput,HOLD_ALTERNATIVES} from './handhold.mjs';
 
 const p={id:'p',x:5,y:.17,z:1},q={id:'q',x:5.87,y:.17,z:1};
 const chunk={id:'next_street_details',url:'models/nextstreet_original_props.glb',minX:4,maxX:8,minZ:-1,maxZ:3};
@@ -41,4 +41,31 @@ test('invitation accepts a specific live affirmative decision, preserves decline
  assert.equal(invite.settle(d,yes),'accept');
  const e=invite.issue('local','');
  assert.equal(invite.settle(e,{...yes,mode:'local',role:''}),'accept');
+});
+
+test('a held stick after consent leads as soon as the hands make contact',()=>{
+ const input=createHandLeadInput();
+ const stage=handStatus=>({handStatus,playerLeadsHands:true});
+ assert.equal(input.mode(stage('positioning'),true,true),'wait');
+ assert.equal(input.needsReplay(stage('aligning')),false);
+ assert.equal(input.mode(stage('aligning'),true,true),'wait');
+ assert.equal(input.needsReplay(stage('walking')),true);
+ assert.equal(input.mode(stage('walking'),true,true),'lead');
+ assert.equal(input.needsReplay(stage('walking')),false);
+ assert.equal(input.mode(stage('walking'),true,false),'lead','neutral releases the led movement, not the hands');
+});
+
+test('released or aborted directions do not spill into a later walk or an ordinary solo move',()=>{
+ const input=createHandLeadInput();
+ const aligning={handStatus:'aligning',playerLeadsHands:true},walking={handStatus:'walking',playerLeadsHands:true};
+ input.mode(aligning,true,true);
+ assert.equal(input.mode(aligning,true,false),'wait');
+ assert.equal(input.needsReplay(walking),false);
+ input.mode(aligning,true,true);
+ assert.equal(input.needsReplay({handStatus:'unreachable'}),true);
+ assert.equal(input.mode({handStatus:'unreachable'},true,true),'wait');
+ assert.equal(input.mode({handStatus:'idle'},true,true),'wait');
+ assert.equal(input.mode({handStatus:'idle'},true,false),'normal');
+ assert.equal(input.mode({handStatus:'idle'},true,true),'normal');
+ assert.equal(input.mode(aligning,false,true),'normal','companion control does not queue a player direction');
 });

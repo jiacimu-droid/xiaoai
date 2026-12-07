@@ -65,7 +65,7 @@ import {MAIL_KEY,MAIL_NOTE_LIMIT,mailPlan,mailState,parseMail,fileMail} from '..
 import {DRINKS,STOP_KEY,stopPlan,stopState,parseStopRecord,redeemStamp,collectDrink,STOP_ROLES,setDrinksDisplay,drinkDisplay} from '../../wander/street-stop.mjs';
 import {photoPlan,photoLayout,photoState,photoFrame,photoRecord,parsePhoto,PHOTO_KEY} from '../../wander/street-photo.mjs';
 import {nextStreetPlan,nextStreetOpportunity,nearNextStreet} from '../../wander/next-street.mjs';
-import {handholdStation,handholdState,createHandholdInvitation,HOLD_ALTERNATIVES,WALK_ALTERNATIVES} from '../../wander/handhold.mjs';
+import {handholdStation,handholdState,createHandholdInvitation,createHandLeadInput,HOLD_ALTERNATIVES,WALK_ALTERNATIVES} from '../../wander/handhold.mjs';
 import {STATION_KEY,emptyStation,parseStation,stationPlan,stationState,saveStation} from '../../wander/station.mjs';
 import {stationOpportunity,stationChoices,stationReplyFits} from '../../wander/station-role.mjs';
 import {lightKey,lightLabels,nextLight,savedLight,LIGHT_CLOCK_KEY,readLightClock,phoneLight} from '../../wander/lighting.mjs';
@@ -566,6 +566,7 @@ if(config)try{
  }
  const handWalk=$('#holdWalk'),handAction=$('#holdAction'),strollWalk=$('#strollWalk'),strollAction=$('#strollAction'),
    handStatus=$('#handStatus'),consent=$('#holdConsent');
+ const handLeadInput=createHandLeadInput();
  let handNote='',localOffer=null,pendingIntent=null,pendingLane=null,lastOutcome=null;
  function hands(v,chapter,s=runtime.status(),intent='hold'){
   return handholdState(handStations[intent],v,chapter,s.loaded,intent==='walk'?s.walkRigReady:s.handRigReady);
@@ -1263,15 +1264,15 @@ if(config)try{
  let analog={x:0,z:0};
  const separation=()=>{const [a,b]=points.values();return b?Math.hypot(a.x-b.x,a.y-b.y):null;};
  const isMoving=()=>Math.hypot(analog.x,analog.z)>.01||keys.size>0;
- function applyDrive(){
+ function applyDrive(handState){
   let x=analog.x,z=analog.z;for(const [dx,dz] of keys.values()){x+=dx;z+=dz;}
   const active=Math.hypot(x,z)>.01;
-  if(actor==='player'){
-   const hands=runtime.status();
-   if(hands.playerLeadsHands&&hands.handStatus==='walking'){
-    if(active||manual)runtime.command('player',{type:'drive',...cameraDrive(x,z,cameraYaw)});
-    manual=active;return;
-   }
+  const player=actor==='player';
+  const leadMode=handLeadInput.mode(handState??(player?runtime.status():null),player,active);
+  if(leadMode==='wait')return;
+  if(leadMode==='lead'){
+   if(active||manual)runtime.command('player',{type:'drive',...cameraDrive(x,z,cameraYaw)});
+   manual=active;return;
   }
   if(active&&!manual){stopGuidance();recordUI?.clearInvite();lostUI?.cancelInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
@@ -2104,6 +2105,7 @@ if(config)try{
   if(document.hidden||viewState!=='ready')return;
   syncLight();
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
+  if(handLeadInput.needsReplay(status))applyDrive(status);
   if(roamTurn?.node){
    const turn=roamTurn,body=snap.companion,now=performance.now();
    if(body.target!==turn.node){

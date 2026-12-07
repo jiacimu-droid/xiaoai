@@ -57,3 +57,23 @@ export function createHandholdInvitation(){
   pending(){return pending?.mode??null;},
  };
 }
+
+// A held direction after consent is intent, not a reason to break the pose.
+// If that attempt ends before the hands meet, require a neutral stick
+// before the same input can become ordinary solo movement.
+export function createHandLeadInput(){
+ let pending=false,needsNeutral=false;
+ const forming=status=>status?.playerLeadsHands&&['positioning','aligning'].includes(status.handStatus);
+ return {
+  needsReplay(status){return pending&&!forming(status);},
+  mode(status,player,active){
+   if(!active||!player)pending=needsNeutral=false;
+   if(!player)return 'normal';
+   if(needsNeutral)return 'wait';
+   if(forming(status)){pending=active;return 'wait';}
+   if(status?.playerLeadsHands&&status.handStatus==='walking'){pending=false;return 'lead';}
+   if(pending){pending=false;needsNeutral=true;return 'wait';}
+   return 'normal';
+  },
+ };
+}
