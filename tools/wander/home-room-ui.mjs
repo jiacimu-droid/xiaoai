@@ -1,7 +1,7 @@
 import {HOME,HOME_KEY,inHome,homeAction,readHome,homeStationTicket,placeHomeTicket} from './home-room.mjs';
-import {HOME_WALL_PHOTO,atWallPhoto,readWallPhoto,wallPhotoRecord,wallPhotoTitle} from './home-wall-photo.mjs';
+import {HOME_WALL_PHOTO,atWallPhoto,readWallPhoto,wallPhotoObjectURL,wallPhotoRecord,wallPhotoTitle} from './home-wall-photo.mjs';
 
-export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,storage=localStorage}){
+export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>[],storage=localStorage}){
  const make=(id,text,where)=>{
   const b=doc.createElement('button');b.type='button';b.id=id;b.textContent=text;b.hidden=true;where.append(b);return b;
  };
@@ -9,7 +9,49 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
  const route=make('homeRoute','河畔小屋',routes),lamp=make('homeLamp','给小屋开灯',actions),
   invite=make('homeInvite','请同伴进小屋',actions),leave=make('homeLeave','走回步道',actions),
   ticketButton=make('homeStationTicket','把车票放上书桌',actions),ticketView=make('homeStationTicketView','近看双人车票',actions),photoButton=make('homeWallPhoto','把合影放进相框',actions),photoView=make('homeWallPhotoView','近看合影',actions);
- let homePhoto=null,photoBusy=false,photoDrawn=false,photoEpoch=0;
+ let homePhoto=null,photoBusy=false,photoDrawn=false,photoEpoch=0,photoPicker=null;
+ const thumbURLs=new Set();
+ function freeThumbs(){
+  for(const url of thumbURLs)URL.revokeObjectURL(url);
+  thumbURLs.clear();
+ }
+ function showPhotoPicker(photos){
+  if(!photoPicker){
+   photoPicker=doc.createElement('dialog');photoPicker.id='homePhotoPicker';photoPicker.setAttribute('aria-labelledby','homePhotoPickerTitle');
+   const css=doc.createElement('style');css.textContent=`
+#homePhotoPicker{box-sizing:border-box;width:min(500px,92vw);max-height:88dvh;padding:12px 14px;border:1px solid #a78f88;border-radius:16px;background:#32292c;color:#fff1df}
+#homePhotoPicker::backdrop{background:#171723a6}
+#homePhotoPicker header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#homePhotoPicker h2{font-size:17px;margin:0;line-height:1.25}
+#homePhotoPicker section{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin-top:10px}
+#homePhotoPicker section button{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;background:#524045}
+#homePhotoPicker img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:5px;background:#221c21}
+   `;doc.head.append(css);doc.body.append(photoPicker);
+   photoPicker.addEventListener('close',()=>{if(!photoPicker.open){freeThumbs();photoPicker.replaceChildren();show();}});
+  }
+  freeThumbs();photoPicker.replaceChildren();
+  const header=doc.createElement('header'),title=doc.createElement('h2');
+  title.id='homePhotoPickerTitle';title.textContent='选一张挂在家里';header.append(title);
+  const cancel=make('homePhotoPickerCancel','取消',header);cancel.hidden=false;cancel.onclick=()=>photoPicker.close();
+  const options=doc.createElement('section');photoPicker.append(header,options);
+  for(const choice of photos){
+   const record=wallPhotoRecord(choice.kind,choice.record);
+   if(!record)continue;
+   const button=make('homePhotoPick-'+choice.kind,'挂上'+wallPhotoTitle(choice.kind),options);
+   button.hidden=false;
+   try{
+    const url=wallPhotoObjectURL(record),img=doc.createElement('img');thumbURLs.add(url);
+    img.src=url;img.alt='';button.prepend(img);
+   }catch{}
+   button.onclick=()=>{
+    if(!photoPicker.open)return;
+    photoPicker.close();
+    if(photosNow().some(p=>p.kind===choice.kind&&p.record===choice.record))void hangPhoto(record);
+   };
+  }
+  if(options.childElementCount)photoPicker.showModal();
+ }
+ const photosNow=()=>photos();
  try{homePhoto=readWallPhoto(storage.getItem(HOME_WALL_PHOTO));}catch{}
  if(homePhoto){
   const saved=homePhoto;
@@ -38,7 +80,8 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
   ticketButton.disabled=lamp.disabled;
   ticketView.hidden=!can||!switchHere||frame.chapter!==4||!ticket.displayed||!!doc.querySelector('dialog[open]');
   ticketButton.textContent=!switchHere?'到书桌旁看车票':ticket.displayed?'把车票收回纪念册':'把车票放上书桌';
-  const photo=homePhoto??photos();
+  const choices=homePhoto?[]:photosNow(),photo=homePhoto??choices[0];
+  if(photoPicker?.open&&(!can||!atWallPhoto(frame?.view)))photoPicker.close();
   photoButton.hidden=!can||!atWallPhoto(frame?.view)||!photo||!!doc.querySelector('dialog[open]');
   if(photoBusy&&photoButton.hidden)photoEpoch++;
   photoButton.disabled=photoBusy;
@@ -46,7 +89,7 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
   const focused=frame?.status?.wallPhotoFocus===true;
   if(focused&&photoView.hidden)runtime.showWallPhoto(false);
   photoView.textContent=focused?'回到原视角':'近看合影';
-  photoButton.textContent=photoBusy?'正在放进相框…':homePhoto?'收起墙上的合影':'挂上'+wallPhotoTitle(photo?.kind);
+  photoButton.textContent=photoBusy?'正在放进相框…':homePhoto?'收起墙上的合影':choices.length>1?'选一张合影挂上':'挂上'+wallPhotoTitle(photo?.kind);
   doc.body.dataset.homeWallPhoto=photoDrawn?homePhoto.kind:'none';
   invite.hidden=!can||!inside||otherIn;
   invite.disabled=!!(other?.moving||other?.target);
@@ -110,18 +153,9 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
  photoView.onclick=()=>{
   if(!photoView.hidden&&photoDrawn&&mayHang())runtime.showWallPhoto(!runtime.status().wallPhotoFocus);
  };
- photoButton.onclick=async()=>{
-  if(photoButton.hidden||photoBusy||!mayHang())return;
+ async function hangPhoto(record){
+  if(!record||homePhoto||photoBusy||!mayHang())return;
   const turn=++photoEpoch;
-  if(homePhoto){
-   try{
-    storage.removeItem(HOME_WALL_PHOTO);homePhoto=null;photoDrawn=false;
-    runtime.clearWallPhoto();notice('墙上的照片收起来了，纪念册里的原照还在。');
-   }catch{notice('没能收起，照片仍留在墙上。');}
-   show();return;
-  }
-  const choice=photos(),record=wallPhotoRecord(choice?.kind,choice?.record);
-  if(!record)return;
   photoBusy=true;show();
   let prepared=null;
   try{
@@ -135,6 +169,21 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
    notice('合影挂好了，下次回家还能看见。');
   }catch{notice('这次没存住，墙上的画没动。');}
   finally{prepared?.discard();photoBusy=false;show();}
+ }
+ photoButton.onclick=()=>{
+  if(photoButton.hidden||photoBusy||!mayHang())return;
+  if(homePhoto){
+   ++photoEpoch;
+   try{
+    storage.removeItem(HOME_WALL_PHOTO);homePhoto=null;photoDrawn=false;
+    runtime.clearWallPhoto();notice('墙上的照片收起来了，纪念册里的原照还在。');
+   }catch{notice('没能收起，照片仍留在墙上。');}
+   show();return;
+  }
+  const choices=photosNow();
+  if(choices.length>1){showPhotoPicker(choices);return;}
+  const only=choices[0];
+  void hangPhoto(wallPhotoRecord(only?.kind,only?.record));
  };
  invite.onclick=()=>{if(!invite.hidden&&!invite.disabled&&!doc.hidden)go('companion',p.companion);};
  leave.onclick=()=>{
@@ -148,5 +197,5 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
   if(active&&next.view?.player?.target!==p.player.id&&!inHome(next.view?.player))active=false;
   show();
  },shared:()=>record.shared,ticketOnDesk:()=>ticket.displayed,stationCompleted(){syncTicket();show();},
-  pause(){active=false;runtime.showWallPhoto(false);if(photoBusy)photoEpoch++;show();},marker:()=>aim,goal:()=>hint};
+  pause(){active=false;if(photoPicker?.open)photoPicker.close();runtime.showWallPhoto(false);if(photoBusy)photoEpoch++;show();},marker:()=>aim,goal:()=>hint};
 }

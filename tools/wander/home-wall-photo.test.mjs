@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HOME} from './home-room.mjs';
-import {atWallPhoto,wallPhotoRecord,readWallPhoto,chooseWallPhoto,buildWallPhoto} from './home-wall-photo.mjs';
+import {atWallPhoto,wallPhotoRecord,readWallPhoto,chooseWallPhoto,wallPhotoChoices,buildWallPhoto} from './home-wall-photo.mjs';
 
 const sofa={kind:'sofa',version:1,jpeg:'/9j/UVAA'};
 const river={...sofa,kind:'river',jpeg:'/9j/RkAA'};
@@ -16,6 +16,13 @@ test('only real local album record formats, no external URLs or broken pictures 
  assert.equal(chooseWallPhoto(sofa,river,null).kind,'sofa');
  assert.equal(chooseWallPhoto(null,river,null).kind,'river');
  assert.equal(chooseWallPhoto(null,null,null),null);
+});
+test('all existing album pages remain independently selectable',()=>{
+ const street={version:1,jpeg:'/9j/QwAA'};
+ assert.deepEqual(wallPhotoChoices(sofa,river,street).map(({kind,record})=>[kind,record.jpeg]),
+  [['sofa',sofa.jpeg],['river',river.jpeg],['street',street.jpeg]]);
+ assert.deepEqual(wallPhotoChoices(null,river,null),[{kind:'river',record:river}]);
+ assert.deepEqual(wallPhotoChoices(null,null,null),[]);
 });
 test('changing the image requires the actual player to stand at the existing desk mark',()=>{
  const p={...HOME.points.lamp,moving:false,target:null};

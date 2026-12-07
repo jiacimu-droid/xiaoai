@@ -28,8 +28,13 @@ export function atWallPhoto(view){
  return !!p&&p.target===null&&!p.moving&&inHome(p)&&Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<.53;
 }
 // A choice from existing album pages, never a new shoot or an export.
-export function chooseWallPhoto(sofa,river,street){
- return sofa?{kind:'sofa',record:sofa}:river?{kind:'river',record:river}:street?{kind:'street',record:street}:null;
+export function wallPhotoChoices(sofa,river,street){
+ return [['sofa',sofa],['river',river],['street',street]]
+  .filter(([,record])=>!!record).map(([kind,record])=>({kind,record}));
+}
+export function chooseWallPhoto(...records){return wallPhotoChoices(...records)[0]??null;}
+export function wallPhotoObjectURL(record){
+ return URL.createObjectURL(new Blob([Uint8Array.from(atob(record.jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
 }
 
 export function buildWallPhoto(T,parent,illustration,at){
@@ -56,7 +61,7 @@ export function buildWallPhoto(T,parent,illustration,at){
    function end(result){if(finished)return;finished=true;clearTimeout(timeout);if(url)URL.revokeObjectURL(url);resolve(result);}
    try{
     // Both Android hosts allow local blob images, not data: images.
-    url=URL.createObjectURL(new Blob([Uint8Array.from(atob(safe.jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
+    url=wallPhotoObjectURL(safe);
     new T.TextureLoader().load(url,map=>{
      const {width=0,height=0}=map.image??{};
      if(finished||closed||!width||!height||width>1600||height>1200||width/height<.65||width/height>3.2){
