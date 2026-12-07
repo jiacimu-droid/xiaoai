@@ -59,6 +59,46 @@ export function mapPoint(player,point,w,h){
  const scale=Math.min(w,h)/(2*RADIUS);
  return [w/2+(point.x-player.x)*scale,h/2+(point.z-player.z)*scale];
 }
+// This geometry is immutable for the installed pack. The little canvas
+// shouldn't traverse the entire city graph every time the player moves.
+const ROAD_CELL=32;
+export function indexMapRoads(roads){
+ const cells=new Map(),wide=[];
+ for(const edge of roads){
+  const [a,b]=edge;
+  const west=Math.min(a.x,b.x),east=Math.max(a.x,b.x),south=Math.min(a.z,b.z),north=Math.max(a.z,b.z);
+  const item={edge,west,east,south,north};
+  const x0=Math.floor(west/ROAD_CELL),x1=Math.floor(east/ROAD_CELL);
+  const z0=Math.floor(south/ROAD_CELL),z1=Math.floor(north/ROAD_CELL);
+  // Long edges can cross the window while both ends are off-screen. Keep
+  // these in a bounded insertion fallback instead of dropping or duplicating them.
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||(x1-x0+1)*(z1-z0+1)>64){wide.push(item);continue;}
+  for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
+   const key=x+':'+z;let cell=cells.get(key);
+   if(!cell){cell=[];cells.set(key,cell);}
+   cell.push(item);
+  }
+ }
+ return (player,w,h)=>{
+  const scale=Math.min(w,h)/(2*RADIUS);
+  if(!(scale>0)||![w,h,player?.x,player?.z].every(Number.isFinite))return [];
+  // Extra two CSS pixels preserve antialiased strokes clipping the canvas edge.
+  const dx=(w/2+2)/scale,dz=(h/2+2)/scale;
+  const west=player.x-dx,east=player.x+dx,south=player.z-dz,north=player.z+dz;
+  const x0=Math.floor(west/ROAD_CELL),x1=Math.floor(east/ROAD_CELL);
+  const z0=Math.floor(south/ROAD_CELL),z1=Math.floor(north/ROAD_CELL);
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||(x1-x0+1)*(z1-z0+1)>128)return roads;
+  const visible=new Set();
+  const consider=r=>{
+   if(r.west<=east&&r.east>=west&&r.south<=north&&r.north>=south)visible.add(r.edge);
+  };
+  for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
+   const cell=cells.get(x+':'+z);if(cell)for(const r of cell)consider(r);
+  }
+  for(const r of wide)consider(r);
+  return visible;
+ };
+}
 export function residentMapDots(player,sites,loaded){
  if(!player||!loaded?.length||!Array.isArray(sites))return [];
  return sites.filter(r=>loaded.includes(r.id)&&r.p&&[r.p.x,r.p.y,r.p.z].every(Number.isFinite)&&
@@ -80,6 +120,7 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,residen
  const home=places.find(p=>p.id===MAP_HOME);
  const nodes=new Map(layout.nodes.map(node=>[node.id,node]));
  const roads=layout.edges.map(([a,b])=>[nodes.get(a),nodes.get(b)]).filter(([a,b])=>a&&b);
+ const showRoads=indexMapRoads(roads);
  const ctx=canvas.getContext('2d');
  let previous=null,near=null,routeTarget=null,seenW=0,seenH=0,residentAt=-Infinity,dots=[],drawnDots=[],cachedRoute=null;
  map.onclick=()=>open(places.find(p=>p.id===routeTarget)?.id??near?.id);
@@ -129,9 +170,8 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,residen
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
   ctx.fillStyle='#212d40';ctx.fillRect(0,0,w,h);
   ctx.strokeStyle='#93a3bc9c';ctx.lineWidth=1.4;ctx.lineCap='round';ctx.beginPath();
-  for(const [a,b] of roads){
-   if(!(nearby(a)||nearby(b))||Math.min(Math.abs(a.x-player.x),Math.abs(b.x-player.x))>RADIUS*2||
-    Math.min(Math.abs(a.z-player.z),Math.abs(b.z-player.z))>RADIUS*2)continue;
+  for(const [a,b] of showRoads(player,w,h)){
+   if(!(nearby(a)||nearby(b)))continue;
    ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));
   }
   ctx.stroke();

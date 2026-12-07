@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {MAP_BEDROOM,mapPoint,miniMapLocation,mountMiniMap,residentMapDots,RESIDENT_DOT} from './minimap.mjs';
+import {MAP_BEDROOM,indexMapRoads,mapPoint,miniMapLocation,mountMiniMap,residentMapDots,RESIDENT_DOT} from './minimap.mjs';
 import {atlasPlaces} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM} from './home-bedroom.mjs';
@@ -113,4 +113,24 @@ test('verified venues resolve actual rooms and their own counters, never the str
   assert(!loc(p).place?.indoorParent);
  assert.equal(loc(RECORD.points.porch).name,'河畔唱片铺附近');
  assert(!loc(RECORD.points.deck,atlasPlaces({nodes})).place?.indoorParent);
+});
+
+
+test('local screen query preserves every intersecting road without duplicates across cells',()=>{
+ const road=(x,z,u,v)=>[{x,z,y:0},{x:u,z:v,y:0}];
+ const shared=road(-32,-8,32,8),crossing=road(-5000,-17,5000,18);
+ const district=Array.from({length:400},(_,i)=>road((i%20-10)*12,(Math.floor(i/20)-10)*12,(i%20-10)*12+9,(Math.floor(i/20)-10)*12+3));
+ const graph=[...district,shared,crossing,road(-70,-70,-60,-60)];
+ const query=indexMapRoads(graph);
+ for(const [x,z,w,h] of [[0,0,80,64],[-32,-32,38,118],[31.9,-.1,103,83],[67,22,68,50]]){
+  const scale=Math.min(w,h)/46,dx=(w/2+2)/scale,dz=(h/2+2)/scale;
+  const baseline=graph.filter(([a,b])=>Math.min(a.x,b.x)<=x+dx&&Math.max(a.x,b.x)>=x-dx&&
+   Math.min(a.z,b.z)<=z+dz&&Math.max(a.z,b.z)>=z-dz);
+  const actual=[...query({x,z},w,h)];
+  assert.deepEqual(new Set(actual),new Set(baseline));
+  assert.equal(actual.length,baseline.length);
+  assert(actual.length<graph.length/3);
+ }
+ assert([...query({x:0,z:0},80,64)].includes(crossing));
+ assert.deepEqual(query({x:NaN,z:0},80,64),[]);
 });
