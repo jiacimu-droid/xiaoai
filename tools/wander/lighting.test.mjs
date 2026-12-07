@@ -21,7 +21,7 @@ test('smooth and bounded visible-frame transition never jumps after pause',()=>{
 
 import {HOME} from './home-room.mjs';
 import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
-import {cottageShelter} from './lighting.mjs';
+import {cottageShelter,cottageDeskLight} from './lighting.mjs';
 test('cottage entrance fades only on its actual door path and is reversible by position',()=>{
  const p=(x,z=10.41,y=HOME.floor)=>({x,y,z});
  const testAt=(q,inside=false)=>cottageShelter(q,HOME,BEDROOM,HOME_LOUNGE,inside);
@@ -43,4 +43,38 @@ test('phone lighting follows local sun phases across sunrise, sunset and midnigh
  assert.equal(phoneLight(new Date(2026,11,6,12,30)),'daylight');
  assert.equal(phoneLight(new Date(2026,11,7,1,25)),'evening');
  assert(!readLightClock(null));assert(!readLightClock('true'));assert(readLightClock('phone'));
+});
+
+test('local desk lights fade both ways through real doors, not solid walls',()=>{
+ const sample=(x,z,y=HOME.floor,bed=BEDROOM)=>cottageDeskLight({x,z,y},HOME,bed,x>=HOME.west+.07&&x<=HOME.east-.07);
+ const sweep=(wall,sign,z)=>Array.from({length:110},(_,i)=>sample(wall+sign*(-.69+.01*i),z));
+ for(const samples of [sweep(HOME.west,1,10.41),sweep(HOME.east,-1,10.42)]){
+  assert.equal(samples[0],0);assert.equal(samples.at(-1),1);
+  assert(samples.every((v,i)=>i===0||v>=samples[i-1]&&v-samples[i-1]<.015));
+ }
+ assert.equal(sample(HOME.west-.08,9.2),0);
+ assert.equal(sample(HOME.west+.08,9.2),1);
+ assert.equal(sample(HOME.east+.08,11.8),0);
+ assert.equal(sample(HOME.east+.08,10.42,HOME.floor,null),0);
+ assert.equal(sample(HOME.west+.05,10.41,3),0);
+ assert.equal(sample(HOME.points.lamp.x,HOME.points.lamp.z),1);
+});
+
+import * as T from '../live2d/node_modules/three/build/three.module.js';
+import {buildHomeRoom} from './home-room-scene.mjs';
+test('actual desk and shelf fixtures use aperture without touching selection or room state',()=>{
+ const room=buildHomeRoom(T,true);
+ const reading=room.group.getObjectByName('WanderReadingLamp'),shelf=room.group.getObjectByName('WanderDeskNightLight');
+ const frame=(x,z)=>room.frame({player:{x,y:HOME.floor,z}});
+ room.set(true);room.setKeepsake({left:'lantern',lanternOn:true});
+ frame(HOME.west-.25,10.41);
+ assert(reading.visible&&reading.intensity>0&&reading.intensity<4.2);
+ assert(shelf.visible&&Math.abs(shelf.intensity/1.2-reading.intensity/4.2)<1e-9);
+ frame(HOME.west-.25,9.1);assert(!reading.visible&&!shelf.visible);
+ frame(HOME.points.lamp.x,HOME.points.lamp.z);assert.equal(reading.intensity,4.2);assert.equal(shelf.intensity,1.2);
+ room.set(false);frame(HOME.points.lamp.x,HOME.points.lamp.z);
+ assert(!reading.visible&&shelf.visible&&room.showsKeepsake('left','lantern'));
+ room.setKeepsake({left:'lantern',lanternOn:false});frame(HOME.west-.25,10.41);
+ assert(!reading.visible&&!shelf.visible&&room.showsKeepsake('left','lantern'));
+ room.dispose();
 });

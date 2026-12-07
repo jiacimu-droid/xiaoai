@@ -1,6 +1,7 @@
 import {HOME,inHome} from './home-room.mjs';
 import {MALL_GOODS} from './mall.mjs';
 import {BEDROOM,inBedroom} from './home-bedroom.mjs';
+import {cottageDeskLight} from './lighting.mjs';
 import {buildWallPhoto,HOME_FRAME_POINT} from './home-wall-photo.mjs';
 
 export function buildHomeRoom(T,bedroom=false){
@@ -224,7 +225,7 @@ export function buildHomeRoom(T,bedroom=false){
   }
   inst.computeBoundingSphere?.();inst.receiveShadow=true;b.parent.add(inst);
  }
- const light=new T.PointLight(0xffd393,0,4.7,2);light.position.set(lx-.06,lampY+1e-2,lz-.17);light.visible=false;group.add(light);
+ const light=new T.PointLight(0xffd393,0,4.7,2);light.position.set(lx-.06,lampY+1e-2,lz-.17);light.visible=false;light.name='WanderReadingLamp';group.add(light);
  let lit=false;
  return {group,wallPhoto,surfaces:{floor:plank,wall:[lime]},set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
   setKeepsake(slots){
@@ -244,9 +245,10 @@ export function buildHomeRoom(T,bedroom=false){
   frame(view){
    const p=view.player,near=p.x>-59&&p.x<-29&&p.z>-.6&&p.z<24;
    group.visible=near;const inside=inHome(p,.07);roof.visible=!(inside||bedroom&&inBedroom(p,.03));
-   light.visible=near&&inside;light.intensity=light.visible&&lit?4.2:0;
-   if(nightLight){nightLight.visible=near&&inside&&nightOn&&collection.get('lantern').visible;
-    nightLight.intensity=nightLight.visible?1.2:0;}
+   const shelfOn=!!nightLight&&nightOn&&collection.get('lantern').visible;
+   const aperture=near&&(lit||shelfOn)?cottageDeskLight(p,h,bedroom?BEDROOM:null,inside):0;
+   light.intensity=lit?4.2*aperture:0;light.visible=light.intensity>0;
+   if(nightLight){nightLight.intensity=shelfOn?1.2*aperture:0;nightLight.visible=nightLight.intensity>0;}
   },dispose(){wallPhoto.dispose();group.removeFromParent();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
    for(const g of resources)g.dispose();for(const m of mats)m.dispose();},
  };

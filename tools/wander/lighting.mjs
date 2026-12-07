@@ -46,3 +46,18 @@ export function cottageShelter(p,home,bed,lounge,inside){
  if(lounge&&Math.abs(p.z-lounge.south)<.19&&p.x>=lounge.opening[0]&&p.x<=lounge.opening[1])return 1;
  return inside?1:0;
 }
+
+// Local desk lighting is visible from the two genuine openings, not through
+// timber walls. Fade over a short walking distance to avoid an on/off flash.
+export function cottageDeskLight(p,home,bed,inside){
+ const base=inside?1:0;
+ if(!p||Math.abs(p.y-home.floor)>=.16)return 0;
+ function doorway(distance,lo,hi){
+  if(distance<=-.65||distance>=.38||p.z<=lo||p.z>=hi)return base;
+  const aperture=lightBlend(Math.min(p.z-lo,hi-p.z)/.30);
+  return base+(lightBlend((distance+.65)/1.03)-base)*aperture;
+ }
+ if(Math.abs(p.x-home.west)<.66)return doorway(p.x-home.west,home.doorSouth,home.doorNorth);
+ if(bed&&Math.abs(p.x-home.east)<.66)return doorway(home.east-p.x,bed.doorSouth,bed.doorNorth);
+ return base;
+}
