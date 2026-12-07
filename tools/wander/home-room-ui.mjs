@@ -9,6 +9,15 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>[],stora
  const route=make('homeRoute','河畔小屋',routes),lamp=make('homeLamp','给小屋开灯',actions),
   invite=make('homeInvite','请同伴进小屋',actions),leave=make('homeLeave','走回步道',actions),
   ticketButton=make('homeStationTicket','把车票放上书桌',actions),ticketView=make('homeStationTicketView','近看双人车票',actions),photoButton=make('homeWallPhoto','把合影放进相框',actions),photoView=make('homeWallPhotoView','近看合影',actions);
+ const lensStyle=doc.createElement('style');
+ lensStyle.textContent=`
+body[data-home-photo-lens] #chromeContent .primary > :not(.chapterControls),
+body[data-home-photo-lens] #chromeContent .chapterControls > :not(#homeWallPhotoView){display:none}
+body[data-home-photo-lens] #chromeContent #speechDock{
+ top:auto;bottom:calc(var(--bottom) + 51px);max-height:14dvh
+}
+ `;
+ doc.head.append(lensStyle);
  let homePhoto=null,photoBusy=false,photoDrawn=false,photoEpoch=0,photoPicker=null;
  const thumbURLs=new Set();
  function freeThumbs(){
@@ -100,8 +109,10 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>[],stora
   if(photoBusy&&photoButton.hidden)photoEpoch++;
   photoButton.disabled=photoBusy;
   photoView.hidden=photoButton.hidden||!photoDrawn;
-  const focused=frame?.status?.wallPhotoFocus===true;
-  if(focused&&photoView.hidden)runtime.showWallPhoto(false);
+  const requestedCloseup=frame?.status?.wallPhotoFocus===true;
+  const focused=requestedCloseup&&!photoView.hidden;
+  if(requestedCloseup&&!focused)runtime.showWallPhoto(false);
+  doc.body.toggleAttribute('data-home-photo-lens',focused);
   photoView.textContent=focused?'回到原视角':'近看合影';
   photoButton.textContent=photoBusy?'正在放进相框…':homePhoto?'更换墙上的合影':choices.length>1?'选一张合影挂上':'挂上'+wallPhotoTitle(photo?.kind);
   doc.body.dataset.homeWallPhoto=photoDrawn?homePhoto.kind:'none';
