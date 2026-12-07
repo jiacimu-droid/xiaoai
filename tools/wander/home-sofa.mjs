@@ -22,23 +22,27 @@ export function homeSofaLayout(layout){
   homeSofaSeats:Object.fromEntries([['version',1],...spots.map(s=>[s.role,{ready:s.ready.id,spot:s.spot}])])};
  return readTeaSeats(next,next.homeSofaSeats)?next:layout;
 }
+export function homeSofaOption(plan,player,companion){
+ if(!inHomeLounge(player)||Math.hypot(player.x-nearX,player.z-(south+north)/2)>=2.45)return null;
+ const still=p=>p?.target===null&&!p.moving;
+ if(!still(player))return {label:player.target===plan.player.ready.id?'正在走到沙发旁':'停下后可以坐沙发',kind:null};
+ if(!atSeatReady(player,plan.player))return {label:'走到沙发旁',kind:'player'};
+ if(!still(companion))return {label:companion?.target===plan.companion.ready.id?'同伴正在走来':'等同伴走完这段路',kind:null};
+ if(!atSeatReady(companion,plan.companion))return {
+  label:inHomeLounge(companion)?'手动请同伴到另一侧':'手动请同伴来客厅',
+  kind:'companion',
+ };
+ return {label:'一起坐沙发',kind:'sit'};
+}
 export function mountHomeSofa(doc,{layout,runtime,walk,notice,remember}){
  const plan=readTeaSeats(layout,layout.homeSofaSeats);
  if(!plan)return null;
  const button=doc.createElement('button');Object.assign(button,{id:'homeSofaAction',type:'button',hidden:true});
  doc.querySelector('.chapterControls').append(button);
  let allowed=false;
- const closeToSofa=p=>inHomeLounge(p)&&Math.hypot(p.x-nearX,p.z-(south+north)/2)<2.45;
- const still=p=>p.target===null&&!p.moving;
- function option(p,c){
-  if(!inHomeLounge(c)||!still(c)||!still(p))return {label:!inHomeLounge(c)?'等同伴也回到客厅':'等两个人都停下',kind:null};
-  if(!atSeatReady(p,plan.player))return {label:'走到沙发旁',kind:'player'};
-  if(!atSeatReady(c,plan.companion))return {label:'手动请同伴到另一侧',kind:'companion'};
-  return {label:'一起坐沙发',kind:'sit'};
- }
  function current(){
   const {player,companion}=runtime.snapshot();
-  return closeToSofa(player)?option(player,companion):null;
+  return homeSofaOption(plan,player,companion);
  }
  button.onclick=()=>{
   if(doc.hidden||!allowed)return;

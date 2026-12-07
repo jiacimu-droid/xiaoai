@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {HOME,homeLayout} from './home-room.mjs';
 import {BEDROOM,HOME_LOUNGE as L,bedroomLayout,readBedroom,cabinFurnitureBlocks,inHomeLounge} from './home-bedroom.mjs';
-import {homeSofaLayout} from './home-sofa.mjs';
+import {homeSofaLayout,homeSofaOption} from './home-sofa.mjs';
+import {readTeaSeats} from './tea-seat-motion.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
 
 function floorplan(){
@@ -49,4 +50,28 @@ test('the couch offers separate physical entry positions and stays solid outside
   const b=live.snapshot()[r],n=points.get(layout.homeSofaSeats[r].ready);
   assert.equal(b.x,n.x);assert.equal(b.z,n.z);
  }
+});
+
+
+test('a companion outside the living room can walk to their sofa place before sitting',()=>{
+ const layout=homeSofaLayout(bedroomLayout(floorplan()));
+ const plan=readTeaSeats(layout,layout.homeSofaSeats);
+ const live=createWanderWorld({...layout,spawn:{player:L.points.player.id,companion:HOME.points.companion.id}});
+ const option=()=>{const {player,companion}=live.snapshot();return homeSofaOption(plan,player,companion);};
+ const advance=role=>{
+  for(let i=0;i<1300;i++){
+   live.tick(.04);const p=live.snapshot()[role];
+   if(!p.moving&&p.target===null&&p.node===plan[role].ready.id)return;
+  }
+  assert.fail(role+' never reached sofa: '+JSON.stringify(live.snapshot()[role]));
+ };
+ assert.equal(option()?.kind,'player');
+ assert(live.command('companion',{type:'wait'}));
+ assert(live.command('player',{type:'move',node:plan.player.ready.id,requireClear:true}));advance('player');
+ assert.equal(option()?.label,'手动请同伴来客厅');
+ assert.equal(live.beginTeaSeats('sofa'),false);
+ assert(live.command('companion',{type:'move',node:plan.companion.ready.id,requireClear:true}));
+ assert.equal(option()?.label,'同伴正在走来');
+ assert.equal(option()?.kind,null);advance('companion');
+ assert.equal(option()?.kind,'sit');assert(live.beginTeaSeats('sofa'));
 });
