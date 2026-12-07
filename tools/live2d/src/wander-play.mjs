@@ -1694,8 +1694,8 @@ if(config)try{
    // Invitation-specific binding is not a change to the user's default.
    select.value=id;return option.textContent;
   },
+  canArrive:role=>!document.querySelector('dialog[open]')&&canTalkToPartner(role),
   onArrive({site,role,meetingInvitationId}){
-   if(document.querySelector('dialog[open]'))return;
    messageCompanion({id:site.id,role,meetingInvitationId,current:()=>canTalkToPartner(role)&&
     meetupComplete(site,runtime.snapshot(),runtime.status().loaded)});
   },
@@ -2391,7 +2391,9 @@ if(config)try{
    !theatreUI.active(),blocked:!!document.querySelector('dialog[open]')});
   recordUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen,
    blocked:!!document.querySelector('dialog[open]')});
-  meetupUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!southUI?.isOpen()&&!theatreUI.active()&&!conversations?.isOpen});
+  meetupUI?.refresh({view:snap,status,chapter:part?.index,
+   visible:!sitting&&!arcadeOn&&!status.vendingFocus&&!document.hidden&&!southUI?.isOpen()&&!theatreUI.active()&&!conversations?.isOpen,
+   menu:!!document.querySelector('dialog[open]')});
   shopUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen});
   giftUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen&&!theatreUI.active()&&!shopUI?.working()});
   mealUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen&&!theatreUI.active()});

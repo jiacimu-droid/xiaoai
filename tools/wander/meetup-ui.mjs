@@ -2,7 +2,7 @@ import {atMeetup,meetupComplete,meetupNames,meetupOptions,meetupTransit,meetupKe
 
 const MAP_ROUTE_REFRESH_MS=250;
 
-export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,closeRoutes,notice,offerVoice,onArrive,chooseInvitedRole,
+export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,closeRoutes,notice,offerVoice,onArrive,canArrive=()=>true,chooseInvitedRole,
  storage=localStorage,now=()=>performance.now()}){
  const make=(where,id,label)=>{
   const b=doc.createElement('button');b.type='button';b.id=id;b.hidden=true;b.textContent=label;doc.querySelector(where).append(b);return b;
@@ -123,7 +123,7 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
  };
  stop.onclick=()=>cancel('这段同游到这里啦。');
  function finish(turn,view,loaded){
-  if(!still(turn))return;
+  if(!still(turn)||!canArrive(turn.role))return;
   if(turn.invite){
    if(!meetupComplete(turn.site,view,loaded))return;
    chatInvite=null;fromInvite.hidden=true;cancel('你们在'+turn.site.name+'会合了。');
@@ -167,6 +167,9 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
   doc.body.dataset.meetup=r?.phase??'idle';
   if(!r)return;
   if(!still(r)){cancel();return;}
+  // Real movement can finish while the map or book is in front. Do not
+  // consume the arrival or speak behind the menu; check both bodies again.
+  if(f.menu&&r.phase!=='asking')return;
   stop.hidden=false;
   if(r.phase==='asking'){
    if(!sameMeetupOrigin(r.origin,v)){cancel('你们的位置变了，这次先不出发。');return;}

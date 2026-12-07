@@ -18,14 +18,14 @@ function fixture({saved=false,diskError=false,open=true}={}){
   querySelector(k){if(k==="#routeAtlas")return atlas;if(!hosts.has(k))hosts.set(k,{append:b=>buttons[b.id]=b,prepend(){}});return hosts.get(k);}
  };
  let frame={visible:true,chapter:4,view:{player:point('from-p',0),companion:point('from-c',2)},status:{loaded:['river']}};
- let role='r';
+ let role='r',canOpen=true;
  const ui=mountMeetup(doc,{sites:[site],storage,now:()=>time,
   runtime:{snapshot:()=>frame.view,status:()=>frame.status,routeMeters:()=>{routeReads++;return validRoute?9:null;},command:(who,{node})=>{
    if(node)frame.view={...frame.view,[who]:{...frame.view[who],target:node,moving:true}};
    return true;
   }},
   request:async()=>({actionId:'roam0',speech:'我先过去。'}),selection:()=>({id:role,name:'同伴'}),
-  canAsk:()=>true,prepare(){},closeRoutes(){},notice(){},offerVoice(){},
+  canAsk:()=>true,canArrive:()=>!frame.menu&&canOpen,prepare(){},closeRoutes(){},notice(){},offerVoice(){},
   onArrive(v){assert(data.has(key));arrivals.push(v);}
  });
  const tick=(view,loaded=frame.status.loaded)=>{
@@ -34,7 +34,7 @@ function fixture({saved=false,diskError=false,open=true}={}){
  tick({});
  return {arrivals,buttons,tick,site,doc,atlas,reads:()=>routeReads,
   advance(ms){time+=ms;tick({});},blocked(){validRoute=false;},
-  switchRole(){role='new-role';tick({});},view:()=>frame.view
+  switchRole(){role='new-role';tick({});},menu(open){frame.menu=open;tick({});},allowGreeting(value){canOpen=value;tick({});},view:()=>frame.view, saved:()=>data.has(key)
  };
 }
 
@@ -84,4 +84,33 @@ test('tapping a previously available option rechecks routes before asking the ro
  assert.equal(f.reads(),initial+2);
  assert.equal(f.buttons.meetupRoute.disabled,true);
  assert.equal(f.view().companion.target,null);
+});
+
+test('meeting waits for a full-screen menu to close, then opens its greeting once',async()=>{
+ const f=fixture();
+ await f.buttons.meetupRoute.onclick();
+ f.tick({companion:site.companion});
+ f.menu(true);
+ f.tick({player:site.player});
+ assert.equal(f.saved(),false);assert.equal(f.arrivals.length,0);
+ f.menu(false);f.tick({});
+ assert.equal(f.saved(),true);assert.equal(f.arrivals.length,1);
+});
+test('leaving the meeting spot while the menu is open does not invent an arrival',async()=>{
+ const f=fixture();
+ await f.buttons.meetupRoute.onclick();
+ f.tick({companion:site.companion});
+ f.menu(true);f.tick({player:site.player});
+ f.tick({player:point('elsewhere',1)});
+ f.menu(false);
+ assert.equal(f.saved(),false);assert.equal(f.arrivals.length,0);
+});
+test('a live conversation guard may defer delivery without consuming the meeting',async()=>{
+ const f=fixture();
+ await f.buttons.meetupRoute.onclick();
+ f.tick({companion:site.companion});
+ f.allowGreeting(false);f.tick({player:site.player});
+ assert.equal(f.saved(),false);assert.equal(f.arrivals.length,0);
+ f.allowGreeting(true);f.tick({});
+ assert.equal(f.saved(),true);assert.equal(f.arrivals.length,1);
 });
