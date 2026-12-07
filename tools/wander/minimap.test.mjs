@@ -4,6 +4,9 @@ import {MAP_BEDROOM,mapPoint,miniMapLocation,mountMiniMap,residentMapDots,RESIDE
 import {atlasPlaces} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM} from './home-bedroom.mjs';
+import {MALL,MALL_NAME} from './mall.mjs';
+import {SHOP} from './corner-shop.mjs';
+import {RECORD} from './record-shop.mjs';
 import {RIVER_BENCH} from './river-bench.mjs';
 
 test('minimap follows only the active remaining route and reopens its destination',()=>{
@@ -92,4 +95,22 @@ test('a seated player at the riverside bench is not labelled as being by the mal
  const loc=miniMapLocation(RIVER_BENCH.focus.player,places);
  assert.equal(loc.place.id,bench.id);
  assert.equal(loc.name,'河畔长椅');
+});
+
+
+test('verified venues resolve actual rooms and their own counters, never the street or another floor',()=>{
+ const nodes=[MALL.lobby,MALL.fashion,MALL.jewelry,MALL.home,...Object.values(SHOP.points),...Object.values(RECORD.points)];
+ const layout={nodes,mall:true,cornerShop:true,recordShop:true};
+ const places=atlasPlaces(layout),loc=(point,list=places)=>miniMapLocation(point,list);
+ for(const [p,name] of [[MALL.lobby,MALL_NAME],[MALL.jewelry,'百货 · 饰品柜台'],
+   [SHOP.points.till,'食品店 · 收银台'],[RECORD.points.deck,'唱片铺 · 唱机']]){
+  const actual=loc(p);
+  assert.equal(actual.name,name);assert.equal(actual.place.id,p.id);
+ }
+ assert.equal(loc(SHOP.points.inside).name,'街角食品饮品店');
+ assert.equal(loc(RECORD.points.foyer).name,'河畔唱片铺');
+ for(const p of [SHOP.points.porch,RECORD.points.porch,{...SHOP.points.till,y:2},{...MALL.jewelry,y:2}])
+  assert(!loc(p).place?.indoorParent);
+ assert.equal(loc(RECORD.points.porch).name,'河畔唱片铺附近');
+ assert(!loc(RECORD.points.deck,atlasPlaces({nodes})).place?.indoorParent);
 });

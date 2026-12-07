@@ -1,14 +1,42 @@
-import {MALL,MALL_NAME,inMall} from './mall.mjs';
+import {MALL,inMall} from './mall.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {BEDROOM,HOME_LOUNGE,inBedroom,inHomeLounge} from './home-bedroom.mjs';
+import {SHOP,inShop} from './corner-shop.mjs';
+import {RECORD,inRecordShop} from './record-shop.mjs';
 
 export const MAP_HOME=HOME.points.player.id;
 export const MAP_BEDROOM=BEDROOM.points.player.id;
 const RADIUS=23;
 export const RESIDENT_DOT='#e7a9c0';
+const indoorSites=[
+ [MALL.lobby.id,inMall],[SHOP.points.inside.id,inShop],[RECORD.points.foyer.id,inRecordShop],
+];
+// Interior names come from the same real spaces and map pins as navigation.
+// A nearby outside street or a different floor cannot select a counter.
+function indoorLocation(player,places){
+ for(const [id,inside] of indoorSites){
+  if(!inside(player))continue;
+  const venue=places.find(place=>place.id===id);
+  if(!venue)continue;
+  let pin=venue,meters=.62;
+  // A real loaded-layout venue advertises its own indoor pins; a previous
+  // asset pack with just a street marker should not claim an interior.
+  let hasInterior=false;
+  for(const item of places){
+   if(item.indoorParent!==id)continue;
+   hasInterior=true;
+   const p=item.point;
+   if(Math.abs(p.y-player.y)>.19)continue;
+   const d=Math.hypot(p.x-player.x,p.z-player.z);
+   if(d<meters){pin=item;meters=d;}
+  }
+  if(hasInterior||id===MALL.lobby.id)return {name:pin.name,place:pin};
+ }
+ return null;
+}
 export function miniMapLocation(player,places){
  if(!player)return {name:'街区地图',place:null};
- const home=places.find(p=>p.id===MAP_HOME),mall=places.find(p=>p.id===MALL.lobby.id);
+ const home=places.find(p=>p.id===MAP_HOME);
  const lounge=places.find(p=>p.id===HOME_LOUNGE.points.rug.id);
  if(lounge&&inHomeLounge(player))return {name:'家 · 临水客厅',place:lounge};
  if(inBedroom(player)){
@@ -16,7 +44,7 @@ export function miniMapLocation(player,places){
   if(bed||home)return {name:'家 · 卧室',place:bed??home};
  }
  if(home&&inHome(player))return {name:'家 · 河畔小屋',place:home};
- if(mall&&inMall(player))return {name:MALL_NAME,place:mall};
+ const indoor=indoorLocation(player,places);if(indoor)return indoor;
  let nearest=null,best=24;
  for(const p of places){
   if(p.resident||p.indoorParent)continue;
@@ -24,7 +52,8 @@ export function miniMapLocation(player,places){
   const d=Math.hypot(player.x-q.x,player.z-q.z,2*(player.y-q.y));
   if(d<best){best=d;nearest=p;}
  }
- return {name:nearest?(best<3?nearest.name:nearest.name+'附近'):'东京街区',place:nearest};
+ const outsideVenue=nearest&&indoorSites.some(([id])=>id===nearest.id);
+ return {name:nearest?(best<3&&!outsideVenue?nearest.name:nearest.name+'附近'):'东京街区',place:nearest};
 }
 export function mapPoint(player,point,w,h){
  const scale=Math.min(w,h)/(2*RADIUS);
