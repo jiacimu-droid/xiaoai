@@ -36,9 +36,18 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
   else turn={phase:'bite',role:selection()?.id};
   return true;
  }
- const sync=()=>{try{const next=readShop(storage.getItem(SHOP_KEY));if(next.stage!==record.stage||next.choice!==record.choice||next.bites!==record.bites||shopMealId(next)!==shopMealId(record))paint(next,false);}catch{}};
+ function sync(next){
+  if(!next)return;
+  const old=shopHistory(record),fresh=shopHistory(next);
+  const mealChanged=next.stage!==record.stage||next.choice!==record.choice||next.bites!==record.bites||shopMealId(next)!==shopMealId(record);
+  if(!mealChanged&&old.sharedMeals===fresh.sharedMeals&&old.firstShared===fresh.firstShared&&old.lastShared===fresh.lastShared)return;
+  if(mealChanged&&turn)drop('桌上的饭团状态变了，这次动作已停下。');
+  paint(next,false);
+ }
+ const readFresh=()=>{try{sync(readShop(storage.getItem(SHOP_KEY)));}catch{}};
  meal.onclick=()=>{
   if(!allowed(meal))return;
+  readFresh();
   const v=runtime.snapshot();
   if(record.stage==='home'){
    try{const r=beginMealRecord(storage,v,runtime.status().mealReady&&frame.chapter===4);
@@ -48,6 +57,7 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
  };
  friend.onclick=async()=>{
   if(!allowed(friend)||turn)return;
+  readFresh();
   const v=runtime.snapshot(),who=selection();
   if(!(mealAt(v)&1)||record.stage!=='plated'||record.bites&2)return;
   if(!who){
@@ -63,7 +73,8 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
   try{
    const answer=await request(who.id,v,t.choice);
    if(!valid(t))return;
-   sync();
+   readFresh();
+   if(!valid(t))return;
    const now=runtime.snapshot();
    if(!mealStill(t.origin.player,now.player)||!mealStill(t.origin.companion,now.companion)||
        !(mealAt(now)&1)||record.choice!==t.choice||record.bites!==t.bites||shopMealId(record)!==t.mealId){drop('位置已经变了，饭团还在原处。');return;}
@@ -78,15 +89,17 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
  };
  alone.onclick=()=>{
   if(!allowed(alone)||turn)return;
+  readFresh();
   if(!(mealAt(runtime.snapshot())&1)||record.stage!=='plated'||record.bites&1)return;
   start(1);
  };
  cancel.onclick=()=>{if(allowed(cancel))drop('先不吃了，饭团还在碟子里。');};
  return {refresh(f){
-  frame=f;mark=hint=null;sync();
+  frame=f;mark=hint=null;
   const enabled=f.visible&&f.chapter===4&&f.status.mealReady&&!doc.hidden,v=f.view,mask=mealAt(v);
   meal.hidden=friend.hidden=alone.hidden=cancel.hidden=true;
-  doc.body.dataset.homeMeal=record.stage+':'+(record.bites??0);
+  const phase=record.stage+':'+(record.bites??0);
+  if(doc.body.dataset.homeMeal!==phase)doc.body.dataset.homeMeal=phase;
   if(turn&&!valid(turn)){drop();return;}
   if(!enabled)return;
   if(turn){
@@ -138,5 +151,5 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
    }
   }
   hint=record.bites===0?'桌上有两份饭团，可以一起吃，也可以先留一份。':record.bites&1?'你已经吃过自己的半份，同伴的还在碟子里。':'你的半份还留在碟子里。';
- },cancel(){drop();},active:()=>!!turn,goal:()=>hint,marker:()=>mark};
+ },sync,cancel(){drop();},active:()=>!!turn,goal:()=>hint,marker:()=>mark};
 }

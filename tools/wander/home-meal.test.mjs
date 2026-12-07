@@ -45,3 +45,36 @@ test('storage denial restores both halves; the legitimate shared rendering is pe
  art.set({...ready,stage:'plated',bites:1,shared:false});assert(!art.parts.player.visible&&art.parts.companion.visible);
  art.dispose();
 });
+
+import {mountHomeMeal} from './home-meal-ui.mjs';
+test('the frame does not read storage; actual shop events show the meal and invalidate a pending invitation',async()=>{
+ const buttons=new Map(),st=storage({version:1,choice:'kelp',stage:'bag'});
+ const doc={hidden:false,body:{dataset:{}},querySelector:()=>({append(){},prepend(){}}),
+  createElement:()=>({set id(v){buttons.set(v,this)}})};
+ let reads=0,started=0,finish;
+ const raw=st.getItem;st.getItem=()=>{reads++;return raw()};
+ const status={mealReady:true};
+ const runtime={snapshot:()=>meal,status:()=>status,setHomeMeal(){},cancelHomeMeal(){},
+  beginHomeMeal(){started++;return true;},routeMeters:()=>0};
+ const ui=mountHomeMeal(doc,{runtime,storage:st,walk:()=>true,notice:()=>{},available:()=>true,
+  selection:()=>({id:'role',name:'角色'}),recordChanged(){},
+  request:()=>new Promise(r=>{finish=r})});
+ const refresh=view=>ui.refresh({view,status,chapter:4,visible:true});
+ for(let i=0;i<60;i++)refresh(meal);
+ assert.equal(reads,1);
+ const home={version:1,choice:'kelp',stage:'home'};
+ ui.sync(home);
+ refresh(pickup);
+ assert.equal(buttons.get('homeMealMain').hidden,false);
+ const plated={...home,stage:'plated',bites:0,shared:false};
+ st.setItem(null,JSON.stringify(plated));ui.sync(plated);refresh(meal);
+ const invitation=buttons.get('homeMealInvite').onclick();
+ assert.ok(finish);
+ const replaced={...plated,choice:'salmon'};
+ st.setItem(null,JSON.stringify(replaced));ui.sync(replaced);
+ finish({actionId:'homeMeal'});
+ await invitation;
+ assert.equal(started,0,'the old invitation does not apply to a replaced meal');
+ assert.equal(ui.active(),false);
+ assert.equal(reads,2);
+});

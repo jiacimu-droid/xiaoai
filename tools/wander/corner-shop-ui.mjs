@@ -2,7 +2,7 @@ import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopM
 import {inHome} from './home-room.mjs';
 import {CHECKOUT_INVITATION,checkoutCanAsk,checkoutReachable,checkoutChoice,checkoutProgress} from './checkout-invite.mjs';
 
-export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer,rolePort,storage=localStorage}){
+export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer,rolePort,recordChanged,storage=localStorage}){
  if(!runtime.status().cornerShopReady)return null;
  const button=(selector,id,text)=>{
   const b=doc.createElement('button');b.type='button';b.hidden=true;b.id=id;b.textContent=text;doc.querySelector(selector).append(b);return b;
@@ -39,7 +39,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  }
  const balance=()=>{try{return shopBalance(storage);}catch{return null;}};
  doc.defaultView.addEventListener('storage',e=>{
-  if(e.storageArea===storage&&e.key===SHOP_KEY){dropCheckout();record=readShop(e.newValue);paint();}
+  if(e.storageArea===storage&&(e.key===SHOP_KEY||e.key===null)){dropCheckout();record=readShop(e.newValue);paint();recordChanged?.(record);}
   if(e.storageArea===storage&&e.key===SHIFT_KEY){shift=readShift(e.newValue);paintShift();}
  });
  paint();
@@ -48,7 +48,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   try{
    const s=runtime.status(),n=changeShop(storage,{action,choice,view:runtime.snapshot(),ready:s.cornerShopReady,chapter:frame?.chapter,loaded:s.loaded});
    if(!n){if(action==='select'||action==='buy')notice('没能结算。看看还有没有体验券，或先处理带回家的上一份。');return false;}
-   record=n;paint();
+   record=n;paint();recordChanged?.(record);
    if(n.stage==='selected')notice('选了'+SHOP_ITEMS[n.choice]+'，接下来去柜台。');
    if(n.stage==='bag')notice(SHOP_ITEMS[n.choice]+'装进了游戏背包。用掉一张店内体验券，没有现实扣款。');
    if(n.stage==='home'){focus=false;notice('把'+SHOP_ITEMS[n.choice]+'放上家里的书桌了。');}
