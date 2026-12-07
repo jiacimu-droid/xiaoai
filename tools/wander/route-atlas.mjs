@@ -1,4 +1,5 @@
 import {createWalkSurface} from './world-core.mjs';
+import {PHOTO,photoPlan} from './street-photo.mjs';
 import {orbitGestures} from './orbit-gestures.mjs';
 import {MAP_BEDROOM,MAP_HOME,miniMapLocation} from './minimap.mjs';
 import {EAST_AVENUE} from './east-avenue.mjs';
@@ -26,6 +27,13 @@ const indoorStops=new Map([
  ]],
 ]);
 const bench=RIVER_BENCH.ready.player.id;
+const memoirStops=new Map([
+ ['photo',PHOTO.player],['river-photo',bench],['sofa-photo',HOME_LOUNGE.points.rug.id],
+]);
+export function memoirPhotoPlace(page,places){
+ const id=memoirStops.get(page);
+ return id?places.find(place=>place.id===id)??null:null;
+}
 const streetStops=[
  [MAP_HOME,'家 · 河畔小屋','你们在这条街的家。可以歇脚、点灯，把买到的东西摆上书桌。'],
  [MAP_BEDROOM,'家 · 卧室','沿河进小屋，再穿过客厅走到自己的床边。到后点「躺下休息」就能躺下。'],
@@ -42,6 +50,7 @@ const streetStops=[
  [SHOP.points.inside.id,'街角食品饮品店','银灯街里的小店，进门可以挑饭团或一起补货。'],
  ['newstreet_0','银灯街口','从老街走进新街，街角有贩卖机和老屋信箱。'],
  ['vending_wait','街角贩卖机','银灯街转角，可以买饮料、歇一会儿。'],
+ [PHOTO.player,'街灯合影点','沿银灯街走到灯下，两个人可以分别在两个合影位站好。'],
  ['mail_front','老屋信箱','可以把街灯合影和一句话封在这里。'],
  ['next_street_15','灯下路口','新街尽头的长路，适合一起散步。'],
  ['metro_mouth','地铁西口','站外有黄色出口牌，叶言在这附近等人。'],
@@ -53,6 +62,7 @@ export function atlasPlaces(layout,residents=[]){
  const nodes=new Map(layout.nodes.map(n=>[n.id,n]));
  const destinations=Array.isArray(layout.destinations)?layout.destinations.filter(d=>typeof d?.label==='string'&&d.label.trim().length&&d.label.trim().length<=12):[];
  const seen=new Set();
+ const photoAvailable=Array.isArray(layout.chunks)&&!!photoPlan(layout);
  const stops=streetStops.flatMap(stop=>{
   const [id]=stop;
   const available=id===MALL.lobby.id?layout.mall:id===RECORD.points.foyer.id?layout.recordShop:
@@ -61,7 +71,7 @@ export function atlasPlaces(layout,residents=[]){
  });
  return [...stops,...destinations.map(d=>[d.id,d.label.trim(),'沿街步行到这个地点。']),
   ...residents.map(r=>[r.meet.id,r.name,'通常能在'+r.area+'遇见这位街坊。',true])]
-  .filter(([id])=>nodes.has(id)&&(id!==MAP_BEDROOM||layout.bedroom)&&(id!==bench||layout.riverBenchSeats?.player?.ready===bench)&&!seen.has(id)&&seen.add(id))
+  .filter(([id])=>nodes.has(id)&&(id!==MAP_BEDROOM||layout.bedroom)&&(id!==bench||layout.riverBenchSeats?.player?.ready===bench)&&(id!==PHOTO.player||photoAvailable)&&!seen.has(id)&&seen.add(id))
   .map(([id,name,description,resident=false,indoorParent])=>({id,name,description,resident,point:nodes.get(id),...(indoorParent?{indoorParent}:{})}));
 }
 const indoorTips=new Map([

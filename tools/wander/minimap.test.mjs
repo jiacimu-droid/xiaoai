@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {MAP_BEDROOM,indexMapRoads,mapPoint,miniMapLocation,mountMiniMap,residentMapDots,RESIDENT_DOT} from './minimap.mjs';
-import {atlasPlaces,atlasBackdrop,atlasPinchFocus,atlasProjection} from './route-atlas.mjs';
+import {atlasPlaces,atlasBackdrop,atlasPinchFocus,atlasProjection,memoirPhotoPlace} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM} from './home-bedroom.mjs';
 import {MALL,MALL_NAME} from './mall.mjs';
@@ -176,4 +176,18 @@ test('a pinch follows its midpoint at rotated map angles and can reset to the ov
  assert.equal(atlasPinchFocus(b,w,h,0,.8,2,1,{x:14,z:8},210,102,0,0),null);
  const edge=atlasPinchFocus(b,w,h,0,.8,2,2,null,210,102,900,0);
  assert.equal(edge.x,b.west);
+});
+
+
+test('memoir photo locations only resolve to real compatible sites in the current map',()=>{
+ const lounge={id:'river_lounge_rug',x:8,y:0,z:3};
+ const player={id:'newstreet_20',x:0,y:0,z:0},partner={id:'newstreet_20_side',x:2,y:0,z:0};
+ const layout={nodes:[lounge,player,partner]};
+ const old=atlasPlaces(layout);
+ assert.equal(memoirPhotoPlace('photo',old),null);
+ const active=atlasPlaces({...layout,chunks:['new_street_surface','new_street_facades','new_street_vista'].map(id=>({id}))});
+ assert.equal(memoirPhotoPlace('photo',active)?.point,player);
+ assert.equal(memoirPhotoPlace('sofa-photo',active)?.point,lounge);
+ assert.equal(memoirPhotoPlace('river-photo',active),null);
+ assert.equal(memoirPhotoPlace('mail',active),null);
 });

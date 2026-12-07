@@ -7,7 +7,7 @@ import {RIVER_PHOTO_KEY,SOFA_PHOTO_KEY,riverPortraitFrame,sofaPortraitFrame} fro
 import {wallPhotoChoices} from '../../wander/home-wall-photo.mjs';
 import {mallLayout,inMall,MALL,MALL_NAME} from '../../wander/mall.mjs';
 import {mountMiniMap} from '../../wander/minimap.mjs';
-import {atlasPlaces,indoorDirections,mountRouteAtlas} from '../../wander/route-atlas.mjs';
+import {atlasPlaces,indoorDirections,memoirPhotoPlace,mountRouteAtlas} from '../../wander/route-atlas.mjs';
 import {mountNeighborhood} from '../../wander/neighborhood-ui.mjs';
 import {riverBenchLayout} from '../../wander/river-bench.mjs';
 import {WEATHER_KEY,readWeather,weatherLabel,nextWeather} from '../../wander/street-weather.mjs';
@@ -1029,6 +1029,16 @@ if(config)try{
  function nearStop(view,chapter){
   return stopState(stop,view,{chapter,photo:!!album,record:stopRecord,loaded:runtime.status().loaded});
  }
+ const photoMap=document.createElement('button');
+ photoMap.type='button';photoMap.id='bookPhotoMap';photoMap.textContent='在地图上看这里';photoMap.hidden=true;
+ photoPanel.append(photoMap);
+ let photoPlace=null;
+ photoMap.onclick=()=>{
+  if(!book.open||photoPanel.hidden||!photoPlace||document.hidden)return;
+  const id=photoPlace.id;
+  book.close();
+  atlas.open(id);
+ };
  const winterMemoir=mountWinterMemoir(document,showBook);
  function showBook(page){
   const written=read().side?.index===4;
@@ -1076,6 +1086,8 @@ if(config)try{
    }catch{picture=false;}
   }
   const show=!!(picture&&selectedPhoto&&(atHome?sofaPhotoUrl:riverside?riverPhotoUrl:photoUrl));
+  photoPlace=show?memoirPhotoPlace(page,mappedPlaces):null;
+  photoMap.hidden=!photoPlace;
   $('#bookStory').hidden=show||showReceipt||showLetter||showMetro;photoPanel.hidden=!show;stopPanel.hidden=!showReceipt;mailPanel.hidden=!showLetter;metroBook.hidden=!showMetro;showStation.hidden=showMetro||!metroRecord.done;
   if(showReceipt){
    $('#bookMyDrink').textContent=DRINKS[stopRecord.myDrink].title;
