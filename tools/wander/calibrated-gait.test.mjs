@@ -22,11 +22,12 @@ function testRig(){
  }
  root.updateMatrixWorld(true);return root;
 }
-test('the stock player gets distinct deform-bone clips, while unsupported custom models keep authored clips',()=>{
+test('known player rigs get distinct deform-bone clips even when scaled or imported; unknown rigs keep authored clips',()=>{
  const root=testRig(),r=selectAvatarGait(THREE,root,{url:'models/player.glb'});
  assert(r?.walk&&r?.run);
- assert.equal(selectAvatarGait(THREE,root,{url:'models/player.glb',customAvatar:true}),null);
- assert.equal(selectAvatarGait(THREE,root,{url:'models/player.glb',scale:2}),null);
+ assert(selectAvatarGait(THREE,root,{url:'avatars/custom.glb',customAvatar:true})?.walk);
+ assert(selectAvatarGait(THREE,root,{url:'models/player.glb',scale:2})?.walk);
+ assert.equal(selectAvatarGait(THREE,new THREE.Group(),{url:'avatars/unknown.glb',customAvatar:true}),null);
  assert(root.getObjectByName('pelvis').position.distanceTo(v(0,.79,0))<1e-9);
  assert(r.run.duration<r.walk.duration*.67);
  const limbs=bindHoldingArms(root,'player'),legs=bindWalkingLegs(root,'player');
