@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {MAP_BEDROOM,indexMapRoads,mapPoint,miniMapLocation,mountMiniMap,residentMapDots,RESIDENT_DOT} from './minimap.mjs';
-import {atlasPlaces} from './route-atlas.mjs';
+import {atlasPlaces,atlasBackdrop} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM} from './home-bedroom.mjs';
 import {MALL,MALL_NAME} from './mall.mjs';
@@ -133,4 +133,29 @@ test('local screen query preserves every intersecting road without duplicates ac
  }
  assert([...query({x:0,z:0},80,64)].includes(crossing));
  assert.deepEqual(query({x:NaN,z:0},80,64),[]);
+});
+
+test('atlas redraws geography only when the view changes and releases its bitmap on close',()=>{
+ let redraws=0,blits=0,allocated=0,layer;
+ const backdrop=atlasBackdrop(()=>{allocated++;return layer={getContext:()=>({setTransform(){}})};});
+ const ctx={drawImage(image,x,y,w,h){assert.equal(image,layer);assert.deepEqual([x,y,w,h],[0,0,160,100]);blits++;}};
+ const paint=(camera,width=320)=>backdrop.paint(ctx,{width,height:200,dpi:2,camera},()=>redraws++);
+ assert.equal(allocated,0,'constructing the game does not allocate an atlas bitmap');
+ paint([160,100,.3,.6,1,0,0]);paint([160,100,.3,.6,1,0,0]);
+ assert.deepEqual([allocated,redraws,blits],[1,1,2]);
+ paint([160,100,.4,.6,1,0,0]);assert.equal(redraws,2);
+ backdrop.clear();assert.deepEqual([layer.width,layer.height],[0,0]);
+ paint([160,100,.4,.6,1,0,0]);assert.deepEqual([allocated,redraws,blits],[2,3,4]);
+ paint([160,100,.4,.6,1,0,0],5001);assert.deepEqual([allocated,redraws,blits],[2,4,4]);
+ assert.deepEqual([layer.width,layer.height],[0,0]);
+});
+
+test('atlas works with no detached canvas context and paints geography directly',()=>{
+ const target={drawImage(){assert.fail('no cached canvas available');}};
+ const backdrop=atlasBackdrop(()=>({getContext:()=>null}));
+ let times=0;
+ const paint=()=>backdrop.paint(target,{width:320,height:200,dpi:1,camera:[0]},ctx=>{
+  assert.equal(ctx,target);times++;
+ });
+ paint();paint();assert.equal(times,2);
 });

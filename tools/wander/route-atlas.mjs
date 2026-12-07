@@ -85,6 +85,33 @@ export function indoorDirections(places,player,preview){
  }
  return best;
 }
+// Keep only one bounded bitmap. Live positions and route lines never enter
+// it, so updating those overlays doesn't reproject the city's geography.
+export function atlasBackdrop(makeCanvas){
+ let layer=null,key=null;
+ const clear=()=>{
+  if(layer){layer.width=0;layer.height=0;}
+  layer=key=null;
+ };
+ return {clear,paint(target,{width,height,dpi,camera},render){
+  const direct=()=>render(target);
+  if(width*height>1_000_000){clear();direct();return;}
+  const next=[width,height,dpi,...camera];
+  try{
+   if(!key||!next.every((v,i)=>v===key[i])){
+    if(!layer)layer=makeCanvas();
+    layer.width=width;layer.height=height;
+    const ctx=layer.getContext('2d');
+    if(ctx){
+     ctx.setTransform(dpi,0,0,dpi,0,0);
+     render(ctx);key=next;
+    }else clear();
+   }
+   if(key){target.drawImage(layer,0,0,width/dpi,height/dpi);return;}
+  }catch{clear();}
+  direct();
+ }};
+}
 export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  const dialog=doc.getElementById('routeAtlas'),plot=doc.getElementById('atlasPlot');
  const canvas=doc.getElementById('atlasDrawing'),map=doc.getElementById('atlasMarkers');
@@ -97,7 +124,8 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  const bounds=layout.nodes.reduce((b,n)=>({
   west:Math.min(b.west,n.x),east:Math.max(b.east,n.x),south:Math.min(b.south,n.z),north:Math.max(b.north,n.z),
  }),{west:Infinity,east:-Infinity,south:Infinity,north:-Infinity});
- const surface=createWalkSurface(layout.terrain),ground=[];
+ const backdrop=atlasBackdrop(()=>doc.createElement('canvas'));
+ let ground=null;
  const buildings=[
   [layout.riverHome,HOME,HOME.floor,HOME.ceiling+.7],
   [layout.bedroom,BEDROOM,HOME.floor,HOME.ceiling+.7],
@@ -112,43 +140,32 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
   if(places.some(p=>p.resident))legend.append(' · 小地图粉点是附近街坊');}
  let current=places[0],zoom=1,yaw=initialYaw,pitch=initialPitch,center=null,preview=null,player=null,frame=0;
  let poll=null,lastView=null;
- for(const [a,b] of roads){
-  const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
-  if(length<1.1)continue;
-  for(let step=.6;step<length;step+=1.8){
-   const t=step/length;
-   for(const side of [-3.2,-1.5,1.5,3.2]){
-    const x=a.x+dx*t-dz*side/length,z=a.z+dz*t+dx*side/length;
-    if(surface.allowed(x,z))ground.push({x,z,y:surface.heightAt(x,z)??a.y,color:'#aabbd4'});
+ function getGround(){
+  if(ground)return ground;
+  const surface=createWalkSurface(layout.terrain);
+  ground=[];
+  for(const [a,b] of roads){
+   const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
+   if(length<1.1)continue;
+   for(let step=.6;step<length;step+=1.8){
+    const t=step/length;
+    for(const side of [-3.2,-1.5,1.5,3.2]){
+     const x=a.x+dx*t-dz*side/length,z=a.z+dz*t+dx*side/length;
+     if(surface.allowed(x,z))ground.push({x,z,y:surface.heightAt(x,z)??a.y,color:'#aabbd4'});
+    }
    }
   }
+  if(layout.riverWalk)for(let x=-38;x<=-24;x+=2)for(let z=12;z<=56;z+=2)
+   ground.push({x,z,y:-.88,color:'#638fc4'});
+  return ground;
  }
- if(layout.riverWalk)for(let x=-38;x<=-24;x+=2)for(let z=12;z<=56;z+=2)
-  ground.push({x,z,y:-.88,color:'#638fc4'});
  function schedule(){
   if(!frame&&dialog.open)frame=requestAnimationFrame(()=>{frame=0;if(dialog.open)draw();});
  }
- function draw(){
-  const w=plot.clientWidth,h=plot.clientHeight;
-  if(!w||!h||!ctx)return;
-  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
-  const focus=center??{x:(bounds.west+bounds.east)/2,z:(bounds.south+bounds.north)/2};
-  const east=bounds.east-bounds.west,north=bounds.north-bounds.south;
-  const scale=Math.min((w-70)/Math.max(1,Math.abs(cy)*east+Math.abs(sy)*north),
-   (h-54)/Math.max(1,(Math.abs(sy)*east+Math.abs(cy)*north)*sp))*zoom;
-  const xy=p=>{
-   const x=p.x-focus.x,z=p.z-focus.z,depth=z*cy-x*sy;
-   const perspective=1+depth/(Math.max(180,east+north)*2.8);
-   return [w/2+(x*cy+z*sy)*scale*perspective,h/2+(depth*sp-p.y*cp*1.7)*scale*perspective];
-  };
-  const dpi=Math.min(window.devicePixelRatio||1,2);
-  if(canvas.width!==Math.round(w*dpi)||canvas.height!==Math.round(h*dpi)){
-   canvas.width=Math.round(w*dpi);canvas.height=Math.round(h*dpi);
-  }
-  ctx.setTransform(dpi,0,0,dpi,0,0);ctx.clearRect(0,0,w,h);
+ function drawGeography(ctx,w,h,xy){
   ctx.fillStyle='#acbdde26';
   for(let y=10;y<h;y+=13)for(let x=10;x<w;x+=13)ctx.fillRect(x,y,1,1);
-  for(const p of ground){
+  for(const p of getGround()){
    const [x,y]=xy(p);
    if(x<0||x>w||y<0||y>h)continue;
    ctx.fillStyle=p.color;ctx.globalAlpha=p.color==='#638fc4'?.58:.37;
@@ -170,6 +187,27 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
    corners.forEach(([x,z],i)=>{ctx.moveTo(...xy({x,z,y:floor}));ctx.lineTo(...roof[i]);});
    ctx.stroke();
   }
+ }
+ function draw(){
+  const w=plot.clientWidth,h=plot.clientHeight;
+  if(!w||!h||!ctx)return;
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const focus=center??{x:(bounds.west+bounds.east)/2,z:(bounds.south+bounds.north)/2};
+  const east=bounds.east-bounds.west,north=bounds.north-bounds.south;
+  const scale=Math.min((w-70)/Math.max(1,Math.abs(cy)*east+Math.abs(sy)*north),
+   (h-54)/Math.max(1,(Math.abs(sy)*east+Math.abs(cy)*north)*sp))*zoom;
+  const xy=p=>{
+   const x=p.x-focus.x,z=p.z-focus.z,depth=z*cy-x*sy;
+   const perspective=1+depth/(Math.max(180,east+north)*2.8);
+   return [w/2+(x*cy+z*sy)*scale*perspective,h/2+(depth*sp-p.y*cp*1.7)*scale*perspective];
+  };
+  const dpi=Math.min(window.devicePixelRatio||1,2);
+  if(canvas.width!==Math.round(w*dpi)||canvas.height!==Math.round(h*dpi)){
+   canvas.width=Math.round(w*dpi);canvas.height=Math.round(h*dpi);
+  }
+  ctx.setTransform(dpi,0,0,dpi,0,0);ctx.clearRect(0,0,w,h);
+  backdrop.paint(ctx,{width:canvas.width,height:canvas.height,dpi,camera:[w,h,yaw,pitch,zoom,focus.x,focus.z]},
+   layer=>drawGeography(layer,w,h,xy));
   if(preview?.length>1){
    ctx.strokeStyle='#f5c1d4';ctx.lineWidth=2.6;ctx.lineJoin='round';ctx.beginPath();
    ctx.moveTo(...xy(preview[0]));for(const p of preview.slice(1))ctx.lineTo(...xy(p));
@@ -229,7 +267,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  function stopRefresh(){
   if(poll!==null)clearInterval(poll);
   if(frame)cancelAnimationFrame(frame);
-  poll=null;frame=0;lastView=null;
+  poll=null;frame=0;lastView=null;backdrop.clear();
  }
  dialog.addEventListener('close',()=>{if(!dialog.open)stopRefresh();});
  function buttons(where,items,marker){
