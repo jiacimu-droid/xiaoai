@@ -436,8 +436,8 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   const routePoint=step=>typeof step==="string"?get(step):step;
   // One bounded, local reconnection when the nearest graph entries are all
   // around a corner. This never adds edges or changes authored destinations.
-  function aroundCorner(actor,entries,blocked){
-    const step=.34,reach=6.12,width=37,half=(width-1)/2;
+  function aroundCorner(actor,entries,blocked,maxCells=18){
+    const step=.34,half=maxCells,reach=step*half,width=2*half+1;
     const starts=entries.filter(n=>Math.hypot(n.x-actor.x,n.z-actor.z)<=reach+2.1&&Math.abs(n.y-actor.y)<=.25);
     if(!starts.length||!allowed(actor.x,actor.z))return null;
     const cells=new Map(),queue=[],parent=new Map(),visited=new Set();
@@ -534,7 +534,26 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
       return null;
     }
     const clear=find(stationary);
-    return clear??(stationary&&(!requireClear||canYield)?find(false):null);
+    if(clear||!stationary)return clear;
+    const naive=(!requireClear||canYield||role==='player')?find(false):null;
+    if(!requireClear||canYield||role!=='player'||!naive?.length)return naive;
+    // A waiting companion may block the only graph edge across a wide floor.
+    // Keep the normal itinerary on both sides; patch just the blocked portion
+    // with a small, collision-checked local walk. Never move the companion or
+    // call this on each frame. A real one-person doorway remains closed.
+    let entry=a,first=-1,last=-1;
+    for(let i=0;i<naive.length;i++){
+      const end=routePoint(naive[i]);
+      if(avoid(entry,end)){if(first<0)first=i;last=i;}
+      entry=end;
+    }
+    if(first<0)return null;
+    const start=first?routePoint(naive[first-1]):a;
+    const exits=naive.slice(last,last+4).filter(id=>typeof id==='string').map(get);
+    const detour=aroundCorner(start,exits,avoid,11);
+    if(!detour)return null;
+    const join=naive.indexOf(detour.entry.id,last);
+    return [...naive.slice(0,first),...detour.smooth,...naive.slice(join)];
   }
   function routePreview(role,dest){
     const actor=planningActor(role);

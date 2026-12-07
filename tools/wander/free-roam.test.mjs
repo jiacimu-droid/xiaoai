@@ -294,3 +294,35 @@ test('local following search returns the full distance-filtered set on all floor
   assert.deepEqual(got.sort((a,b)=>a-b),want);
  }
 });
+
+test('guide around a waiting body on wide ground, but not through a narrow doorway',()=>{
+ const map={nodes:[point('start',1,3),point('friend',2.5,3),point('join',4,3),point('home',8,3)],
+  edges:[['start','friend'],['friend','join'],['join','home']],
+  spawn:{player:'start',companion:'friend'},terrain:{walkable:[[0,10,0,6]]}};
+ const world=createWanderWorld(map);
+ world.command('companion',{type:'wait'});
+ const friend=world.snapshot().companion;
+ const route=world.routePreview('player','home');
+ assert(route?.some(n=>Math.abs(n.z-3)>.90),'there is a real sideways bypass');
+ assert.equal(world.routePreview('player','friend'),null,'cannot end on the other body');
+ assert(world.command('player',{type:'move',node:'home',requireClear:true}));
+ assert.deepEqual(world.routePreview('player','home'),route,'atlas and movement share the route');
+ let min=Infinity;
+ for(let swap=0;swap<180&&world.snapshot().player.target;swap++){
+  world.tick(.05);
+  const {player,companion}=world.snapshot();
+  min=Math.min(min,Math.hypot(player.x-companion.x,player.z-companion.z));
+ }
+ assert(min>=.8);
+ assert.deepEqual(world.snapshot().companion,friend,'a waiting companion never gets moved by the guide');
+ assert.equal(world.snapshot().player.node,'home');
+ assert.deepEqual(world.drainEvents(),[{type:'arrived',role:'player',node:'home'}]);
+
+ const narrow=createWanderWorld({...map,terrain:{walkable:[[0,10,2.4,3.6]]}});
+ narrow.command('companion',{type:'wait'});
+ assert.equal(narrow.routePreview('player','home'),null);
+ assert.equal(narrow.command('player',{type:'move',node:'home',requireClear:true}),false);
+ const locked=createWanderWorld({...map,arcadeGate:[4.8,5.3,.4,5.6]});
+ locked.command('companion',{type:'wait'});
+ assert.equal(locked.routePreview('player','home'),null,'never bypass a locked map gate');
+});
