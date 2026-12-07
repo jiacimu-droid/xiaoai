@@ -18,7 +18,7 @@ import {HOME,inHome} from './home-room.mjs';
 import {bindParcelGrip} from './parcel-grip.mjs';
 import {selectAvatarGait} from './companion-locomotion.mjs';
 import {makeChaseOcclusion,fixedRoomNearest} from './chase-occlusion.mjs';
-import {createShadowCadence} from './shadow-cadence.mjs';
+import {createBedShadowMotion,createShadowCadence} from './shadow-cadence.mjs';
 import {teaDrinks} from './tea-drinks.mjs';
 import {stopPlan} from './street-stop.mjs';
 import {vendingItems} from './vending-items.mjs';
@@ -116,6 +116,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   world.setHandFloor?.(flatStreetHeight);
   const liveContact=!hasShadows?createLiveContact(THREE,scene,manifest.layout.terrain,flatStreetHeight):null;
   const shadowCadence=hasShadows?createShadowCadence():null;
+  const bedShadowMotion=hasShadows&&bedroomRest?createBedShadowMotion():null;
   const chunkBounds=new Map(manifest.layout.chunks.map(c=>[c.id,c]));
   const stations={hold:handholdStation(manifest),walk:handholdStation(manifest,"walk")};
   const handPose=createHandPose(THREE),legPose=createLegPose(THREE);
@@ -730,8 +731,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     frameLighting(p,snap,dt,seconds);
     const oldStreet=records.get("center")?.oldStreet;
     oldStreet?.setLight(streetLightLevel());
+    const bedMoving=bedShadowMotion?.(bedroomRest.amount("player"),bedroomRest.amount("companion"));
     if(shadowCadence?.(dt,{
-      changing:snap.player.moving||snap.companion.moving||movingCups||companionTurning||
+      changing:snap.player.moving||snap.companion.moving||movingCups||companionTurning||bedMoving||
         activeHands&&handPhase!=="held"||seat.kind==="lowering"||seat.kind==="rising",
       urgent:renderer.shadowMap.needsUpdate,
     }))renderer.shadowMap.needsUpdate=true;

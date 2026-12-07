@@ -12,3 +12,14 @@ export function createShadowCadence(interval=.083){
   return refresh;
  };
 }
+
+// Bed poses move the rendered bodies without changing their navigation
+// points. Invalidate the cached map on pose changes, not while lying still.
+export function createBedShadowMotion(){
+ let lastPlayer=0,lastCompanion=0;
+ return (player=0,companion=0)=>{
+  const changed=player!==lastPlayer||companion!==lastCompanion;
+  lastPlayer=player;lastCompanion=companion;
+  return changed;
+ };
+}
