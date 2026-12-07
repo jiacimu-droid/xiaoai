@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {MAP_BEDROOM,indexMapRoads,mapPoint,miniMapLocation,mountMiniMap,residentMapDots,RESIDENT_DOT} from './minimap.mjs';
-import {atlasPlaces,atlasBackdrop,atlasPinchFocus,atlasProjection,memoirPhotoPlace} from './route-atlas.mjs';
+import {atlasPlaces,atlasBackdrop,atlasPinchFocus,atlasProjection,memoirPhotoPlace,atlasLanding} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM} from './home-bedroom.mjs';
 import {MALL,MALL_NAME} from './mall.mjs';
@@ -190,4 +190,22 @@ test('memoir photo locations only resolve to real compatible sites in the curren
  assert.equal(memoirPhotoPlace('sofa-photo',active)?.point,lounge);
  assert.equal(memoirPhotoPlace('river-photo',active),null);
  assert.equal(memoirPhotoPlace('mail',active),null);
+});
+
+test('busy landmark uses only close, same-floor, connected and physically clear alternatives',()=>{
+ const target={id:'rug',x:0,y:0,z:0},place={id:'rug',point:target};
+ const companion={...target,target:null,moving:false};
+ const near={id:'wall',x:1,y:0,z:0};
+ const clear={id:'landing',x:-1.5,y:0,z:0};
+ const candidates=[{id:'upper',x:0,y:2,z:0},near,clear,{id:'far',x:3,y:0,z:0}];
+ const calls=[],route=id=>{calls.push(id);return id==='wall'||id==='landing'? [id]:null;};
+ const line=p=>p.id!=='wall';
+ assert.deepEqual(atlasLanding(place,companion,candidates,route,line),{id:'landing',path:['landing']});
+ assert.deepEqual(calls,['rug','landing']);
+ assert.equal(atlasLanding(place,{...companion,x:8},candidates,route,line),null);
+ assert.equal(atlasLanding(place,{...companion,moving:true},candidates,route,line),null);
+ assert.equal(atlasLanding({...place,resident:true},companion,candidates,route,line),null);
+ assert.equal(atlasLanding(place,companion,[near],route,line),null);
+ assert.deepEqual(atlasLanding(place,companion,candidates,()=>['exact'],line),{id:'rug',path:['exact']});
+ assert.deepEqual(atlasLanding(place,companion,candidates,()=>['active'],line,'landing'),{id:'landing',path:['active']});
 });

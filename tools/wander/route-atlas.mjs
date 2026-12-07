@@ -153,7 +153,31 @@ export function atlasPinchFocus(bounds,w,h,yaw,pitch,fromZoom,toZoom,center,x,y,
  return {x:clamp(after.focus.x+old.x-now.x,bounds.west,bounds.east),
   z:clamp(after.focus.z+old.z-now.z,bounds.south,bounds.north)};
 }
-export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
+// Only ordinary map navigation may use a nearby surveyed endpoint.
+// Preserve exact stops for puzzle, pose and role actions.
+export function atlasLanding(place,companion,candidates,route,clearLine,activeId){
+ if(activeId){
+  const path=route(activeId);
+  return path?{id:activeId,path}:null;
+ }
+ const path=route(place.id);
+ if(path)return {id:place.id,path};
+ const target=place.point;
+ if(place.resident||!companion||companion.moving||companion.target||!target||
+    Math.abs(target.y-companion.y)>.18||Math.hypot(target.x-companion.x,target.z-companion.z)>=.8)return null;
+ const nearby=candidates
+  .filter(p=>p.id!==target.id&&Math.abs(p.y-target.y)<=.18&&Math.hypot(p.x-target.x,p.z-target.z)<=2.25&&
+    Math.hypot(p.x-companion.x,p.z-companion.z)>=.8)
+  .sort((a,b)=>Math.hypot(a.x-target.x,a.z-target.z)-Math.hypot(b.x-target.x,b.z-target.z))
+  .slice(0,4);
+ for(const p of nearby){
+  if(!clearLine(p,target))continue;
+  const path=route(p.id);
+  if(path)return {id:p.id,path};
+ }
+ return null;
+}
+export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,navigating=()=>null}){
  const dialog=doc.getElementById('routeAtlas'),plot=doc.getElementById('atlasPlot');
  const canvas=doc.getElementById('atlasDrawing'),map=doc.getElementById('atlasMarkers');
  const list=doc.getElementById('atlasPlaces'),name=doc.getElementById('atlasPlaceName');
@@ -161,6 +185,16 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  const go=doc.getElementById('atlasGo'),ctx=canvas.getContext('2d');
  const byNode=new Map(layout.nodes.map(n=>[n.id,n]));
  const roads=layout.edges.map(([a,b])=>[byNode.get(a),byNode.get(b)]);
+ const neighbors=new Map();
+ for(const [a,b] of roads){
+  if(!a||!b)continue;
+  for(const [first,second] of [[a,b],[b,a]]){
+   if(!neighbors.has(first.id))neighbors.set(first.id,[]);
+   neighbors.get(first.id).push(second);
+  }
+ }
+ let surface=null;
+ const walkSurface=()=>surface??=createWalkSurface(layout.terrain);
  const keySpots=new Set([MAP_HOME,MAP_BEDROOM,HOME_LOUNGE.points.rug.id,'n7','n12','river_view',bench,MALL.lobby.id,RECORD.points.foyer.id,SHOP.points.inside.id,'metro_mouth','arcade_entry','south_rear_court',EAST_AVENUE.id]);
  const bounds=layout.nodes.reduce((b,n)=>({
   west:Math.min(b.west,n.x),east:Math.max(b.east,n.x),south:Math.min(b.south,n.z),north:Math.max(b.north,n.z),
@@ -179,11 +213,11 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  const legend=plot.querySelector('.atlasLegend');
  if(legend){legend.replaceChildren(doc.createElement('i'),currentPosition);
   if(places.some(p=>p.resident))legend.append(' · 小地图粉点是附近街坊');}
- let current=places[0],zoom=1,yaw=initialYaw,pitch=initialPitch,center=null,preview=null,player=null,frame=0;
+ let current=places[0],zoom=1,yaw=initialYaw,pitch=initialPitch,center=null,preview=null,landing=null,player=null,frame=0;
  let poll=null,lastView=null;
  function getGround(){
   if(ground)return ground;
-  const surface=createWalkSurface(layout.terrain);
+  const surface=walkSurface();
   ground=[];
   for(const [a,b] of roads){
    const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
@@ -280,11 +314,18 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
   player=origin;
   const updateText=(element,line)=>{if(element.textContent!==line)element.textContent=line;};
   updateText(currentPosition,'当前位置：'+miniMapLocation(player,places).name);
-  preview=runtime.routePreview('player',current.id);
+  const active=navigating();
+  const activeId=active?.place.id===current.id&&origin.target===active.point.id?active.point.id:null;
+  landing=atlasLanding(current,companion,neighbors.get(current.id)??[],
+   id=>runtime.routePreview('player',id),(a,b)=>walkSurface().clearLine(a,b),activeId);
+  preview=landing?.path??null;
   const meters=preview?.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-preview[i].x,p.y-preview[i].y,p.z-preview[i].z),0);
-  const enRoute=player.target===current.id&&player.moving;
-  updateText(distance,!Number.isFinite(meters)?'当前位置暂时走不通':meters<.4?'你就在这里':
-   (enRoute?'正在前往，剩余约 ':requiresRise?'起身后步行约 ':'步行约 ')+Math.ceil(meters)+' 米');
+  const enRoute=!!landing&&player.target===landing.id;
+  const nearby=!!landing&&landing.id!==current.id;
+  const approach=nearby?'到旁边':'';
+  updateText(go,nearby?'前往旁边':'前往');
+  updateText(distance,!Number.isFinite(meters)?'当前位置暂时走不通':meters<.4?(nearby?'你就在附近':'你就在这里'):
+   (enRoute?'正在前往'+approach+'，剩余约 ':requiresRise?'起身后步行'+approach+'约 ':'步行'+approach+'约 ')+Math.ceil(meters)+' 米');
   go.disabled=!Number.isFinite(meters)||meters<.4||enRoute;
   schedule();
  }
@@ -341,7 +382,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare}){
  go.onclick=()=>{
   refresh(true);
   if(!current||go.disabled||!dialog.open||doc.hidden)return;
-  const result=walk(current);
+  const result=walk(current,landing.id);
   if(result)dialog.close();
   else distance.textContent='路线被挡住了，挪到宽一点的地方再试。';
  };

@@ -1499,52 +1499,53 @@ if(config)try{
  function showRoutes(show){routes.hidden=!show;}
  function stopGuidance(){
   if(!guidedRoute)return;
-  const {id}=guidedRoute.place;
+  const {id}=guidedRoute.point;
   guidedRoute=null;routeToast.hidden=true;
   const player=runtime.snapshot().player;
   if(player.target===id||runtime.pendingRoute('player')?.node===id)runtime.command('player',{type:'halt'});
  }
- function guideTo(place){
-  const point=nodes.get(place.id);
+ function guideTo(place,landingId=place.id){
+  const point=nodes.get(landingId);
   if(!point||viewState!=='ready'||document.hidden||!runtime.status().ready)return false;
   if(actor!=='player')document.querySelector('[data-role="player"]').click();
   orienteerUI?.pause();parcelUI?.pause();tofuUI?.pause();stopMetroGlance();stopDrive();cancelHands(true);
-  if(!runtime.command('player',{type:'move',node:place.id,requireClear:true}))return false;
+  if(!runtime.command('player',{type:'move',node:point.id,requireClear:true}))return false;
   showRoutes(false);
   clearTimeout(arrivalToastTimer);
   guidedRoute={place,point,progress:performance.now(),measureAt:-Infinity};
-  routeText.textContent='前往'+place.name;routeToast.hidden=false;cancelRoute.hidden=false;
+  routeText.textContent='前往'+place.name+(point.id===place.id?'':'旁边');routeToast.hidden=false;cancelRoute.hidden=false;
   return true;
  }
  function guidanceStatus(player){
   if(!guidedRoute)return;
   const {place,point,progress}=guidedRoute;
   const pending=runtime.pendingRoute('player');
-  if(pending?.node===place.id){
-   const title=(pending.phase==='cups'?'放好茶杯后前往':'起身后前往')+place.name;
+  const destination=place.name+(point.id===place.id?'':'旁边');
+  if(pending?.node===point.id){
+   const title=(pending.phase==='cups'?'放好茶杯后前往':'起身后前往')+destination;
    if(routeText.textContent!==title)routeText.textContent=title;
    guidedRoute.progress=performance.now();guidedRoute.measureAt=-Infinity;
    return;
   }
-  if(player.target===place.id){
+  if(player.target===point.id){
    const now=performance.now();
    if(now-guidedRoute.measureAt>=400){
     guidedRoute.measureAt=now;
-    const distance=runtime.followingMeters('player',place.id);
+    const distance=runtime.followingMeters('player',point.id);
     const remaining=Number.isFinite(distance)?' · 剩约 '+Math.max(1,Math.ceil(distance))+' 米':'';
-    const title='前往'+place.name+remaining;
+    const title='前往'+destination+remaining;
     if(routeText.textContent!==title)routeText.textContent=title;
    }
    if(player.moving)guidedRoute.progress=now;
    if(runtime.routeBlockedSeconds('player')>6.2){
     stopGuidance();roleNotice('前往'+place.name+'的路上遇到阻挡，已停下。');
    }
-  }else if(!player.moving&&player.target===null&&player.node===place.id&&Math.hypot(player.x-point.x,player.z-point.z)<.38){
-   if(place.id===MALL.lobby.id){
+  }else if(!player.moving&&player.target===null&&player.node===point.id&&Math.hypot(player.x-point.x,player.z-point.z)<.38){
+   if(point.id===MALL.lobby.id){
     const toward=Math.PI/2,turn=Math.atan2(Math.sin(toward-cameraYaw),Math.cos(toward-cameraYaw));
     cameraYaw=toward;runtime.orbit(turn,0);
    }
-   guidedRoute=null;routeText.textContent='已到达 · '+place.name;cancelRoute.hidden=true;
+   guidedRoute=null;routeText.textContent=(point.id===place.id?'已到达 · ':'已到附近 · ')+place.name;cancelRoute.hidden=true;
    saveStandingCheckpoint(runtime.status(),true);
    arrivalToastTimer=setTimeout(()=>{arrivalToastTimer=null;if(!guidedRoute)routeToast.hidden=true;},3200);
   }else if(performance.now()-progress>1000||player.target){
@@ -1556,7 +1557,7 @@ if(config)try{
  const mappedPlaces=atlasPlaces(config.layout,config.residentPlan);
  let gameMenu=null;
  const atlas=mountRouteAtlas(document,{
-  layout:config.layout,places:mappedPlaces,runtime,walk:guideTo,
+  layout:config.layout,places:mappedPlaces,runtime,walk:guideTo,navigating:()=>guidedRoute,
   prepare(mode){orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);gameMenu?.close();if(mode==='controls')gameMenu?.open();},
  });
  toggle.onclick=()=>atlas.open();
@@ -1915,7 +1916,7 @@ if(config)try{
   openMap:home=>atlas.open(home?'river_hut_reader':undefined),
   prepare(){closeStreetDialogue();gameMenu?.close();orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);}
  });
- const minimap=mountMiniMap(document,{layout:config.layout,places:mappedPlaces,open:id=>atlas.open(id),dock:hud.dock,
+ const minimap=mountMiniMap(document,{layout:config.layout,places:mappedPlaces,open:id=>atlas.open(guidedRoute?.place.id??id),dock:hud.dock,
   remainingRoute:id=>runtime.routePreview('player',id),residents:()=>runtime.residentLocations()});
  const jar=$('#hideHud'),potionMenu=$('#potionMenu');
  let jarTimer=null,jarHeld=false;
@@ -2131,7 +2132,7 @@ if(config)try{
    roamTurn=null;stopRoam.hidden=true;
   }
   guidanceStatus(snap.player);
-  minimap.refresh(snap.player,guidedRoute?.place.id,status.residents);
+  minimap.refresh(snap.player,guidedRoute?.point.id,status.residents);
   if(status.loaded.length)hud.ready();
   if(stage!==lastStage){lastStage=stage;runtime.firstLanterns(stage);try{localStorage.setItem(key,String(stage));}catch{}}
   const part=story.inspect(snap,stage);
