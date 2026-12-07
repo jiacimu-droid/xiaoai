@@ -228,9 +228,12 @@ public final class PhoneService extends AccessibilityService {
         }
         return new SharedFrame(r.getWindowId(),bounds,masks,shareWindowEpoch);
     }
+    private static JSONObject sharedCaptureFailure(String reason,boolean retryable){
+        return json("ok",false,"why",reason,"retryable",retryable);
+    }
     void captureSharedScreen(String pkg,Consumer<JSONObject> cb){
         if(android.os.Build.VERSION.SDK_INT<30){cb.accept(result(false,"Android 11 以下不支持无障碍截图",""));return;}
-        if(sharingCapture){cb.accept(result(false,"上一帧尚未结束",""));return;}
+        if(sharingCapture){cb.accept(sharedCaptureFailure("上一帧尚未结束",true));return;}
         final SharedFrame before=sharedFrame(pkg);
         if(before==null){cb.accept(result(false,"已暂停：未处于所选应用或当前页面受保护",""));return;}
         sharingCapture=true;
@@ -241,14 +244,16 @@ public final class PhoneService extends AccessibilityService {
                     android.graphics.Bitmap hardware=null,software=null,cropped=null,scaled=null;
                     try{
                         SharedFrame after=sharedFrame(pkg);
-                        if(!before.matches(after)){cb.accept(result(false,"窗口发生变化，已丢弃截图",""));return;}
+                        if(!before.matches(after)){cb.accept(sharedCaptureFailure("窗口发生变化，已丢弃截图",true));return;}
                         hardware=android.graphics.Bitmap.wrapHardwareBuffer(shot.getHardwareBuffer(),shot.getColorSpace());
                         if(hardware==null)throw new IllegalStateException("截图不可用");
                         software=hardware.copy(android.graphics.Bitmap.Config.ARGB_8888,true);
                         if(software==null)throw new IllegalStateException("无法读取截图");
                         if(android.os.Build.VERSION.SDK_INT<34){
                             DisplayMetrics dm=screenMetrics();
-                            if(software.getWidth()!=dm.widthPixels||software.getHeight()!=dm.heightPixels)throw new IllegalStateException("屏幕尺寸已变化");
+                            if(software.getWidth()!=dm.widthPixels||software.getHeight()!=dm.heightPixels){
+                                cb.accept(sharedCaptureFailure("屏幕尺寸已变化，已丢弃截图",true));return;
+                            }
                             android.graphics.Canvas canvas=new android.graphics.Canvas(software);
                             android.graphics.Paint paint=new android.graphics.Paint();paint.setColor(android.graphics.Color.BLACK);
                             for(Rect mask:before.masks)canvas.drawRect(mask,paint);
@@ -259,7 +264,7 @@ public final class PhoneService extends AccessibilityService {
                         scaled=android.graphics.Bitmap.createScaledBitmap(cropped,Math.max(1,Math.round(cropped.getWidth()*scale)),Math.max(1,Math.round(cropped.getHeight()*scale)),true);
                         java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
                         if(!scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG,75,out)||out.size()>600000)throw new IllegalStateException("截图编码失败");
-                        if(!before.matches(sharedFrame(pkg))){cb.accept(result(false,"窗口发生变化，已丢弃截图",""));return;}
+                        if(!before.matches(sharedFrame(pkg))){cb.accept(sharedCaptureFailure("窗口发生变化，已丢弃截图",true));return;}
                         android.util.Log.d("XaScreenShare","capture encoded: "+scaled.getWidth()+"x"+scaled.getHeight()+", JPEG bytes="+out.size());
                         cb.accept(json("ok",true,"why","已获取真实应用画面","image","data:image/jpeg;base64,"+android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP)));
                     }catch(RuntimeException e){
@@ -278,7 +283,10 @@ public final class PhoneService extends AccessibilityService {
                     android.util.Log.w("XaScreenShare","Android capture error="+errorCode);
                     String why=android.os.Build.VERSION.SDK_INT>=34&&errorCode==ERROR_TAKE_SCREENSHOT_SECURE_WINDOW
                         ?"该页面受系统保护，不允许截图":"系统未提供截图（"+errorCode+"）";
-                    cb.accept(result(false,why,""));
+                    boolean retryable=errorCode==ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR
+                        ||errorCode==ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT
+                        ||(android.os.Build.VERSION.SDK_INT>=34&&errorCode==ERROR_TAKE_SCREENSHOT_INVALID_WINDOW);
+                    cb.accept(sharedCaptureFailure(why,retryable));
                 }
             };
             if(android.os.Build.VERSION.SDK_INT>=34)takeScreenshotOfWindow(before.window,getMainExecutor(),callback);

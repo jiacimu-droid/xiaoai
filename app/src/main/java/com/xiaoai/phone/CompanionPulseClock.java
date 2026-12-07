@@ -7,6 +7,12 @@ final class CompanionPulseClock {
     static boolean shareDue(long now,long next,boolean webReady,boolean targetForeground){
         return webReady&&targetForeground&&now>=next;
     }
+    static long shareRetryDelay(int attempt,boolean retryable){
+        if(!retryable)return 0;
+        if(attempt==1)return 1500L;
+        if(attempt==2)return 3000L;
+        return 0;
+    }
     private static final long AWAKE_WINDOW = 15 * MINUTE;
     private static final long FAST_WINDOW = 30 * MINUTE;
 

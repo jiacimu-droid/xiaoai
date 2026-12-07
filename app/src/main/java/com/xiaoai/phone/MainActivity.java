@@ -31,6 +31,7 @@ public final class MainActivity extends Activity {
     private android.widget.FrameLayout webHost;
     private FloatingWindow floating;
     private boolean perceptionReady;
+    private final Handler shareRetryHandler=new Handler(Looper.getMainLooper());
     private final CompanionPulseService.Listener pulseListener=new CompanionPulseService.Listener(){
         public void pulse(String role,String session,String pkg,boolean perceptionDue,long revision){
             if(web==null)return;
@@ -38,9 +39,14 @@ public final class MainActivity extends Activity {
                 backgroundPulse(role,revision);
                 return;
             }
+            captureShare(role,session,pkg,perceptionDue,revision,1);
+        }
+        private void captureShare(String role,String session,String pkg,boolean perceptionDue,long revision,int attempt){
+            if(web==null||CompanionPulseService.listener!=this)return;
             final long delivery=perceptionDue?CompanionPulseService.pendingDelivery(role,revision):0;
             PhoneService service=PhoneService.instance;
-            if(service==null||!CompanionPulseService.isSharing(role,session,pkg)){
+            if(!perceptionReady||service==null||!CompanionPulseService.isSharing(role,session,pkg)
+                ||!service.isSharedTargetForeground(pkg)){
                 if(perceptionDue)backgroundPulse(role,revision);
                 return;
             }
@@ -52,7 +58,19 @@ public final class MainActivity extends Activity {
                 boolean sharing=CompanionPulseService.isSharing(role,session,pkg);
                 if(!sharing||!frame.optBoolean("ok")){
                     android.util.Log.d(SHARE_LOG,sharing?"capture rejected":"bridge skipped: sharing stopped");
-                    if(sharing)CompanionPulseService.shareFeedback(frame.optString("why"));
+                    if(sharing&&PhoneService.instance==service&&service.isSharedTargetForeground(pkg)){
+                        String why=frame.optString("why","未能截取画面");
+                        long retryDelay=CompanionPulseClock.shareRetryDelay(attempt,frame.optBoolean("retryable"));
+                        if(retryDelay>0){
+                            CompanionPulseService.shareFeedback("截图暂未成功，正在重试");
+                            android.util.Log.d(SHARE_LOG,"capture retry scheduled: next attempt="+(attempt+1));
+                            shareRetryHandler.postDelayed(()->captureShare(role,session,pkg,perceptionDue,revision,attempt+1),retryDelay);
+                            return;
+                        }
+                        CompanionPulseService.shareFeedback(why);
+                        web.evaluateJavascript("window.xaLog?.('screen',"+JSONObject.quote(why)
+                            +","+JSONObject.quote("本轮截图尝试 "+attempt+" 次")+")",null);
+                    }
                     if(perceptionDue)backgroundPulse(role,revision);
                     return;
                 }
@@ -506,6 +524,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){if(townLandscape){web.evaluateJavascript("if(!window.__closeNightMarket?.() && window.__closeTownGame)window.__closeTownGame();",null);leaveLandscapeGame();return;}if(web.canGoBack())web.goBack();else if(CompanionPulseService.perceptionEnabled())moveTaskToBack(true);else super.onBackPressed();}
     @Override protected void onDestroy(){
+        shareRetryHandler.removeCallbacksAndMessages(null);
         com.companion.wander.WanderRolePort.unbindHost(web);
         if(CompanionPulseService.listener==pulseListener){CompanionPulseService.listener=null;CompanionPulseService.pause(this);}
         statusHandler.removeCallbacks(refreshStatus);

@@ -6,6 +6,7 @@ public final class CompanionPulseClockTest {
 
     public static void main(String[] args) {
         sharingWaitsForTheSelectedAppWithoutConsumingTheFirstSlot();
+        transientShareFailuresRetryOnlyTwice();
         usualWakeAndRoleChosenContinuation();
         fastModeHasOneContinuousLimit();
         promisesStayIndependentOfSleepAndEachOther();
@@ -20,6 +21,13 @@ public final class CompanionPulseClockTest {
         check(!CompanionPulseClock.shareDue(next-1,next,true,true),"do not increase the sampling rate");
         check(!CompanionPulseClock.shareDue(next,next,true,false),"never capture a different foreground app");
         check(CompanionPulseClock.shareDue(next+1_000L,next,true,true),"when overdue, resume on return to the selected app");
+    }
+
+    private static void transientShareFailuresRetryOnlyTwice() {
+        check(CompanionPulseClock.shareRetryDelay(1,true)==1500L,"brief wait after first transient failure");
+        check(CompanionPulseClock.shareRetryDelay(2,true)==3000L,"back off after the second failure");
+        check(CompanionPulseClock.shareRetryDelay(3,true)==0L,"third failure is terminal for this sample");
+        check(CompanionPulseClock.shareRetryDelay(1,false)==0L,"never retry a protected or denied capture");
     }
 
     private static void usualWakeAndRoleChosenContinuation() {

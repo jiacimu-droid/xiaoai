@@ -144,10 +144,10 @@ function xaLogStat(){
       +'累計 AI 呼叫 '+st.api+' 次成功、'+st.apiErr+' 次失敗；辦事完成 '+st.xa+' 單、卡住 '+st.xaFail+' 單。';
   }catch(e){}
 }
-var XA_LOG_KINDS={err:'腳本報錯',cerr:'console.error',promise:'Promise',iframe:'組件內',res:'資源載入',api:'接口',store:'存檔',xa:'辦事',warn:'提醒',boot:'開機',info:'記錄',native:'Android'};
+var XA_LOG_KINDS={err:'腳本報錯',cerr:'console.error',promise:'Promise',iframe:'組件內',res:'資源載入',api:'接口',store:'存檔',xa:'辦事',warn:'提醒',boot:'開機',info:'記錄',native:'Android',screen:'屏幕共享'};
 function xaLogKind(k){return XA_LOG_KINDS[k]||k}
 function xaLogGroup(k){
-  if(k==='err'||k==='cerr'||k==='promise'||k==='iframe'||k==='native')return 'err';
+  if(k==='err'||k==='cerr'||k==='promise'||k==='iframe'||k==='native'||k==='screen')return 'err';
   if(k==='api'||k==='res')return 'net';
   if(k==='xa')return 'xa';
   return 'other';

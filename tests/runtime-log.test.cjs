@@ -91,6 +91,10 @@ test('the error page updates live, sorts by latest occurrence, and never exports
  frames.shift()();
  assert.ok(els.xalBody.innerHTML.indexOf('接口网络错误')<els.xalBody.innerHTML.indexOf('新脚本报错'));
  assert.match(els.xalBody.innerHTML,/×2/);
+ c.xaLog('screen','窗口发生变化，已丢弃截图','本轮截图尝试 3 次');
+ frames.shift()();
+ assert.match(els.xalBody.innerHTML,/屏幕共享/);
+ assert.match(els.xalBody.innerHTML,/本轮截图尝试 3 次/);
  c.xaLogSetFilter('native');
  assert.match(els.xalBody.innerHTML,/Android 应用崩溃/);
  assert.doesNotMatch(els.xalBody.innerHTML,/接口网络错误/);
