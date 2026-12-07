@@ -80,7 +80,7 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
   doc.body.dataset.bedroom=inside?'inside':'outside';
   doc.body.dataset.bedroomCabinet=record.cabinet;
   doc.body.dataset.bedroomRest=String(s.resting);
-  enter.hidden=!active||inside||!lounge;
+  enter.hidden=!active||inside||!lounge||!!s.deskFocus;
   enter.disabled=!!v.player.target||v.player.moving;
   rest.hidden=other.hidden=back.hidden=!active||!inside;
   cabinet.hidden=ornament.hidden=shade.hidden=!active||!inside;

@@ -1,5 +1,5 @@
 import {MALL_GOODS,mallCounter} from './mall.mjs';
-import {HOME,inHome} from './home-room.mjs';
+import {atDisplayDesk} from './desk-look.mjs';
 
 export const ECONOMY_KEY='wander-neighborhood-economy-v1';
 export const JOBS={
@@ -28,8 +28,7 @@ export function readEconomy(storage){
 export function economyAction(storage,{action,id,person,player,mallReady,homeReady,slot='left'}){
  const state=readEconomy(storage);
  const job=known(JOBS,id)?JOBS[id]:null,good=known(MALL_GOODS,id)?MALL_GOODS[id]:null;
- const desk=()=>homeReady&&inHome(player)&&!player.moving&&!player.target&&
-  Math.hypot(player.x-HOME.points.lamp.x,player.z-HOME.points.lamp.z)<=.85;
+ const desk=()=>homeReady&&atDisplayDesk(player);
  switch(action){
   case 'accept':
    if(state.job||!job||job.from!==person)return null;

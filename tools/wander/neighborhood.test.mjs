@@ -1,3 +1,4 @@
+import {deskLook} from './desk-look.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {atlasPlaces} from './route-atlas.mjs';
@@ -157,3 +158,23 @@ test('a placed night lamp has its own saved switch and keeps it when moved or pu
  assert.equal(readEconomy(storage).lanternOff,true);
  assert.equal(Object.hasOwn(act('lanternPower'),'lanternOff'),false);
 });
+
+
+test('a desk detail lens requires a still player at the desk and avoids an occupied angle',()=>{
+ const p={...HOME.points.lamp,moving:false,target:null};
+ for(const slot of ['left','right']){
+  const point=HOME.displaySpots[slot],preferred=deskLook({player:p},slot);
+  assert.ok(preferred);
+  assert.ok(preferred.eye[2]<HOME.desk[2]);
+  assert.ok(inDeskBounds(preferred.aim,point));
+  const other={x:preferred.eye[0]+preferred.side*.08,y:HOME.floor,z:preferred.eye[2]};
+  const next=deskLook({player:p,companion:other},slot);
+  assert.equal(next?.side,-preferred.side);
+  assert.equal(deskLook({player:p,companion:other},slot,preferred.side),null);
+  assert.equal(deskLook({player:{...p,moving:true}},slot),null);
+  assert.equal(deskLook({player:{...p,target:HOME.points.branch.id}},slot),null);
+ }
+ assert.equal(deskLook({player:MALL.home},'left'),null);
+ assert.equal(deskLook({player:p},'constructor'),null);
+});
+const inDeskBounds=([x,y,z],point)=>x===point.x&&z===point.z&&y>point.y;

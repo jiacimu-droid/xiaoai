@@ -1,4 +1,4 @@
-import {JOBS,readEconomy,economyAction} from './neighborhood-economy.mjs';
+import {ECONOMY_KEY,JOBS,readEconomy,economyAction} from './neighborhood-economy.mjs';
 import {MALL,MALL_GOODS,MALL_NAME,inMall,mallCounter} from './mall.mjs';
 import {HOME,inHome} from './home-room.mjs';
 
@@ -124,6 +124,11 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
     main.dataset.shelfItem=id;
     const other=first==='left'?'right':'left';
     button(main.parentElement,(placed?'移到':'摆到')+names[other],()=>put(other,id));
+    if(placed)button(main.parentElement,'近看'+MALL_GOODS[id].name,()=>{
+     if(mode!=='home'||!dialog.open||doc.hidden)return;
+     if(runtime.inspectDesk(placed,id))dialog.close();
+     else error.textContent='请在书桌旁停好。如果有人挡住，等对方让一步。';
+    });
     if(id==='lantern'&&placed){
      const power=button(main.parentElement,record.lanternOff?'点亮小夜灯':'熄灭小夜灯',()=>{
       try{
@@ -146,9 +151,21 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   if(Math.hypot(p.x-n.x,p.z-n.z)>.85){walk({id:n.id,name:'小屋书桌'});return;}
   open('home');
  });
- shop.hidden=home.hidden=true;
+ const deskBack=button(deck,'回到原视角',()=>runtime.inspectDesk(null));
+ deskBack.id='deskInspectBack';
+ const deskPower=button(deck,'熄灭小夜灯',()=>{
+  if(deskPower.hidden||doc.hidden||doc.querySelector('dialog[open]')||runtime.status().deskFocus!=='lantern')return;
+  try{apply('lanternPower','lantern');}catch{deskPower.textContent='没存住，灯没动';}
+ });
+ deskPower.id='deskInspectPower';
+ shop.hidden=home.hidden=deskBack.hidden=deskPower.hidden=true;
  hud.onclick=()=>open('jobs');
  record=load();arrange();
+ doc.defaultView.addEventListener('storage',e=>{
+  if(e.key!==ECONOMY_KEY||e.storageArea!==storage)return;
+  record=load();arrange();
+  if(dialog.open)render();
+ });
  return {
   openJobs:()=>open('jobs'),
   currentCommission,
@@ -178,6 +195,12 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    frame=next;const {player}=next.view;
    shop.hidden=!next.visible||!next.status.mallReady||!inMall(player)||player.moving||!!player.target;
    home.hidden=!next.visible||!next.status.homeReady||!inHome(player)||player.moving||!!player.target;
+   let focus=next.status.deskFocus;
+   if(focus&&(!next.visible||doc.hidden||doc.querySelector('dialog[open]'))){runtime.inspectDesk(null);focus=null;}
+   deskBack.hidden=!focus;deskPower.hidden=focus!=='lantern';
+   const label=record?.lanternOff?'点亮小夜灯':'熄灭小夜灯';
+   if(!deskPower.hidden&&deskPower.textContent!==label)deskPower.textContent=label;
+   if(focus)home.hidden=true;
    hud.hidden=!sites.length&&!next.status.mallReady;
    const text=record?'零钱 '+record.coins+' 枚':'街坊账本';
    if(hud.textContent!==text)hud.textContent=text;

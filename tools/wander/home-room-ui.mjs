@@ -28,7 +28,7 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
  const p=HOME.points;
  const at=(person,point)=>person?.target===null&&!person.moving&&Math.hypot(person.x-point.x,person.z-point.z)<.55;
  function show(){
-  const ready=frame?.status?.homeReady===true,can=ready&&frame.visible&&!doc.hidden;
+  const ready=frame?.status?.homeReady===true,can=ready&&frame.visible&&!doc.hidden&&!frame.status.deskFocus;
   const person=frame?.view?.player,other=frame?.view?.companion;
   const inside=inHome(person),otherIn=inHome(other),switchHere=inside&&at(person,p.lamp);
   const porch=!!person&&Math.hypot(person.x-p.branch.x,person.z-p.branch.z)<2.6;

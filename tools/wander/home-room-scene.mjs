@@ -169,7 +169,7 @@ export function buildHomeRoom(T,bedroom=false){
  part(paper,w-.138,y+1.91,h.doorSouth-.35,.015,.223,.37);
  for(let i=0;i<3;i++)part(sage,w-.148,y+1.85+i*.053,h.doorSouth-.35,.008,.018,.28-i*.039);
  const collection=new Map();
- let nightShade=null,nightLight=null,nightOn=true;
+ let nightShade=null,nightLight=null,nightOn=true,deskSlots={};
  for(const [id,good] of Object.entries(MALL_GOODS)){
   const stand=new T.Group();stand.name='WanderDeskItem-'+id;stand.visible=false;body.add(stand);collection.set(id,stand);
   const {x,y,z}=h.displaySpots.left,opts={parent:stand};
@@ -197,11 +197,22 @@ export function buildHomeRoom(T,bedroom=false){
    nightLight=new T.PointLight(0xffbf81,0,1.5,2);nightLight.name='WanderDeskNightLight';
    nightLight.visible=false;nightLight.position.set(x,y+.18,z);stand.add(nightLight);
   }else{
-   part(clay,x,y+.095,z,.16,.16,.15,{...opts,g:pillow});
-   part(clay,x,y+.166,z,.075,.06,.075,{...opts,g:cylinder});
+   const profile=points=>new T.LatheGeometry(points.map(([r,py])=>new T.Vector2(r,py)),20);
+   const pottery=profile([[0,0],[.054,0],[.067,.009],[.073,.028],[.074,.055],[.063,.082],
+    [.047,.103],[.032,.116],[.025,.136],[.026,.156],[.033,.164],[.033,.169],[.025,.170],[.022,.159],[.021,.143],[.016,.129],[0,.126]]);
+   const bell=profile([[.021,0],[.023,.004],[.017,.018],[.010,.027],[0,.031]]);
+   const glaze=mat(0x83a394,{roughness:.39}),stem=mat(0x587650),bloom=mat(0xf9f2d7,{roughness:.63});
+   resources.push(pottery,bell);
+   part(glaze,x,y+.023,z,1,1,1,{...opts,g:pottery});
    for(const side of [-1,1]){
-    part(olive,x+side*.02,y+.210,z,.012,.129,.012,{...opts,rz:side*.45});
-    part(paper,x+side*.065,y+.251,z,.055,.048,.054,{...opts,g:pillow});
+    const top=side===1?.251:.241;
+    part(stem,x+side*.023,y+.206,z-.008,.008,.118,.008,{...opts,rz:-side*.34,g:cylinder});
+    part(stem,x+side*.047,y+.245,z+.002,.068,.018,.030,{...opts,rz:side*.38,g:pillow});
+    for(let i=0;i<3;i++){
+     const bx=x+side*(.043+i*.019),by=y+top-i*.021,bz=z+.009+i*.013;
+     part(stem,bx-side*.009,by+.030,bz-.006,.024,.005,.005,{...opts,rz:side*-.49,g:cylinder});
+     part(bloom,bx,by,bz,.84,.89,.84,{...opts,g:bell,rz:side*(.18+i*.10)});
+    }
    }
   }
  }
@@ -218,6 +229,7 @@ export function buildHomeRoom(T,bedroom=false){
  return {group,wallPhoto,surfaces:{floor:plank,wall:[lime]},set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
   setKeepsake(slots){
    const {left,right}=h.displaySpots;
+   deskSlots={left:slots?.left??(typeof slots==='string'?slots:null),right:slots?.right??null};
    nightOn=slots?.lanternOn!==false;
    if(nightShade)nightShade.emissiveIntensity=nightOn?.68:.035;
    for(const [key,item] of collection){
@@ -226,6 +238,7 @@ export function buildHomeRoom(T,bedroom=false){
     item.position.set(onRight?right.x-left.x:0,0,onRight?right.z-left.z:0);
    }
   },
+  showsKeepsake:(slot,id)=>Object.hasOwn(deskSlots,slot)&&deskSlots[slot]===id&&collection.get(id)?.visible===true,
   setTicket(displayed){ticketGroup.visible=displayed===true;},
   frame(view){
    const p=view.player,near=p.x>-59&&p.x<-29&&p.z>-.6&&p.z<24;
