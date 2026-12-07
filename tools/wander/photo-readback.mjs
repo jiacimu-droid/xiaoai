@@ -14,3 +14,12 @@ export function photoLens(aspect){
  if(!Number.isFinite(aspect)||aspect<=0||aspect>=landscape)return base;
  return Math.atan(Math.tan(base*Math.PI/360)*landscape/aspect)*360/Math.PI;
 }
+
+// A deferred compatibility capture may re-render only the original pose.
+export function samePhotoPositions(previous,current){
+ return !!previous&&!!current&&['player','companion'].every(role=>{
+  const a=previous[role],b=current[role];
+  return !!a&&!!b&&!a.moving&&!b.moving&&a.target===null&&b.target===null&&
+   a.node===b.node&&a.x===b.x&&a.y===b.y&&a.z===b.z;
+ });
+}

@@ -32,7 +32,7 @@ import {createWanderWorld,createWalkSurface} from "./world-core.mjs";
 import {createWanderRenderer} from "./render-core.mjs";
 import {validateWanderManifest} from "./manifest.mjs";
 import {lightStudy,lightBlend,validLight,advanceLight,cottageShelter} from './lighting.mjs';
-import {photoCrop} from "./photo-readback.mjs";
+import {photoCrop,samePhotoPositions} from "./photo-readback.mjs";
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {createStreetSky} from './street-sky.mjs';
 import {createStreetWeather,readWeather,validWeather,weatherCover,easeWeather,streetWeatherFact,rainGround} from './street-weather.mjs';
@@ -523,59 +523,71 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     }
     raf=requestAnimationFrame(loop);
   }
-  function takePhoto(frame){
+  function takePhoto(frame,{retryAllowed}={}){
     if(closed||paused||recovering||contextLost||!frame||photoTask)return null;
-    const t=performance.now(),marked=marker.visible;
+    const t=performance.now(),origin=retryAllowed?world.snapshot():null;
     const task=new AbortController();
-    photoTask=task;marker.visible=false;
-    let result;
-    try{
-      result=view.capturePhoto(frame,(source,stats)=>{
-        const crop=photoCrop(source.width,source.height);
-        if(!crop)return null;
-        const output=document.createElement('canvas');
-        output.width=Math.min(880,crop.w);
-        output.height=Math.max(1,Math.round(output.width*9/16));
-        const ctx=output.getContext('2d',{alpha:false});
-        if(!ctx)return null;
-        const encode=(mode,submitMs)=>new Promise(resolve=>{
-          // The visible game canvas is no longer involved in encoding.
-          output.toBlob(blob=>{
-            if(!blob||closed||contextLost||task.signal.aborted){resolve(null);return;}
-            const reader=new FileReader();
-            reader.onload=()=>resolve(task.signal.aborted?null:
-              {url:reader.result,stats:{...stats,mode,submitMs,ms:performance.now()-t}});
-            reader.onerror=reader.onabort=()=>resolve(null);
-            reader.readAsDataURL(blob);
-          },'image/jpeg',.84);
-        });
-        if(fastPhoto&&typeof globalThis.createImageBitmap==='function'){
-          try{
-            // This same-task call takes ownership of the pixels from the shot,
-            // before the WebGL canvas can discard its drawing buffer.
-            const pending=createImageBitmap(source,crop.x,crop.y,crop.w,crop.h,{
-              resizeWidth:output.width,resizeHeight:output.height,resizeQuality:'high',
-            });
-            const submitMs=performance.now()-t;
-            task.pendingGPU=true;
-            return pending.catch(err=>{
-              if(!task.signal.aborted)fastPhoto=false;
-              throw err;
-            }).finally(()=>{task.pendingGPU=false;}).then(bitmap=>{
-              try{
+    photoTask=task;
+    function capture(){
+      const marked=marker.visible;
+      marker.visible=false;
+      try{
+        return view.capturePhoto(frame,(source,stats)=>{
+          const crop=photoCrop(source.width,source.height);
+          if(!crop)return null;
+          const output=document.createElement('canvas');
+          output.width=Math.min(880,crop.w);
+          output.height=Math.max(1,Math.round(output.width*9/16));
+          const ctx=output.getContext('2d',{alpha:false});
+          if(!ctx)return null;
+          const encode=(mode,submitMs)=>new Promise(resolve=>{
+            // The visible game canvas is no longer involved in encoding.
+            output.toBlob(blob=>{
+              if(!blob||closed||contextLost||task.signal.aborted){resolve(null);return;}
+              const reader=new FileReader();
+              reader.onload=()=>resolve(task.signal.aborted?null:
+                {url:reader.result,stats:{...stats,mode,submitMs,ms:performance.now()-t}});
+              reader.onerror=reader.onabort=()=>resolve(null);
+              reader.readAsDataURL(blob);
+            },'image/jpeg',.84);
+          });
+          if(fastPhoto&&typeof globalThis.createImageBitmap==='function'){
+            try{
+              // This same-task call takes ownership of the pixels from the shot,
+              // before the WebGL canvas can discard its drawing buffer.
+              const pending=createImageBitmap(source,crop.x,crop.y,crop.w,crop.h,{
+                resizeWidth:output.width,resizeHeight:output.height,resizeQuality:'high',
+              });
+              const submitMs=performance.now()-t;
+              task.pendingGPU=true;
+              return pending.then(bitmap=>{
+                task.pendingGPU=false;
+                try{
+                  if(task.signal.aborted)return null;
+                  ctx.drawImage(bitmap,0,0);
+                  return encode('bitmap',submitMs);
+                }finally{bitmap.close?.();}
+              },()=>{
+                task.pendingGPU=false;
                 if(task.signal.aborted)return null;
-                ctx.drawImage(bitmap,0,0);
-                return encode('bitmap',submitMs);
-              }finally{bitmap.close?.();}
-            });
-          }catch{fastPhoto=false;}
-        }
-        // Old WebViews still get the same shot, copied during its render turn.
-        ctx.drawImage(source,crop.x,source.height-crop.y-crop.h,crop.w,crop.h,0,0,output.width,output.height);
-        return encode('compat',performance.now()-t);
-      });
-    }catch(error){result=Promise.reject(error);}
-    finally{marker.visible=marked;}
+                fastPhoto=false;
+                // The old WebGL buffer is no longer valid here. Re-render once
+                // only if this is still the same shutter and the pair hasn't moved.
+                if(!retryAllowed?.()||closed||paused||recovering||contextLost)return null;
+                if(!samePhotoPositions(origin,world.snapshot()))return null;
+                return capture();
+              });
+            }catch{fastPhoto=false;}
+          }
+          // Old WebViews still get the same shot, copied during its render turn.
+          ctx.drawImage(source,crop.x,source.height-crop.y-crop.h,crop.w,crop.h,0,0,output.width,output.height);
+          return encode('compat',performance.now()-t);
+        });
+      }
+      finally{marker.visible=marked;}
+    }
+    let result;
+    try{result=capture();}catch(error){result=Promise.reject(error);}
     let cancel;
     const stopped=new Promise(resolve=>{
       cancel=()=>resolve(null);

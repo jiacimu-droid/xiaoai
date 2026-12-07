@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {photoCrop,photoLens} from './photo-readback.mjs';
+import {photoCrop,photoLens,samePhotoPositions} from './photo-readback.mjs';
 import {createWanderWorld} from './world-core.mjs';
 
 test('crop keeps a centered 16:9 landscape without stretching',()=>{
@@ -29,4 +29,15 @@ test('narrow and wide WebViews preserve the vertical field of view of the saved 
   const croppedTangent=tangent(photoLens(aspect))*Math.min(1,aspect/(16/9));
   assert.ok(Math.abs(croppedTangent-tangent(36))<1e-9);
  }
+});
+
+test('compatibility photo retry only accepts the original stationary pair',()=>{
+ const p={node:'left',x:1,y:2,z:3,target:null,moving:false};
+ const c={...p,node:'right',x:2};
+ const shot={player:p,companion:c};
+ assert.equal(samePhotoPositions(shot,structuredClone(shot)),true);
+ for(const change of [{x:1.01},{moving:true},{target:'next'},{node:'other'}])
+  assert.equal(samePhotoPositions(shot,{player:{...p,...change},companion:c}),false);
+ assert.equal(samePhotoPositions(shot,{player:p,companion:{...c,z:4}}),false);
+ assert.equal(samePhotoPositions(shot,{player:p}),false);
 });

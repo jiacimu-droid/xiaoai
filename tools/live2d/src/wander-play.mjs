@@ -1104,7 +1104,8 @@ if(config)try{
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    const capture=currentSeatedPortrait();
    if(turn!==portraitEpoch||!valid()||capture?.site!==site)return;
-   const photo=await runtime.takePhoto(capture.frame);
+   const photo=await runtime.takePhoto(capture.frame,{retryAllowed:()=>
+    turn===portraitEpoch&&valid()&&currentSeatedPortrait()?.site===site});
    if(turn!==portraitEpoch||!valid()||currentSeatedPortrait()?.site!==site)return;
    const entry=photoRecord(photo?.url);
    if(!entry)throw new Error('没有生成合影');
@@ -1212,7 +1213,8 @@ if(config)try{
    const {view,state}=currentPhoto();
    if(!state?.canShoot)return;
 
-   const shot=await runtime.takePhoto(photoFrame(view.player,view.companion));
+   const shot=await runtime.takePhoto(photoFrame(view.player,view.companion),{retryAllowed:()=>
+    !document.hidden&&!document.querySelector('dialog[open]')&&currentPhoto().state?.canShoot});
    if(document.hidden)return;
    const entry=photoRecord(shot?.url);
    if(!entry)throw Error('没能拍到画面，请等街景加载好再拍。');
