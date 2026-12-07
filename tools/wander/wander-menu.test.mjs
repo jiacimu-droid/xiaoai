@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readWanderPrefs} from './wander-menu.mjs';
+import {mountRouteAtlas} from './route-atlas.mjs';
 test('default display settings and prior saves keep other game data independent',()=>{
  assert.deepEqual(readWanderPrefs(null),{frames:'auto',voice:true,chatAutoplay:false});
  assert.deepEqual(readWanderPrefs('{"frames":"battery","voice":false,"other":"ignored"}'),{frames:'battery',voice:false,chatAutoplay:false});
@@ -11,4 +12,52 @@ test('autoplay is explicit, retained independently of the master audio setting',
  assert.deepEqual(readWanderPrefs('{"voice":false,"chatAutoplay":true}'),{frames:'auto',voice:false,chatAutoplay:true});
  assert.equal(readWanderPrefs('{"chatAutoplay":"true"}').chatAutoplay,false);
  assert.equal(readWanderPrefs('{"chatAutoplay":1}').chatAutoplay,false);
+});
+
+test('open atlas follows the real route, does not restart it, and stops observing when hidden or closed',t=>{
+ const handlers=new Map(),timers=new Map();let timerId=0;
+ t.mock.method(globalThis,'setInterval',fn=>{timers.set(++timerId,fn);return timerId;});
+ t.mock.method(globalThis,'clearInterval',id=>timers.delete(id));
+ const oldGlobals={};
+ for(const [key,value] of Object.entries({
+  requestAnimationFrame:()=>1,cancelAnimationFrame:()=>{},ResizeObserver:class {observe(){}}
+ })){
+  oldGlobals[key]=Object.getOwnPropertyDescriptor(globalThis,key);
+  Object.defineProperty(globalThis,key,{value,configurable:true});
+ }
+ t.after(()=>{for(const [key,desc] of Object.entries(oldGlobals)){
+  if(desc)Object.defineProperty(globalThis,key,desc);else delete globalThis[key];
+ }});
+ const el=()=>({dataset:{},style:{},children:[],classList:{add(){}},
+  setAttribute(){},append(child){this.children.push(child);},querySelector(){return null;},addEventListener(){}});
+ const elements=new Map();
+ const doc={hidden:false,createElement:el,getElementById(id){if(!elements.has(id))elements.set(id,el());return elements.get(id);},
+  querySelector(){return null;}};
+ const a={id:'a',x:0,y:0,z:0},b={id:'b',x:8,y:0,z:0};
+ const dialog=doc.getElementById('routeAtlas');
+ Object.assign(dialog,{open:false,showModal(){this.open=true;},close(){this.open=false;handlers.get('close')();},
+  addEventListener(event,fn){handlers.set(event,fn);}});
+ doc.getElementById('atlasDrawing').getContext=()=>null;
+ let point={...a,node:'a',moving:true,target:'b'},pathReads=0,walks=[];
+ const atlas=mountRouteAtlas(doc,{layout:{nodes:[a,b],edges:[['a','b']]},
+  places:[{id:'a',name:'出发',point:a},{id:'b',name:'目的地',point:b}],prepare(){},
+  runtime:{snapshot:()=>({player:point,companion:a}),status:()=>({}),
+   routePreview(_role,id){pathReads++;return [point,id==='b'?b:a];}},
+  walk(place){walks.push(place.id);return true;}});
+ const go=doc.getElementById('atlasGo'),distance=doc.getElementById('atlasDistance');
+ const tick=()=>{for(const fn of timers.values())fn();};
+ atlas.open();
+ assert.equal(doc.getElementById('atlasPlaceName').textContent,'目的地');
+ assert.equal(distance.textContent,'正在前往，剩余约 8 米');assert.equal(go.disabled,true);
+ tick();assert.equal(pathReads,1);
+ point={...point,x:3.5};tick();
+ assert.equal(distance.textContent,'正在前往，剩余约 5 米');
+ doc.hidden=true;point={...b,node:'b',moving:false,target:null};tick();
+ assert.equal(pathReads,2);doc.hidden=false;tick();
+ assert.equal(distance.textContent,'你就在这里');assert.equal(go.disabled,true);
+ go.onclick();assert.deepEqual(walks,[]);
+ doc.getElementById('atlasPlaces').children[0].onclick();
+ assert.equal(distance.textContent,'步行约 8 米');assert.equal(go.disabled,false);
+ go.onclick();assert.deepEqual(walks,['a']);assert.equal(dialog.open,false);assert.equal(timers.size,0);
+ atlas.open('b');assert.equal(timers.size,1);dialog.close();assert.equal(timers.size,0);
 });
