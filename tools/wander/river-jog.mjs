@@ -47,9 +47,10 @@ export function readJog(raw){
  }catch{}
  return blank;
 }
+const onFinishPads=view=>roles.every(role=>atJogPad(view?.[role],role,'finish'));
+const validFinish=receipt=>receipt?.drawn===true&&Number.isFinite(receipt.seconds)&&Math.abs(receipt.seconds-expected)<=1e-5;
 export function saveJog(storage,receipt,view,enabled){
- if(!enabled||receipt?.drawn!==true||!Number.isFinite(receipt.seconds)||Math.abs(receipt.seconds-expected)>1e-5||
-    !roles.every(role=>atJogPad(view?.[role],role,'finish')))return null;
+ if(!enabled||!validFinish(receipt)||!onFinishPads(view))return null;
  const before=readJog(storage.getItem(RIVER_JOG_KEY)),next={version:1,rounds:Math.min(9999,before.rounds+1)};
  storage.setItem(RIVER_JOG_KEY,JSON.stringify(next));return next;
 }
@@ -77,7 +78,7 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
  const route=make('.routeButtons','riverJogRoute','河畔并肩跑');
  const activity=make('.chapterControls','riverJogAction','去起跑线');
  const log=doc.createElement('p');doc.querySelector('#bookStory').prepend(log);
- let frame=null,goal=null,marker=null,focus=false,wasRunning=false;
+ let frame=null,goal=null,marker=null,focus=false,wasRunning=false,pendingSave=null;
  let saved=blank;
  try{saved=readJog(storage.getItem(RIVER_JOG_KEY));}catch{}
  const paint=()=>{
@@ -87,6 +88,18 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
  paint();
  const ready=()=>frame?.chapter===4&&frame.status.jogRigReady&&!frame.status.recovering&&!doc.hidden;
  const allowed=()=>ready()&&!!frame.visible;
+ const commitFinish=(receipt,view)=>{
+  let next;
+  try{next=saveJog(storage,receipt,view,true);}
+  catch{
+   pendingSave=receipt;
+   notice('这次跑完了，但纪念册还没存下。在终点可以重试。');
+   return;
+  }
+  if(!next)return;
+  pendingSave=null;saved=next;paint();
+  notice('两个人都跑到河畔终点了，已记进纪念册。');
+ };
  const near=p=>!!p&&Math.abs(p.y-.05)<.25&&dist(p,track('player').start)<3.05;
  const go=(role)=>{
   if(!walk(role,track(role).start.id)){notice('起跑线旁现在过不去，挪一步再试。');return false;}
@@ -96,7 +109,13 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
  activity.onclick=()=>{
   if(!allowed()||activity.hidden||activity.disabled)return;
   if(runtime.riverJogState().active){runtime.stopRiverJog();focus=false;notice('停在步道上了，这次不计入纪念册。');return;}
-  const {player,companion}=runtime.snapshot();
+  const current=runtime.snapshot();
+  if(pendingSave){
+   if(onFinishPads(current)){commitFinish(pendingSave,current);if(!pendingSave){activity.hidden=true;goal=null;}}
+   else pendingSave=null;
+   return;
+  }
+  const {player,companion}=current;
   if(!near(player)||!atJogPad(player,'player','start')){focus=go('player');return;}
   if(!atJogPad(companion,'companion','start')){focus=go('companion');return;}
   beforeRun();
@@ -110,17 +129,20 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
   // is open, but do not let the underlying scene button run behind it.
   route.hidden=!ready()||!(f.canPlan??f.visible);route.disabled=s.active||!still(f.view.player);
   activity.hidden=true;activity.disabled=false;
-  doc.body.dataset.riverJog=s.active?'running':saved.rounds?'recorded':'idle';
+  if(pendingSave&&!onFinishPads(f.view))pendingSave=null;
+  doc.body.dataset.riverJog=s.active?'running':pendingSave?'unsaved':saved.rounds?'recorded':'idle';
   if(!enabled){
    if(s.active||s.receipt)runtime.stopRiverJog();
    wasRunning=false;focus=false;return;
   }
   if(s.receipt){
-   try{
-    const n=saveJog(storage,s.receipt,f.view,enabled);
-    if(n){saved=n;paint();notice('两个人都跑到河畔终点了，已记进纪念册。');}
-   }catch{notice('这次跑完了，但纪念册没有保存成功。');}
+   if(validFinish(s.receipt)&&onFinishPads(f.view))commitFinish(s.receipt,f.view);
    runtime.clearRiverJogReceipt();wasRunning=false;focus=false;
+  }
+  if(pendingSave){
+   activity.hidden=false;activity.textContent='重试保存跑步记录';
+   goal='已经一起跑到了终点，纪念册还没存下。';
+   return;
   }
   if(s.active){activity.hidden=false;activity.textContent='停下跑步';goal='两个人沿不同的线一起跑，想停随时停。';return;}
   if(wasRunning){wasRunning=false;focus=false;}

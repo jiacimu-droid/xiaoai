@@ -58,7 +58,7 @@ test('nearby discovery and the activities modal both lead to a real run, without
  const w=createWanderWorld(layout),store=new Map(),nodes=new Map(),notices=[];
  const el=()=>({append(button){nodes.set(button.id,button);},prepend(n){nodes.set('memoir',n);}});
  const doc={hidden:false,body:{dataset:{}},createElement:el,querySelector:()=>el()};
- let starts=0,receipt=null,visibility=true,canPlan=true,chapter=4;
+ let starts=0,receipt=null,visibility=true,canPlan=true,chapter=4,failed=false,writes=0;
  const lanes=()=>w.jogStatus();
  w.command('companion',{type:'wait'});
  const landed=()=>w.snapshot();
@@ -68,7 +68,7 @@ test('nearby discovery and the activities modal both lead to a real run, without
  const ui=mountRiverJog(doc,{runtime:{snapshot:landed,riverJogState:()=>({active:lanes().kind==='walking',receipt}),
   beginRiverJog(){starts++;return w.beginPairJog(lane);},stopRiverJog:()=>w.stopPairJog(),
   clearRiverJogReceipt(){receipt=null;}},walk,notice:s=>notices.push(s),closeRoutes(){},beforeRun(){},
-  storage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}});
+  storage:{getItem:k=>store.get(k),setItem(k,v){writes++;if(failed)throw Error('quota');store.set(k,v);}}});
  const action=nodes.get('riverJogAction'),route=nodes.get('riverJogRoute');
  chapter=3;refresh();assert(action.hidden&&route.hidden);
  chapter=4;visibility=false;canPlan=false;refresh();assert(action.hidden&&route.hidden);
@@ -81,7 +81,16 @@ test('nearby discovery and the activities modal both lead to a real run, without
  action.onclick();advance();refresh();assert(atJogPad(landed().companion,'companion','start'));
  action.onclick();assert.equal(starts,1);assert.equal(lanes().kind,'walking');assert.equal(store.size,0);
  advance();assert.equal(lanes().kind,'arrived');
- receipt={drawn:true,seconds:lanes().seconds};refresh();refresh();
+ receipt={drawn:true,seconds:lanes().seconds};failed=true;refresh();refresh();
+ assert.equal(writes,1,'do not retry every frame');
+ assert.equal(readJog(store.get(RIVER_JOG_KEY)).rounds,0);
+ assert.equal(action.textContent,'重试保存跑步记录');
+ action.onclick();refresh();assert.equal(writes,2,'explicit retry can fail without losing the real finish');
+ visibility=false;refresh();assert(action.hidden);action.onclick();assert.equal(writes,2);
+ visibility=true;refresh();assert.equal(action.textContent,'重试保存跑步记录');
+ failed=false;action.onclick();action.onclick();refresh();assert.equal(writes,3,'save once, even with a double tap');
+ assert.equal(starts,1,'retry is not a new jog');
+ assert(atJogPad(landed().player,'player','finish'),'rapid second tap cannot walk away from the finish');
  assert.equal(readJog(store.get(RIVER_JOG_KEY)).rounds,1);
  assert.match(nodes.get('memoir').textContent,/两个人跑完 1 次/);
  assert.equal(notices.filter(s=>s.includes('已记进纪念册')).length,1);
