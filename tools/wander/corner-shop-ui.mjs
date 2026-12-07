@@ -1,4 +1,4 @@
-import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopBalance,canShopSelect,SHIFT_KEY,readShift,changeShift} from './corner-shop.mjs';
+import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopMealId,shopBalance,canShopSelect,SHIFT_KEY,readShift,changeShift} from './corner-shop.mjs';
 import {inHome} from './home-room.mjs';
 import {CHECKOUT_INVITATION,checkoutCanAsk,checkoutReachable,checkoutChoice,checkoutProgress} from './checkout-invite.mjs';
 
@@ -91,7 +91,9 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  route.onclick=()=>{
   if(!allowed(route))return;
   dropCheckout();pauseOthers();shiftFocus=false;focus=true;
-  if(record.stage==='bag')go('player',SHOP.points.home);else go('player',SHOP.points.inside);
+  if(record.stage!=='bag')go('player',SHOP.points.inside);
+  else if(shopScope(runtime.snapshot()).home){p.focus();}
+  else go('player',SHOP.points.home);
  };
  route.addEventListener('focus',()=>{route.textContent=record.stage==='bag'?'便利店：把小食带回家':'暖灯便利店';});
  kelp.onclick=()=>{if(allowed(kelp)){dropCheckout();advance('select','kelp');}};
@@ -172,7 +174,14 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   if(!s.inside&&record.stage!=='bag'&&focus&&!v.player.target&&Math.hypot(v.player.x-58,v.player.z-17.25)>9)focus=false;
   if(!s.inside)shiftFocus=false;
   const far=record.stage==='bag'&&!s.inside&&!inHome(v.player);
-  if(far){if(focus){goal='饭团在背包里，沿路回河畔小屋。';guide=SHOP.points.home;}return;}
+  if(far){
+   if(focus){
+    p.hidden=false;p.disabled=v.player.moving||!!v.player.target||f.status.recovering;
+    p.textContent='带饭团回河畔小屋';
+    goal='饭团在背包里，沿路回河畔小屋。';guide=SHOP.points.home;
+   }
+   return;
+  }
   if(!(s.inside||record.stage==='bag'&&inHome(v.player)))return;
   exit.hidden=!s.inside;exit.disabled=!!v.player.target||v.player.moving;
   if(s.inside&&shift&&shift.stage!=='done'&&record.stage!=='selected'&&!f.status.recovering){
@@ -226,5 +235,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    goal=s.home?'把买来的小食放到桌上吧。':'把背包里的饭团带回小屋。';
    guide=s.home?null:SHOP.points.home;
   }else if(s.inside)goal='小屋还留着上次的饭团。吃完桌上那份，再来挑新的。';
+ },pendingCarry(){
+  return record.stage==='bag'?{id:shopMealId(record),name:SHOP_ITEMS[record.choice],node:SHOP.points.home.id}:null;
  },sync(next){dropCheckout();record=next;paint();},pause(){dropCheckout();focus=shiftFocus=false;},working:()=>shiftFocus,done:()=>shopHistory(record).brought>0,goal:()=>goal,marker:()=>guide};
 }

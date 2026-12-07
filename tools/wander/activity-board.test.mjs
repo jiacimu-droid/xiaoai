@@ -41,6 +41,18 @@ test('the tofu outing guides a fresh post-story save to East Square before the l
  assert.equal(item({},{...destinations,tofuRoute:false}),undefined);
 });
 
+test('a packed takeaway resumes toward the home table without counting as an unplayed shop outing',()=>{
+ const state={chapter:4,available:{cornerShopRoute:true},carrySnack:{id:2,name:'昆布饭团',node:'corner_shop_home'}};
+ const item=boardActivities(state)[0];
+ assert.equal(item.title,'带昆布饭团回家');
+ assert.equal(item.walkNode,'corner_shop_home');
+ assert.equal(item.carryId,2);
+ assert.equal(item.go,'cornerShopRoute');
+ assert.deepEqual(visibleActivities(boardActivities(state),'还没玩过'),[]);
+ assert.equal(rankNearbyOutings(boardActivities(state),(_route,node)=>node===item.walkNode?35:null)[0].walkMeters,35);
+ assert.equal(boardActivities({...state,available:{cornerShopRoute:false}}).length,0);
+ assert.equal(boardActivities({...state,carrySnack:null})[0].title,'暖灯便利店');
+});
 test('the orbit uses actual game activities and preserves their prerequisite routes',()=>{
  const first=boardActivities({main:true,jobs:true,mall:true,chapter:1,available});
  assert.deepEqual(first.map(item=>[item.group,item.go]),[['故事','main'],['打工','jobs'],['散步','mall']]);
@@ -146,6 +158,16 @@ test('board suggests a first outing, honours a chosen tab, and rejects stale lau
   assert.deepEqual(launched.at(-1),['jobRecipient','tickets']);
   state={...state,commission:null};returning.open();
   assert.equal(current('去找小花'),undefined);
+  returning.dialog.close();
+  state={...state,available:{cornerShopRoute:true},carrySnack:{id:1,name:'昆布饭团',node:'corner_shop_home'}};
+  returning.open();
+  assert.ok(current('带昆布饭团回家'));
+  state={...state,carrySnack:{...state.carrySnack,id:2,name:'三文鱼饭团'}};
+  current('继续带回家').onclick();
+  assert.equal(returning.dialog.open,true,'must not act on a different purchase with a stale button');
+  assert.ok(current('带三文鱼饭团回家'));
+  current('继续带回家').onclick();
+  assert.deepEqual(launched.at(-1),['cornerShopRoute',undefined]);
  }finally{
   if(previous===undefined)delete globalThis.ResizeObserver;else globalThis.ResizeObserver=previous;
   if(previousFrame===undefined)delete globalThis.requestAnimationFrame;else globalThis.requestAnimationFrame=previousFrame;
