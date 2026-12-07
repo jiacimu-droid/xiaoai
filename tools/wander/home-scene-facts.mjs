@@ -58,7 +58,7 @@ export function createCottageSpeechBarrier({riverHome,bedroom,riverHomeLounge}={
  };
 }
 
-export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,clearRay}={}){
+export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,stationTicket,clearRay}={}){
  const owner=view?.player,observer=view?.companion;
  if(!observer||typeof clearRay!=='function')return '';
  const room=rooms.find(r=>ready[r.id]&&r.inside(observer));
@@ -81,6 +81,9 @@ export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,clearR
  // settings. Keep one room's objects out of another room's observations.
  if(room.id==='study'&&deskLamp?.point&&typeof deskLamp.lit==='boolean'){
   items.push([deskLamp.point,deskLamp.lit?'书桌上的台灯亮着':'书桌上的台灯没开']);
+ }
+ if(room.id==='study'&&stationTicket){
+  items.push([stationTicket,'书桌右侧摆着西口站的双人车票']);
  }
  if(room.id==='bedroom'&&window?.point){
   const label=window.curtain==='closed'?'东侧窗帘拉着':

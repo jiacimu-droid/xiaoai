@@ -242,6 +242,7 @@ export function buildHomeRoom(T,bedroom=false){
   showsKeepsake:(slot,id)=>Object.hasOwn(deskSlots,slot)&&deskSlots[slot]===id&&collection.get(id)?.visible===true,
   setTicket(displayed){ticketGroup.visible=displayed===true;},
   showsTicket:()=>group.visible&&ticketGroup.visible,
+  ticketObservation:()=>group.visible&&ticketGroup.visible?[tx,ty+.18,tz-.018]:null,
   frame(view){
    const p=view.player,near=p.x>-59&&p.x<-29&&p.z>-.6&&p.z<24;
    group.visible=near;const inside=inHome(p,.07);roof.visible=!(inside||bedroom&&inBedroom(p,.03));

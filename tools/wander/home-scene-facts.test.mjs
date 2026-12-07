@@ -94,3 +94,23 @@ test('companion sees current lamp and curtain state through actual cottage meshe
   assert.equal(facts({study:true}),'','an older pack has no bedroom observation');
  }finally{opaque.geometry.dispose();opaque.material.dispose();study.dispose();bedroom.dispose();}
 });
+
+test('the West Exit ticket is seen only while it is physically displayed in the study',()=>{
+ const study=buildHomeRoom(T,true),screen=new T.Mesh(new T.BoxGeometry(1.8,2,.04),new T.MeshBasicMaterial());
+ let view={player:point(-41.44,11.49),companion:point(-40.44,10.39)};
+ const report=(rooms=[study.group])=>homeSceneFacts({view,ready,stationTicket:study.ticketObservation(),clearRay:createHomeSight(T,rooms)});
+ try{
+  study.frame(view);
+  assert.equal(study.ticketObservation(),null);
+  assert.doesNotMatch(report(),/双人车票/);
+  study.setTicket(true);
+  assert.match(report(),/书桌右侧摆着西口站的双人车票/);
+  screen.position.set(-40.75,1.13,11.78);
+  assert.doesNotMatch(report([study.group,screen]),/双人车票/);
+  view={...view,companion:point(-38.50,10.62)};
+  assert.doesNotMatch(report(),/双人车票/);
+  view={...view,companion:point(-40.44,10.39)};
+  study.setTicket(false);
+  assert.doesNotMatch(report(),/双人车票/);
+ }finally{study.dispose();screen.geometry.dispose();screen.material.dispose();}
+});

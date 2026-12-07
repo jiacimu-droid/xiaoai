@@ -638,7 +638,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       return homeSceneFacts({view:world.snapshot(),
         ready:{study:!!readingRoom,bedroom:!!bedroomScene,lounge:!!bedroomScene&&manifest.layout.riverHomeLounge===true},
         photo:readingRoom?.wallPhoto.visible()===true,deskLamp:readingRoom?.deskLampObservation(),
-        window:bedroomScene?.windowObservation(),clearRay:createHomeSight(THREE,rooms)});
+        window:bedroomScene?.windowObservation(),stationTicket:readingRoom?.ticketObservation(),
+        clearRay:createHomeSight(THREE,rooms)});
     }
     return {command,companionHomeFacts,companionStreetWeather,residentLocations:()=>residents?.locations()??[],
     pendingRoute(role){
