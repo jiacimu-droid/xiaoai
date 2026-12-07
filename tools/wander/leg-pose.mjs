@@ -20,6 +20,16 @@ export function bindWalkingLegs(root,role){
  });
  return limbs?.every(Boolean)?limbs:null;
 }
+// Work in the character's facing frame, not in a particular bone's local
+// axes or in the order in which left/right names happened to be mapped.
+export function naturalStance(hipXs,legLength){
+ if(hipXs.length!==2||!hipXs.every(Number.isFinite)||!Number.isFinite(legLength)||legLength<=0)return null;
+ const gap=Math.abs(hipXs[0]-hipXs[1]);
+ if(gap<legLength*.025)return null;
+ const center=(hipXs[0]+hipXs[1])*.5;
+ const half=Math.max(legLength*.055,Math.min(gap*.425,legLength*.125));
+ return hipXs.map(x=>center+Math.sign(x-center)*half);
+}
 export function createLegPose(THREE){
  const {Vector3,Quaternion}=THREE,pos=o=>o.getWorldPosition(new Vector3());
  const cycle=.99,stance=.59,speed=.78;
@@ -76,12 +86,17 @@ export function createLegPose(THREE){
   for(const [role,actor] of Object.entries({player:a,companion:b})){
    if(!actor.legs)continue;
    actor.root.updateMatrixWorld(true);
+   const base=new Vector3(poses[role].x,poses[role].y,poses[role].z);
+   const hipXs=actor.legs.map(l=>pos(l[0]).sub(base).dot(right));
+   const length=actor.legs.reduce((sum,[h,k,f])=>sum+pos(h).distanceTo(pos(k))+pos(k).distanceTo(pos(f)),0)*.5;
+   const stanceXs=naturalStance(hipXs,length);
+   if(!stanceXs)continue;
    for(const [side,nodes] of actor.legs.entries()){
     const before=nodes.map(joint=>({joint,p:joint.position.clone(),q:joint.quaternion.clone()}));
     const c=footCycle(seconds+(role==='companion'?.12:0),side);
     const rest=actor.ankles?.[side];
     const target=new Vector3(poses[role].x,poses[role].y+(rest?.y??.069)+c.lift,poses[role].z)
-      .addScaledVector(front,(rest?.z??0)+c.x).addScaledVector(right,rest?.x??(side?1:-1)*(role==='companion'?.051:.071));
+      .addScaledVector(front,(rest?.z??0)+c.x).addScaledVector(right,stanceXs[side]);
     const ok=solve(nodes,target,front);
     for(const {joint,p,q} of before){
      joint.position.lerp(p,ok?1-blend:1);joint.quaternion.slerp(q,ok?1-blend:1);
@@ -91,5 +106,5 @@ export function createLegPose(THREE){
    }
   }
  }
- return {clearFrame,apply};
+ return {clearFrame,apply,solve};
 }
