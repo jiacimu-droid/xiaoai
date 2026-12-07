@@ -656,10 +656,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const endingWalk=handMode==="walk"&&handPhase==="releasing";
     const stillPaired=!snap.player.moving&&!snap.companion.moving&&
       Math.hypot(snap.player.x-snap.companion.x,snap.player.z-snap.companion.z)<.98;
-    const linedUp=localWalk?['player','companion'].every(role=>!snap[role].moving&&
-      Math.hypot(snap[role].x-station.tracks[role].start.x,snap[role].z-station.tracks[role].start.z)<.024):participants(snap)?.ready;
-    if(activeHands&&handPhase!=="walking"&&!(endingWalk&&stillPaired)&&!linedUp){
-      releaseHands(true);activeHands=false;
+    if(activeHands&&handPhase!=="walking"&&!(endingWalk&&stillPaired)){
+      const linedUp=localWalk?['player','companion'].every(role=>!snap[role].moving&&
+        Math.hypot(snap[role].x-station.tracks[role].start.x,snap[role].z-station.tracks[role].start.z)<.024):participants(snap)?.ready;
+      if(!linedUp){releaseHands(true);activeHands=false;}
     }
     const handYaw=playerLeads&&(handPhase==="walking"||handPhase==="releasing")?snap.player.yaw:station?.yaw;
     const sink=handPhase==="walking"?.039*Math.min(1,pair.seconds/.26,pair.remaining/.24):0;
@@ -1062,7 +1062,15 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(displayed===true&&manifest.layout.riverHome&&inHome(p)&&!p.moving&&p.target===null&&Math.hypot(p.x-s.x,p.z-s.z)<.55)
       homeTicketUntil=time+2.6;
   }
-  function status(){return {swatchReady:!!swatch(),swatchSide,swatchDrawn,wallPhotoFocus:!!wallPhotoFocus,deskFocus:deskFocus?.id??null,mealBusy:!!mealPlay,mealReceipt,tofuSign:!!records.get(tofu?.chunk)?.tofuSign,ready,closed,drinkTableReady:!!getTable(),drinkTableVisible:!!getTable()?.visible,drinkTableSlots:getTable()?.slots??[],drinkTableSlot:getTable()?.slot??null,drinkTableFocus:tableFocus,vendingReady:!!getVending(),vendingFocus,vendingCount:getVending()?.count()??0,vendingPicks:getVending()?.picks()??0,loading:active,loaded:[...records.values()].filter(r=>r.status==="loaded").map(r=>r.id),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),riverBenchOK:canRiverBench(),homeSofaOK:canHomeSofa(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,playerLeadsHands:playerLeads,handPathBlocked:playerLeads&&world.pairStatus?.().blocked===true,handRigReady:canPose(),walkRigReady:canWalk(),jogRigReady:actors.get("player")?.jogRig===true&&actors.get("companion")?.jogRig===true,handGap,palmGap,walkOutcome};}
+  // The draw loop needs individual flags, not the full HUD snapshot.
+  const chunkLoaded=id=>records.get(id)?.status==="loaded";
+  const loadedChunks=()=>{
+    const loaded=[];
+    for(const record of records.values())if(record.status==="loaded")loaded.push(record.id);
+    return loaded;
+  };
+  const jogRigReady=()=>actors.get("player")?.jogRig===true&&actors.get("companion")?.jogRig===true;
+  function status(){return {swatchReady:!!swatch(),swatchSide,swatchDrawn,wallPhotoFocus:!!wallPhotoFocus,deskFocus:deskFocus?.id??null,mealBusy:!!mealPlay,mealReceipt,tofuSign:!!records.get(tofu?.chunk)?.tofuSign,ready,closed,drinkTableReady:!!getTable(),drinkTableVisible:!!getTable()?.visible,drinkTableSlots:getTable()?.slots??[],drinkTableSlot:getTable()?.slot??null,drinkTableFocus:tableFocus,vendingReady:!!getVending(),vendingFocus,vendingCount:getVending()?.count()??0,vendingPicks:getVending()?.picks()??0,loading:active,loaded:loadedChunks(),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),riverBenchOK:canRiverBench(),homeSofaOK:canHomeSofa(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,playerLeadsHands:playerLeads,handPathBlocked:playerLeads&&world.pairStatus?.().blocked===true,handRigReady:canPose(),walkRigReady:canWalk(),jogRigReady:jogRigReady(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     const seatedSite=frame.seatSite||(frame.riverSeated?'river':null);
@@ -1127,7 +1135,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
   const parcelGrip=(role,target)=>actors.get(role)?.grip?.(target)===true;
-  return {start,frame,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit:id=>actors.get('player')?.outfit?.(id)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};
+  return {start,frame,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit:id=>actors.get('player')?.outfit?.(id)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,chunkLoaded,loadedChunks,viewReady:()=>ready,cupBusy:()=>!!cupRun,handState:()=>handPhase,jogRigReady,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};
 }
 
 

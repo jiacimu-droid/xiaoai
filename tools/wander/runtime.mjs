@@ -114,7 +114,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   if(rehearsalScene)scene.add(rehearsalScene.group);
   function rehearsalLive(){
     return !closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&!!rehearsalScene&&
-      !!rehearsalPlan&&view.status().loaded.includes('center')&&!renderer.getContext().isContextLost();
+      !!rehearsalPlan&&view.chunkLoaded('center')&&!renderer.getContext().isContextLost();
   }
   function stopRehearsal(reset=false){rehearsalLens=false;rehearsal.cancel(reset);}
   function canSaveRehearsal(receipt){
@@ -308,7 +308,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     }
     streetPlates?.frame(pose,dt);openingLetter?.frame(pose);
     if(lostScene&&snapshot){
-      lostReady=pose.x>134&&pose.x<147&&pose.z>16&&pose.z<25&&view.status().loaded.includes('metro_hall');
+      lostReady=pose.x>134&&pose.x<147&&pose.z>16&&pose.z<25&&view.chunkLoaded('metro_hall');
       lostRoom.tick(snapshot,lostReady,dt);
       const lostState=lostRoom.status();
       if(!lostState.inspected)lostLens=false;
@@ -461,14 +461,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         (role==="companion"&&cmd.type==="follow");
       // Don't start putting down real cups for a destination that the
       // avatars cannot reach after standing. A valid route is still rechecked on departure.
-      if(leaves&&cmd.type==='move'&&cmd.requireClear===true&&view.status().teaCupBusy&&
+      if(leaves&&cmd.type==='move'&&cmd.requireClear===true&&view.cupBusy()&&
         world.routeMeters(role,cmd.node)===null)return false;
       if(leaves&&view.returnTeaCups()){
         afterCup={move:{role,cmd:{...cmd}}};return true;
       }
     }
     if(cmd&&(['move','follow','halt','wait','run','walk'].includes(cmd.type)||
-       cmd.type==='drive'&&Math.hypot(cmd.x,cmd.z)>.01)&&view.status().handStatus==='positioning')view.releaseHands(true);
+       cmd.type==='drive'&&Math.hypot(cmd.x,cmd.z)>.01)&&view.handState()==='positioning')view.releaseHands(true);
     return world.command(role,cmd);
   }
   let closed=false,paused=false,raf=0,last=0,contextLost=false,recovering=false;
@@ -493,14 +493,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       updateLight(dt);
       if(residents){
         residentProbe+=dt;
-        if(residentProbe>.25){residentProbe=0;residentChunks=view.status().loaded;}
+        if(residentProbe>.25){residentProbe=0;residentChunks=view.loadedChunks();}
         const snap=world.snapshot();
         residents.update(snap.player,residentChunks,dt,snap.companion,residentConversationId);
       }
       decorFrame=curtainFrame=null;view.frame(dt);
       if(jogPending){
         const j=world.jogStatus(),s=world.snapshot();
-        if(j.kind==='arrived'&&!recovering&&!contextLost&&view.status().ready&&
+        if(j.kind==='arrived'&&!recovering&&!contextLost&&view.viewReady()&&
            ['player','companion'].every(role=>atJogPad(s[role],role,'finish'))){
           jogReceipt={drawn:true,seconds:j.seconds};jogPending=false;
         }else if(j.kind!=='walking'){jogPending=false;}
@@ -509,7 +509,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(recordFrame?.finished&&!recordReceipt&&canPlayRecord()){
         recordReceipt={track:recordFrame.track};recordAudio.stop();
       }
-      if(recovering&&!renderer.getContext().isContextLost()&&view.status().ready){
+      if(recovering&&!renderer.getContext().isContextLost()&&view.viewReady()){
         recovering=false;
         onViewState('ready');
       }
@@ -640,7 +640,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",restored);
     await view.start();visibility();
-    const liveConversationScene=()=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden&&view.status().ready;
+    const liveConversationScene=()=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden&&view.viewReady();
     function companionStreetWeather(){
       if(!liveConversationScene())return '';
       const {companion}=world.snapshot();
@@ -705,7 +705,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       return !closed&&!paused&&!contextLost&&!recovering&&!!promenade&&site.kind==="idle"&&!rest.busy("player")&&!rest.busy("companion")&&view.beginRiverBench();
     },beginRiverJog(){
       if(closed||paused||contextLost||recovering||!manifest.layout.riverJog||jogPending||jogReceipt||
-         !view.status().jogRigReady||world.teaSeatStatus().kind!=='idle'||view.status().handStatus!=='idle'||
+         !view.jogRigReady()||world.teaSeatStatus().kind!=='idle'||view.handState()!=='idle'||
          rest.busy('player')||rest.busy('companion'))return false;
       const s=world.snapshot();
       if(!['player','companion'].every(role=>atJogPad(s[role],role,'start')))return false;

@@ -71,6 +71,31 @@ test('after the player moves, a pending obsolete decode does not install or bloc
   view.dispose();
 });
 
+test('render-loop flags match the full HUD across chunk loading, unloading, and disposal',async()=>{
+ const {view,world,complete}=fixture([chunk('oldTile',0,0),chunk('newTile',100,0)]);
+ const same=()=>{
+  const hud=view.status();
+  assert.deepEqual(view.loadedChunks(),hud.loaded);
+  for(const id of ['oldTile','newTile','missing'])assert.equal(view.chunkLoaded(id),hud.loaded.includes(id),id);
+  assert.equal(view.viewReady(),hud.ready);
+  assert.equal(view.cupBusy(),hud.teaCupBusy);
+  assert.equal(view.handState(),hud.handStatus);
+  assert.equal(view.jogRigReady(),hud.jogRigReady);
+ };
+ same();await view.start();await flush();same();
+ assert(!view.chunkLoaded('oldTile'));
+ await complete('oldTile.glb');same();assert(view.chunkLoaded('oldTile'));
+ assert.ok(world.command('player',{type:'run'}));
+ assert.ok(world.command('player',{type:'move',node:'end'}));
+ for(let n=0;n<400;n++)view.frame(.1);
+ assert.equal(world.snapshot().player.node,'end');
+ same();assert(!view.chunkLoaded('oldTile'));assert(!view.chunkLoaded('newTile'));
+ await flush();
+ await complete('newTile.glb');same();assert(view.chunkLoaded('newTile'));
+ const ids=view.loadedChunks();ids.length=0;assert(view.chunkLoaded('newTile'));
+ view.dispose();same();
+});
+
 test('a view interruption freezes routes in place and discards prior arrival receipts',()=>{
  const {world}=fixture([chunk('street',0,0)]);
  assert.ok(world.command('player',{type:'move',node:'end'}));
