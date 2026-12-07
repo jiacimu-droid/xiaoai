@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as three from '../live2d/node_modules/three/build/three.module.js';
-import {withResidents,nearbyResident,stageResidents,conversationLens} from './residents.mjs';
+import {withResidents,nearbyResident,stageResidents,conversationLens,residentLanding} from './residents.mjs';
 import {withHashiraResidents} from './hashira-residents.mjs';
 import {residentPatrol} from './resident-follow.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
@@ -115,14 +115,19 @@ test('a patrol invitation begins at the visible resident and dismissal resumes t
  const idle=new three.AnimationClip('Idle',1,[new three.NumberKeyframeTrack('.rotation[x]',[0,1],[0,0])]);
  const level=stageResidents({THREE:three,scene,loader:{loadAsync:async()=>({scene:body,animations:[idle]})},plan:[site],terrain});
  const visible=['center'],step=(player,dt=.1)=>level.update(player,visible,dt,null);
- step(pt(8,6));await new Promise(setImmediate);
+ const n={...pt(1.4,7),id:'safe-leaf'}, nodes=[n], path=id=>id===n.id?[n]:null;
+ step(pt(8,6));assert.equal(level.guide('xiaohua',nodes,path),null,'no claim before model is visible');
+ await new Promise(setImmediate);
  for(let i=0;i<160;i++)step(pt(8,6));
  let player=pt(1.4,7);step(player);
  const anchor={...level.locations()[0].p};
  assert.ok(anchor.z>6.8);
+ assert.equal(level.guide('xiaohua',[{...pt(-1.4,7),id:'wall'}],()=>[n]),null);
+ assert.equal(level.guide('xiaohua',nodes,path)?.id,n.id,'use the current sidewalk, not the old stand');
  assert.equal(level.lead("xiaohua",pt(-1.4,7)),false,"proximity cannot start a walk through a physical barrier");
  assert.equal(level.lead('xiaohua',player),true);
  assert.equal(level.following(),'xiaohua');
+ assert.equal(level.guide('xiaohua',nodes,path),null,'do not chase a resident already accompanying the player');
  assert.ok(Math.hypot(body.position.x-anchor.x,body.position.z-anchor.z)<.01,'no pop when inviting a resident on patrol');
  assert.deepEqual(level.locations()[0].p,anchor);
  step(player);assert.deepEqual(level.locations()[0].p,anchor);
@@ -218,4 +223,22 @@ test('nine-pillar visitors can be greeted without disabling their collider or re
  const wall=[mid.x-.04,mid.x+.04,mid.z-.04,mid.z+.04];
  await exercise({...original,layout:{...original.layout,terrain:{...original.layout.terrain,
   obstacles:[...original.layout.terrain.obstacles,wall]}}},site,true);
+});
+
+test('resident route uses real same-floor visible reach, checks network reachability, and avoids the patrol footprint',()=>{
+ const p={id:'yeyan',roaming:true,p:{x:4,y:0,z:4}};
+ const nodes=[
+  {id:'old-meetpoint',x:0,y:0,z:0},
+  {id:'other-floor',x:5.36,y:.6,z:4},
+  {id:'overlap',x:4.25,y:0,z:4},
+  {id:'across-wall',x:5.36,y:0,z:4},
+  {id:'unreachable',x:4,y:0,z:5.36},
+  {id:'reachable',x:2.5,y:0,z:4},
+ ];
+ const calls=[],path=[{x:1,y:0,z:4},nodes.at(-1)];
+ const preview=id=>{calls.push(id);return id==='reachable'?path:null;};
+ assert.deepEqual(residentLanding(p,nodes,preview,n=>n.id!=='across-wall'),{id:'reachable',path});
+ assert.deepEqual(calls,['unreachable','reachable']);
+ assert.equal(residentLanding({...p,walking:true},nodes,preview,()=>true),null);
+ assert.equal(residentLanding({...p,roaming:false},nodes,preview,()=>true),null);
 });

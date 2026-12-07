@@ -657,6 +657,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         clearRay:createHomeSight(THREE,rooms)});
     }
     return {command,companionHomeFacts,companionStreetWeather,residentLocations:()=>residents?.locations()??[],
+    residentRoute:id=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden?
+      residents?.guide(id,manifest.layout.nodes,node=>world.routePreview('player',node))??null:null,
     pendingRoute(role){
       const restMove=restCommands[role],cupMove=afterCup?.move;
       if(restMove?.type==="move")return {node:restMove.node,phase:"stand"};

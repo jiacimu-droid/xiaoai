@@ -43,6 +43,11 @@ test('minimap follows only the active remaining route and reopens its destinatio
  button.onclick();
  assert.deepEqual(opened,['b','a']);
  assert.deepEqual(calls,['b','b']);
+ player={...player,target:'leaf'};
+ map.refresh(player,'leaf',undefined,'b');
+ button.onclick();
+ assert.equal(calls.at(-1),'leaf','draw the real safe landing');
+ assert.equal(opened.at(-1),'b','reopen the selected destination, not a hidden named node');
 });
 
 test('the actual bedroom supplies its own map entry and nearby selection; old packs do not advertise it',()=>{

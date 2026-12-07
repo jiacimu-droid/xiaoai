@@ -70,9 +70,9 @@ export function atlasPlaces(layout,residents=[]){
   return available&&nodes.has(id)?[stop,...indoorStops.get(id).map(row=>[...row,false,id])]:[stop];
  });
  return [...stops,...destinations.map(d=>[d.id,d.label.trim(),'沿街步行到这个地点。']),
-  ...residents.map(r=>[r.meet.id,r.name,'通常能在'+r.area+'遇见这位街坊。',true])]
+  ...residents.map(r=>[r.meet.id,r.name,'通常能在'+r.area+'遇见这位街坊。',r.id,undefined,!!r.patrol])]
   .filter(([id])=>nodes.has(id)&&(id!==MAP_BEDROOM||layout.bedroom)&&(id!==bench||layout.riverBenchSeats?.player?.ready===bench)&&(id!==PHOTO.player||photoAvailable)&&!seen.has(id)&&seen.add(id))
-  .map(([id,name,description,resident=false,indoorParent])=>({id,name,description,resident,point:nodes.get(id),...(indoorParent?{indoorParent}:{})}));
+  .map(([id,name,description,resident=false,indoorParent,roaming])=>({id,name,description,resident:!!resident,point:nodes.get(id),...(resident?{residentId:resident}:{}),...(roaming?{roaming}:{}),...(indoorParent?{indoorParent}:{})}));
 }
 const indoorTips=new Map([
  [MALL.lobby.id,{inside:inMall,line:'去雾汀百货逛逛吧。沿玻璃门厅走进去，能看到几个不同的柜台。'}],
@@ -284,7 +284,8 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,navigati
   }
   const occupied=[];
   for(const [place,button] of points.slice().sort(([a],[b])=>Number(b.id===MAP_HOME)-Number(a.id===MAP_HOME)||Number(b===current)-Number(a===current))){
-   const [gx,gy]=xy(place.point),[x,y]=xy({...place.point,y:place.point.y+2.4});
+   const position=place===current&&landing?.liveResident?byNode.get(landing.id)??place.point:place.point;
+   const [gx,gy]=xy(position),[x,y]=xy({...position,y:position.y+2.4});
    button.hidden=x<15||x>w-15||y<15||y>h-15||
     (place.indoorParent?place!==current:!keySpots.has(place.id)&&place!==current&&zoom===1);
    button.style.left=x+'px';button.style.top=y+'px';
@@ -308,7 +309,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,navigati
   const {player:origin,companion}=runtime.snapshot();
   const status=runtime.status();
   const requiresRise=(status.teaSeat?.kind??'idle')!=='idle'||status.restBusy?.player===true;
-  if(!force&&lastView&&lastView.requiresRise===requiresRise&&
+  if(!force&&!current.roaming&&lastView&&lastView.requiresRise===requiresRise&&
     !moved(lastView.origin,origin)&&(!companion||!moved(lastView.companion,companion)))return;
   lastView={origin,companion,requiresRise};
   player=origin;
@@ -316,17 +317,22 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,navigati
   updateText(currentPosition,'当前位置：'+miniMapLocation(player,places).name);
   const active=navigating();
   const activeId=active?.place.id===current.id&&origin.target===active.point.id?active.point.id:null;
-  landing=atlasLanding(current,companion,neighbors.get(current.id)??[],
+  const live=!activeId&&current.roaming?runtime.residentRoute?.(current.residentId):null;
+  landing=live??atlasLanding(current,companion,neighbors.get(current.id)??[],
    id=>runtime.routePreview('player',id),(a,b)=>walkSurface().clearLine(a,b),activeId);
+  const exact=!!live||(!!activeId&&active?.liveResident===true);
+  const inRange=current.roaming&&!!runtime.nearbyResident?.(player,current.residentId);
+  updateText(description,exact?'按刚看到的位置导航，到附近才能打招呼。':current.description);
+  if(landing&&exact)landing={...landing,liveResident:true};
   preview=landing?.path??null;
   const meters=preview?.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-preview[i].x,p.y-preview[i].y,p.z-preview[i].z),0);
   const enRoute=!!landing&&player.target===landing.id;
   const nearby=!!landing&&landing.id!==current.id;
   const approach=nearby?'到旁边':'';
-  updateText(go,nearby?'前往旁边':'前往');
-  updateText(distance,!Number.isFinite(meters)?'当前位置暂时走不通':meters<.4?(nearby?'你就在附近':'你就在这里'):
+  updateText(go,exact?'前往街坊身边':current.roaming?'前往常去街区':nearby?'前往旁边':'前往');
+  updateText(distance,inRange?'街坊就在你身边':!Number.isFinite(meters)?'当前位置暂时走不通':meters<.4?(current.roaming?'已在街坊常去的街区':nearby?'你就在附近':'你就在这里'):
    (enRoute?'正在前往'+approach+'，剩余约 ':requiresRise?'起身后步行'+approach+'约 ':'步行'+approach+'约 ')+Math.ceil(meters)+' 米');
-  go.disabled=!Number.isFinite(meters)||meters<.4||enRoute;
+  go.disabled=inRange||!Number.isFinite(meters)||meters<.4||enRoute;
   schedule();
  }
  function select(place){
@@ -382,7 +388,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,navigati
  go.onclick=()=>{
   refresh(true);
   if(!current||go.disabled||!dialog.open||doc.hidden)return;
-  const result=walk(current,landing.id);
+  const result=walk(current,landing.id,landing.liveResident===true);
   if(result)dialog.close();
   else distance.textContent='路线被挡住了，挪到宽一点的地方再试。';
  };

@@ -130,6 +130,23 @@ export function nearbyResident(sites,player,visible,preferredId=null,canFace=()=
  return (sites??[]).filter(r=>(preferredId===null||r.id===preferredId)&&visible?.includes(r.id)&&Math.abs(r.p.y-player.y)<.25&&
   distance(player,r.p)>=.59&&distance(player,r.p)<1.95&&!r.moving&&(r.roaming||distance(player,r.meet)<.92)&&canFace(r,player)).sort((a,b)=>distance(a.p,player)-distance(b.p,player))[0]??null;
 }
+// Only consider authored, reachable landings where the real conversation
+// radius and sight rules will pass. Leave comfortable room for patrols.
+export function residentLanding(person,nodes,preview,clearSight){
+ if(!person?.roaming||person.walking||!point(person.p))return null;
+ const candidates=[];
+ for(const n of nodes){
+  if(!point(n)||Math.abs(n.y-person.p.y)>=.21)continue;
+  const gap=distance(person.p,n);
+  if(gap>=.88&&gap<=1.80&&clearSight(n))candidates.push({n,gap});
+ }
+ candidates.sort((a,b)=>Math.abs(a.gap-1.36)-Math.abs(b.gap-1.36));
+ for(const {n} of candidates){
+  const path=preview(n.id);
+  if(path?.length)return {id:n.id,path};
+ }
+ return null;
+}
 // Use the speaker's model height, not the player's eye height, to frame head to waist.
 export function conversationLens(player,speaker,aspect=1){
  const height=Number.isFinite(speaker.height)?Math.max(1.15,Math.min(2.65,speaker.height)):1.72;
@@ -217,10 +234,11 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   }).catch(()=>{slot.retryAt=time+18;}).finally(()=>{slot.pending=false;inFlight--;});
  }
  const visible=()=>all.filter(s=>s.desired&&s.root?.visible).map(s=>s.r.id);
- const locations=()=>all.map(s=>{
+ function location(s){
   const now=s.walk?.read()??s.patrol?.read();
   return now?{...s.r,p:now.position,yaw:now.yaw,roaming:true,walking:!!s.walk,moving:now.moved>0}:s.r;
- });
+ }
+ const locations=()=>all.map(location);
  const byId=new Map(all.map(s=>[s.r.id,s]));
  // Use the same physical segment for the prompt, the camera and the resident
  // turning toward you. Their own standing collider is not a wall between you.
@@ -230,6 +248,12 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
  }
  return {
   locations,nearby,
+  guide(id,nodes,preview){
+   const slot=byId.get(id);
+   if(closed||!slot?.desired||!slot.root?.visible||!slot.patrol||slot.walk)return null;
+   const person=location(slot);
+   return residentLanding(person,nodes,preview,n=>localSurface(slot)?.clearLine(person.p,n)??false);
+  },
   dialogueTarget(id,player){
    const person=nearby(player,id);
    if(!person)return null;

@@ -66,7 +66,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  }
  for(const person of plan){
   const chip=button(person.name+' · '+person.area,list);chip.dataset.residentRoute=person.id;
-  chip.onclick=()=>{if(storyAvailable())move(person);};
+  chip.onclick=()=>{if(storyAvailable())navigate(person);};
  }
  route.onclick=()=>{if(storyAvailable())list.hidden=!list.hidden;};
  function nearby(id=runtime.focusedResident?.()??null){
@@ -74,7 +74,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  }
  function navigate(person){
   if(!person)return;
-  if(nearby()?.id===person?.id)open(person);
+  if(nearby(person.id)?.id===person.id)open(person);
   else move(person);
  }
  story.onclick=()=>{
@@ -242,7 +242,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   return opened;
  }
  function open(person){
-  if(!person||dialog.open||doc.querySelector('dialog[open]')||nearby()?.id!==person.id)return;
+  if(!person||dialog.open||doc.querySelector('dialog[open]')||nearby(person.id)?.id!==person.id)return;
   pauseMovement();closeRoutes();active=person;error.hidden=true;
   // Render the first greeting before marking the introduction as heard.
   const intro=person.visitor?person.line:residentConversation(record,person.id,storyAvailable()).intro;

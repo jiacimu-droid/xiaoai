@@ -1504,23 +1504,31 @@ if(config)try{
   const player=runtime.snapshot().player;
   if(player.target===id||runtime.pendingRoute('player')?.node===id)runtime.command('player',{type:'halt'});
  }
- function guideTo(place,landingId=place.id){
-  const point=nodes.get(landingId);
+ function guideTo(place,landingId=null,liveResident=false,retried=false){
+  if(!landingId&&place.roaming){
+   const live=runtime.residentRoute(place.residentId);
+   if(live){landingId=live.id;liveResident=true;}
+  }
+  const point=nodes.get(landingId??place.id);
   if(!point||viewState!=='ready'||document.hidden||!runtime.status().ready)return false;
   if(actor!=='player')document.querySelector('[data-role="player"]').click();
   orienteerUI?.pause();parcelUI?.pause();tofuUI?.pause();stopMetroGlance();stopDrive();cancelHands(true);
   if(!runtime.command('player',{type:'move',node:point.id,requireClear:true}))return false;
   showRoutes(false);
   clearTimeout(arrivalToastTimer);
-  guidedRoute={place,point,progress:performance.now(),measureAt:-Infinity};
-  routeText.textContent='前往'+place.name+(point.id===place.id?'':'旁边');routeToast.hidden=false;cancelRoute.hidden=false;
+  guidedRoute={place,point,liveResident,retried,progress:performance.now(),measureAt:-Infinity};
+  routeText.textContent='前往'+guidanceName(guidedRoute);routeToast.hidden=false;cancelRoute.hidden=false;
   return true;
+ }
+ function guidanceName({place,point,liveResident}){
+  if(place.roaming)return place.name+(liveResident?'附近':'常去的街区');
+  return place.name+(point.id===place.id?'':'旁边');
  }
  function guidanceStatus(player){
   if(!guidedRoute)return;
-  const {place,point,progress}=guidedRoute;
+  const {place,point,progress,retried}=guidedRoute;
   const pending=runtime.pendingRoute('player');
-  const destination=place.name+(point.id===place.id?'':'旁边');
+  const destination=guidanceName(guidedRoute);
   if(pending?.node===point.id){
    const title=(pending.phase==='cups'?'放好茶杯后前往':'起身后前往')+destination;
    if(routeText.textContent!==title)routeText.textContent=title;
@@ -1545,7 +1553,15 @@ if(config)try{
     const toward=Math.PI/2,turn=Math.atan2(Math.sin(toward-cameraYaw),Math.cos(toward-cameraYaw));
     cameraYaw=toward;runtime.orbit(turn,0);
    }
-   guidedRoute=null;routeText.textContent=(point.id===place.id?'已到达 · ':'已到附近 · ')+place.name;cancelRoute.hidden=true;
+   const found=place.residentId&&runtime.nearbyResident(player,place.residentId);
+   if(place.roaming&&!found&&!retried){
+    const next=runtime.residentRoute(place.residentId);
+    if(next&&next.id!==point.id&&guideTo(place,next.id,true,true))return;
+   }
+   guidedRoute=null;
+   routeText.textContent=place.roaming?(found?'可以打招呼 · '+place.name:'已到常去街区 · '+place.name+'暂不在身边'):
+    (point.id===place.id?'已到达 · ':'已到附近 · ')+place.name;
+   cancelRoute.hidden=true;
    saveStandingCheckpoint(runtime.status(),true);
    arrivalToastTimer=setTimeout(()=>{arrivalToastTimer=null;if(!guidedRoute)routeToast.hidden=true;},3200);
   }else if(performance.now()-progress>1000||player.target){
@@ -1684,8 +1700,8 @@ if(config)try{
   directions:{suggest:()=>indoorDirections(mappedPlaces,runtime.snapshot().player,id=>runtime.routePreview('player',id)),
    open:id=>atlas.open(id)},
   walk(id){
-   const person=config.residentPlan.find(r=>r.meet.id===id);
-   return guideTo({id,name:person?.name??'街坊'});
+   const place=mappedPlaces.find(p=>p.id===id&&p.resident);
+   return !!place&&guideTo(place);
   },
  });
  const streetUI=mountStreetErrand(document,{
@@ -2132,7 +2148,7 @@ if(config)try{
    roamTurn=null;stopRoam.hidden=true;
   }
   guidanceStatus(snap.player);
-  minimap.refresh(snap.player,guidedRoute?.point.id,status.residents);
+  minimap.refresh(snap.player,guidedRoute?.point.id,status.residents,guidedRoute?.place.id);
   if(status.loaded.length)hud.ready();
   if(stage!==lastStage){lastStage=stage;runtime.firstLanterns(stage);try{localStorage.setItem(key,String(stage));}catch{}}
   const part=story.inspect(snap,stage);

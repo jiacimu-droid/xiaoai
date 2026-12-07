@@ -122,8 +122,8 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,residen
  const roads=layout.edges.map(([a,b])=>[nodes.get(a),nodes.get(b)]).filter(([a,b])=>a&&b);
  const showRoads=indexMapRoads(roads);
  const ctx=canvas.getContext('2d');
- let previous=null,near=null,routeTarget=null,seenW=0,seenH=0,residentAt=-Infinity,dots=[],drawnDots=[],cachedRoute=null;
- map.onclick=()=>open(places.find(p=>p.id===routeTarget)?.id??near?.id);
+ let previous=null,near=null,routeTarget=null,routePlace=null,seenW=0,seenH=0,residentAt=-Infinity,dots=[],drawnDots=[],cachedRoute=null;
+ map.onclick=()=>open(places.find(p=>p.id===routePlace)?.id??near?.id);
  const css=create('style',doc.head);
  css.textContent=`
  #miniMap{pointer-events:auto}
@@ -135,9 +135,10 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,residen
  #atlasMarkers .atlas-pin.map-home-pin::before{content:'⌂';transform:none;display:grid;place-items:center;width:21px;height:21px;border-radius:5px;background:#6a4b31;color:#ffecc2;font-weight:700;border-color:#ffe6ab}
  #atlasMarkers .atlas-pin[data-map-label]::after{content:attr(data-map-label);position:absolute;top:31px;left:50%;transform:translateX(-50%);font-size:10px;line-height:1.2;white-space:nowrap;padding:2px 4px;border-radius:4px;background:#161c2be0;color:#fff0d3;pointer-events:none}
  `;
- return {refresh(player,target,loaded){
+ return {refresh(player,target,loaded,placeId=target){
   if(!player||!ctx)return;
   routeTarget=target&&player.target===target?target:null;
+  routePlace=routeTarget?placeId:null;
   const clean=doc.getElementById('chrome')?.classList.contains('clean');
   if(clean)return;
   if(mini.hidden)mini.hidden=false;
