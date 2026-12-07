@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HOME} from './home-room.mjs';
-import {atWallPhoto,wallPhotoRecord,readWallPhoto,chooseWallPhoto,wallPhotoChoices,buildWallPhoto} from './home-wall-photo.mjs';
+import {PerspectiveCamera,Vector3} from '../live2d/node_modules/three/build/three.module.js';
+import {atWallPhoto,wallPhotoRecord,readWallPhoto,chooseWallPhoto,wallPhotoChoices,buildWallPhoto,HOME_FRAME_POINT,WALL_PHOTO_LENS} from './home-wall-photo.mjs';
 
 const sofa={kind:'sofa',version:1,jpeg:'/9j/UVAA'};
 const river={...sofa,kind:'river',jpeg:'/9j/RkAA'};
@@ -28,6 +29,19 @@ test('changing the image requires the actual player to stand at the existing des
  const p={...HOME.points.lamp,moving:false,target:null};
  assert(atWallPhoto({player:p}));
  for(const q of [{...p,moving:true},{...p,target:'new'},{...p,y:2},{...p,z:0},HOME.points.companion])assert(!atWallPhoto({player:q}));
+});
+test('physical album frame stays wholly above bottom touch controls at landscape ratios',()=>{
+ for(const aspect of [1.5,16/9,2.25]){
+  const camera=new PerspectiveCamera(49,aspect,.10,135);
+  camera.position.fromArray(WALL_PHOTO_LENS.eye);
+  camera.lookAt(...WALL_PHOTO_LENS.aim);
+  camera.updateMatrixWorld();
+  const [x,y,z]=HOME_FRAME_POINT;
+  // Approximate the solid frame border a little beyond the largest photo.
+  const corners=[-.343,.343].flatMap(dx=>[-.221,.221].map(dy=>new Vector3(x+dx,y+dy,z).project(camera)));
+  assert(corners.every(p=>Math.abs(p.x)<.58&&p.y>-.26&&p.y<.70&&p.z<1));
+  assert(Math.max(...corners.map(p=>p.y))-Math.min(...corners.map(p=>p.y))>.70);
+ }
 });
 test('decoded snapshots apply once, fit the physical frame and release on remove',async()=>{
  let pending=null;
