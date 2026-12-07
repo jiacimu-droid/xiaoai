@@ -1404,9 +1404,10 @@ if(config)try{
  carryTicket.type='button';carryTicket.hidden=true;carryTicket.id='carryStationTicket';metroBook.append(carryTicket);
  carryTicket.onclick=()=>{
   if(carryTicket.hidden||!metroRecord.done||document.hidden)return;
-  const route=document.getElementById('homeRoute');
-  if(!route||route.hidden||route.disabled)return;
-  book.close();updateHUD();route.click();
+  if(!houseUI||!runtime.status().homeReady)return;
+  book.close();updateHUD();
+  if(!guideTo({id:HOME.points.lamp.id,name:'河畔小屋书桌'}))
+   roleNotice('去书桌的路暂时被挡住了，可以挪一步再试。');
  };
  showStation.onclick=()=>showBook('station');
  const lightButton=$('#lightProfile');

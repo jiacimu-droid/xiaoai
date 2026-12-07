@@ -369,7 +369,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     needsSource:p=>promenade?.needsSource(p)||cottageFinish.needsSource(p),
     bindSource(root){promenade?.bindSource(root);cottageFinish.bindSource(root);},
   }:promenade;
-  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,districtDecor,hasWallPhoto:()=>readingRoom?.wallPhoto.visible()===true,hasDeskItem:(slot,id)=>readingRoom?.showsKeepsake(slot,id)===true,streetLightLevel:()=>activeTone.lampI,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,
+  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,districtDecor,hasWallPhoto:()=>readingRoom?.wallPhoto.visible()===true,hasDeskItem:(slot,id)=>slot==='ticket'?id==='station-ticket'&&readingRoom?.showsTicket()===true:readingRoom?.showsKeepsake(slot,id)===true,streetLightLevel:()=>activeTone.lampI,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,
     residentFocus(player){
       if(!residentConversationId||!residents||paused||recovering||contextLost)return null;
       return residents.dialogueTarget(residentConversationId,player);

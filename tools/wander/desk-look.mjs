@@ -8,9 +8,10 @@ export function atDisplayDesk(p){
 // Two checked lines of sight: if the other person is in front of the
 // object, try the other angle. Never reposition, hide or stop the partner.
 export function deskLook(view,slot,side){
- if(!atDisplayDesk(view?.player)||!Object.hasOwn(HOME.displaySpots,slot))return null;
- const {x,y,z}=HOME.displaySpots[slot],other=view.companion;
- const aim=[x,y+.115,z], nearOther=inHome(other,0);
+ const object=slot==='ticket'?HOME.ticket:Object.hasOwn(HOME.displaySpots,slot)?HOME.displaySpots[slot]:null;
+ if(!atDisplayDesk(view?.player)||!object)return null;
+ const {x,y,z}=object,other=view.companion;
+ const aim=[x,y+(slot==='ticket' ? .155 : .115),z], nearOther=inHome(other,0);
  for(const sign of side===1||side===-1?[side]:slot==='left'?[1,-1]:[-1,1]){
   const eye=[x+sign*.23,y+.247,z-.69];
   if(!inHome({x:eye[0],y:HOME.floor,z:eye[2]},.22)||eye[2]>=HOME.desk[2]-.15)continue;

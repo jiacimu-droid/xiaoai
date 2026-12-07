@@ -986,7 +986,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
     }
     if(liveContact){
-      const visible=seat.kind==='idle'&&!inGames&&!eastFocus&&!southFocus&&!vendingFramed&&!tableFocus&&!swatchSide&&!homeTicketUntil&&!wallPhotoUntil;
+      const visible=seat.kind==='idle'&&!inGames&&!eastFocus&&!southFocus&&!vendingFramed&&!tableFocus&&!swatchSide&&!homeTicketUntil&&!wallPhotoUntil&&!deskFocus;
       liveContact.present([snap.player,snap.companion],actor=>visible&&
         [...records.values()].some(r=>r.status==='loaded'&&r.chunk&&
           actor.x>=r.chunk.minX&&actor.x<=r.chunk.maxX&&actor.z>=r.chunk.minZ&&actor.z<=r.chunk.maxZ)&&

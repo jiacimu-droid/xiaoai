@@ -178,3 +178,15 @@ test('a desk detail lens requires a still player at the desk and avoids an occup
  assert.equal(deskLook({player:p},'constructor'),null);
 });
 const inDeskBounds=([x,y,z],point)=>x===point.x&&z===point.z&&y>point.y;
+
+
+test('the displayed station keepsake uses its own usable desk view',()=>{
+ const player={...HOME.points.lamp,target:null,moving:false};
+ const shot=deskLook({player},'ticket');
+ assert.ok(shot);
+ assert.deepEqual(shot.aim,[HOME.ticket.x,HOME.ticket.y+.155,HOME.ticket.z]);
+ assert.notDeepEqual(shot.aim,deskLook({player},'right').aim);
+ const crowded={x:shot.eye[0],y:HOME.floor,z:shot.eye[2]};
+ assert.equal(deskLook({player,companion:crowded},'ticket',shot.side),null);
+ assert.equal(deskLook({player:{...player,target:HOME.points.branch.id}},'ticket'),null);
+});

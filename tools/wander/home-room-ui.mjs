@@ -8,7 +8,7 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
  const routes=doc.querySelector('.routeButtons'),actions=doc.querySelector('.chapterControls');
  const route=make('homeRoute','河畔小屋',routes),lamp=make('homeLamp','给小屋开灯',actions),
   invite=make('homeInvite','请同伴进小屋',actions),leave=make('homeLeave','走回步道',actions),
-  ticketButton=make('homeStationTicket','把车票放上书桌',actions),photoButton=make('homeWallPhoto','把合影放进相框',actions),photoView=make('homeWallPhotoView','近看合影',actions);
+  ticketButton=make('homeStationTicket','把车票放上书桌',actions),ticketView=make('homeStationTicketView','近看双人车票',actions),photoButton=make('homeWallPhoto','把合影放进相框',actions),photoView=make('homeWallPhotoView','近看合影',actions);
  let homePhoto=null,photoBusy=false,photoDrawn=false,photoEpoch=0;
  try{homePhoto=readWallPhoto(storage.getItem(HOME_WALL_PHOTO));}catch{}
  if(homePhoto){
@@ -36,6 +36,7 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
   lamp.disabled=!!(person?.moving||person?.target);lamp.textContent=!switchHere?'去台灯边':record.lit?'关掉台灯':'点亮台灯';
   ticketButton.hidden=!can||!inside||frame.chapter!==4||!ticket.earned;
   ticketButton.disabled=lamp.disabled;
+  ticketView.hidden=!can||!switchHere||frame.chapter!==4||!ticket.displayed||!!doc.querySelector('dialog[open]');
   ticketButton.textContent=!switchHere?'到书桌旁看车票':ticket.displayed?'把车票收回纪念册':'把车票放上书桌';
   const photo=homePhoto??photos();
   photoButton.hidden=!can||!atWallPhoto(frame?.view)||!photo||!!doc.querySelector('dialog[open]');
@@ -84,6 +85,15 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>null,sto
      record.lit?'台灯亮了，下次回来也还记得。':'台灯关了。下次回来还是这样。');
   }catch{notice('这次没存住，灯没有改变。');}
   show();
+ };
+ ticketView.onclick=()=>{
+  if(ticketView.hidden||!frame?.visible||doc.hidden||doc.querySelector('dialog[open]'))return;
+  const status=runtime.status(),view=runtime.snapshot();
+  if(!status.homeReady||status.deskFocus||!inHome(view.player)||!at(view.player,p.lamp))return;
+  try{
+   if(!homeStationTicket(storage,readHome(storage.getItem(HOME_KEY))).displayed)return;
+  }catch{return;}
+  if(!runtime.inspectDesk('ticket','station-ticket'))notice('先给书桌前让一点位置，再近看车票。');
  };
  ticketButton.onclick=()=>{
   if(ticketButton.hidden||ticketButton.disabled||!frame?.visible||doc.hidden)return;
