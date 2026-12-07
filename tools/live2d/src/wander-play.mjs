@@ -1574,6 +1574,7 @@ if(config)try{
  let gameMenu=null;
  const atlas=mountRouteAtlas(document,{
   layout:config.layout,places:mappedPlaces,runtime,walk:guideTo,navigating:()=>guidedRoute,
+  greet:id=>residentUI?.greet(id)===true,
   prepare(mode){orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);gameMenu?.close();if(mode==='controls')gameMenu?.open();},
  });
  toggle.onclick=()=>atlas.open();

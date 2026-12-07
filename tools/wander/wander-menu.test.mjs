@@ -14,8 +14,8 @@ test('autoplay is explicit, retained independently of the master audio setting',
  assert.equal(readWanderPrefs('{"chatAutoplay":1}').chatAutoplay,false);
 });
 
-test('open atlas follows the real route, does not restart it, and stops observing when hidden or closed',t=>{
- const handlers=new Map(),timers=new Map();let timerId=0;
+test('atlas tracks real routes and rechecks a street greeting before handing off',t=>{
+ const handlers=new Map(),timers=new Map();let timerId=0,delayClose=false;
  t.mock.method(globalThis,'setInterval',fn=>{timers.set(++timerId,fn);return timerId;});
  t.mock.method(globalThis,'clearInterval',id=>timers.delete(id));
  const oldGlobals={};
@@ -33,16 +33,19 @@ test('open atlas follows the real route, does not restart it, and stops observin
  const elements=new Map();
  const doc={hidden:false,createElement:el,getElementById(id){if(!elements.has(id))elements.set(id,el());return elements.get(id);},
   querySelector(){return null;}};
- const a={id:'a',x:0,y:0,z:0},b={id:'b',x:8,y:0,z:0};
+ const a={id:'a',x:0,y:0,z:0},b={id:'b',x:8,y:0,z:0},spot={id:'npc',x:10,y:0,z:0};
  const dialog=doc.getElementById('routeAtlas');
- Object.assign(dialog,{open:false,showModal(){this.open=true;},close(){this.open=false;handlers.get('close')();},
+ Object.assign(dialog,{open:false,showModal(){this.open=true;},close(){this.open=false;if(!delayClose)handlers.get('close')();},
   addEventListener(event,fn){handlers.set(event,fn);}});
  doc.getElementById('atlasDrawing').getContext=()=>null;
- let point={...a,node:'a',moving:true,target:'b'},pathReads=0,walks=[];
- const atlas=mountRouteAtlas(doc,{layout:{nodes:[a,b],edges:[['a','b']]},
-  places:[{id:'a',name:'出发',point:a},{id:'b',name:'目的地',point:b}],prepare(){},
+ let point={...a,node:'a',moving:true,target:'b'},pathReads=0,walks=[],greeted=[],neighbor=false,greetOK=false;
+ const atlas=mountRouteAtlas(doc,{layout:{nodes:[a,b,spot],edges:[['a','b'],['b','npc']]},
+  places:[{id:'a',name:'出发',point:a},{id:'b',name:'目的地',point:b},
+   {...spot,point:spot,name:'叶言',resident:true,residentId:'yeyan'}],prepare(){},
+  greet(id){assert.equal(dialog.open,false);greeted.push(id);return greetOK;},
   runtime:{snapshot:()=>({player:point,companion:a}),status:()=>({}),
-   routePreview(_role,id){pathReads++;return [point,id==='b'?b:a];}},
+   nearbyResident:(_at,id)=>neighbor&&id==='yeyan'?{id}:null,
+   routePreview(_role,id){pathReads++;return [point,id==='b'?b:id==='npc'?spot:a];}},
   walk(place){walks.push(place.id);return true;}});
  const go=doc.getElementById('atlasGo'),distance=doc.getElementById('atlasDistance');
  const tick=()=>{for(const fn of timers.values())fn();};
@@ -60,4 +63,16 @@ test('open atlas follows the real route, does not restart it, and stops observin
  assert.equal(distance.textContent,'步行约 8 米');assert.equal(go.disabled,false);
  go.onclick();assert.deepEqual(walks,['a']);assert.equal(dialog.open,false);assert.equal(timers.size,0);
  atlas.open('b');assert.equal(timers.size,1);dialog.close();assert.equal(timers.size,0);
+ atlas.open('npc');assert.equal(go.textContent,'前往');
+ neighbor=true;tick();assert.equal(go.textContent,'打招呼');
+ assert.equal(go.disabled,false);assert.equal(distance.textContent,'街坊就在你身边');
+ neighbor=false;go.onclick();
+ assert.deepEqual(walks,['a'],'stale greeting must not start a navigation');
+ assert.deepEqual(greeted,[]);assert.equal(dialog.open,true);
+ neighbor=true;tick();delayClose=true;
+ go.onclick();handlers.get('close')();assert.deepEqual(greeted,['yeyan']);assert.equal(dialog.open,true);
+ assert.equal(timers.size,1,'failed dialog handoff restores one map refresh');
+ greetOK=true;go.onclick();
+ assert.deepEqual(greeted,['yeyan','yeyan']);
+ assert.deepEqual(walks,['a']);assert.equal(dialog.open,false);assert.equal(timers.size,0);
 });

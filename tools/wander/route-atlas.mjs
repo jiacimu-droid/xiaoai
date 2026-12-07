@@ -177,7 +177,7 @@ export function atlasLanding(place,companion,candidates,route,clearLine,activeId
  }
  return null;
 }
-export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,navigating=()=>null}){
+export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,navigating=()=>null}){
  const dialog=doc.getElementById('routeAtlas'),plot=doc.getElementById('atlasPlot');
  const canvas=doc.getElementById('atlasDrawing'),map=doc.getElementById('atlasMarkers');
  const list=doc.getElementById('atlasPlaces'),name=doc.getElementById('atlasPlaceName');
@@ -214,7 +214,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,navigati
  if(legend){legend.replaceChildren(doc.createElement('i'),currentPosition);
   if(places.some(p=>p.resident))legend.append(' · 小地图粉点是附近街坊');}
  let current=places[0],zoom=1,yaw=initialYaw,pitch=initialPitch,center=null,preview=null,landing=null,player=null,frame=0;
- let poll=null,lastView=null;
+ let poll=null,lastView=null,talkReady=false;
  function getGround(){
   if(ground)return ground;
   const surface=walkSurface();
@@ -309,30 +309,31 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,navigati
   const {player:origin,companion}=runtime.snapshot();
   const status=runtime.status();
   const requiresRise=(status.teaSeat?.kind??'idle')!=='idle'||status.restBusy?.player===true;
-  if(!force&&!current.roaming&&lastView&&lastView.requiresRise===requiresRise&&
+  const inRange=!!current.residentId&&!requiresRise&&!!runtime.nearbyResident?.(origin,current.residentId);
+  if(!force&&!current.roaming&&lastView&&lastView.requiresRise===requiresRise&&lastView.inRange===inRange&&
     !moved(lastView.origin,origin)&&(!companion||!moved(lastView.companion,companion)))return;
-  lastView={origin,companion,requiresRise};
+  lastView={origin,companion,requiresRise,inRange};
   player=origin;
   const updateText=(element,line)=>{if(element.textContent!==line)element.textContent=line;};
   updateText(currentPosition,'当前位置：'+miniMapLocation(player,places).name);
   const active=navigating();
   const activeId=active?.place.id===current.id&&origin.target===active.point.id?active.point.id:null;
-  const live=!activeId&&current.roaming?runtime.residentRoute?.(current.residentId):null;
-  landing=live??atlasLanding(current,companion,neighbors.get(current.id)??[],
+  talkReady=inRange&&typeof greet==='function';
+  const live=!inRange&&!activeId&&current.roaming?runtime.residentRoute?.(current.residentId):null;
+  landing=inRange?null:live??atlasLanding(current,companion,neighbors.get(current.id)??[],
    id=>runtime.routePreview('player',id),(a,b)=>walkSurface().clearLine(a,b),activeId);
   const exact=!!live||(!!activeId&&active?.liveResident===true);
-  const inRange=current.roaming&&!!runtime.nearbyResident?.(player,current.residentId);
-  updateText(description,exact?'按刚看到的位置导航，到附近才能打招呼。':current.description);
+  updateText(description,inRange?'已经走到可以交谈的位置。':exact?'按刚看到的位置导航，到附近才能打招呼。':current.description);
   if(landing&&exact)landing={...landing,liveResident:true};
   preview=landing?.path??null;
   const meters=preview?.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-preview[i].x,p.y-preview[i].y,p.z-preview[i].z),0);
   const enRoute=!!landing&&player.target===landing.id;
   const nearby=!!landing&&landing.id!==current.id;
   const approach=nearby?'到旁边':'';
-  updateText(go,exact?'前往街坊身边':current.roaming?'前往常去街区':nearby?'前往旁边':'前往');
+  updateText(go,talkReady?'打招呼':exact?'前往街坊身边':current.roaming?'前往常去街区':nearby?'前往旁边':'前往');
   updateText(distance,inRange?'街坊就在你身边':!Number.isFinite(meters)?'当前位置暂时走不通':meters<.4?(current.roaming?'已在街坊常去的街区':nearby?'你就在附近':'你就在这里'):
    (enRoute?'正在前往'+approach+'，剩余约 ':requiresRise?'起身后步行'+approach+'约 ':'步行'+approach+'约 ')+Math.ceil(meters)+' 米');
-  go.disabled=inRange||!Number.isFinite(meters)||meters<.4||enRoute;
+  go.disabled=!talkReady&&(inRange||!Number.isFinite(meters)||meters<.4||enRoute);
   schedule();
  }
  function select(place){
@@ -346,7 +347,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,navigati
  function stopRefresh(){
   if(poll!==null)clearInterval(poll);
   if(frame)cancelAnimationFrame(frame);
-  poll=null;frame=0;lastView=null;backdrop.clear();
+  poll=null;frame=0;lastView=null;talkReady=false;backdrop.clear();
  }
  dialog.addEventListener('close',()=>{if(!dialog.open)stopRefresh();});
  function buttons(where,items,marker){
@@ -386,8 +387,25 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,navigati
  plot.addEventListener('wheel',event=>{event.preventDefault();setZoom(zoom*(event.deltaY<0?1.2:1/1.2));},{passive:false});
  new ResizeObserver(schedule).observe(plot);
  go.onclick=()=>{
-  refresh(true);
   if(!current||go.disabled||!dialog.open||doc.hidden)return;
+  const wasGreeting=talkReady;
+  refresh(true);
+  // Do not turn a stale greeting click into a move, or vice versa.
+  if(wasGreeting!==talkReady){
+   if(wasGreeting)distance.textContent='街坊刚走开，再靠近一点就能打招呼。';
+   return;
+  }
+  if(go.disabled)return;
+  if(talkReady){
+   const choice=current;
+   stopRefresh(); // close events are queued by the browser, including after a reopen.
+   dialog.close();
+   if(greet(choice.residentId))return;
+   if(doc.hidden||doc.querySelector('dialog[open]'))return;
+   dialog.showModal();select(choice);poll=setInterval(refresh,450);
+   distance.textContent='现在还没法交谈，再靠近一点试试。';
+   return;
+  }
   const result=walk(current,landing.id,landing.liveResident===true);
   if(result)dialog.close();
   else distance.textContent='路线被挡住了，挪到宽一点的地方再试。';

@@ -249,10 +249,11 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   if(!person.visitor)try{save(person,'hello');}catch{}
   render(person,intro);runtime.greetResident?.(person.id);actions.scrollTop=0;show();
   runtime.focusResident?.(person.id);line.focus({preventScroll:true});
+  return true;
  }
  greet.onclick=()=>{const person=nearby();if(person)open(person);};
 
- return {dialog,navigate,message,done:()=>!!record.ending,refresh(nextFrame){
+ return {dialog,navigate,message,greet:id=>open(cast.get(id))===true,done:()=>!!record.ending,refresh(nextFrame){
   frame=nextFrame;
   route.hidden=story.hidden=!storyAvailable();
   if(route.hidden||doc.querySelector('#routes').hidden)list.hidden=true;
