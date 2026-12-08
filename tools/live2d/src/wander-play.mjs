@@ -1796,6 +1796,7 @@ if(config)try{
   plan:config.residentPlan,runtime,neighborhood,notice:roleNotice,closeRoutes:()=>showRoutes(false),
   pauseMovement(){stopDrive();stopMetroGlance();cancelHands(true);},
   benchStory,benchStoryWalk:()=>guideTo({id:'river_bench_you',name:'河畔长椅'}),
+  programmeWalk:postcardUI&&((spec)=>guideTo({id:spec.node,name:spec.label})),
   closingSong,recordWalk:()=>guideTo({id:RECORD.points.foyer.id,name:'河畔唱片铺'}),
   rainStory,rainWalk:()=>teaRainWalk(tea.street),
   scoutWalk:point=>guideTo({id:point.id,name:'老街取景点旁'}),

@@ -1,0 +1,38 @@
+import {POSTCARDS,readPostcard} from './postcards.mjs';
+import {parsePhoto} from './street-photo.mjs';
+
+export const PROGRAMME_KEY='wander-yeyan-matinee-programme-v1';
+export const programmeTitle='叶言的午场节目单';
+export const programmes=Object.freeze({
+ posterEast:Object.freeze({title:'循着箭头来',reply:'用蓝色那张吧。小时候我去看午场，总跟着箭头走。总有人不知道剧场的门在哪，我想让他们一眼就找到。',memo:'叶言选了蓝色箭头那张，想让第一次来小剧场的人也找得到门。'}),
+ posterWest:Object.freeze({title:'看完戏去吃面',reply:'那就用写着拉面的那张。排完戏，大家只想找口热的。我希望观众散场也不用赶，出门就能坐下来慢慢吃碗面。',memo:'叶言选了写着拉面的那张，想给散场的观众留一点街上的烟火气。'}),
+});
+const blank=Object.freeze({version:1,stage:'idle',poster:null,photo:null});
+export function readProgramme(raw){
+ if(raw===null)return blank;
+ if(typeof raw!=='string'||raw.length>300400)return null;
+ try{
+  const v=JSON.parse(raw);if(v?.version!==1)return null;
+  if(v.stage==='asked'&&v.poster===null&&v.photo===null)return {...blank,stage:'asked'};
+  if(v.stage!=='done'||typeof v.poster!=='string'||!Object.hasOwn(programmes,v.poster))return null;
+  const photo=parsePhoto(JSON.stringify(v.photo));return photo?{version:1,stage:'done',poster:v.poster,photo}:null;
+ }catch{return null;}
+}
+export function createPosterProgramme(storage){
+ const state=()=>readProgramme(storage.getItem(PROGRAMME_KEY));
+ const write=v=>storage.setItem(PROGRAMME_KEY,JSON.stringify(v));
+ const photos=()=>POSTCARDS.map(spec=>({spec,photo:readPostcard(storage,spec.id)}));
+ function begin(person){
+  if(person!=='yeyan'||state()?.stage!=='idle')return false;
+  write({...blank,stage:'asked'});return true;
+ }
+ function choose(person,id,reviewed){
+  if(person!=='yeyan'||state()?.stage!=='asked'||!Object.hasOwn(programmes,id))return null;
+  const current=photos();
+  if(!Array.isArray(reviewed)||reviewed.length!==2||current.some(({spec,photo})=>
+   !photo||reviewed.find(x=>x?.id===spec.id)?.jpeg!==photo.jpeg)||current[0].photo.jpeg===current[1].photo.jpeg)return null;
+  const photo=current.find(x=>x.spec.id===id)?.photo;if(!photo)return null;
+  const next={version:1,stage:'done',poster:id,photo};write(next);return next;
+ }
+ return {state,begin,choose,photos};
+}

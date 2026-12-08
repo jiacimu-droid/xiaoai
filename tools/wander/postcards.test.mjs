@@ -52,3 +52,42 @@ test('real local snapshots are independent, preserve old pictures on failure, an
  assert.notEqual(readPostcard(storage,a.id).jpeg,orig.jpeg);
  assert.equal(readPostcard(storage,b.id),null);
 });
+
+import {createPosterProgramme,readProgramme,PROGRAMME_KEY} from './poster-programme.mjs';
+import {postcardKey} from './postcards.mjs';
+const photoA={version:1,jpeg:'/9j/VGVzdEE='},photoB={version:1,jpeg:'/9j/VGVzdEI='},retake={version:1,jpeg:'/9j/VGVzdEM='};
+function programmeTestStore(){
+ const data=new Map();let fail=false;
+ return {fail(){fail=true;},getItem:id=>data.get(id)??null,setItem(id,value){if(fail)throw Error('quota');data.set(id,value);}};
+}
+test('a poster programme needs both independently reviewed original-site photos and a conversation with Yeyan',()=>{
+ const storage=programmeTestStore(),p=createPosterProgramme(storage),a='posterEast',b='posterWest';
+ assert.equal(p.begin('ximen'),false);
+ assert(p.begin('yeyan'));assert.equal(p.begin('yeyan'),false);
+ storage.setItem(postcardKey(a),JSON.stringify(photoA));
+ const confirmed=[{id:a,jpeg:photoA.jpeg},{id:b,jpeg:photoB.jpeg}];
+ assert.equal(p.choose('yeyan',a,confirmed),null);
+ storage.setItem(postcardKey(b),JSON.stringify(photoA));
+ assert.equal(p.choose('yeyan',a,[confirmed[0],{id:b,jpeg:photoA.jpeg}]),null);
+ storage.setItem(postcardKey(b),JSON.stringify(photoB));
+ assert.equal(p.choose('xiaohua',a,confirmed),null);
+ assert.equal(p.choose('yeyan',b,confirmed.slice(0,1)),null);
+ assert.equal(p.choose('yeyan',b,confirmed).poster,b);
+ assert.equal(p.choose('yeyan',a,confirmed),null);
+ assert.deepEqual(p.state().photo,photoB);
+ storage.setItem(postcardKey(b),JSON.stringify(retake));
+ assert.deepEqual(createPosterProgramme(storage).state().photo,photoB);
+ assert.deepEqual(JSON.parse(storage.getItem(postcardKey(a))),photoA);
+});
+test('selection declines a photo retaken while reviewing and never records a false finish on disk failure',()=>{
+ const storage=programmeTestStore(),p=createPosterProgramme(storage),a='posterEast',b='posterWest';
+ assert(p.begin('yeyan'));
+ storage.setItem(postcardKey(a),JSON.stringify(photoA));storage.setItem(postcardKey(b),JSON.stringify(photoB));
+ const given=[{id:a,jpeg:photoA.jpeg},{id:b,jpeg:photoB.jpeg}];
+ storage.setItem(postcardKey(a),JSON.stringify(retake));
+ assert.equal(p.choose('yeyan',b,given),null);
+ storage.fail();
+ assert.throws(()=>p.choose('yeyan',b,[{id:a,jpeg:retake.jpeg},given[1]]),/quota/);
+ assert.equal(readProgramme(storage.getItem(PROGRAMME_KEY)).stage,'asked');
+ assert.equal(readProgramme('{"version":1,"stage":"done","poster":"unexpected"}'),null);
+});

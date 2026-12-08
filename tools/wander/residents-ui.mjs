@@ -1,12 +1,13 @@
 import {RECORD_BEATS,RECORD_RHYTHM_KEY,readRecordRhythm} from './record-rhythm.mjs';
 import {rehearsalDebrief,receiveRehearsalDebrief} from './street-rehearsal.mjs';
 import {mountSceneDialogue} from './scene-dialogue.mjs';
+import {mountPosterProgramme} from './poster-programme-ui.mjs';
 import {SCOUT_NOTE_KEY,scoutShotChoices,readScoutNote,saveScoutNote} from './resident-stories.mjs';
 import {WALKING_RESIDENTS} from './resident-follow.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes,WRAP_UP_KEY,WRAP_UP_TITLE,readWrapUp,wrapUpChoices,advanceWrapUp,wrapUpNext,wrapUpMemo} from './resident-stories.mjs';
 
-export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,recordWalk,closingSong,rainStory,rainWalk,scoutWalk,stopScoutWalk,storage=localStorage}){
+export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,recordWalk,closingSong,rainStory,rainWalk,programmeWalk,scoutWalk,stopScoutWalk,storage=localStorage}){
  if(!plan?.length)return null;
  function add(tag,parent,text){
   const e=doc.createElement(tag);e.textContent=text??'';parent.append(e);return e;
@@ -40,10 +41,12 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  const {dialog,name,actions,panel,line,show}=mountSceneDialogue(doc,{
   id:'residentTalk',titleId:'residentTalkName',lineId:'residentTalkLine',choices:true,
  });
+ const programme=programmeWalk&&cast.has('yeyan')?mountPosterProgramme(doc,{storage,go:programmeWalk,notice,openBook}):null;
  const progress=add('p',panel);progress.className='talkProgress';
  const error=add('p',panel);error.className='talkError';error.hidden=true;error.setAttribute('role','status');
  dialog.addEventListener('close',()=>{
   if(dialog.open)return;
+  programme?.cancel();
   const former=active;active=null;
   if(!former||!online?.isTalkingTo(former.id))runtime.focusResident?.(null);
  });
@@ -150,6 +153,11 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    chat.dataset.residentChat=person.id;
    chat.onclick=()=>{if(dialog.open&&active?.id===person.id)message();};
   }
+  if(programme&&storyAvailable())programme.choices(actions,person,{
+   there:()=>dialog.open&&storyAvailable()&&active?.id===person.id&&nearby()?.id===person.id,
+   reply:words=>{error.hidden=true;render(person,words);line.focus({preventScroll:true});},
+   leave:()=>dialog.close(),
+  });
   if(benchStory&&storyAvailable()){
    const there=()=>dialog.open&&storyAvailable()&&active?.id===person.id&&nearby()?.id===person.id;
    for(const choice of benchStory.choices(person.id)){
