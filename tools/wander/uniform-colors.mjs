@@ -3,6 +3,7 @@ import {PLAYER_OUTFIT_KEY,PLAYER_ACCESSORY_KEY,PLAYER_ACCESSORIES} from './playe
 import {MALL_GOODS} from './mall.mjs';
 import {createFittingSession} from './fitting-session.mjs';
 import {readEconomy} from './neighborhood-economy.mjs';
+import {LOOK_NAMES,wardrobeLooks} from './wardrobe-looks.mjs';
 
 const swatches=[
  {id:'original',label:'原版校服',tint:null},
@@ -84,9 +85,23 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  }
  add('p',dialog,'雾汀百货衣饰柜台买到的配色，也会出现在这里。');
  const feedback=add('p',dialog);feedback.setAttribute('role','status');feedback.hidden=true;
+ const looksPanel=add('section',dialog);looksPanel.id='wanderLooks';looksPanel.hidden=true;
+ add('h3',looksPanel,'我的搭配');
+ const looksActions=add('div',looksPanel);
+ const lookButtons=LOOK_NAMES.map((name,i)=>{
+  const row=add('div',looksActions),choose=add('button',row),save=add('button',row);
+  choose.type=save.type='button';choose.id='wanderLookWear'+i;save.id='wanderLookSave'+i;
+  save.setAttribute('aria-label','把当前穿着存入'+name);return {choose,save};
+ });
+ const detailsCam=add('button',barActions,'看细节');detailsCam.type='button';detailsCam.hidden=true;
+ detailsCam.onclick=()=>{
+  const close=detailsCam.getAttribute('aria-pressed')!=='true';
+  if(runtime.wardrobeDetail?.(close)!==true)return;
+  detailsCam.setAttribute('aria-pressed',String(close));detailsCam.textContent=close?'看全身':'看细节';
+ };
  const turn=add('button',barActions,'转身预览');turn.type='button';turn.hidden=true;turn.onclick=()=>runtime.turnWardrobe?.();
  const back=add('button',barActions,'返回街景');back.type='button';back.onclick=()=>dialog.close();
- dialog.addEventListener('close',()=>{runtime.wardrobePreview?.(false);delete dialog.dataset.preview;});
+ dialog.addEventListener('close',()=>{runtime.wardrobePreview?.(false);detailsCam.hidden=true;delete dialog.dataset.preview;});
  const fittingPanel=add('section',dialog);fittingPanel.hidden=true;
  fittingPanel.id='wanderFittingPanel';
  const item=add('h3',fittingPanel),hint=add('p',fittingPanel);
@@ -110,6 +125,11 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  body:has(#wanderWardrobe[open][data-preview=true]) #chrome{visibility:hidden}
  #wanderWardrobe header{position:sticky;top:-12px;z-index:1;background:#211e2b;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0 5px;margin-bottom:4px}
  #wanderWardrobe header div{display:flex;gap:4px}
+ #wanderWardrobe header button{padding-inline:7px;min-width:0;white-space:nowrap}
+ #wanderWardrobe h2{white-space:nowrap}
+ #wanderLooks>div>div{display:grid;grid-template-columns:1fr auto;gap:5px;margin-bottom:5px}
+ #wanderLooks button:first-child{text-align:left;padding-inline:8px}
+ @media (orientation:landscape){#wanderWardrobe:has(#wanderLooks:not([hidden])){min-width:min(275px,48vw)}}
  #wanderWardrobe h2{margin:0;font-size:20px}#wanderWardrobe p{font-size:13px;line-height:1.5;margin:7px 0}
  #wanderWardrobe{padding:12px;border:1px solid #dfd1c87e;border-radius:12px;background:#211e2bf5;color:#fff3e9}
  #wanderWardrobe::backdrop{background:#0d0e1655}
@@ -154,11 +174,71 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  const supported=runtime.setUniformColor(current);
  hair.hidden=cut.hidden=!supported;updateStyle();
  if(!supported){details.textContent='当前主角模型不支持校服配色；原有选择没有被改动。';details.hidden=false;}
+ const looks=wardrobeLooks(storage);
+ let resumed=false;
+ const currentLook=()=>({style,hair:chosenHair,color:current,accessories:{...equipped}});
+ const availableColor=id=>allSwatches.some(o=>o.id===id)&&
+  (!mallSwatches.some(o=>o.id===id)||owned().includes(id));
+ const availableLook=v=>supported&&supportedCut&&availableColor(v.color)&&(hasHair||v.hair==='original')&&
+  Object.keys(v.accessories).every(id=>supportedIds.includes(id));
+ function paintLook(v){
+  // Model capabilities are verified before selection, but a transition may
+  // still fail. Callers restore the previous complete appearance in that case.
+  return runtime.setPlayerOutfit(v.style)&&runtime.setUniformColor(v.color)&&
+   (!hasHair||runtime.setPlayerHair(v.hair))&&
+   Object.entries(v.accessories).every(([id,on])=>runtime.setPlayerAccessory(id,on));
+ }
+ function adoptLook(v){
+  style=v.style;current=v.color;chosenHair=v.hair;Object.assign(equipped,v.accessories);
+  options(current);updateStyle();
+  for(const b of hairChoices.children)b.setAttribute('aria-pressed',String(b.dataset.hairstyle===chosenHair));
+  for(const b of accessoryChoices.children)b.setAttribute('aria-pressed',String(equipped[b.dataset.accessory]));
+ }
+ try{
+  const active=looks.read()?.active;
+  if(active&&availableLook(active)){
+   const previous=currentLook();
+   if(paintLook(active)){resumed=true;adoptLook(active);}
+   else paintLook(previous);
+  }
+ }catch{}
+ function feedbackText(t){feedback.textContent=t;feedback.hidden=false;}
+ function refreshLooks(){
+  let stored=null;
+  try{stored=looks.read();}catch{}
+  looksPanel.hidden=!supported||!supportedCut;
+  lookButtons.forEach(({choose,save},i)=>{
+   const look=stored?.slots[i];
+   choose.textContent=look?LOOK_NAMES[i]+' · '+styles[look.style]:LOOK_NAMES[i]+' · 空';
+   choose.disabled=!look||!availableLook(look);save.disabled=!stored;
+   save.textContent=look?'更新':'存入';
+  });
+ }
+ lookButtons.forEach(({choose,save},i)=>{
+  choose.onclick=()=>{
+   if(!dialog.open||fitting||choose.disabled)return;
+   try{
+    const next=looks.wear(i,currentLook(),availableLook,paintLook);
+    if(next){resumed=true;adoptLook(next);feedbackText('已穿上'+LOOK_NAMES[i]+'。');return;}
+   }catch{}
+   feedbackText('没能换好，已保留当前搭配。');
+  };
+  save.onclick=()=>{
+   if(!dialog.open||fitting||save.disabled)return;
+   try{if(looks.save(i,currentLook())){refreshLooks();feedbackText('已存入'+LOOK_NAMES[i]+'。');return;}}catch{}
+   feedbackText('没有存住，原来的搭配还在。');
+  };
+ });
+ function commitSingle(legacyKey,value,next){
+  if(resumed){
+   if(!looks.updateActive(next))throw Error('Existing outfit is unavailable');
+  }else storage.setItem(legacyKey,value);
+ }
  function wear(id){
   if(!supported||!allSwatches.some(option=>option.id===id)||
      (mallSwatches.some(option=>option.id===id)&&!owned().includes(id)))return false;
   if(!runtime.setUniformColor(id))return false;
-  try{storage.setItem(key,id);}catch{runtime.setUniformColor(current);return false;}
+  try{commitSingle(key,id,{...currentLook(),color:id});}catch{runtime.setUniformColor(current);return false;}
   current=id;
   for(const button of choices.children)button.setAttribute('aria-pressed',String(button.dataset.uniform===id));
   return true;
@@ -169,7 +249,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
   const previous=equipped[id],next=!previous;
   if(!runtime.setPlayerAccessory(id,next))return;
   const updated={...preferences,[id]:next};
-  try{storage.setItem(PLAYER_ACCESSORY_KEY,JSON.stringify(updated));}catch{
+  try{commitSingle(PLAYER_ACCESSORY_KEY,JSON.stringify(updated),{...currentLook(),accessories:{...equipped,[id]:next}});}catch{
    runtime.setPlayerAccessory(id,previous);feedback.textContent='饰品没能保存，已保留上一状态。';feedback.hidden=false;return;
   }
   preferences=updated;equipped[id]=next;
@@ -179,7 +259,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  hairChoices.addEventListener('click',e=>{
   const id=e.target.closest('button')?.dataset.hairstyle;
   if(!hasHair||!Object.hasOwn(hairStyles,id)||id===chosenHair||!runtime.setPlayerHair(id))return;
-  try{storage.setItem(PLAYER_HAIR_KEY,id);}catch{
+  try{commitSingle(PLAYER_HAIR_KEY,id,{...currentLook(),hair:id});}catch{
    runtime.setPlayerHair(chosenHair);feedback.textContent='发型没存住，已保留上一款。';feedback.hidden=false;return;
   }
   chosenHair=id;
@@ -188,7 +268,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  cuts.addEventListener('click',e=>{
   const id=e.target.closest('button')?.dataset.outfit;
   if(!supportedCut||!Object.hasOwn(styles,id)||id===style||!runtime.setPlayerOutfit(id))return;
-  try{storage.setItem(PLAYER_OUTFIT_KEY,id);}catch{runtime.setPlayerOutfit(style);feedback.textContent='这套没能保存，已保留上一套。';feedback.hidden=false;return;}
+  try{commitSingle(PLAYER_OUTFIT_KEY,id,{...currentLook(),style:id});}catch{runtime.setPlayerOutfit(style);feedback.textContent='这套没能保存，已保留上一套。';feedback.hidden=false;return;}
   style=id;updateStyle();feedback.textContent='当前穿着：'+styles[id];feedback.hidden=false;
  });
  choices.addEventListener('click',e=>{
@@ -251,9 +331,11 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
   label:()=>style==='casual'?styles.casual:supported?allSwatches.find(s=>s.id===current)?.label??'':'',
   open(prepare){
    if(dialog.open||doc.querySelector('dialog[open]'))return false;
-   prepare?.();options(current);updateStyle();feedback.hidden=true;dialog.showModal();
+   prepare?.();options(current);updateStyle();refreshLooks();feedback.hidden=true;dialog.showModal();
    const preview=runtime.wardrobePreview?.(true)===true;
-   turn.hidden=!preview;if(preview)dialog.dataset.preview="true";return true;
+   turn.hidden=!preview;detailsCam.hidden=!preview||typeof runtime.wardrobeDetail!=='function';
+   detailsCam.textContent='看细节';detailsCam.setAttribute('aria-pressed','false');
+   if(preview)dialog.dataset.preview="true";return true;
   }
  };
 }

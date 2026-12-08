@@ -601,17 +601,21 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     })();
     return start.promise;
   }
-  let wardrobeView=false,wardrobeAngle=0,wardrobeCamera=null;
+  let wardrobeView=false,wardrobeAngle=0,wardrobeClose=false,wardrobeCamera=null;
   const wardrobeBackdrop=new THREE.Color(0x292630);
   function wardrobePreview(on){
     if(!on){if(wardrobeView&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true;wardrobeView=false;return true;}
     if(closed||!ready||!actors.has('player')||world.teaSeatStatus?.().kind!=='idle'||
       bedroomRest?.busy('player')||handPhase!=='idle'||mealPlay)return false;
-    wardrobeAngle=0;wardrobeView=true;return true;
+    wardrobeAngle=0;wardrobeClose=false;wardrobeView=true;return true;
   }
   function turnWardrobe(){
     if(!wardrobeView)return false;
     wardrobeAngle=(wardrobeAngle+1)%4;return true;
+  }
+  function wardrobeDetail(on){
+    if(!wardrobeView||typeof on!=='boolean')return false;
+    wardrobeClose=on;return true;
   }
   function drawWardrobe(snap){
     const actor=actors.get('player')?.root;
@@ -621,9 +625,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const el=renderer.domElement,w=el.width,h=el.height;
     if(!w||!h)return false;
     const wide=w>=h;wardrobeCamera.setViewOffset(w,h,wide?Math.round(w*.23):0,wide?0:Math.round(h*.255),w,h);
-    const p=snap.player,yaw=actor.rotation.y+wardrobeAngle*Math.PI/2,range=wide?3.14:5.75;
-    wardrobeCamera.position.set(p.x+Math.sin(yaw)*range,p.y+1.12,p.z+Math.cos(yaw)*range);
-    wardrobeCamera.lookAt(p.x,p.y+.86,p.z);
+    const p=snap.player,yaw=actor.rotation.y+wardrobeAngle*Math.PI/2,base=actors.get('player')?.height??1.65;
+    const range=wardrobeClose?(wide?1.17:1.78):(wide?3.14:5.75);
+    wardrobeCamera.position.set(p.x+Math.sin(yaw)*range,p.y+(wardrobeClose?base*.87:1.12),p.z+Math.cos(yaw)*range);
+    wardrobeCamera.lookAt(p.x,p.y+(wardrobeClose?base*.86:.86),p.z);
     const hide=scene.children.filter(o=>o!==actor&&o.visible&&!o.isLight);
     const background=scene.background;scene.background=wardrobeBackdrop;
     const shadow=renderer.shadowMap?.autoUpdate;
@@ -1152,7 +1157,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return rec?.status==='loaded'?rec.postcards?.get(id)??null:null;
   };
   const parcelGrip=(role,target)=>actors.get(role)?.grip?.(target)===true;
-  return {start,frame,authoredPostcard,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit:id=>actors.get('player')?.outfit?.(id)===true,playerAccessories:()=>actors.get('player')?.accessories?.state()??{},setPlayerAccessory:(id,on)=>actors.get('player')?.accessories?.set(id,on)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,chunkLoaded,loadedChunks,viewReady:()=>ready,cupBusy:()=>!!cupRun,handState:()=>handPhase,jogRigReady,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};
+  return {start,frame,authoredPostcard,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,wardrobeDetail,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit:id=>actors.get('player')?.outfit?.(id)===true,playerAccessories:()=>actors.get('player')?.accessories?.state()??{},setPlayerAccessory:(id,on)=>actors.get('player')?.accessories?.set(id,on)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,chunkLoaded,loadedChunks,viewReady:()=>ready,cupBusy:()=>!!cupRun,handState:()=>handPhase,jogRigReady,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};
 }
 
 

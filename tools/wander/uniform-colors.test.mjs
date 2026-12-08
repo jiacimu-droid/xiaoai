@@ -44,3 +44,45 @@ test('wardrobe restores both accessory preferences and rolls back failed saves',
  mountUniformColors(doc,runtime,storage);
  assert.deepEqual(shown,{earrings:true,hairpin:true});
 });
+
+import {LOOKS_KEY,parseLooks,wardrobeLooks} from './wardrobe-looks.mjs';
+const lookA={style:'uniform',color:'tea',hair:'swept',accessories:{earrings:true,hairpin:false}};
+const lookB={style:'casual',color:'original',hair:'original',accessories:{earrings:false,hairpin:true}};
+function fakeStorage(){
+ let fail=false;const data=new Map(),writes=[];
+ return {writes,fail(){fail=true;},getItem:k=>data.get(k)??null,
+  setItem(k,v){if(fail)throw Error('quota');writes.push(k);data.set(k,v);}};
+}
+test('wardrobe slots freeze distinct rigs, hair and accessories without overwriting earlier settings',()=>{
+ const storage=fakeStorage(),looks=wardrobeLooks(storage);
+ storage.setItem('wander-player-hair-v1','swept');
+ assert(looks.save(0,lookA));assert(looks.save(1,lookB));
+ assert.equal(looks.read().active,null);
+ let actual=lookB;
+ const paint=v=>{actual=v;return true;};
+ const count=storage.writes.length;
+ assert.deepEqual(looks.wear(0,lookB,()=>true,paint),lookA);
+ assert.deepEqual(storage.writes.slice(count),[LOOKS_KEY]);
+ assert.deepEqual(actual,lookA);
+ assert(looks.updateActive({...actual,hair:'original'}));
+ const recovered=wardrobeLooks(storage).read();
+ assert.deepEqual(recovered.slots,[lookA,lookB]);
+ assert.equal(recovered.active.hair,'original');
+ assert.equal(storage.getItem('wander-player-hair-v1'),'swept');
+});
+test('wardrobe rejects incompatible, malformed, partially rendered and quota-failed presets',()=>{
+ const storage=fakeStorage(),looks=wardrobeLooks(storage);
+ assert.equal(looks.save(8,lookA),false);
+ assert.equal(parseLooks('{"version":1,"slots":[null,null],"active":{"style":"custom"}}'),null);
+ assert(looks.save(0,lookA));
+ const calls=[],given=v=>{calls.push(v);return v.style!=='uniform';};
+ assert.equal(looks.wear(0,lookB,()=>false,given),false);
+ assert.deepEqual(calls,[]);
+ assert.equal(looks.wear(0,lookB,()=>true,given),false);
+ assert.deepEqual(calls,[lookA,lookB]);
+ storage.fail();const frames=[];
+ assert.throws(()=>looks.wear(0,lookB,()=>true,v=>{frames.push(v);return true;}),/quota/);
+ assert.deepEqual(frames,[lookA,lookB]);
+ assert.equal(looks.read().active,null);
+ assert.deepEqual(looks.read().slots,[lookA,null]);
+});
