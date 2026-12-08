@@ -4,6 +4,8 @@ import {mountClearHud} from '../../wander/clear-hud.mjs';
 import {mountWinterMemoir} from '../../wander/winter-memoir.mjs';
 import {mountWanderMenu,readWanderPrefs,WANDER_PREFS} from '../../wander/wander-menu.mjs';
 import {createClosingSong} from '../../wander/closing-song.mjs';
+import {postcardLayout,postcardPlan} from '../../wander/postcards.mjs';
+import {mountPostcards} from '../../wander/postcards-ui.mjs';
 import {BENCH_STORY_NAME,createBenchStory} from '../../wander/bench-story.mjs';
 import {RIVER_PHOTO_KEY,SOFA_PHOTO_KEY,riverPortraitFrame,sofaPortraitFrame} from '../../wander/river-portrait.mjs';
 import {mountRiverStars} from '../../wander/river-stars-ui.mjs';
@@ -104,7 +106,7 @@ const config=await fetch(base+'manifest.json').then(r=>{
  if(!r.ok)throw new Error('没有找到资源包');
  return r.json();
 }).then(manifest=>{
- const layout=[southLaneLoop,eastAvenueLayout,riverLayout,riverBenchLayout,riverJogLayout,skipLayout,homeLayout,bedroomLayout,homeSofaLayout,shopLayout,homeMealLayout,recordLayout,mallLayout]
+ const layout=[postcardLayout,southLaneLoop,eastAvenueLayout,riverLayout,riverBenchLayout,riverJogLayout,skipLayout,homeLayout,bedroomLayout,homeSofaLayout,shopLayout,homeMealLayout,recordLayout,mallLayout]
   .reduce((street,extend)=>extend(street),manifest.layout);
  return [withResidents,withHashiraResidents,withStreetErrand,rehearsalLayout,swatchLayout,lostLayout]
   .reduce((pack,extend)=>extend(pack),{...manifest,layout});
@@ -1629,8 +1631,10 @@ if(config)try{
   prepare(mode){orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);gameMenu?.close();if(mode==='controls')gameMenu?.open();},
  });
  toggle.onclick=()=>atlas.open();
+ const postcardUI=mountPostcards(document,{plan:postcardPlan(config.layout),runtime,canvas,notice:roleNotice,
+  stop(){stopDrive();stopMetroGlance();stopGuidance();}});
  const houseUI=config.layout.riverHome?mountHomeRoom(document,{
-  runtime,notice:roleNotice,photos:()=>wallPhotoChoices(sofaPhoto,riverPhoto,album),
+  runtime,notice:roleNotice,photos:()=>[...wallPhotoChoices(sofaPhoto,riverPhoto,album),...(postcardUI?.choices()??[])],
   pause(){parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();streetUI?.pause();},
   walk(role,id){
    stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);metroIntent=false;
@@ -2529,6 +2533,8 @@ if(config)try{
   }
   talkPartner.hidden=!status.ready||!(ordinaryStreet||benchTalk||sofaTalk)||theatreUI.active()||riverSkips?.active();
   conversations?.refresh();
+  postcardUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!theatreUI.active()&&
+    !riverSkips?.active()&&!conversations?.isOpen&&!$('#chrome').classList.contains('clean')});
   houseUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!theatreUI.active()});
   residentUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet});
   streetUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet});

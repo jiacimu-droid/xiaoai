@@ -10,7 +10,7 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>[],stora
  const vinyl=mountHomeVinyl(doc,{runtime,storage,notice});
  const route=make('homeRoute','河畔小屋',routes),lamp=make('homeLamp','给小屋开灯',actions),
   invite=make('homeInvite','请同伴进小屋',actions),leave=make('homeLeave','走回步道',actions),
-  ticketButton=make('homeStationTicket','把车票放上书桌',actions),ticketView=make('homeStationTicketView','近看双人车票',actions),photoButton=make('homeWallPhoto','把合影放进相框',actions),photoView=make('homeWallPhotoView','近看合影',actions);
+  ticketButton=make('homeStationTicket','把车票放上书桌',actions),ticketView=make('homeStationTicketView','近看双人车票',actions),photoButton=make('homeWallPhoto','把照片放进相框',actions),photoView=make('homeWallPhotoView','近看照片',actions);
  const lensStyle=doc.createElement('style');
  lensStyle.textContent=`
 body[data-home-photo-lens] #chromeContent .primary > :not(.chapterControls),
@@ -45,7 +45,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   }
   freeThumbs();photoPicker.replaceChildren();
   const header=doc.createElement('header'),title=doc.createElement('h2');
-  title.id='homePhotoPickerTitle';title.textContent=current?'换一张墙上的合影':'选一张挂在家里';header.append(title);
+  title.id='homePhotoPickerTitle';title.textContent=current?'换一张墙上的照片':'选一张挂在家里';header.append(title);
   const cancel=make('homePhotoPickerCancel','取消',header);cancel.hidden=false;cancel.onclick=()=>photoPicker.close();
   const options=doc.createElement('section');photoPicker.append(header,options);
   for(const choice of photos){
@@ -65,9 +65,9 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   }
   if(current){
    if(!options.childElementCount){
-    const tip=doc.createElement('p');tip.textContent='这张合影已经挂上了，有新的合影就能来换。';options.append(tip);
+    const tip=doc.createElement('p');tip.textContent='这张照片已经挂上了，有新的照片就能来换。';options.append(tip);
    }
-   const footer=doc.createElement('footer'),remove=make('homePhotoPickerRemove','收起合影',footer);
+   const footer=doc.createElement('footer'),remove=make('homePhotoPickerRemove','收起照片',footer);
    remove.hidden=false;photoPicker.append(footer);
    remove.onclick=()=>{
     if(!photoPicker.open||current!==homePhoto)return;
@@ -115,8 +115,8 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   const focused=requestedCloseup&&!photoView.hidden;
   if(requestedCloseup&&!focused)runtime.showWallPhoto(false);
   doc.body.toggleAttribute('data-home-photo-lens',focused);
-  photoView.textContent=focused?'回到原视角':'近看合影';
-  photoButton.textContent=photoBusy?'正在放进相框…':homePhoto?'更换墙上的合影':choices.length>1?'选一张合影挂上':'挂上'+wallPhotoTitle(photo?.kind);
+  photoView.textContent=focused?'回到原视角':'近看照片';
+  photoButton.textContent=photoBusy?'正在放进相框…':homePhoto?'更换墙上的照片':choices.length>1?'选一张照片挂上':'挂上'+wallPhotoTitle(photo?.kind);
   doc.body.dataset.homeWallPhoto=photoDrawn?homePhoto.kind:'none';
   invite.hidden=!can||!inside||otherIn;
   invite.disabled=!!(other?.moving||other?.target);
@@ -190,11 +190,11 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   try{
    prepared=await runtime.prepareWallPhoto(record);
    if(turn!==photoEpoch||!mayHang())return;
-   if(!prepared){notice(previous?'没能读出新合影，原来的合影还在墙上。':'没能读出这张合影。');return;}
+   if(!prepared){notice(previous?'没能读出新照片，原来的还在墙上。':'没能读出这张照片。');return;}
    if(!prepared.apply(()=>storage.setItem(HOME_WALL_PHOTO,JSON.stringify(record))))return;
    photoDrawn=true;homePhoto=record;runtime.showWallPhoto(true);
-   notice(previous?'换上新合影了，原照还在纪念册。':'合影挂好了，下次回家还能看见。');
-  }catch{notice(previous?'这次没存住，原来的合影还在墙上。':'这次没存住，合影没挂上。');}
+   notice(previous?'换上新照片了，原照还在纪念册。':'照片挂好了，下次回家还能看见。');
+  }catch{notice(previous?'这次没存住，原来的照片还在墙上。':'这次没存住，照片没挂上。');}
   finally{prepared?.discard();photoBusy=false;show();}
  }
  function removePhoto(){

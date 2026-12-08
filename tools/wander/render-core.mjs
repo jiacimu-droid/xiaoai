@@ -1,3 +1,4 @@
+import {POSTCARDS,POSTCARD_CHUNK,postcardFrame} from './postcards.mjs';
 import {conversationLens} from './residents.mjs';
 import {bindPlayerHair} from './player-hair.mjs';
 import {bindPlayerOutfit,bindPlayerAccessories} from './player-outfit.mjs';
@@ -471,6 +472,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }else rec.images=images;
       flagShadows(rec.root,false);
       rec.contactFloors=streetAsphaltPads(THREE,rec.id,rec.url,rec.root);
+      if(rec.id===POSTCARD_CHUNK){
+        rec.root.updateWorldMatrix(true,true);
+        rec.postcards=new Map(POSTCARDS.map(p=>[p.id,postcardFrame(THREE,rec,p.id)]));
+      }
       batchStreetMeshes(THREE,rec.id,rec.url,gltf);
       const fixed=lockPackScenery(rec.id,rec.url,gltf);
       if(fixed&&sceneryCull)
@@ -1142,8 +1147,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return !!glance;
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
+  const authoredPostcard=id=>{
+    const rec=records.get(POSTCARD_CHUNK);
+    return rec?.status==='loaded'?rec.postcards?.get(id)??null:null;
+  };
   const parcelGrip=(role,target)=>actors.get(role)?.grip?.(target)===true;
-  return {start,frame,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit:id=>actors.get('player')?.outfit?.(id)===true,playerAccessories:()=>actors.get('player')?.accessories?.state()??{},setPlayerAccessory:(id,on)=>actors.get('player')?.accessories?.set(id,on)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,chunkLoaded,loadedChunks,viewReady:()=>ready,cupBusy:()=>!!cupRun,handState:()=>handPhase,jogRigReady,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};
+  return {start,frame,authoredPostcard,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit:id=>actors.get('player')?.outfit?.(id)===true,playerAccessories:()=>actors.get('player')?.accessories?.state()??{},setPlayerAccessory:(id,on)=>actors.get('player')?.accessories?.set(id,on)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,chunkLoaded,loadedChunks,viewReady:()=>ready,cupBusy:()=>!!cupRun,handState:()=>handPhase,jogRigReady,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};
 }
 
 

@@ -1,4 +1,5 @@
 import {createWalkSurface} from './world-core.mjs';
+import {postcardPlan} from './postcards.mjs';
 import {PHOTO,photoPlan} from './street-photo.mjs';
 import {orbitGestures} from './orbit-gestures.mjs';
 import {COMPANION_DOT,MAP_BEDROOM,MAP_HOME,drawCompanionDot,miniMapLocation} from './minimap.mjs';
@@ -80,7 +81,9 @@ export function atlasPlaces(layout,residents=[]){
    id===SHOP.points.inside.id?layout.cornerShop:false;
   return available&&nodes.has(id)?[stop,...indoorStops.get(id).map(row=>[...row,false,id])]:[stop];
  });
- return [...stops,...destinations.map(d=>[d.id,d.label.trim(),'沿街步行到这个地点。']),
+ const posters=(postcardPlan(layout)??[]).map(({spec,point})=>[point.id,spec.label,
+  '拍下旧店门口的原街海报，收进纪念册，或挂进河畔小屋的相框。']);
+ return [...stops,...posters,...destinations.map(d=>[d.id,d.label.trim(),'沿街步行到这个地点。']),
   ...residents.map(r=>[r.meet.id,r.name,'通常能在'+r.area+'遇见这位街坊。',r.id,undefined,!!r.patrol])]
   .filter(([id])=>nodes.has(id)&&(id!==MAP_BEDROOM||layout.bedroom)&&(id!==bench||layout.riverBenchSeats?.player?.ready===bench)&&(id!==PHOTO.player||photoAvailable)&&!seen.has(id)&&seen.add(id))
   .map(([id,name,description,resident=false,indoorParent,roaming])=>({id,name,description,resident:!!resident,point:nodes.get(id),...(resident?{residentId:resident}:{}),...(roaming?{roaming}:{}),...(indoorParent?{indoorParent}:{})}));

@@ -1,3 +1,4 @@
+import {postcardAt,postcardPlan} from './postcards.mjs';
 import {canStartHomeVinyl,HOME_VINYL_DESK} from './home-vinyl.mjs';
 import {buildRecordDeck} from './record-deck-scene.mjs';
 import {memoirFrameGate} from './memoir-frame.mjs';
@@ -638,7 +639,16 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     }
     raf=requestAnimationFrame(loop);
   }
-  function takePhoto(frame,{retryAllowed}={}){
+  const postcards=postcardPlan(manifest.layout);
+  function captureStreetPostcard(id){
+    const t=postcards?.find(p=>p.spec.id===id);
+    if(!t||!postcardAt(world.snapshot().player,t)||document.hidden||view.handState()!=='idle'||
+       world.teaSeatStatus().kind!=='idle'||rest.busy('player'))return null;
+    // A small, explicitly requested still. Copy its pixels in the same
+    // draw turn instead of waiting on a second asynchronous GPU operation.
+    return takePhoto(view.authoredPostcard(id),{direct:true});
+  }
+  function takePhoto(frame,{retryAllowed,direct=false}={}){
     if(starOn||skipActive)return null;
     if(closed||paused||recovering||contextLost||!frame||photoTask)return null;
     const t=performance.now(),origin=retryAllowed?world.snapshot():null;
@@ -667,7 +677,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
               reader.readAsDataURL(blob);
             },'image/jpeg',.84);
           });
-          if(fastPhoto&&typeof globalThis.createImageBitmap==='function'){
+          if(!direct&&fastPhoto&&typeof globalThis.createImageBitmap==='function'){
             try{
               // This same-task call takes ownership of the pixels from the shot,
               // before the WebGL canvas can discard its drawing buffer.
@@ -769,7 +779,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         window:bedroomScene?.windowObservation(),stationTicket:readingRoom?.ticketObservation(),
         clearRay:createHomeSight(THREE,rooms)});
     }
-    return {command,companionHomeFacts,companionStreetWeather,residentLocations:()=>residents?.locations()??[],
+    return {command,captureStreetPostcard,companionHomeFacts,companionStreetWeather,residentLocations:()=>residents?.locations()??[],
      startXiaohuaGuide:()=>!closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&residents?.startXiaohuaGuide(world.snapshot().player)===true,
      stopXiaohuaGuide:()=>residents?.stopXiaohuaGuide(),
     residentRoute:id=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden?

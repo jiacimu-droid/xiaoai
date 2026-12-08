@@ -1,4 +1,5 @@
 import {HOME,inHome} from './home-room.mjs';
+import {POSTCARDS} from './postcards.mjs';
 import {photoRecord} from './street-photo.mjs';
 
 // Shared with the physical prop; this is the front face of the actual frame.
@@ -11,7 +12,7 @@ export const WALL_PHOTO_LENS=Object.freeze({
  // Aim just below the frame so bottom touch controls do not cover the photo.
  aim:Object.freeze([-40.32,1.12,12.47]),
 });
-const titles=Object.freeze({sofa:'客厅合影',river:'河畔合影',street:'街灯合影'});
+const titles=Object.freeze({sofa:'客厅合影',river:'河畔合影',street:'街灯合影',...Object.fromEntries(POSTCARDS.map(p=>[p.id,p.label]))});
 export const wallPhotoTitle=kind=>titles[kind]??'合影';
 export const wallPhotoURL=record=>'data:image/jpeg;base64,'+record.jpeg;
 
