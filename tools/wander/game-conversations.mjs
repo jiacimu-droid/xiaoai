@@ -303,7 +303,12 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
     if(playback)void playback.then(schedule,schedule);else schedule();
    }
   }catch(e){
-   if(openChat===turn&&chat.open)status.textContent=e.message;
+   if(openChat===turn&&chat.open){
+    // Once the error is visible, the unchanged input is a retry draft.
+    // While a request is still in flight, closing keeps excluding that text.
+    turn.submitted=null;
+    status.textContent=e.message;
+   }
   }finally{
    if(openChat===turn){turn.pending=false;turn.sending=null;render(turn);}
   }
