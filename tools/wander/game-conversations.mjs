@@ -127,6 +127,9 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  modelClose.onclick=()=>settings.close();
  const form=doc.getElementById('messageComposer'),input=doc.getElementById('gameChatInput');
  const submit=doc.getElementById('gameChatSubmit'),compose=doc.getElementById('talkPartner');
+ names.tabIndex=-1;
+ const empty=add('p',dialoguePanel,'还没有对话，你可以先开口。');
+ empty.id='gameChatEmpty';empty.className='talkLine';empty.hidden=true;
  const status=add('p',dialoguePanel);status.className='talkStatus';status.setAttribute('role','status');
  const hear=button('听这句',dialoguePanel);hear.id='gameChatListen';hear.hidden=true;
  const audioStatus=add('p',dialoguePanel);audioStatus.className='talkStatus';
@@ -191,8 +194,8 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    transcript.textContent=words;transcript.scrollTop=transcript.scrollHeight;
   }
   transcript.hidden=!words;
+  empty.hidden=!!(words||status.textContent);
   refreshLocalAction(turn);
-  chat.hidden=!words&&!status.textContent&&localButton.hidden;
   submit.disabled=turn.pending;
  }
  async function models(){
@@ -326,8 +329,10 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    chat.toggleAttribute('data-companion-chat',speaker==='companion');
    names.textContent=name;input.value=drafts.take(key);status.textContent=arrival?'等'+name+'开口…':'';
    input.placeholder='发给'+name;
+   input.setAttribute('aria-label',input.placeholder);
    render(openChat);form.hidden=false;compose.setAttribute('aria-expanded','true');
-   showChat();transcript.focus({preventScroll:true});
+   // Keep the visible and accessible recipient even before any words exist.
+   showChat();(transcript.hidden?names:transcript).focus({preventScroll:true});
    if(arrival)void speakOnArrival(openChat,arrival);
    return true;
   },

@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {createWanderConversationHistory,createWanderDrafts,wanderConversationText} from './game-conversations.mjs';
+import {createWanderConversationHistory,createWanderDrafts,mountGameConversations,wanderConversationText} from './game-conversations.mjs';
 import assert from 'node:assert/strict';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from './role-bridge.mjs';
 test('only actual stage destinations are offered and old model outputs are ignored',()=>{
@@ -73,4 +73,37 @@ test('failed game dialogue writes keep the exchange for this role and retry with
  full=false;
  assert.deepEqual(history.open(a),{lines:actual,saved:true});
  assert.deepEqual(createWanderConversationHistory(storage).open(a),{lines:actual,saved:true});
+});
+
+
+test('an empty first chat identifies its recipient without adding model context or history',async()=>{
+ const attrs=new Map(),lookup=new Map();let focused=null;
+ const make=tag=>({tag,open:false,hidden:false,textContent:'',value:'',children:[],
+  append(el){this.children.push(el);el.parentElement=this;},
+  setAttribute(k,v){attrs.set(this.id+':'+k,v);},addEventListener(){},
+  toggleAttribute(){},focus(){focused=this.id;},show(){this.open=true;},close(){this.open=false;},
+  classList:{add(){},toggle(){}},set id(v){this.nameId=v;lookup.set(v,this);},get id(){return this.nameId;},
+ });
+ const doc={createElement:make,head:make('head'),body:make('body'),hidden:false,addEventListener(){},getElementById:id=>lookup.get(id)};
+ for(const id of ['chromeContent','follow','messageComposer','gameChatInput','gameChatSubmit','talkPartner','gameChatClose']){
+  const x=make('div');x.id=id;doc.body.append(x);
+ }
+ const store=new Map(),storage={getItem:key=>store.get(key)??null,setItem:(k,v)=>store.set(k,v)};
+ const calls=[];
+ const chat=mountGameConversations(doc,{storage,session:'scene',stopDrive(){},roleSelect:make('select'),
+  native:{call:async p=>{calls.push(p);return {speech:'马上打烊。'};}},});
+ const open=()=>chat.open({speaker:'resident',person:'ximen',role:'r',name:'西门 · 店长',scene:()=>'',current:()=>true});
+ assert.equal(open(),true);
+ assert.equal(lookup.get('wanderGameChat').hidden,false);
+ assert.equal(lookup.get('gameChatEmpty').hidden,false);
+ assert.equal(focused,'gameChatTitle');
+ assert.equal(attrs.get('gameChatInput:aria-label'),'发给西门 · 店长');
+ assert.equal(store.size,0);assert.equal(calls.length,0);
+ lookup.get('gameChatInput').value='几点打烊？';
+ await lookup.get('messageComposer').onsubmit({preventDefault(){}});
+ assert.deepEqual(calls[0].recent,[]);
+ assert.equal(lookup.get('gameChatEmpty').hidden,true);
+ chat.close();assert.equal(open(),true);
+ assert.equal(lookup.get('gameChatEmpty').hidden,true);
+ assert.match(lookup.get('gameChatLines').textContent,/马上打烊/);
 });
