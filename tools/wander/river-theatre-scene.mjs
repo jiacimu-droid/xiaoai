@@ -41,16 +41,23 @@ export function buildRiverTheatre(T,room){
   place(root,trim,p.x,p.y+.009,p.z,.63,.018,.63,disc);
   pads.push(place(root,plate[i],p.x,p.y+.030,p.z,.53,.027,.53,disc));
  });
- let amount=0;
+ let amount=0,doorsOpen=0;
  return {frame(person,state,dt){
   root.visible=inHome(person);
-  if(!root.visible){amount=0;return;}
+  if(!root.visible){amount=doorsOpen=0;return;}
   const target=state.active&&state.mask===3?state.ratio:0;
   const rate=Math.min(1,Math.max(0,dt)*10);
   amount=state.complete?1:amount+(target-amount)*rate;
-  shutters[0].rotation.y=1.42*amount;shutters[1].rotation.y=-1.42*amount;
+  const trim=state.mode==='wind';
+  // Both pads expose the working sail immediately; the boat itself still
+  // waits behind each gust until the player changes the sail.
+  const opening=state.active&&state.mask===3?1:0;
+  doorsOpen=trim?doorsOpen+(opening-doorsOpen)*rate:amount;
+  shutters[0].rotation.y=1.42*doorsOpen;shutters[1].rotation.y=-1.42*doorsOpen;
   boat.position.x=-.34+.66*amount;boat.position.y=-.30+.10*Math.sin(Math.PI*amount);
-  boat.rotation.z=.12*Math.sin(amount*7);
+  canvas.scale.y=trim&&state.sail==='low'?.36:.66;
+  canvas.rotation.y=trim&&state.sail==='low'?.48:.12;
+  boat.rotation.z=trim&&state.warning?-.22:.12*Math.sin(amount*7);
   pads.forEach((m,i)=>{
    const pressed=Boolean(state.mask&(1<<i));
    m.position.y=Object.values(THEATRE_POINTS)[i].y+(pressed?.015:.030);

@@ -134,3 +134,44 @@ test('actual 3D shutters open towards the room without clipping the back wall, t
  assert(!root.visible);
  art.dispose();assert.equal(room.children.length,0);
 });
+
+import {readTheatreWind,saveTheatreWind,THEATRE_WIND_KEY} from './river-theatre.mjs';
+test('wind puzzle moves only after the right sail change in each of three sections',()=>{
+ const v=pair(),t=createRiverTheatre();t.arm(true,'wind');several(t,v,40);
+ assert.equal(t.status().ratio,0);assert.equal(t.status().mode,'wind');
+ assert.equal(t.trim('high',v),true);assert.equal(t.trim('high',v),false);
+ assert.equal(t.status().mistakes,1);assert.equal(t.status().warning,true);
+ several(t,v,40);assert.equal(t.status().ratio,0);
+ assert(t.trim('low',v));several(t,v,40);
+ assert.equal(t.status().leg,1);assert.match(t.status().cue,/顺风/);
+ assert(t.trim('high',v));several(t,v,40);assert.equal(t.status().leg,2);
+ assert(t.trim('low',v));several(t,v,40);assert(t.status().complete);
+ assert.equal(t.status().ratio,1);
+ const data=new Map(),disk={getItem:k=>data.get(k)??null,setItem:(k,x)=>data.set(k,x)};
+ assert.equal(saveTheatreWind(disk,t.status(),{...v,companion:null}),null);
+ assert.deepEqual(saveTheatreWind(disk,t.status(),v),{version:1,mistakes:1});
+ assert.equal(readTheatreWind(data.get(THEATRE_WIND_KEY)).mistakes,1);
+ saveTheatreWind(disk,{...t.status(),mistakes:3},v);
+ assert.equal(readTheatreWind(data.get(THEATRE_WIND_KEY)).mistakes,1);
+ saveTheatreWind(disk,{...t.status(),mistakes:0},v);
+ assert.equal(readTheatreWind(data.get(THEATRE_WIND_KEY)).mistakes,0);
+});
+test('releasing either physical pad resets sail, progress and uncommitted score',()=>{
+ const v=pair(),t=createRiverTheatre();t.arm(true,'wind');t.tick(v,.1);assert(t.trim('low',v));several(t,v,40);
+ const missing={...v,companion:{...v.companion,moving:true}};
+ assert.equal(t.trim('high',missing),false);
+ t.tick(missing,.1);several(t,v,40);
+ assert.equal(t.status().sail,'none');assert.equal(t.status().leg,0);assert.equal(t.status().ratio,0);
+ assert(t.status().broken);
+ assert.equal(saveTheatreWind({getItem(){throw Error('no early read');}},t.status(),v),null);
+});
+test('the actual paper sail lowers on the real boat without changing the original theatre pose',()=>{
+ const room=new T.Group(),art=buildRiverTheatre(T,room),player=stand('player');
+ const boat=room.getObjectByName('PaperBoat'),canvas=boat.children[2];
+ art.frame(player,{active:true,mask:3,ratio:.5,mode:'wind',sail:'low'},.1);
+ assert.equal(canvas.scale.y,.36);
+ art.frame(player,{active:true,mask:3,ratio:.5,mode:'wind',sail:'high',warning:true},.1);
+ assert.equal(canvas.scale.y,.66);assert.equal(boat.rotation.z,-.22);
+ art.frame(player,{active:true,mask:3,ratio:.5},.1);assert.equal(canvas.rotation.y,.12);
+ art.dispose();
+});

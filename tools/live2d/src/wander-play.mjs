@@ -1968,7 +1968,7 @@ if(config)try{
  const activityDestinations={
   riverJogRoute:RIVER_JOG.tracks.player.start,recordShopRoute:RECORD.points.foyer,
   rehearsalRoute:REHEARSAL.left,lostRoute:LOST.points.player,
-  homeRoute:HOME.points.player,theatreRoute:HOME.points.player,
+  homeRoute:HOME.points.player,theatreRoute:HOME.points.player,theatreWindRoute:HOME.points.player,
   homeVisit:HOME.points.player,mall:MALL.lobby,cornerShopRoute:SHOP.points.inside,
   photoRoute:photo?.player,teaRoute:tea?.player,metroRoute:metro?.entrance,
   eastRoute:east?.entrance,arcadeRoute:arcade?.exitPlayer,
@@ -1979,13 +1979,13 @@ if(config)try{
   return target&&nodes.has(target)?runtime.routeMeters('player',target):null;
  },read(){
   const {side}=read(),status=runtime.status();
-  const available=Object.fromEntries(['lostRoute','swatchRoute','photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute','parcelRoute','orientRoute','tofuRoute','homeRoute','platesRoute','nightMapRoute','theatreRoute','cornerShopRoute','recordShopRoute','rehearsalRoute','riverJogRoute'].map(id=>{
+  const available=Object.fromEntries(['lostRoute','swatchRoute','photoRoute','teaRoute','metroRoute','eastRoute','arcadeRoute','southRoute','stopRoute','mailRoute','parcelRoute','orientRoute','tofuRoute','homeRoute','platesRoute','nightMapRoute','theatreRoute','theatreWindRoute','cornerShopRoute','recordShopRoute','rehearsalRoute','riverJogRoute'].map(id=>{
    const button=document.getElementById(id);
    return [id,!!button&&(!button.hidden||id==='southRoute'&&!!southUI||id==='mailRoute'&&!!mail||id==='tofuRoute'&&!!storefront)&&!button.disabled];
   }));
   return {ready:status.ready&&status.loaded.length>0,jobs:!!config.residentPlan?.length,commission:neighborhood.currentCommission(),pendingShopCheckout:shopUI?.pendingCheckout(),carrySnack:shopUI?.pendingCarry(),mall:status.mallReady,home:status.homeReady,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
    earned:{lost:!!lostUI?.done(),swatch:!!swatchUI?.done(),photo:!!album,tea:!!teaBook.last,metro:metroRecord.done,east:eastRecord.done,arcade:arcadeSaved.plays>0,
-    south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done(),orient:!!orienteerUI?.done(),tofu:!!tofuUI?.done(),home:!!houseUI?.shared(),plates:!!streetUI?.done(),nightMap:!!residentUI?.done(),theatre:theatreUI.done(),cornerShop:!!shopUI?.done(),recordShop:!!recordUI?.done(),rehearsal:!!rehearsalUI?.done(),riverJog:!!riverJogUI?.done()}};
+    south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done(),orient:!!orienteerUI?.done(),tofu:!!tofuUI?.done(),home:!!houseUI?.shared(),plates:!!streetUI?.done(),nightMap:!!residentUI?.done(),theatre:theatreUI.done(),theatreWind:theatreUI.windDone(),cornerShop:!!shopUI?.done(),recordShop:!!recordUI?.done(),rehearsal:!!rehearsalUI?.done(),riverJog:!!riverJogUI?.done()}};
  },pickMain(){
   const target=[guideMove,guideLocal,action].find(b=>!b.hidden&&!b.disabled);
   if(hud.open())target?.focus();
@@ -2001,7 +2001,7 @@ if(config)try{
   if(id!=='tofuRoute')tofuUI?.pause();
   if(id!=='homeRoute')houseUI?.pause();
   if(id!=='platesRoute')streetUI?.pause();
-  if(id!=='theatreRoute')theatreUI.pause();
+  if(id!=='theatreRoute'&&id!=='theatreWindRoute')theatreUI.pause();
   if(id!=='cornerShopRoute')shopUI?.pause();
   if(id!=='recordShopRoute')recordUI?.pause();
   if(id!=='rehearsalRoute')rehearsalUI?.pause();
@@ -2563,7 +2563,7 @@ if(config)try{
    !conversations?.isOpen&&!$('#chrome').classList.contains('clean')});
   document.body.dataset.streetWeather=weatherState.mode;
   document.body.dataset.streetRain=weatherState.count?'falling':weatherState.inside?'sheltered':'none';
-  const optionalGoal=riverJogUI?.goal()??lostUI?.goal()??rehearsalUI?.goal()??rainStoryUI?.goal()??swatchUI?.goal()??mealUI?.goal()??giftUI?.goal()??shopUI?.goal()??recordUI?.goal()??bedroomUI?.goal()??theatreUI.goal()??meetupUI?.goal()??streetUI?.goal()??houseUI?.goal();
+  const optionalGoal=theatreUI.goal()??riverJogUI?.goal()??lostUI?.goal()??rehearsalUI?.goal()??rainStoryUI?.goal()??swatchUI?.goal()??mealUI?.goal()??giftUI?.goal()??shopUI?.goal()??recordUI?.goal()??bedroomUI?.goal()??meetupUI?.goal()??streetUI?.goal()??houseUI?.goal();
   if(atMall)goalText=MALL_NAME+' · 衣饰、饰品、家居';
   else if(optionalGoal)goalText=optionalGoal;
   hudText($('#goal'),goalText);

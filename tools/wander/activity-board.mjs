@@ -9,6 +9,7 @@ const outings=[
  ['swatchRoute','试拍续篇 · 茶间样片','跟同伴进西边茶间，对比两边的实景灯光，只拍衣料细节。','实际拍下的服装样片 · 纪念册','swatch'],
  ['cornerShopRoute','暖灯便利店','挑一份饭团带回河畔小屋；首张体验券免费，之后可在双人街机赢取。','可回访的便利店 · 小屋共餐','cornerShop'],
  ['theatreRoute','河畔纸船剧场','各站一块踏板，同时站稳，让拉门打开，纸船渡河。','合力渡河 · 纪念册','theatre'],
+ ['theatreWindRoute','纸船剧场 · 穿风挑战','同伴守住青色踏板，你站在暖色踏板上，看风向升降纸帆，让纸船穿过三段风口。','最少错调次数 · 可以重玩','theatreWind'],
  ['nightMapRoute',NIGHT_MAP_TITLE,'替小花问清镜头、器材和出镜范围，再回老街定下试拍方案。','试拍备忘 · 纪念册','nightMap'],
  ['platesRoute','小花丢掉的灯牌','去老街听小花说，和伙伴各找一块灯牌，再一起回到她身边。','灯牌装回木牌 · 纪念册','plates'],
  ['homeRoute','河畔小屋','沿茶间外的步道去小屋，进门后到书桌旁点亮台灯。','两个人一起留下的一盏灯','home'],
@@ -44,7 +45,7 @@ const groups=[
  ['故事',new Set(['nightMap','rehearsal','swatch','plates','south','mail'])],
  ['打工',new Set(['parcel','cornerShop'])],
  ['散步',new Set(['photo','tea','metro','east','tofu','stop','home'])],
- ['小活动',new Set(['arcade','orient','theatre','lost','recordShop','riverJog'])],
+ ['小活动',new Set(['arcade','orient','theatre','theatreWind','lost','recordShop','riverJog'])],
 ];
 const symbols={故事:'灯',打工:'信',散步:'径',小活动:'星'};
 const pageSize=7;
