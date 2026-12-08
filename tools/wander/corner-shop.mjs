@@ -15,6 +15,7 @@ export const SHOP=Object.freeze({west:55.4,east:60.6,south:17.24,north:21.85,flo
  snack:{x:-40.41,y:HOME.displaySpots.left.y,z:12.27},
 });
 export const SHOP_KEY='wander-corner-shop-v1';
+export const ORDER_KEY='wander-corner-order-v1';
 export const SHIFT_KEY='wander-corner-shift-v1';
 const noShift=Object.freeze({version:1,stage:'off',stock:0});
 export function readShift(raw){
@@ -44,6 +45,57 @@ export function changeShift(storage,{action,role,choice,view,chapter,ready,loade
  const next={version:1,stage,stock};
  storage.setItem(SHIFT_KEY,JSON.stringify(next));
  return next;
+}
+// One local business-day order, with no timers and no expiration while working.
+export const orderDay=(d=new Date())=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map((n,i)=>String(n).padStart(i?2:4,'0')).join('-');
+const BUSINESS_DAY=/^20\d\d-[01]\d-[0-3]\d$/;
+function dayNumber(day){
+ if(typeof day!=='string'||!BUSINESS_DAY.test(day))return null;
+ const date=Date.parse(day+'T00:00:00Z');
+ return Number.isFinite(date)&&new Date(date).toISOString().slice(0,10)===day?date/86400000:null;
+}
+const menus=Object.freeze([
+ Object.freeze({kelp:1,salmon:3,note:'早班车上还没吃早饭的三个人，另有一份留给司机。'}),
+ Object.freeze({kelp:3,salmon:1,note:'河岸清洁队收工来取，分两袋，别把口味混了。'}),
+ Object.freeze({kelp:2,salmon:1,note:'隔壁小书店今天盘点，留三份午饭在柜台。'}),
+ Object.freeze({kelp:1,salmon:2,note:'来取货的客人说赶着去河畔，三份装好就走。'}),
+]);
+export function cornerOrderMenu(day){const n=dayNumber(day);return n===null?null:menus[n%menus.length];}
+const emptyOrder=Object.freeze({version:1,total:0,finished:null,last:null,work:null});
+export function readCornerOrder(raw){
+ if(raw===null||raw===undefined)return emptyOrder;
+ if(typeof raw!=='string'||raw.length>320)return null;
+ try{
+  const r=JSON.parse(raw);
+  if(r?.version!==1||!Number.isInteger(r.total)||r.total<0||r.total>1000000||
+     (r.total===0?r.finished!==null||r.last!==null:dayNumber(r.finished)===null||dayNumber(r.last)===null||r.last>r.finished))return null;
+  if(r.work===null)return {version:1,total:r.total,finished:r.finished,last:r.last,work:null};
+  const {day,kelp,salmon}=r.work,menu=cornerOrderMenu(day);
+  if(!menu||r.finished&&day<=r.finished||
+     ![kelp,salmon].every(n=>Number.isInteger(n)&&n>=0)||
+     kelp!==0&&kelp!==menu.kelp||salmon!==0&&salmon!==menu.salmon)return null;
+  return {version:1,total:r.total,finished:r.finished,last:r.last,work:{day,kelp,salmon}};
+ }catch{return null;}
+}
+export function changeCornerOrder(storage,{action,day,quantity,view,chapter,ready,loaded}){
+ if(dayNumber(day)===null||chapter!==4||!ready||!view?.player||!view.companion||
+    !loaded?.some(id=>id==='new_street_surface'||id==='new_street_facades'))return null;
+ if(readShift(storage.getItem(SHIFT_KEY))?.stage!=='done')return null;
+ const shop=parseShop(storage.getItem(SHOP_KEY)),prev=readCornerOrder(storage.getItem(ORDER_KEY));
+ if(!shop||!prev||shop.stage==='selected'||prev.total>=1000000)return null;
+ const here=shopScope(view),work=prev.work;
+ let next;
+ if(action==='start'&&!work&&(!prev.finished||day>prev.finished)&&here.till)
+  next={...prev,work:{day,kelp:0,salmon:0}};
+ else if(work&&day>=work.day){
+  const menu=cornerOrderMenu(work.day);
+  if((action==='kelp'||action==='salmon')&&here.shelf&&here.partner&&!work[action]&&menu[action]===quantity)
+   next={...prev,work:{...work,[action]:quantity}};
+  if(action==='finish'&&here.till&&here.partner&&work.kelp&&work.salmon)
+   next={...prev,total:prev.total+1,finished:day,last:work.day,work:null};
+ }
+ if(!next)return null;
+ storage.setItem(ORDER_KEY,JSON.stringify(next));return next;
 }
 export const SHOP_ITEMS=Object.freeze({kelp:'昆布饭团',salmon:'三文鱼饭团'});
 const good=k=>typeof k==='string'&&Object.hasOwn(SHOP_ITEMS,k);
@@ -100,7 +152,8 @@ export function shopBalance(storage){
  // The first visit is on the house; further credits come from arcade
  // receipts and one optional stock shift. Both histories remain intact.
  const wage=readShift(storage.getItem(SHIFT_KEY))?.stage==='done'?1:0;
- return Math.max(0,1+wage+readArcade(storage.getItem(ARCADE_KEY)).plays-shopHistory(row).visits);
+ const orders=readCornerOrder(storage.getItem(ORDER_KEY))?.total??0;
+ return Math.max(0,1+wage+orders+readArcade(storage.getItem(ARCADE_KEY)).plays-shopHistory(row).visits);
 }
 export const canShopSelect=r=>['empty','selected','eaten'].includes(r.stage);
 export function shopScope(view){

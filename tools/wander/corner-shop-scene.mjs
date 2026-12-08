@@ -1,4 +1,4 @@
-import {SHOP as S,inShop,readShop} from './corner-shop.mjs';
+import {SHOP as S,inShop,readShop,cornerOrderMenu} from './corner-shop.mjs';
 import {giftStyles} from './bedside-gift.mjs';
 import {buildGiftLamp} from './bedside-gift-scene.mjs';
 import {inHome} from './home-room.mjs';
@@ -113,14 +113,23 @@ export function buildCornerShop(T,giftReady=false){
    }
   }
   const food=new T.Group();food.name=taste==='kelp'?'RestockedKelp':'RestockedSalmon';bin.add(food);
-  for(const x of [-.163,0,.163])snack(food,x,.099,-.018,taste);
-  return food;
+  const servings=[-.163,0,.163].map(x=>{
+   const from=food.children.length;snack(food,x,.099,-.018,taste);return food.children.slice(from);
+  });
+  return {food,servings};
  });
- function setShift(next){
-  bays.visible=next?.stage==='sorting'||next?.stage==='done';
-  cartons.forEach((o,i)=>{o.visible=!!(next?.stock&(1<<i));});
+ let shift=null,order=null;
+ function stockBays(){
+  bays.visible=!!order?.work||shift?.stage==='sorting'||shift?.stage==='done';
+  const counts=order?.work??cornerOrderMenu(order?.last);
+  cartons.forEach(({food,servings},i)=>{
+   const n=counts?(i===0?counts.kelp:counts.salmon):shift?.stock&(1<<i)?3:0;
+   food.visible=n>0;servings.forEach((meshes,j)=>meshes.forEach(o=>{o.visible=j<n;}));
+  });
  }
- setShift(null);
+ function setShift(next){shift=next;stockBays();}
+ function setOrder(next){order=next;stockBays();}
+ stockBays();
  let record=readShop(null);
  function set(next){
   record=next;
@@ -146,7 +155,7 @@ export function buildCornerShop(T,giftReady=false){
    o.computeBoundingSphere();instances.push(o);parent.add(o);
   }
  }
- return {group,homeSnack,set,setShift,frame(p){
+ return {group,homeSnack,set,setShift,setOrder,frame(p){
    group.visible=p.x>36&&p.x<81&&p.z>-1&&p.z<40;
    roof.visible=!inShop(p,-.07);homeSnack.visible=record.stage==='home'&&inHome(p);
   },dispose(){group.removeFromParent();homeSnack.removeFromParent();sesameBatch.dispose();samples.forEach(o=>o.dispose());instances.forEach(o=>o.dispose());box.dispose();triangular.dispose();signTex?.dispose();labels.forEach(t=>t.dispose());mats.forEach(m=>m.dispose());}};

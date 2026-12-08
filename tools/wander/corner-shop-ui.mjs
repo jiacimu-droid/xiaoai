@@ -1,4 +1,4 @@
-import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopMealId,shopBalance,canShopSelect,SHIFT_KEY,readShift,changeShift} from './corner-shop.mjs';
+import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopMealId,shopBalance,canShopSelect,SHIFT_KEY,readShift,changeShift,ORDER_KEY,readCornerOrder,orderDay,cornerOrderMenu,changeCornerOrder} from './corner-shop.mjs';
 import {inHome} from './home-room.mjs';
 import {CHECKOUT_INVITATION,checkoutCanAsk,checkoutReachable,checkoutChoice,checkoutProgress} from './checkout-invite.mjs';
 
@@ -19,8 +19,20 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  const shiftA=button('.chapterControls','cornerShopShiftA','昆布饭团');
  const shiftB=button('.chapterControls','cornerShopShiftB','三文鱼饭团');
  const shiftStop=button('.chapterControls','cornerShopShiftStop','暂停补货');
- const journal=doc.createElement('p'),pay=doc.createElement('p');
- doc.querySelector('#bookStory').prepend(pay,journal);
+ const orderButton=button('.chapterControls','cornerDailyOrder','接便利店订单');
+ const orderPause=button('.chapterControls','cornerDailyOrderPause','暂停这单');
+ const orderRead=button('.chapterControls','cornerDailyOrderRead','看订单');
+ const quantities=[1,2,3].map(n=>button('.chapterControls','cornerDailyOrderQty'+n,n+' 份'));
+ const journal=doc.createElement('p'),pay=doc.createElement('p'),orderJournal=doc.createElement('p');
+ doc.querySelector('#bookStory').prepend(orderJournal,pay,journal);
+ let order=readCornerOrder(null),orderFocus=false;
+ try{order=readCornerOrder(storage.getItem(ORDER_KEY));}catch{order=null;}
+ function paintOrder(){
+  runtime.setCornerOrder(order);
+  orderJournal.hidden=!order?.total;
+  orderJournal.textContent=order?.total?'暖灯便利店 · 你们一起交了 '+order.total+' 单饭团订单，最近一次是 '+order.finished+'。':'';
+ }
+ paintOrder();
  let shift=readShift(null),shiftFocus=false;
  try{shift=readShift(storage.getItem(SHIFT_KEY));}catch{shift=null;}
  function paintShift(){
@@ -40,6 +52,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  const balance=()=>{try{return shopBalance(storage);}catch{return null;}};
  doc.defaultView.addEventListener('storage',e=>{
   if(e.storageArea===storage&&(e.key===SHOP_KEY||e.key===null)){dropCheckout();record=readShop(e.newValue);paint();recordChanged?.(record);}
+  if(e.storageArea===storage&&(e.key===ORDER_KEY||e.key===null)){order=readCornerOrder(e.newValue);paintOrder();}
   if(e.storageArea===storage&&e.key===SHIFT_KEY){shift=readShift(e.newValue);paintShift();}
  });
  paint();
@@ -67,6 +80,41 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    if(n.stage==='done'){shiftFocus=false;notice('交班完成！领到一张暖灯便利店体验券，纪念册也记下了这次帮忙。');}
   }catch{notice('这次没存住，货架和体验券维持原状。');}
  }
+ function orderAct(action,quantity){
+  try{
+   const s=runtime.status(),n=changeCornerOrder(storage,{action,quantity,day:orderDay(),view:runtime.snapshot(),
+    ready:s.cornerShopReady&&!s.recovering,chapter:frame?.chapter,loaded:s.loaded});
+   if(!n){
+    const hint=order?.work&&cornerOrderMenu(order.work.day);
+    notice(hint&&quantity?'数量对不上。看订单上的份数，再核一次。':'还不能交接。等人站稳，再核对订单。');return;
+   }
+   order=n;paintOrder();
+   if(!n.work){orderFocus=false;notice('交单了！领到一张店内体验券，纪念册也记下了。');}
+   else if(action==='start')showOrder();
+   else notice((action==='kelp'?'木架':'冷柜')+'装好了 '+quantity+' 份'+SHOP_ITEMS[action]+'。');
+  }catch{notice('这次没存住，订单和体验券都没动。');}
+ }
+ function showOrder(){
+  const menu=cornerOrderMenu(order?.work?.day);
+  if(menu)notice(menu.note+' 昆布 '+menu.kelp+' 份，三文鱼 '+menu.salmon+' 份。');
+ }
+ orderRead.onclick=()=>{if(allowed(orderRead)&&orderFocus)showOrder();};
+ const pendingFlavor=()=>order?.work?(!order.work.kelp?'kelp':!order.work.salmon?'salmon':null):null;
+ quantities.forEach((b,i)=>b.onclick=()=>{
+  const kind=pendingFlavor();
+  if(kind&&allowed(b)&&orderFocus)orderAct(kind,i+1);
+ });
+ orderButton.onclick=()=>{
+  if(!allowed(orderButton)||!order)return;
+  const v=runtime.snapshot(),s=shopScope(v);
+  if(!orderFocus){dropCheckout();pauseOthers();shiftFocus=focus=false;orderFocus=true;}
+  if(!order.work){if(s.till)orderAct('start');else go('player',SHOP.points.till);}
+  else if(!s.partner)go('companion',SHOP.points.guest);
+  else if(pendingFlavor()){if(!s.shelf)go('player',SHOP.points.aisle);}
+  else if(!s.till)go('player',SHOP.points.till);
+  else orderAct('finish');
+ };
+ orderPause.onclick=()=>{if(allowed(orderPause)){orderFocus=false;notice('订单进度留在店里，下回来可以接着做。');}};
  shiftButton.onclick=()=>{
   if(!allowed(shiftButton)||!shift)return;
   const s=shopScope(runtime.snapshot());
@@ -90,7 +138,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  shiftB.onclick=()=>sortStock(shiftB,'salmon');
  route.onclick=()=>{
   if(!allowed(route))return;
-  dropCheckout();pauseOthers();shiftFocus=false;focus=true;
+  dropCheckout();pauseOthers();orderFocus=shiftFocus=false;focus=true;
   if(record.stage==='selected'){
    if(shopScope(runtime.snapshot()).till)p.focus();
    else go('player',SHOP.points.till);
@@ -142,7 +190,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   const offer=arcadeOffer?.();
   if(offer){focus=false;offer.go();}
  };
- exit.onclick=()=>{if(allowed(exit)){dropCheckout();focus=shiftFocus=false;go('player',SHOP.points.porch);}};
+ exit.onclick=()=>{if(allowed(exit)){dropCheckout();focus=shiftFocus=orderFocus=false;go('player',SHOP.points.porch);}};
  p.onclick=()=>{
   if(!allowed(p))return;
   const v=runtime.snapshot(),s=shopScope(v);
@@ -160,6 +208,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   route.hidden=!active;route.textContent=record.stage==='bag'?'便利店：把小食带回家':'暖灯便利店';
   p.hidden=partner.hidden=kelp.hidden=salmon.hidden=exit.hidden=earn.hidden=true;
   shiftButton.hidden=shiftA.hidden=shiftB.hidden=shiftStop.hidden=cancelInvite.hidden=true;
+  orderButton.hidden=orderPause.hidden=orderRead.hidden=true;quantities.forEach(b=>{b.hidden=true;});
   if(checkout){
    const t=checkout;
    if(!canRespond(t)||!s.till)dropCheckout();
@@ -175,7 +224,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   doc.body.dataset.cornerShop=s.inside?'inside':'outside';doc.body.dataset.shopSnack=record.stage;
   if(!active)return;
   if(!s.inside&&record.stage!=='bag'&&focus&&!v.player.target&&Math.hypot(v.player.x-58,v.player.z-17.25)>9)focus=false;
-  if(!s.inside)shiftFocus=false;
+  if(!s.inside)shiftFocus=orderFocus=false;
   const far=record.stage==='bag'&&!s.inside&&!inHome(v.player);
   if(far){
    if(focus){
@@ -187,6 +236,32 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   }
   if(!(s.inside||record.stage==='bag'&&inHome(v.player)))return;
   exit.hidden=!s.inside;exit.disabled=!!v.player.target||v.player.moving;
+  if(s.inside&&order&&shift?.stage==='done'&&record.stage!=='selected'&&!f.status.recovering){
+   const day=orderDay(),work=order.work,kind=pendingFlavor();
+   orderButton.hidden=!work&&!!order.finished&&day<=order.finished;
+   orderButton.disabled=exit.disabled||!!(orderFocus&&work&&!s.partner&&(v.companion.moving||v.companion.target));
+   orderButton.textContent=work?'继续便利店订单':'接便利店今日订单';
+   if(orderFocus&&!orderButton.hidden){
+    orderPause.hidden=false;orderRead.hidden=!work;
+    const menu=cornerOrderMenu(work?.day??day);
+    const list=menu?' 订单：昆布 '+menu.kelp+' 份，三文鱼 '+menu.salmon+' 份。':'';
+    if(!work){
+     goal=(menu?.note??'今日订单')+list;
+     orderButton.textContent=s.till?'接单':'到柜台接单';guide=s.till?null:SHOP.points.till;
+    }else if(!s.partner){
+     orderButton.textContent='请同伴站到冷柜旁';goal='等同伴在冷柜旁站好。'+list;guide=SHOP.points.guest;
+    }else if(kind&&!s.shelf){
+     orderButton.textContent='走到木货架';goal='同伴到了，你去木架核对数量。'+list;guide=SHOP.points.aisle;
+    }else if(kind){
+     orderButton.hidden=true;quantities.forEach(b=>{b.hidden=false;});
+     goal=(kind==='kelp'?'你这格放几份昆布饭团？':'帮冷柜旁的同伴核对：三文鱼放几份？')+list;
+    }else{
+     orderButton.textContent=s.till?'核对完毕，交单':'回柜台交单';
+     goal='两格饭团都按单装好了。回柜台交单，别漏了体验券。';guide=s.till?null:SHOP.points.till;
+    }
+    return;
+   }
+  }
   if(s.inside&&shift&&shift.stage!=='done'&&record.stage!=='selected'&&!f.status.recovering){
    shiftButton.hidden=false;shiftButton.disabled=exit.disabled||(shiftFocus&&shift.stage==='sorting'&&!s.partner&&
     (!!v.companion.target||v.companion.moving));
@@ -242,5 +317,5 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   return record.stage==='selected'?{id:record.choice+':'+shopMealId(record),name:SHOP_ITEMS[record.choice],node:SHOP.points.till.id}:null;
  },pendingCarry(){
   return record.stage==='bag'?{id:shopMealId(record),name:SHOP_ITEMS[record.choice],node:SHOP.points.home.id}:null;
- },sync(next){dropCheckout();record=next;paint();},pause(){dropCheckout();focus=shiftFocus=false;},working:()=>shiftFocus,done:()=>shopHistory(record).brought>0,goal:()=>goal,marker:()=>guide};
+ },sync(next){dropCheckout();record=next;paint();},pause(){dropCheckout();focus=shiftFocus=orderFocus=false;},working:()=>shiftFocus||orderFocus,done:()=>shopHistory(record).brought>0,goal:()=>goal,marker:()=>guide};
 }
