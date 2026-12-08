@@ -33,17 +33,22 @@ test('atlas tracks real routes and rechecks a street greeting before handing off
  const elements=new Map();
  const doc={hidden:false,createElement:el,getElementById(id){if(!elements.has(id))elements.set(id,el());return elements.get(id);},
   querySelector(){return null;}};
+ const actions=el();doc.getElementById('atlasGo').parentElement=actions;
  const a={id:'a',x:0,y:0,z:0},b={id:'b',x:8,y:0,z:0},spot={id:'npc',x:10,y:0,z:0};
  const dialog=doc.getElementById('routeAtlas');
  Object.assign(dialog,{open:false,showModal(){this.open=true;},close(){this.open=false;if(!delayClose)handlers.get('close')();},
   addEventListener(event,fn){handlers.set(event,fn);}});
  doc.getElementById('atlasDrawing').getContext=()=>null;
  let point={...a,node:'a',moving:true,target:'b'},pathReads=0,walks=[],greeted=[],neighbor=false,greetOK=false;
+ let active=null,queued=null,stops=0;
  const atlas=mountRouteAtlas(doc,{layout:{nodes:[a,b,spot],edges:[['a','b'],['b','npc']]},
   places:[{id:'a',name:'出发',point:a},{id:'b',name:'目的地',point:b},
    {...spot,point:spot,name:'叶言',resident:true,residentId:'yeyan'}],prepare(){},
   greet(id){assert.equal(dialog.open,false);greeted.push(id);return greetOK;},
-  runtime:{snapshot:()=>({player:point,companion:a}),status:()=>({}),
+  navigating:()=>active,
+  stopNavigation(expected){assert.equal(expected,active);stops++;active=null;queued=null;
+   point={...point,target:null,moving:false};return true;},
+  runtime:{snapshot:()=>({player:point,companion:a}),status:()=>({}),pendingRoute:()=>queued,
    nearbyResident:(_at,id)=>neighbor&&id==='yeyan'?{id}:null,
    routePreview(_role,id){pathReads++;return [point,id==='b'?b:id==='npc'?spot:a];}},
   walk(place){walks.push(place.id);return true;}});
@@ -75,4 +80,21 @@ test('atlas tracks real routes and rechecks a street greeting before handing off
  greetOK=true;go.onclick();
  assert.deepEqual(greeted,['yeyan','yeyan']);
  assert.deepEqual(walks,['a']);assert.equal(dialog.open,false);assert.equal(timers.size,0);
+ // Do not cancel arbitrary scripted movement; only the map's tracked route.
+ point={...a,node:'a',moving:true,target:'b'};
+ atlas.open('a');
+ const stop=actions.children[0];assert.equal(stop.hidden,true);
+ stop.onclick();assert.equal(stops,0);
+ const destination={id:'b',name:'目的地'};
+ active={point:b,place:destination};tick();
+ assert.equal(stop.hidden,false);
+ // A replaced route cannot be canceled by a stale press before the next render.
+ active={point:b,place:destination};stop.onclick();assert.equal(stops,0);
+ stop.onclick();assert.equal(stops,1);
+ assert.equal(distance.textContent,'已停止前往目的地。');
+ assert.equal(dialog.open,true);assert.equal(stop.hidden,true);
+ // A destination queued while standing/returning cups remains cancellable.
+ active={point:b,place:destination};queued={node:'b',phase:'stand'};tick();
+ assert.equal(stop.hidden,false);doc.hidden=true;stop.onclick();assert.equal(stops,1);
+ doc.hidden=false;stop.onclick();assert.equal(stops,2);assert.equal(stop.hidden,true);
 });

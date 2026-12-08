@@ -1574,6 +1574,10 @@ if(config)try{
  let gameMenu=null;
  const atlas=mountRouteAtlas(document,{
   layout:config.layout,places:mappedPlaces,runtime,walk:guideTo,navigating:()=>guidedRoute,
+  stopNavigation(expected){
+   if(guidedRoute!==expected||document.hidden)return false;
+   stopGuidance();return true;
+  },
   greet:id=>residentUI?.greet(id)===true,
   prepare(mode){orienteerUI?.pause();stopMetroGlance();stopDrive();showRoutes(false);gameMenu?.close();if(mode==='controls')gameMenu?.open();},
  });

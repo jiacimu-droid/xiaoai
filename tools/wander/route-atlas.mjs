@@ -177,12 +177,18 @@ export function atlasLanding(place,companion,candidates,route,clearLine,activeId
  }
  return null;
 }
-export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,navigating=()=>null}){
+export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,navigating=()=>null,stopNavigation}){
  const dialog=doc.getElementById('routeAtlas'),plot=doc.getElementById('atlasPlot');
  const canvas=doc.getElementById('atlasDrawing'),map=doc.getElementById('atlasMarkers');
  const list=doc.getElementById('atlasPlaces'),name=doc.getElementById('atlasPlaceName');
  const description=doc.getElementById('atlasDescription'),distance=doc.getElementById('atlasDistance');
  const go=doc.getElementById('atlasGo'),ctx=canvas.getContext('2d');
+ const stopButton=doc.createElement('button');
+ stopButton.id='atlasStopNavigation';stopButton.type='button';stopButton.hidden=true;
+ stopButton.textContent='停止导航';
+ go.parentElement?.append(stopButton);
+ let cancellable=null;
+
  const byNode=new Map(layout.nodes.map(n=>[n.id,n]));
  const roads=layout.edges.map(([a,b])=>[byNode.get(a),byNode.get(b)]);
  const neighbors=new Map();
@@ -307,6 +313,12 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
  function refresh(force=false){
   if(!current||!dialog.open||doc.hidden)return;
   const {player:origin,companion}=runtime.snapshot();
+  const active=navigating();
+  const target=active?.point?.id;
+  cancellable=typeof stopNavigation==='function'&&target&&
+    (origin.target===target||runtime.pendingRoute?.('player')?.node===target)?active:null;
+  stopButton.hidden=!cancellable;
+  if(cancellable)stopButton.setAttribute('aria-label','停止前往'+cancellable.place.name);
   const status=runtime.status();
   const requiresRise=(status.teaSeat?.kind??'idle')!=='idle'||status.restBusy?.player===true;
   const inRange=!!current.residentId&&!requiresRise&&!!runtime.nearbyResident?.(origin,current.residentId);
@@ -316,7 +328,6 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
   player=origin;
   const updateText=(element,line)=>{if(element.textContent!==line)element.textContent=line;};
   updateText(currentPosition,'当前位置：'+miniMapLocation(player,places).name);
-  const active=navigating();
   const activeId=active?.place.id===current.id&&origin.target===active.point.id?active.point.id:null;
   talkReady=inRange&&typeof greet==='function';
   const live=!inRange&&!activeId&&current.roaming?runtime.residentRoute?.(current.residentId):null;
@@ -386,6 +397,15 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
  doc.getElementById('atlasControls').onclick=()=>{dialog.close();prepare('controls');};
  plot.addEventListener('wheel',event=>{event.preventDefault();setZoom(zoom*(event.deltaY<0?1.2:1/1.2));},{passive:false});
  new ResizeObserver(schedule).observe(plot);
+ stopButton.onclick=()=>{
+  const clicked=cancellable;
+  if(!clicked||!dialog.open||doc.hidden)return;
+  refresh();
+  if(cancellable!==clicked||!stopNavigation(clicked))return;
+  refresh(true);
+  distance.textContent='已停止前往'+clicked.place.name+'。';
+  go.focus?.({preventScroll:true});
+ };
  go.onclick=()=>{
   if(!current||go.disabled||!dialog.open||doc.hidden)return;
   const wasGreeting=talkReady;
