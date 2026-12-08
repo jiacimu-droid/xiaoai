@@ -1,3 +1,4 @@
+import {RAIN_STORY_KEY,createRainStory,rainInspection} from './weather-story.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
@@ -95,4 +96,38 @@ test('under the real cottage doorway, exterior rain continues without any indoor
  w.frame(companion,.033);assert(w.status().inside);assert(!w.mesh.visible);assert.equal(queries,nearQueries);
  w.frame(threshold,.033);assert(w.mesh.visible);
  w.select('dry');w.frame(threshold,.033);assert(!w.mesh.visible);w.dispose();
+});
+
+test('tailor rain story needs two actually observed positions and preserves single-choice ending',()=>{
+ const saves=new Map(),storage={getItem:k=>saves.get(k)??null,setItem:(k,v)=>saves.set(k,v)};
+ const outdoor={x:-4,y:.05,z:3},indoor={x:-2,y:.2,z:1};
+ const plan={chunk:'tea_room',street:outdoor,player:indoor,interior:[-3,0,0,2]};
+ const view=p=>({player:{...p,target:null,moving:false}});
+ const dry={mode:'dry',count:0,inside:false},wet={mode:'drizzle',count:15,inside:false};
+ const shelter={mode:'drizzle',count:0,inside:true};
+ const status={ready:true,loaded:['tea_room']};
+ const a=createRainStory(storage);
+ assert.equal(a.inspect(plan,'outside',view(outdoor),status,wet),null);
+ assert.equal(a.talk('yeyan','rain-start'),null);
+ assert(a.talk('xiaohua','rain-start'));
+ assert.equal(a.inspect(plan,'sheltered',view(indoor),status,shelter),null);
+ assert.equal(a.inspect(plan,'outside',view(outdoor),status,dry),null);
+ assert.equal(a.inspect(plan,'outside',view(outdoor),{...status,loaded:[]},wet),null);
+ assert.equal(a.inspect(plan,'outside',view(outdoor),{...status,recovering:true},wet),null);
+ assert.equal(a.inspect(plan,'outside',view(outdoor),status,{...wet,count:0}),null);
+ assert.equal(a.inspect(plan,'outside',{player:{...outdoor,target:null,moving:true}},status,wet),null);
+ assert.equal(a.inspect(plan,'outside',view(outdoor),status,wet),'outside');
+ const b=createRainStory(storage);
+ assert.equal(b.state().stage,'outside');
+ assert.equal(b.talk('xiaohua','rain-keep'),null);
+ assert.equal(b.inspect(plan,'sheltered',view(outdoor),status,shelter),null);
+ assert.equal(b.inspect(plan,'sheltered',view(indoor),status,{...shelter,inside:false}),null);
+ assert.equal(rainInspection(plan,b.state(),view(indoor),status,{...shelter,count:12}),'sheltered');
+ assert.equal(b.inspect(plan,'sheltered',view(indoor),status,shelter),'sheltered');
+ assert(b.talk('xiaohua','rain-keep'));
+ assert.equal(b.talk('xiaohua','rain-move'),null);
+ assert.equal(createRainStory(storage).state().ending,'keep');
+ saves.set(RAIN_STORY_KEY,'corrupt');
+ assert.equal(createRainStory(storage).talk('xiaohua','rain-start'),null);
+ assert.equal(saves.get(RAIN_STORY_KEY),'corrupt');
 });

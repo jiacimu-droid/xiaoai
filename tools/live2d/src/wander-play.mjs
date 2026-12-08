@@ -11,6 +11,8 @@ import {mountMiniMap} from '../../wander/minimap.mjs';
 import {atlasArrivalText,atlasPlaces,indoorDirections,memoirPhotoPlace,mountRouteAtlas} from '../../wander/route-atlas.mjs';
 import {mountNeighborhood} from '../../wander/neighborhood-ui.mjs';
 import {riverBenchLayout} from '../../wander/river-bench.mjs';
+import {createRainStory} from '../../wander/weather-story.mjs';
+import {mountRainStory} from '../../wander/weather-story-ui.mjs';
 import {WEATHER_KEY,readWeather,weatherLabel,nextWeather} from '../../wander/street-weather.mjs';
 import {RIVER_JOG,riverJogLayout,mountRiverJog} from '../../wander/river-jog.mjs';
 import {mountRiverBench} from '../../wander/river-bench-ui.mjs';
@@ -1744,11 +1746,16 @@ if(config)try{
    return runtime.command('companion',{type:'move',node:id,requireClear:true});
   },
  });
+ const rainStory=tea&&config.residentPlan?.some(p=>p.id==='xiaohua')?createRainStory(localStorage):null;
+ const teaRainWalk=point=>guideTo({id:point.id,name:point.id===tea.street.id?'西边茶间街口':'西边茶间茶桌'});
+ const rainStoryUI=mountRainStory(document,{plan:tea,story:rainStory,runtime,walk:teaRainWalk,notice:roleNotice,
+  returnToTailor:()=>residentUI?.navigate(config.residentPlan.find(r=>r.id==='xiaohua'))});
  const residentUI=mountResidents(document,{
   plan:config.residentPlan,runtime,neighborhood,notice:roleNotice,closeRoutes:()=>showRoutes(false),
   pauseMovement(){stopDrive();stopMetroGlance();cancelHands(true);},
   benchStory,benchStoryWalk:()=>guideTo({id:'river_bench_you',name:'河畔长椅'}),
   recordWalk:()=>guideTo({id:RECORD.points.foyer.id,name:'河畔唱片铺'}),
+  rainStory,rainWalk:()=>teaRainWalk(tea.street),
   scoutWalk:point=>guideTo({id:point.id,name:'老街取景点旁'}),
   stopScoutWalk:()=>{if(guidedRoute?.point.id==='town_tailor_lookout')stopGuidance();},
   openBook:()=>showBook('story'),openSwatch:tea&&(()=>{updateHUD();$('#swatchRoute')?.click();}),online:conversations,
@@ -2523,9 +2530,11 @@ if(config)try{
    !document.querySelector('dialog[open]')&&!$('#chrome').classList.contains('clean')});
   if(lostUI?.goal()&&insideLost(snap.player))metroProof.hidden=true;
   const weatherState=runtime.weatherStatus();
+  rainStoryUI?.refresh({view:snap,status,weather:weatherState,visible:part?.index===4&&ordinaryStreet&&
+   !conversations?.isOpen&&!$('#chrome').classList.contains('clean')});
   document.body.dataset.streetWeather=weatherState.mode;
   document.body.dataset.streetRain=weatherState.count?'falling':weatherState.inside?'sheltered':'none';
-  const optionalGoal=riverJogUI?.goal()??lostUI?.goal()??rehearsalUI?.goal()??swatchUI?.goal()??mealUI?.goal()??giftUI?.goal()??shopUI?.goal()??recordUI?.goal()??bedroomUI?.goal()??theatreUI.goal()??meetupUI?.goal()??streetUI?.goal()??houseUI?.goal();
+  const optionalGoal=riverJogUI?.goal()??lostUI?.goal()??rehearsalUI?.goal()??rainStoryUI?.goal()??swatchUI?.goal()??mealUI?.goal()??giftUI?.goal()??shopUI?.goal()??recordUI?.goal()??bedroomUI?.goal()??theatreUI.goal()??meetupUI?.goal()??streetUI?.goal()??houseUI?.goal();
   if(atMall)goalText=MALL_NAME+' · 衣饰、饰品、家居';
   else if(optionalGoal)goalText=optionalGoal;
   hudText($('#goal'),goalText);

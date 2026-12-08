@@ -6,7 +6,7 @@ import {WALKING_RESIDENTS} from './resident-follow.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes,WRAP_UP_KEY,WRAP_UP_TITLE,readWrapUp,wrapUpChoices,advanceWrapUp,wrapUpNext,wrapUpMemo} from './resident-stories.mjs';
 
-export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,recordWalk,scoutWalk,stopScoutWalk,storage=localStorage}){
+export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,recordWalk,rainStory,rainWalk,scoutWalk,stopScoutWalk,storage=localStorage}){
  if(!plan?.length)return null;
  function add(tag,parent,text){
   const e=doc.createElement(tag);e.textContent=text??'';parent.append(e);return e;
@@ -188,6 +188,27 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
      if(!recordWalk())notice('唱片铺那边暂时走不过去，可以沿河换个近一点的起点。');
     };
    };
+  }
+  if(person.id==='xiaohua'&&rainStory&&storyAvailable()){
+   const current=()=>dialog.open&&storyAvailable()&&active?.id===person.id&&nearby()?.id===person.id;
+   for(const item of rainStory.choices(person.id)){
+    const b=button(item.ask,actions);b.dataset.residentAction=item.id;b.dataset.story='';
+    b.onclick=()=>{
+     if(!current())return;
+     try{
+      const words=rainStory.talk(person.id,item.id);
+      if(words){error.hidden=true;render(person,words);line.focus({preventScroll:true});}
+     }catch{error.hidden=false;error.textContent='这一段没存住，可以再试一次。';}
+    };
+   }
+   if(['asked','outside'].includes(rainStory.state().stage)){
+    const go=button('走到西边茶间街口',actions);go.dataset.residentAction='rain-walk';
+    go.onclick=()=>{
+     if(!current())return;
+     dialog.close();
+     if(!rainWalk?.())notice('茶间那边暂时走不过去，可以从西边的地图入口换条路。');
+    };
+   }
   }
   if(person.id==='xiaohua'){
    const here=nearby(person.id),note=refreshScoutMemo();
