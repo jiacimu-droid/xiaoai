@@ -7,7 +7,7 @@ import {RIVER_PHOTO_KEY,SOFA_PHOTO_KEY,riverPortraitFrame,sofaPortraitFrame} fro
 import {wallPhotoChoices} from '../../wander/home-wall-photo.mjs';
 import {mallLayout,inMall,MALL,MALL_NAME} from '../../wander/mall.mjs';
 import {mountMiniMap} from '../../wander/minimap.mjs';
-import {atlasPlaces,indoorDirections,memoirPhotoPlace,mountRouteAtlas} from '../../wander/route-atlas.mjs';
+import {atlasArrivalText,atlasPlaces,indoorDirections,memoirPhotoPlace,mountRouteAtlas} from '../../wander/route-atlas.mjs';
 import {mountNeighborhood} from '../../wander/neighborhood-ui.mjs';
 import {riverBenchLayout} from '../../wander/river-bench.mjs';
 import {WEATHER_KEY,readWeather,weatherLabel,nextWeather} from '../../wander/street-weather.mjs';
@@ -1526,7 +1526,7 @@ if(config)try{
  }
  function guidanceStatus(player){
   if(!guidedRoute)return;
-  const {place,point,progress,retried}=guidedRoute;
+  const {place,point,progress,retried,liveResident}=guidedRoute;
   const pending=runtime.pendingRoute('player');
   const destination=guidanceName(guidedRoute);
   if(pending?.node===point.id){
@@ -1559,8 +1559,7 @@ if(config)try{
     if(next&&next.id!==point.id&&guideTo(place,next.id,true,true))return;
    }
    guidedRoute=null;
-   routeText.textContent=place.roaming?(found?'可以打招呼 · '+place.name:'已到常去街区 · '+place.name+'暂不在身边'):
-    (point.id===place.id?'已到达 · ':'已到附近 · ')+place.name;
+   routeText.textContent=atlasArrivalText(place,point.id,!!found,liveResident);
    cancelRoute.hidden=true;
    saveStandingCheckpoint(runtime.status(),true);
    arrivalToastTimer=setTimeout(()=>{arrivalToastTimer=null;if(!guidedRoute)routeToast.hidden=true;},3200);

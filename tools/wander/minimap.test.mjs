@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {MAP_BEDROOM,indexMapRoads,mapPoint,createMiniMapLocator,miniMapLocation,mountMiniMap,residentMapDots,RESIDENT_DOT} from './minimap.mjs';
-import {atlasPlaces,atlasBackdrop,atlasPinchFocus,atlasProjection,memoirPhotoPlace,atlasLanding} from './route-atlas.mjs';
+import {atlasArrivalText,atlasPlaces,atlasBackdrop,atlasPinchFocus,atlasProjection,memoirPhotoPlace,atlasLanding} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM} from './home-bedroom.mjs';
 import {MALL,MALL_NAME} from './mall.mjs';
@@ -237,4 +237,15 @@ test('minimap location index preserves exact cross-cell, floor and tie behavior 
  const once=reads;assert(once>0);
  assert.deepEqual(find({...points.at(-1),yaw:2}),expected.at(-1));
  assert.equal(reads,once,'a camera turn does not look up the same position again');
+});
+
+test('arrival at a waypoint never implies a resident is available to greet',()=>{
+ const person={id:'stand',residentId:'clerk',name:'西门'};
+ assert.equal(atlasArrivalText(person,'stand',false),'到了见面点 · 西门暂不在身边');
+ assert.equal(atlasArrivalText(person,'stand',true),'可以打招呼 · 西门');
+ const patrol={...person,roaming:true};
+ assert.equal(atlasArrivalText(patrol,'n1',false,true),'已到刚才看到的位置 · 西门暂不在身边');
+ assert.equal(atlasArrivalText(patrol,'stand',false),'已到常去街区 · 西门暂不在身边');
+ assert.equal(atlasArrivalText({id:'home',name:'家'},'home',false),'已到达 · 家');
+ assert.equal(atlasArrivalText({id:'home',name:'家'},'porch',false),'已到附近 · 家');
 });

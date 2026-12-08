@@ -58,6 +58,16 @@ const streetStops=[
  [EAST_AVENUE.id,EAST_AVENUE.label,'从地铁东口出来，沿广场北边的长街走到街尾，可以从另一侧绕回。'],
  ['south_rear_court','南街后巷','绕到灯町背面，一条更安静的旧街。'],
 ];
+// Reaching a map waypoint never proves that a person is within speaking range.
+export function atlasArrivalText(place,landingId,talkable,liveResident=false){
+ if(place.residentId){
+  if(talkable)return '可以打招呼 · '+place.name;
+  const arrived=place.roaming?(liveResident?'已到刚才看到的位置':'已到常去街区'):'到了见面点';
+  return arrived+' · '+place.name+'暂不在身边';
+ }
+ return (landingId===place.id?'已到达 · ':'已到附近 · ')+place.name;
+}
+
 export function atlasPlaces(layout,residents=[]){
  const nodes=new Map(layout.nodes.map(n=>[n.id,n]));
  const destinations=Array.isArray(layout.destinations)?layout.destinations.filter(d=>typeof d?.label==='string'&&d.label.trim().length&&d.label.trim().length<=12):[];
