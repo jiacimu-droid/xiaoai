@@ -76,11 +76,19 @@ export function bindResidentStride(T,root,id){
 export function residentPatrol(site,points,surface){
  const lookAround=site.id==='xiaohua',theatre=site.id==='yeyan';
  const pace=lookAround?.94:theatre?1.18:1.15;
- let position=copy(site.p),yaw=site.yaw,index=1,direction=1,wait=3,moved=0;
+ let position=copy(site.p),yaw=site.yaw,index=1,direction=1,wait=3,moved=0,last=0,guiding=false;
+ const end=points.length-1;
+ const atLookout=()=>lookAround&&end>=3&&last===end&&wait>0&&gap(position,points[end])<.08;
+ const canGuide=()=>lookAround&&end>=3&&!guiding&&!atLookout();
  return {
   step(player,companion,dt){
    moved=0;
-   if(!Number.isFinite(dt)||dt<=0||[player,companion].some(p=>p&&gap(p,position)<2.15))return;
+   if(!Number.isFinite(dt)||dt<=0)return;
+   if(guiding){
+    if(!player||gap(player,position)>12){guiding=false;return;}
+    // On the parallel sidewalk the player may reach the lookout first.
+    if(gap(player,position)>4.1&&gap(player,points[end])>2.2||!surface.clearLine(position,player))return;
+   }else if([player,companion].some(p=>p&&gap(p,position)<2.15))return;
    if(wait>0){wait=Math.max(0,wait-dt);return;}
    const next=points[index];if(!next)return;
    const d=gap(position,next),amount=Math.min(d,dt*pace);
@@ -90,11 +98,24 @@ export function residentPatrol(site,points,surface){
     yaw=Math.atan2(next.x-position.x,next.z-position.z);position=candidate;moved=amount;
    }
    if(d-amount<=.001){
-    if(index===points.length-1||index===0){direction=-direction;wait=index===0?5:lookAround?8:theatre?5:7;}
-    else wait=lookAround?2.4:theatre?.9:1.2;
+    last=index;
+    if(index===end||index===0){
+     direction=-direction;wait=index===0?5:guiding?15:lookAround?8:theatre?5:7;
+     guiding=false;
+    }else wait=guiding?.25:lookAround?2.4:theatre?.9:1.2;
     index+=direction;
    }
   },
-  read:()=>({position,yaw,moved})
+  startGuide(){
+   if(!canGuide())return false;
+   if(direction<0){
+    // Reverse a partially traversed segment from its actual pose, not a teleport.
+    const onLast=gap(position,points[last])<.08;
+    index=onLast?Math.min(last+1,end):last;
+   }
+   direction=1;guiding=true;wait=0;return true;
+  },
+  stopGuide(){guiding=false;},
+  read:()=>({position,yaw,moved,guiding,atLookout:atLookout(),canGuide:canGuide()})
  };
 }

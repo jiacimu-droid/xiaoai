@@ -610,14 +610,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   function stop(){cancelAnimationFrame(raf);last=0;reader.reset();cadence.reset();}
   function setPaused(value){
-    if(closed)return;paused=!!value;if(paused){atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
+    if(closed)return;paused=!!value;if(paused){residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
   function lost(e){
     e.preventDefault();
     if(closed||contextLost)return;
-    contextLost=recovering=true;atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();stop();residents?.stopAttention();stopRecord();stopRehearsal(true);
+    contextLost=recovering=true;residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();stop();residents?.stopAttention();stopRecord();stopRehearsal(true);
     cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();
     view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);
     view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);
@@ -663,6 +663,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         clearRay:createHomeSight(THREE,rooms)});
     }
     return {command,companionHomeFacts,companionStreetWeather,residentLocations:()=>residents?.locations()??[],
+     startXiaohuaGuide:()=>!closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&residents?.startXiaohuaGuide(world.snapshot().player)===true,
+     stopXiaohuaGuide:()=>residents?.stopXiaohuaGuide(),
     residentRoute:id=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden?
       residents?.guide(id,manifest.layout.nodes,node=>world.routePreview('player',node))??null:null,
     pendingRoute(role){

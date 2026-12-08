@@ -121,6 +121,15 @@ export function withResidents(manifest){
    if(clear.clearLine(anchor,end)){route.push(end);break;}
   }
   r.patrol=route;
+  // Give the player a parallel approach beside the surveyed old-street stop,
+  // not an overlapping waypoint on the resident's path.
+  const end=route.at(-1),side=by.get('s9'),id='town_tailor_lookout';
+  if(r.id==='xiaohua'&&end?.id==='n9'&&end.x===7&&end.z===0&&side?.x===7&&side.z===2.34&&!by.has(id)){
+   const p={id,x:7,z:1.35,y:guarded.heightAt(7,1.35)??end.y};
+   if(guarded.allowed(p.x,p.z)&&guarded.clearLine(side,p)&&clear.clearLine(p,end)){
+    r.scoutStop=p;added.push(p);links.push([side.id,id]);
+   }
+  }
  }
  return {...manifest,residentPlan:sites,layout:{...layout,terrain,nodes:[...layout.nodes,...added],
   edges:[...layout.edges,...links]}};
@@ -236,7 +245,8 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
  const visible=()=>all.filter(s=>s.desired&&s.root?.visible).map(s=>s.r.id);
  function location(s){
   const now=s.walk?.read()??s.patrol?.read();
-  return now?{...s.r,p:now.position,yaw:now.yaw,roaming:true,walking:!!s.walk,moving:now.moved>0}:s.r;
+  return now?{...s.r,p:now.position,yaw:now.yaw,roaming:true,walking:!!s.walk,moving:now.moved>0,
+   guiding:now.guiding===true,atLookout:now.atLookout===true,canGuide:now.canGuide===true}:s.r;
  }
  const locations=()=>all.map(location);
  const byId=new Map(all.map(s=>[s.r.id,s]));
@@ -261,9 +271,15 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
    return {...person.p,height:slot?.height};
   },
   following:()=>outing?.walk.read().mode==='follow'?outing.r.id:null,
+  startXiaohuaGuide(player){
+   const s=byId.get('xiaohua');
+   if(closed||outing||!s?.patrol||s.walk||nearby(player,'xiaohua')?.id!=='xiaohua')return false;
+   return s.patrol.startGuide();
+  },
+  stopXiaohuaGuide(){byId.get('xiaohua')?.patrol?.stopGuide();},
   lead(id,player){
    const here=nearby(player,id);
-   if(closed||outing||here?.id!==id||!Object.hasOwn(WALKING_RESIDENTS,id)||!terrain)return false;
+   if(closed||outing||here?.guiding||here?.id!==id||!Object.hasOwn(WALKING_RESIDENTS,id)||!terrain)return false;
    const slot=byId.get(id),clear=localSurface(slot);
    // Start at the current patrol pose, not the resident's original stand.
    // The suspended patrol resumes from this same point after walking back.
@@ -285,6 +301,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
    if(outing)wanted.add(outing);
    for(const s of all){
     s.desired=wanted.has(s);
+    if(!s.desired&&s.patrol?.read().guiding)s.patrol.stopGuide();
     if(s.desired)s.seen=time;
     if(s.root){
      s.root.visible=s.desired;

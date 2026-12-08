@@ -3,6 +3,20 @@
 export const NIGHT_MAP_TITLE='试拍只剩二十分钟';
 export const NEIGHBOR_KEY='wander-shotengai-shoot-v1';
 export const OLD_NEIGHBOR_KEY='wander-resident-stories-v1';
+export const SCOUT_NOTE_KEY='wander-tailor-scout-v1';
+const scoutNotes=Object.freeze({
+ seam:Object.freeze({ask:'先拍袖口的缝线',line:'行，袖口翻过来拍。先让观众知道改了什么，别只认得穿衣服的人。',note:'小花 · 先贴近拍袖口，让观众看见针脚。'}),
+ walk:Object.freeze({ask:'先拍衣摆走过街角',line:'可以。只跟衣摆，别带上路人的脸。看清走动时下摆怎么落，我才知道要不要再改半寸。',note:'小花 · 跟拍走动的衣摆，不拍路人的脸。'}),
+});
+export const scoutShotChoices=Object.freeze(Object.entries(scoutNotes).map(([id,v])=>Object.freeze({id,...v})));
+export function readScoutNote(raw){
+ return typeof raw==='string'&&Object.hasOwn(scoutNotes,raw)?scoutNotes[raw]:null;
+}
+export function saveScoutNote(storage,person,id){
+ if(person?.id!=='xiaohua'||person.atLookout!==true||person.moving||
+    !readScoutNote(id)||readScoutNote(storage.getItem(SCOUT_NOTE_KEY)))return null;
+ storage.setItem(SCOUT_NOTE_KEY,id);return scoutNotes[id];
+}
 
 export const neighbors={
  xiaohua:{

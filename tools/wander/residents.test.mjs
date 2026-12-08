@@ -242,3 +242,27 @@ test('resident route uses real same-floor visible reach, checks network reachabi
  assert.equal(residentLanding({...p,walking:true},nodes,preview,()=>true),null);
  assert.equal(residentLanding({...p,roaming:false},nodes,preview,()=>true),null);
 });
+
+test('Xiaohua leads along actual segments, waits for the player behind and can be stopped without moving her',()=>{
+ const pt=x=>({x,y:.12,z:0}),me=(x,z=1.45)=>({x,y:.12,z});
+ const route=[0,2,5,7].map(pt),site={id:'xiaohua',p:route[0],yaw:0};
+ const pass=residentPatrol(site,route,{clearLine:()=>true});
+ assert.equal(pass.read().atLookout,false);
+ assert.equal(pass.startGuide(),true);assert.equal(pass.startGuide(),false);
+ for(let i=0;i<90;i++)pass.step(me(0),null,.1);
+ assert(pass.read().position.x>3&&pass.read().position.x<4.2);
+ assert.equal(pass.read().atLookout,false);
+ const stopped=pass.read().position;
+ pass.step(me(5),{...stopped,x:stopped.x+.9},.1);
+ assert.deepEqual(pass.read().position,stopped);
+ pass.stopGuide();
+ assert.equal(pass.read().guiding,false);
+ assert.deepEqual(pass.read().position,stopped);
+ assert.equal(pass.startGuide(),true);
+ for(let i=0;i<115;i++)pass.step(me(5.9),null,.1);
+ assert.deepEqual(pass.read().position,pt(7));assert.equal(pass.read().atLookout,true);
+ assert.equal(pass.read().guiding,false);assert.equal(pass.startGuide(),false);
+ for(let i=0;i<300;i++)pass.step(me(12),null,.1);
+ assert.equal(pass.read().atLookout,false);
+ assert.equal(residentPatrol({...site,id:'yeyan'},route,{clearLine:()=>true}).startGuide(),false);
+});

@@ -167,3 +167,17 @@ test('resident UI leads to the next physical encounter and safely resumes after 
  v=mount();assert.match(v.byId('residentWrapUpMemo').textContent,/不加拍/);
  assert.equal(readNeighbors(blob.get(NEIGHBOR_KEY)).ending,'lit');
 });
+
+test('the scout shot note is optional, witnessed at the lookout and durably saved only once',async()=>{
+ const {SCOUT_NOTE_KEY,readScoutNote,saveScoutNote}=await import('./resident-stories.mjs');
+ const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ const here={id:'xiaohua',atLookout:true,moving:false};
+ for(const p of [null,{...here,id:'yeyan'},{...here,atLookout:false},{...here,moving:true}])
+  assert.equal(saveScoutNote(storage,p,'seam'),null);
+ assert.equal(saveScoutNote(storage,here,'__proto__'),null);
+ assert.throws(()=>saveScoutNote({...storage,setItem(){throw Error('quota');}},here,'seam'),/quota/);
+ assert.equal(readScoutNote(storage.getItem(SCOUT_NOTE_KEY)),null);
+ assert.match(saveScoutNote(storage,here,'walk').note,/衣摆/);
+ assert.equal(storage.getItem(SCOUT_NOTE_KEY),'walk');assert.equal(saveScoutNote(storage,here,'seam'),null);
+ assert.match(readScoutNote(storage.getItem(SCOUT_NOTE_KEY)).note,/不拍路人的脸/);
+});

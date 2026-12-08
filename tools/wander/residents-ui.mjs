@@ -1,10 +1,11 @@
 import {rehearsalDebrief,receiveRehearsalDebrief} from './street-rehearsal.mjs';
 import {mountSceneDialogue} from './scene-dialogue.mjs';
+import {SCOUT_NOTE_KEY,scoutShotChoices,readScoutNote,saveScoutNote} from './resident-stories.mjs';
 import {WALKING_RESIDENTS} from './resident-follow.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes,WRAP_UP_KEY,WRAP_UP_TITLE,readWrapUp,wrapUpChoices,advanceWrapUp,wrapUpNext,wrapUpMemo} from './resident-stories.mjs';
 
-export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,storage=localStorage}){
+export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,scoutWalk,stopScoutWalk,storage=localStorage}){
  if(!plan?.length)return null;
  function add(tag,parent,text){
   const e=doc.createElement(tag);e.textContent=text??'';parent.append(e);return e;
@@ -19,7 +20,20 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  const greet=button('向街坊打招呼',doc.querySelector('.chapterControls'));greet.id='greetResident';greet.hidden=true;
  greet.setAttribute('aria-haspopup','dialog');
  const cast=new Map(plan.map(p=>[p.id,p]));
- let frame,active=null,record=readNeighbors(null),wrap=readWrapUp(null);
+ let frame,active=null,record=readNeighbors(null),wrap=readWrapUp(null),scouting=false,scoutMarker=null;
+ const stopScout=button('先不跟了',doc.querySelector('.chapterControls'));
+ stopScout.id='stopTailorScout';stopScout.hidden=true;
+ const approach=button('走到取景点旁',stopScout.parentElement);
+ approach.id='approachTailorScout';approach.hidden=true;
+ approach.onclick=()=>{
+  const place=cast.get('xiaohua')?.scoutStop;
+  if(!scouting||!place||approach.hidden||!street()||doc.querySelector('dialog[open]'))return;
+  if(!scoutWalk?.(place))notice('这会儿旁边不通，可以沿人行道自己跟上。');
+ };
+ function finishScout(){
+  scouting=false;scoutMarker=null;stopScout.hidden=approach.hidden=true;runtime.stopXiaohuaGuide?.();
+ }
+ stopScout.onclick=()=>{stopScoutWalk?.();finishScout();};
  try{record=readNeighbors(storage.getItem(NEIGHBOR_KEY));wrap=readWrapUp(storage.getItem(WRAP_UP_KEY));}catch{}
 
  const {dialog,name,actions,panel,line,show}=mountSceneDialogue(doc,{
@@ -33,6 +47,13 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   if(!former||!online?.isTalkingTo(former.id))runtime.focusResident?.(null);
  });
 
+ const scoutMemo=add('p',doc.querySelector('#bookStory'));scoutMemo.id='tailorScoutMemo';
+ function refreshScoutMemo(){
+  let result=null;try{result=readScoutNote(storage.getItem(SCOUT_NOTE_KEY));}catch{}
+  scoutMemo.hidden=!result;scoutMemo.textContent=result?'老街取景便笺 · '+result.note:'';
+  return result;
+ }
+ refreshScoutMemo();
  const memo=add('section',doc.querySelector('#bookStory'));memo.id='nightMapMemo';
  doc.querySelector('#bookStory').prepend(memo);
  add('h3',memo,NIGHT_MAP_TITLE);
@@ -125,6 +146,29 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    const chat=button('和'+person.name+'自由聊天',actions);
    chat.dataset.residentChat=person.id;
    chat.onclick=()=>{if(dialog.open&&active?.id===person.id)message();};
+  }
+  if(person.id==='xiaohua'){
+   const here=nearby(person.id),note=refreshScoutMemo();
+   if(here?.atLookout===true&&!note){
+    for(const shot of scoutShotChoices){
+     const b=button(shot.ask,actions);b.dataset.scoutShot=shot.id;
+     b.onclick=()=>{
+      if(!dialog.open||active?.id!==person.id)return;
+      try{
+       const saved=saveScoutNote(storage,nearby(person.id),shot.id);
+       if(saved){finishScout();render(person,saved.line);line.focus({preventScroll:true});}
+      }catch{error.hidden=false;error.textContent='没存住取景便笺，可以再试一次。';}
+     };
+    }
+   }else if(!note&&here?.canGuide&&!here.walking&&runtime.startXiaohuaGuide){
+    const go=button('跟小花去街角看取景',actions);go.dataset.scoutGuide='';
+    go.onclick=()=>{
+     if(!dialog.open||active?.id!==person.id||nearby(person.id)?.id!==person.id)return;
+     if(runtime.startXiaohuaGuide()){
+      scouting=true;dialog.close();notice('小花沿老街往前走。从旁边跟上，别挡在她前面。她停下后再聊。');
+     }
+    };
+   }
   }
   for(const choice of talk.choices){
    const b=button(choice.ask,actions);
@@ -241,7 +285,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  }
  function mayFollow(person){
   const here=nearby();
-  return here?.id===person.id&&!here.walking&&!runtime.followingResident()&&Object.hasOwn(WALKING_RESIDENTS,person.id);
+  return here?.id===person.id&&!here.walking&&!here.guiding&&!runtime.followingResident()&&Object.hasOwn(WALKING_RESIDENTS,person.id);
  }
  function message(nearbyAllowed=false){
   const here=nearby(),person=dialog.open?active:nearbyAllowed?here:null;
@@ -283,7 +327,9 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   if(!person||dialog.open||doc.querySelector('dialog[open]')||nearby(person.id)?.id!==person.id)return;
   pauseMovement();closeRoutes();active=person;error.hidden=true;
   // Render the first greeting before marking the introduction as heard.
-  const intro=person.visitor?person.line:residentConversation(record,person.id,storyAvailable()).intro;
+  const here=nearby(person.id);
+  const intro=here?.atLookout&&!refreshScoutMemo()?'就这里。别拍脸，我想先知道衣服在镜头里是什么样。你想拍袖口，还是跟着走动的衣摆？':
+   person.visitor?person.line:residentConversation(record,person.id,storyAvailable()).intro;
   if(!person.visitor)try{save(person,'hello');}catch{}
   render(person,intro);runtime.greetResident?.(person.id);actions.scrollTop=0;show();
   runtime.focusResident?.(person.id);line.focus({preventScroll:true});
@@ -291,8 +337,17 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  }
  greet.onclick=()=>{const person=nearby();if(person)open(person);};
 
- return {dialog,navigate,message,greet:id=>open(cast.get(id))===true,done:()=>!!record.ending,refresh(nextFrame){
+ return {dialog,navigate,message,scoutMarker:()=>scoutMarker,greet:id=>open(cast.get(id))===true,done:()=>!!record.ending,refresh(nextFrame){
   frame=nextFrame;
+  if(scouting){
+   const live=street()&&frame.status.residents?.includes('xiaohua')&&runtime.residentLocations().find(r=>r.id==='xiaohua');
+   if(!live||!(live.guiding||live.atLookout))finishScout();
+   else {
+    scoutMarker=live.p;stopScout.hidden=false;
+    const p=frame.view.player,spot=live.scoutStop;
+    approach.hidden=!spot||!scoutWalk||p.target===spot.id||Math.hypot(p.x-spot.x,p.z-spot.z)<.55;
+   }
+  }
   route.hidden=story.hidden=!storyAvailable();
   if(route.hidden||doc.querySelector('#routes').hidden)list.hidden=true;
   const person=street()&&runtime.nearbyResident(frame.view.player,runtime.focusedResident?.()??null);
