@@ -213,6 +213,18 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
       const fit=button(buy.parentElement,'试穿',()=>fitItem(id));fit.dataset.mallFitting=id;
       fit.setAttribute('aria-label','试穿'+goods.name);
      }
+     if(id==='brooch'&&owned){
+      const pin=outfits.brooch?.();
+      if(pin?.can){
+       const action=button(buy.parentElement,pin.down?'已摆在书桌上':pin.worn?'取下胸针':'戴上胸针',()=>{
+        if(!dialog.open||doc.hidden||mode!=='mall'||!runtime.status().mallReady||
+           mallCounter(runtime.snapshot().player)!=='jewelry')return;
+        const changed=outfits.setBrooch(!pin.worn);render();
+        error.textContent=changed?(pin.worn?'已把胸针收进衣柜。':'胸针已别在衣服上。'):'这次没有换上，原状态保持不变。';
+       });
+       action.id='mallMoonBrooch';action.disabled=!!pin.down;
+      }else add('small',buy.parentElement,'当前人物模型不能佩戴，只能收藏或摆在书桌。');
+     }
      if(owned&&goods.uniform)button(buy.parentElement,'换穿',()=>{
       error.textContent=outfits.wear(id)?'已换穿'+goods.name+'。':'当前主角的模型无法使用这款配色。';
      });
@@ -275,6 +287,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
     const main=row(MALL_GOODS[id].name,placed?'正在书桌'+names[placed]:record.displayLounge===id?'正在临水客厅的茶几上':'在你的收藏里',
      placed?'收起来':'摆到左边',()=>put(first,placed?null:id));
     main.dataset.shelfItem=id;
+    if(id==='brooch'&&record.wornBrooch){main.disabled=true;main.textContent='正戴在身上';continue;}
     const other=first==='left'?'right':'left';
     button(main.parentElement,(placed?'移到':'摆到')+names[other],()=>put(other,id));
     if(placed)button(main.parentElement,'近看'+MALL_GOODS[id].name,()=>{

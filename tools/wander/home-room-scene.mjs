@@ -1,5 +1,6 @@
 import {LOUNGE_DISPLAY} from './lounge-display.mjs';
 import {HOME,inHome} from './home-room.mjs';
+import {MOON_BROOCH} from './moon-brooch.mjs';
 import {MALL_GOODS} from './mall.mjs';
 import {BOTTLE_ID,buildDeskBottle} from './home-bottle.mjs';
 import {buildWindowPlant} from './home-plant.mjs';
@@ -193,9 +194,9 @@ export function buildHomeRoom(T,bedroom=false){
    }
    part(copper,x,y+.15,z,.045,.053,.064,opts);
   }else if(id==='brooch'){
-   const ring=new T.TorusGeometry(.078,.016,10,24,Math.PI*1.48),mesh=new T.Mesh(ring,copper);
-   resources.push(ring);mesh.position.set(x,y+.14,z);mesh.rotation.z=.75;stand.add(mesh);
-   part(glow,x+.027,y+.152,z,.041,.041,.041,{...opts,g:pillow});
+   const q=MOON_BROOCH,ring=new T.TorusGeometry(q.major,q.tube,10,24,q.arc),mesh=new T.Mesh(ring,copper);
+   resources.push(ring);mesh.position.set(x,y+.14,z);mesh.rotation.z=q.turn;stand.add(mesh);
+   part(glow,x+q.stoneX,y+.14+q.stoneY,z,q.stone,q.stone,q.stone,{...opts,g:pillow});
   }else if(id==='lantern'){
    part(copper,x,y+.051,z,.20,.062,.20,{...opts,g:cylinder});
    nightShade=mat(0xf3dab0,{emissive:0xffaa52,emissiveIntensity:.68});

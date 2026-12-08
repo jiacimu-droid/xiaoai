@@ -70,6 +70,9 @@ export function readEconomy(storage){
     (Object.hasOwn(d,'recipePage')&&(!d.owned.includes('cookbook')||!recipePage(d.recipePage)))||
     (Object.hasOwn(d,'displayRight')&&(!d.owned.includes(d.displayRight)||d.displayRight===d.display)))
   throw new Error('街坊账本暂时无法读取。');
+ // Old builds can set the now-wearable object on the desk. In that case
+ // honor that physical inventory location without rejecting their entire save.
+ if(d.wornBrooch!==true||!d.owned.includes('brooch')||onDesk(d,'brooch'))delete d.wornBrooch;
  // A pre-lounge APK can move the item back to the desk without knowing
  // the new field. Respect that desk position without discarding its ledger.
  if(Object.hasOwn(d,'displayLounge')&&(!loungeItem(d.displayLounge)||!d.owned.includes(d.displayLounge)||
@@ -92,6 +95,11 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
   case 'deliver':
    if(!job||state.job!==id||job.to!==person||!count(state.coins+job.pay)||!count(state.deliveries+1))return null;
    state.job=null;state.coins+=job.pay;state.deliveries++;
+   break;
+  case 'wearBrooch':
+   if(typeof id!=='boolean'||!state.owned.includes('brooch')||onDesk(state,'brooch')||
+      id===(state.wornBrooch===true))return null;
+   if(id)state.wornBrooch=true;else delete state.wornBrooch;
    break;
   case 'buy':
    if(!mallReady||!good||id==='windowPlant'&&!plantReady||id==='streetBottle'&&!bottleReady||mallCounter(player)!==good.department||state.owned.includes(id)||state.coins<good.price)return null;
@@ -167,7 +175,8 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
     state.displayLounge=id;
    }
    break;
-  case 'display': {
+  case 'display':
+   if(id==='brooch'&&state.wornBrooch)return null; {
    if(!desk()||id==='windowPlant'&&!plantReady||id==='streetBottle'&&!bottleReady||(id!==null&&!state.owned.includes(id))||(slot!=='left'&&slot!=='right'))return null;
    if(slot==='left'){
     if(state.display===id)return null;

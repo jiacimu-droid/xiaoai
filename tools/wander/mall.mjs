@@ -28,7 +28,7 @@ export const MALL_GOODS={
  lilac:{name:'雾紫校服配色',department:'fashion',price:22,description:'低饱和的雾紫。可从主角衣柜换穿。',uniform:0xcaa5e4},
  cream:{name:'奶油校服配色',department:'fashion',price:22,description:'暖米色。可从主角衣柜换穿。',uniform:0xf9e0b5},
  ribbon:{name:'雾粉发带',department:'fashion',price:14,description:'薄绸打成的双尾结。'},
- brooch:{name:'月牙胸针',department:'jewelry',price:20,description:'香槟金镶一颗玻璃珠。'},
+ brooch:{name:'月牙胸针',department:'jewelry',price:20,description:'香槟金镶一颗玻璃珠。默认主角可以别在衣服上，也可以收进家里陈列。'},
  lantern:{name:'琥珀小夜灯',department:'home',price:28,description:'摆在家里会亮起一小片暖光。'},
  teaTray:{name:'青瓷双杯茶盘',department:'home',price:16,description:'一托两杯。摆在书桌上，可以斟上茶，也可以倒空。'},
  cookbook:{name:'河畔食谱册',department:'home',price:12,description:'四张简短食谱。摆到书桌上翻看，会记住上次那一页。'},

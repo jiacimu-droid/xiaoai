@@ -244,3 +244,22 @@ test('original bottle charges once, its notes and orientation survive moving or 
  assert.deepEqual(readEconomy(store).bottleNotes,['在河边留了一句','等你有空再看']);
  assert.equal(act('display','streetBottle',{...desk,slot:'right'}).bottleBack,true);
 });
+
+test('bought moon brooch is an exclusive physical possession and equipping never costs extra',()=>{
+ const store=saveStore(),desk={player:{...HOME.points.lamp,target:null,moving:false},homeReady:true};
+ const shoulder={player:{...MALL.jewelry,target:null,moving:false},mallReady:true};
+ const act=(action,id,place={})=>economyAction(store,{action,id,...place});
+ store.setItem(ECONOMY_KEY,JSON.stringify({version:1,coins:40,job:null,deliveries:0,owned:[],display:null}));
+ assert.equal(act('wearBrooch',true),null);
+ assert.equal(act('buy','brooch',shoulder).coins,20);
+ assert.equal(act('buy','brooch',shoulder),null);
+ assert.equal(act('wearBrooch',true).wornBrooch,true);
+ assert.equal(act('display','brooch',desk),null);
+ assert.equal(readEconomy(store).coins,20);
+ assert.equal(act('wearBrooch',false).wornBrooch,undefined);
+ assert.equal(act('display','brooch',desk).display,'brooch');
+ assert.equal(act('wearBrooch',true),null);
+ const legacy=readEconomy(store);store.setItem(ECONOMY_KEY,JSON.stringify({...legacy,wornBrooch:true}));
+ assert.equal(readEconomy(store).wornBrooch,undefined);
+ assert.equal(readEconomy(store).display,'brooch');
+});

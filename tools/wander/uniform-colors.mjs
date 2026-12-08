@@ -2,7 +2,7 @@ import {PLAYER_HAIR_KEY} from './player-hair.mjs';
 import {PLAYER_OUTFIT_KEY,PLAYER_ACCESSORY_KEY,PLAYER_ACCESSORIES} from './player-outfit.mjs';
 import {MALL_GOODS} from './mall.mjs';
 import {createFittingSession} from './fitting-session.mjs';
-import {readEconomy} from './neighborhood-economy.mjs';
+import {economyAction,readEconomy} from './neighborhood-economy.mjs';
 import {LOOK_NAMES,wardrobeLooks} from './wardrobe-looks.mjs';
 
 const swatches=[
@@ -67,6 +67,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
   b.setAttribute('aria-pressed',String(id===chosenHair));
  }else add('p',hair,'当前人物没有可换发型。');
  const accessory=add('section',dialog);add('h3',accessory,'随身饰品');
+ const closetPin=add('button',accessory,'戴上月牙胸针');closetPin.id='wardrobeMoonBrooch';closetPin.type='button';closetPin.hidden=true;
  const accessoryChoices=add('div',accessory);accessoryChoices.id='wanderAccessoryChoices';accessoryChoices.setAttribute('role','group');accessoryChoices.setAttribute('aria-label','随身饰品');
  const equipped=runtime.playerAccessories?.()??{};
  const supportedIds=Object.keys(PLAYER_ACCESSORIES).filter(id=>typeof equipped[id]==='boolean');
@@ -164,9 +165,35 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  }
  let style='uniform';
  try{if(supportedCut&&storage.getItem(PLAYER_OUTFIT_KEY)==='casual'&&runtime.setPlayerOutfit('casual'))style='casual';}catch{}
+ function syncBrooch(){
+  let r;try{r=readEconomy(storage);}catch{}
+  const owned=r?.owned.includes('brooch')===true;
+  const can=runtime.playerBrooch?.()===true,down=owned&&(r.display==='brooch'||r.displayRight==='brooch');
+  if(can)runtime.setPlayerBrooch?.(owned&&r.wornBrooch===true);
+  closetPin.hidden=!owned||!can;closetPin.disabled=!!down;
+  closetPin.setAttribute('aria-pressed',String(r?.wornBrooch===true));
+  closetPin.textContent=down?'月牙胸针在书桌上':r?.wornBrooch?'取下月牙胸针':'戴上月牙胸针';
+  accessory.hidden=!supportedIds.length&&closetPin.hidden;
+  return {owned,can,down,worn:r?.wornBrooch===true};
+ }
+ function setBrooch(on){
+  if(doc.hidden||fitting||typeof on!=='boolean')return false;
+  const snapshot=syncBrooch();
+  if(!snapshot.owned||!snapshot.can||snapshot.down||snapshot.worn===on)return false;
+  if(!runtime.setPlayerBrooch(on))return false;
+  try{
+   if(!economyAction(storage,{action:'wearBrooch',id:on})){syncBrooch();return false;}
+  }catch{syncBrooch();return false;}
+  syncBrooch();return true;
+ }
+ closetPin.onclick=()=>{
+  if(!dialog.open||closetPin.hidden||closetPin.disabled)return;
+  const next=closetPin.getAttribute('aria-pressed')!=='true';
+  feedbackText(setBrooch(next)?next?'月牙胸针已别在衣服上。':'月牙胸针已收进衣柜。':'胸针没有换上，保留原来的状态。');
+ };
  function updateStyle(){
   for(const button of cuts.children)button.setAttribute('aria-pressed',String(button.dataset.outfit===style));
-  label.hidden=choices.hidden=!supported||style!=='uniform';
+  label.hidden=choices.hidden=!supported||style!=='uniform';syncBrooch();
  }
  let stored;
  try{stored=storage.getItem(key);}catch{}
@@ -327,7 +354,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  return {
   fit,canFit:()=>supported,
   guardFitting(valid){if(fitting&&dialog.open&&!valid()){closeFitting(false);dialog.close();}},
-  wear,refresh:()=>options(current),
+  wear,setBrooch,brooch:syncBrooch,refresh(){syncBrooch();return options(current);},
   label:()=>style==='casual'?styles.casual:supported?allSwatches.find(s=>s.id===current)?.label??'':'',
   open(prepare){
    if(dialog.open||doc.querySelector('dialog[open]'))return false;
