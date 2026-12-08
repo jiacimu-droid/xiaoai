@@ -6,7 +6,7 @@ import {WALKING_RESIDENTS} from './resident-follow.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes,WRAP_UP_KEY,WRAP_UP_TITLE,readWrapUp,wrapUpChoices,advanceWrapUp,wrapUpNext,wrapUpMemo} from './resident-stories.mjs';
 
-export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,recordWalk,rainStory,rainWalk,scoutWalk,stopScoutWalk,storage=localStorage}){
+export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,recordWalk,closingSong,rainStory,rainWalk,scoutWalk,stopScoutWalk,storage=localStorage}){
  if(!plan?.length)return null;
  function add(tag,parent,text){
   const e=doc.createElement(tag);e.textContent=text??'';parent.append(e);return e;
@@ -138,10 +138,12 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   const next=hasStory&&cast.get(nightMapNext(record));
   const opening=heardResidentOpening(record,person.id);
   progress.hidden=false;
-  progress.textContent=wrapNext?WRAP_UP_TITLE+' · '+(wrap.stage?'下一位 '+wrapNext.name:'找小花选一件收尾的事'):
+  const closingProgress=person.id==='ximen'&&storyAvailable()&&closingSong?
+   (closingSong.memo()?'打烊唱片已记进纪念册。':closingSong.guidance().replace('回去找西门','可以选一首了')):'';
+  progress.textContent=closingProgress||(wrapNext?WRAP_UP_TITLE+' · '+(wrap.stage?'下一位 '+wrapNext.name:'找小花选一件收尾的事'):
    showWrap&&wrapUpMemo(wrap)?WRAP_UP_TITLE+' · 便笺已记下':
    record.ending?'试拍方案已收进纪念册。':
-   next?nightMapNotes(record).length+' / 3 项确认 · 下一位 '+next.name:'初见话题 '+opening.length+' / 5';
+   next?nightMapNotes(record).length+' / 3 项确认 · 下一位 '+next.name:'初见话题 '+opening.length+' / 5');
   const scroll=actions.scrollTop;actions.replaceChildren();
   if(online){
    const chat=button('和'+person.name+'自由聊天',actions);
@@ -166,6 +168,28 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
      if(!there())return;
      dialog.close();
      if(!benchStoryWalk?.())notice('现在走不到河畔长椅，可以从地图换个近一点的起点。');
+    };
+   }
+  }
+  if(person.id==='ximen'&&closingSong&&storyAvailable()){
+   const there=()=>dialog.open&&storyAvailable()&&active?.id===person.id&&nearby()?.id===person.id;
+   for(const choice of closingSong.choices(person.id)){
+    const b=button(choice.ask,actions);b.dataset.residentAction=choice.id;b.dataset.story='';
+    b.onclick=()=>{
+     if(!there())return;
+     try{
+      const response=closingSong.talk(person.id,choice.id);
+      if(response){error.hidden=true;render(person,response);line.focus({preventScroll:true});}
+     }catch{error.hidden=false;error.textContent='这段没存住，原来的试听进度还在。';}
+    };
+   }
+   const s=closingSong.state();
+   if(s.stage==='asked'&&s.heard!==3){
+    const b=button('和同伴去唱片铺试听',actions);b.dataset.residentAction='closing-song-walk';
+    b.onclick=()=>{
+     if(!there())return;
+     dialog.close();
+     if(!recordWalk?.())notice('唱片铺那边暂时走不过去，可以沿河换个近一点的起点。');
     };
    }
   }

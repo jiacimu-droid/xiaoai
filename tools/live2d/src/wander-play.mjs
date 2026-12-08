@@ -3,6 +3,7 @@ import {homeSofaLayout,mountHomeSofa} from '../../wander/home-sofa.mjs';
 import {mountClearHud} from '../../wander/clear-hud.mjs';
 import {mountWinterMemoir} from '../../wander/winter-memoir.mjs';
 import {mountWanderMenu,readWanderPrefs,WANDER_PREFS} from '../../wander/wander-menu.mjs';
+import {createClosingSong} from '../../wander/closing-song.mjs';
 import {BENCH_STORY_NAME,createBenchStory} from '../../wander/bench-story.mjs';
 import {RIVER_PHOTO_KEY,SOFA_PHOTO_KEY,riverPortraitFrame,sofaPortraitFrame} from '../../wander/river-portrait.mjs';
 import {mountRiverStars} from '../../wander/river-stars-ui.mjs';
@@ -1662,9 +1663,11 @@ if(config)try{
    },
    offerVoice:(role,receipt)=>voice.offer(role,receipt),
   }:null;
+ const closingSong=runtime.status().recordShopReady&&config.residentPlan?.some(p=>p.id==='ximen')?createClosingSong(localStorage):null;
  recordUI=mountRecordShop(document,{
   runtime,notice:roleNotice,clearNotice(){speech.hidden=true;speech.textContent='';},
-  rolePort:activityRolePort,
+  rolePort:activityRolePort,closingSong,
+  returnForClosingSong:()=>residentUI?.navigate(config.residentPlan.find(r=>r.id==='ximen')),
   pauseOthers(){invalidateCompanion();streetUI?.pause();houseUI?.pause();theatreUI?.pause();shopUI?.pause();
    tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();stopDrive();showRoutes(false);},
   walk(role,id){
@@ -1758,7 +1761,7 @@ if(config)try{
   plan:config.residentPlan,runtime,neighborhood,notice:roleNotice,closeRoutes:()=>showRoutes(false),
   pauseMovement(){stopDrive();stopMetroGlance();cancelHands(true);},
   benchStory,benchStoryWalk:()=>guideTo({id:'river_bench_you',name:'河畔长椅'}),
-  recordWalk:()=>guideTo({id:RECORD.points.foyer.id,name:'河畔唱片铺'}),
+  closingSong,recordWalk:()=>guideTo({id:RECORD.points.foyer.id,name:'河畔唱片铺'}),
   rainStory,rainWalk:()=>teaRainWalk(tea.street),
   scoutWalk:point=>guideTo({id:point.id,name:'老街取景点旁'}),
   stopScoutWalk:()=>{if(guidedRoute?.point.id==='town_tailor_lookout')stopGuidance();},

@@ -3,7 +3,7 @@ import {RECORD,RECORD_KEY,RECORD_TRACKS,atRecordDeck,atRecordGuest,inRecordShop,
 import {readRecordRhythm,RECORD_BEATS,RECORD_RHYTHM_KEY,saveRecordRhythm} from './record-rhythm.mjs';
 import {RECORD_INVITATION,canInviteRecord,currentRecordInvitation,recordInvitationProgress} from './record-invite.mjs';
 
-export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice=()=>{},rolePort,storage=localStorage,now=()=>performance.now()}){
+export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice=()=>{},rolePort,closingSong,returnForClosingSong,storage=localStorage,now=()=>performance.now()}){
  if(!runtime.status().recordShopReady)return null;
  const make=(s,id,title)=>{
   const b=doc.createElement('button');b.type='button';b.id=id;b.textContent=title;b.hidden=true;
@@ -14,13 +14,17 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   cancel=make(deck,'recordInviteStop','取消这次邀请'),
   glow=make(deck,'recordGlow','试听《河面微光》'),train=make(deck,'recordTrain','试听《末班之前》'),
   toggle=make(deck,'recordRhythmMode','切到听歌打拍子'),tap=make('#chromeContent','recordBeatTap','敲拍'),
-  stop=make(deck,'recordStop','抬起唱针'),borrow=make(deck,'recordLoan','借回小屋听'),leave=make(deck,'recordLeave','走回河畔步道');
+  stop=make(deck,'recordStop','抬起唱针'),borrow=make(deck,'recordLoan','借回小屋听'),leave=make(deck,'recordLeave','走回河畔步道'),closingReturn=make(deck,'closingSongReturn','回去告诉西门');
  // Keep the input off the wrapping action row. Hiding the playback choices
  // must not slide a stop button underneath a finger aimed at the beat pad.
  if(tap.style)Object.assign(tap.style,{position:'absolute',right:'calc(var(--right) + 70px)',
   bottom:'calc(var(--bottom) + clamp(78px, 28dvh, 126px))',zIndex:'3',
   minWidth:'112px',minHeight:'46px',touchAction:'manipulation',userSelect:'none'});
  const entry=doc.createElement('p');doc.querySelector('#bookStory').prepend(entry);
+ const songNote=closingSong?doc.createElement('p'):null;
+ if(songNote){songNote.id='closingSongMemo';doc.querySelector('#bookStory').prepend(songNote);}
+ const syncSong=()=>{if(songNote){const memo=closingSong.memo();songNote.hidden=!memo;songNote.textContent=memo?'打烊前的最后一首歌 · '+memo:'';}};
+ closingSong?.watch(syncSong);syncSong();
  let rhythmMode=false,round=null,beatFrame=null,best=readRecordRhythm(null);
  let loan=readHomeVinyl(null);
  let view=null,record=readRecord(null),focus=false,goal=null,marker=null,exitPlan=null,invite=null,routeCache=null;
@@ -51,6 +55,11 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
    loan=next;borrow.hidden=true;
    notice('借到《'+RECORD_TRACKS[next.track].name+'》和袖珍唱机。回河畔小屋，走到书桌旁就能摆出来。');
   }catch{notice('这次没有存住，唱片还是留在原处。');}
+ };
+ closingReturn.onclick=()=>{
+  if(!allowed(closingReturn)||closingSong?.state().heard!==3||closingSong.state().stage!=='asked'||
+     !inRecordShop(runtime.snapshot().player)||doc.querySelector('dialog[open]')||runtime.status().recordSound?.busy)return;
+  returnForClosingSong?.();
  };
  const go=(role,p)=>{if(walk(role,p.id))return true;notice('前面有点挤，留出门口再走。');return false;};
  route.onclick=()=>{if(allowed(route)){pauseOthers();focus=true;go('player',q.foyer);}};
@@ -168,7 +177,7 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   const {player,companion}=f.view,inside=inRecordShop(player),active=f.visible&&f.chapter===4&&f.status.recordShopReady;
   doc.body.dataset.recordShop=inside?'inside':'outside';doc.body.dataset.recordHeard=String(record.heard);
   route.hidden=!active;
-  approach.hidden=guest.hidden=cancel.hidden=glow.hidden=train.hidden=stop.hidden=leave.hidden=toggle.hidden=borrow.hidden=true;
+  approach.hidden=guest.hidden=cancel.hidden=glow.hidden=train.hidden=stop.hidden=leave.hidden=toggle.hidden=borrow.hidden=closingReturn.hidden=true;
   if(f.blocked||doc.hidden||f.status.recovering){exitPlan=null;clearInvite();stopPlayback();return;}
   if(!active||!inside){
    clearInvite();
@@ -214,9 +223,16 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
      notice(result?'跟上了 '+s.receipt.hits+'/'+RECORD_BEATS+' 拍。'+(result.improved?'新纪录已记下。':''):'一起听完了，这轮成绩没有保存。');
     }else if(next)notice('一起听完了《'+RECORD_TRACKS[next.last].name+'》，已经记进纪念册。');
     else notice('本次试听没有记进纪念册。');
+    // The original audition is committed independently. A story storage failure
+    // cannot roll back the original receipt or display a false story advance.
+    if(next&&round?.track===s.receipt.track&&closingSong){
+     try{const progress=closingSong.hear(s.receipt,f.view,foreground());if(progress)notice(progress);}
+     catch{notice('唱片已经记下，但打烊故事没有保存。再听一次可以补上。');}
+    }
    }catch{notice('这轮记录没能完整保存，之前的记录还保留着。');}
    stopPlayback();
   }else if(round&&!s?.busy){round=null;cancelBeatFrame();}
+  closingReturn.hidden=!(closingSong?.state().stage==='asked'&&closingSong.state().heard===3&&!s?.busy&&!player.moving&&!player.target);
   if(near&&!s?.busy&&record.last&&loan.track!==record.last&&runtime.homeVinylStatus?.().ready){
    borrow.hidden=false;
    const label=(loan.track?'换借《':'借回《')+RECORD_TRACKS[record.last].name+'》和袖珍唱机';
@@ -242,7 +258,7 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
     '给同伴留了另一块试听位。两人到齐再开唱机。';
   }else{
    glow.hidden=train.hidden=toggle.hidden=!!exitPlan;
-   goal=rhythmMode?'选一张唱片。唱片每次亮起时敲一下，一共八拍。':'唱机旁的纸条画了八个拍点。可以普通试听，也可以跟着亮光试试。';
+   goal=rhythmMode?'选一张唱片。唱片每次亮起时敲一下，一共八拍。':(closingSong?.guidance()||'唱机旁的纸条画了八个拍点。可以普通试听，也可以跟着亮光试试。');
   }
  }};
 }
