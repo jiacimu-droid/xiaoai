@@ -66,6 +66,13 @@ export function boardActivities(state){
   hint:'不必先做故事，沿河进屋，可以去卧室休息。',go:'homeVisit',button:'看回家的路线'});
  for(const item of activityChoices(state)){
   const key=outings.find(row=>row[0]===item.route)[4];
+  if(key==='cornerShop'&&state.pendingShopCheckout){
+   const meal=state.pendingShopCheckout;
+   items.unshift({...item,group:'打工',title:meal.name+'还没结账',
+    hint:'已经在货架选好了。回柜台，和同伴站好后，再决定要不要用一张店内体验券。',
+    reward:null,status:'已选 · 未结账',button:'回便利店柜台',ongoing:true,walkNode:meal.node,checkoutId:meal.id});
+   continue;
+  }
   if(key==='cornerShop'&&state.carrySnack){
    const meal=state.carrySnack;
    items.unshift({...item,group:'打工',title:'带'+meal.name+'回家',hint:'饭团已经在背包里。回到河畔小屋的书桌旁，再亲手把它放下。',
@@ -139,7 +146,7 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
   if(!chosen?.go)return;
   const all=boardActivities(read());
   const fresh=(active===nearby?rankNearbyOutings(all,distanceFor):visibleActivities(all,active)).find(item=>item.route===chosen.route);
-  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId||fresh.carryId!==chosen.carryId){render();return;}
+  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId||fresh.carryId!==chosen.carryId||fresh.checkoutId!==chosen.checkoutId){render();return;}
   const id=fresh.go;
   dialog.close();
   if(id==='main')pickMain();else goTo(id,fresh.jobId);

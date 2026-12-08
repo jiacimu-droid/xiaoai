@@ -25,7 +25,7 @@ import {swatchLayout} from '../../wander/tea-swatch.mjs';
 import {mountTeaSwatch} from '../../wander/tea-swatch-ui.mjs';
 import {homeMealLayout} from '../../wander/home-meal.mjs';
 import {mountHomeMeal} from '../../wander/home-meal-ui.mjs';
-import {shopLayout} from '../../wander/corner-shop.mjs';
+import {SHOP,shopLayout} from '../../wander/corner-shop.mjs';
 import {mountCornerShop} from '../../wander/corner-shop-ui.mjs';
 import {meetupPlaces,meetupComplete} from '../../wander/meetup.mjs';
 import {mountMeetup} from '../../wander/meetup-ui.mjs';
@@ -1889,7 +1889,7 @@ if(config)try{
   riverJogRoute:RIVER_JOG.tracks.player.start,recordShopRoute:RECORD.points.foyer,
   rehearsalRoute:REHEARSAL.left,lostRoute:LOST.points.player,
   homeRoute:HOME.points.player,theatreRoute:HOME.points.player,
-  homeVisit:HOME.points.player,mall:MALL.lobby,
+  homeVisit:HOME.points.player,mall:MALL.lobby,cornerShopRoute:SHOP.points.inside,
   photoRoute:photo?.player,teaRoute:tea?.player,metroRoute:metro?.entrance,
   eastRoute:east?.entrance,arcadeRoute:arcade?.exitPlayer,
   stopRoute:stop?.player,mailRoute:mail?.player,
@@ -1903,7 +1903,7 @@ if(config)try{
    const button=document.getElementById(id);
    return [id,!!button&&(!button.hidden||id==='southRoute'&&!!southUI||id==='mailRoute'&&!!mail||id==='tofuRoute'&&!!storefront)&&!button.disabled];
   }));
-  return {ready:status.ready&&status.loaded.length>0,jobs:!!config.residentPlan?.length,commission:neighborhood.currentCommission(),carrySnack:shopUI?.pendingCarry(),mall:status.mallReady,home:status.homeReady,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
+  return {ready:status.ready&&status.loaded.length>0,jobs:!!config.residentPlan?.length,commission:neighborhood.currentCommission(),pendingShopCheckout:shopUI?.pendingCheckout(),carrySnack:shopUI?.pendingCarry(),mall:status.mallReady,home:status.homeReady,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
    earned:{lost:!!lostUI?.done(),swatch:!!swatchUI?.done(),photo:!!album,tea:!!teaBook.last,metro:metroRecord.done,east:eastRecord.done,arcade:arcadeSaved.plays>0,
     south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done(),orient:!!orienteerUI?.done(),tofu:!!tofuUI?.done(),home:!!houseUI?.shared(),plates:!!streetUI?.done(),nightMap:!!residentUI?.done(),theatre:theatreUI.done(),cornerShop:!!shopUI?.done(),recordShop:!!recordUI?.done(),rehearsal:!!rehearsalUI?.done(),riverJog:!!riverJogUI?.done()}};
  },pickMain(){

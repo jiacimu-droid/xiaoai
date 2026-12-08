@@ -200,3 +200,24 @@ test('ongoing isolates saved errands and packed food without counting finished o
  assert.deepEqual(tasks({...state,chapter:1,main:true}),[]);
  assert.deepEqual(tasks({...state,available}),tasks({...state,carrySnack:null}));
 });
+
+test('a selected meal has an unpaid resume card at the exact shop counter',()=>{
+ const state={chapter:4,available:{cornerShopRoute:true},pendingShopCheckout:{
+  id:'kelp:0',name:'昆布饭团',node:'corner_shop_till'}};
+ const cards=boardActivities(state);
+ const [resume]=visibleActivities(cards,'进行中');
+ assert.equal(resume.go,'cornerShopRoute');
+ assert.equal(resume.title,'昆布饭团还没结账');
+ assert.equal(resume.status,'已选 · 未结账');
+ assert.equal(resume.reward,null);
+ assert.equal(resume.checkoutId,'kelp:0');
+ assert.equal(cards.filter(x=>x.route==='cornerShopRoute').length,1);
+ const near=rankNearbyOutings(cards,(route,node)=>{
+  assert.equal(route,'cornerShopRoute');assert.equal(node,'corner_shop_till');return 11;
+ });
+ assert.equal(near[0].walkMeters,11);
+ assert.equal(visibleActivities(boardActivities({...state,pendingShopCheckout:null}),'进行中').length,0);
+ const after=boardActivities({...state,pendingShopCheckout:null,carrySnack:{id:1,name:'昆布饭团',node:'corner_shop_home'}});
+ assert.equal(visibleActivities(after,'进行中')[0].walkNode,'corner_shop_home');
+ assert.equal(boardActivities({...state,available:{}}).length,0);
+});
