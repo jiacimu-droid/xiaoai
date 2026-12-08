@@ -35,7 +35,8 @@ export function mountHomeVinyl(doc,{runtime,storage,notice}){
    const next=homeVinylAction({storage,view:runtime.snapshot(),action,ready:runtime.homeVinylStatus().ready,active:true});
    if(!next)return;
    record=next;runtime.setHomeVinyl(next);
-   notice(action==='place'?'唱机摆好了。你在唱片铺听过的那张，就放在唱盘上。':'唱机收进借用箱了。下次进屋还能摆出来。');
+   doc.defaultView.dispatchEvent(new doc.defaultView.Event('wander-vinyl-changed'));
+   notice(action==='place'?'唱机摆好了。你在唱片铺听过的那张，就放在唱盘上。':'唱机收进借用箱了。可以再摆出来，也可以带去河畔唱片铺归还。');
   }catch{notice('这次没有保存，唱机没有挪动。');}
   show();
  }

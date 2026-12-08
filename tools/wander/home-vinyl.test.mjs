@@ -34,15 +34,27 @@ test('borrow requires a completed shop listen and physical reach, then uses the 
  assert.equal(storage.getItem(RECORD_KEY),heard);
 });
 
-test('swapping loans keeps one actual item without overwriting the shop archive or damaged saves',()=>{
+test('a packed loan returns at the shop, then both tracks are available without changing playback history',()=>{
  const storage=memory({[RECORD_KEY]:heard});
  commit(storage,shop,'take');commit(storage,home,'place');
+ assert.equal(commit(storage,shop,'take','train'),null);
+ assert.equal(commit(storage,shop,'return'),null);
+ assert.equal(commit(storage,home,'pack').place,'packed');
+ assert.equal(commit(storage,home,'return'),null);
+ assert.equal(commit(storage,shop,'return','train'),null);
+ assert.equal(commit(storage,shop,'return','glow',{active:false}),null);
+ assert.throws(()=>commit({...storage,setItem(){throw Error('storage full');}},shop,'return'),/storage full/);
+ assert.equal(readHomeVinyl(storage.getItem(HOME_VINYL_KEY)).track,'glow');
+ assert.deepEqual(commit(storage,shop,'return'),{version:1,track:null,place:null});
+ assert.equal(readHomeVinyl(storage.getItem(HOME_VINYL_KEY)).track,null);
+ assert.equal(commit(storage,shop,'return'),null);
  assert.deepEqual(commit(storage,shop,'take','train'),{version:1,track:'train',place:'packed'});
  assert.equal(storage.getItem(RECORD_KEY),heard);
  const corrupt='{"version":6,"track":"train","place":"desk"}';
  storage.setItem(HOME_VINYL_KEY,corrupt);
  assert.equal(readHomeVinyl(corrupt).track,null);
  assert.equal(commit(storage,shop,'take'),null);
+ assert.equal(commit(storage,shop,'return','train'),null);
  assert.equal(storage.getItem(HOME_VINYL_KEY),corrupt);
 });
 

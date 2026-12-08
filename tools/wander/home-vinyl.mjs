@@ -9,6 +9,7 @@ function parse(raw){
  if(typeof raw!=='string'||raw.length>104)return null;
  try{
   const v=JSON.parse(raw);
+  if(v?.version===1&&v.track===null&&v.place===null)return empty;
   return v?.version===1&&knownRecord(v.track)&&(v.place==='packed'||v.place==='desk')?
    {version:1,track:v.track,place:v.place}:null;
  }catch{return null;}
@@ -26,9 +27,12 @@ export function homeVinylAction({storage,view,action,track,ready,active}){
  if(!prev)return null;
  let next;
  if(action==='take'){
-  if(!atRecordDeck(view)||!knownRecord(track)||prev.track===track||
+  if(!atRecordDeck(view)||!knownRecord(track)||prev.track!==null||
      !(readRecord(storage.getItem(RECORD_KEY)).heard&recordBit(track)))return null;
   next={version:1,track,place:'packed'};
+ }else if(action==='return'){
+  if(!atRecordDeck(view)||prev.place!=='packed'||prev.track!==track)return null;
+  next=empty;
  }else{
   if(!atHomeVinyl(view)||!knownRecord(prev.track))return null;
   if(action==='place'&&prev.place==='packed')next={...prev,place:'desk'};

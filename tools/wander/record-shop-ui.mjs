@@ -14,23 +14,32 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   cancel=make(deck,'recordInviteStop','取消这次邀请'),
   glow=make(deck,'recordGlow','试听《河面微光》'),train=make(deck,'recordTrain','试听《末班之前》'),
   toggle=make(deck,'recordRhythmMode','切到听歌打拍子'),tap=make('#chromeContent','recordBeatTap','敲拍'),
-  stop=make(deck,'recordStop','抬起唱针'),borrow=make(deck,'recordLoan','借回小屋听'),leave=make(deck,'recordLeave','走回河畔步道'),closingReturn=make(deck,'closingSongReturn','回去告诉西门');
+  stop=make(deck,'recordStop','抬起唱针'),borrow=make(deck,'recordLoan','借回小屋听'),
+  borrowOther=make(deck,'recordLoanOther','借另一张唱片'),giveBack=make(deck,'recordLoanReturn','归还唱片和唱机'),
+  leave=make(deck,'recordLeave','走回河畔步道'),closingReturn=make(deck,'closingSongReturn','回去告诉西门');
  // Keep the input off the wrapping action row. Hiding the playback choices
  // must not slide a stop button underneath a finger aimed at the beat pad.
  if(tap.style)Object.assign(tap.style,{position:'absolute',right:'calc(var(--right) + 70px)',
   bottom:'calc(var(--bottom) + clamp(78px, 28dvh, 126px))',zIndex:'3',
   minWidth:'112px',minHeight:'46px',touchAction:'manipulation',userSelect:'none'});
- const entry=doc.createElement('p');doc.querySelector('#bookStory').prepend(entry);
+ const entry=doc.createElement('p'),loanNote=doc.createElement('p');
+ loanNote.id='recordLoanMemo';doc.querySelector('#bookStory').prepend(entry,loanNote);
  const songNote=closingSong?doc.createElement('p'):null;
  if(songNote){songNote.id='closingSongMemo';doc.querySelector('#bookStory').prepend(songNote);}
  const syncSong=()=>{if(songNote){const memo=closingSong.memo();songNote.hidden=!memo;songNote.textContent=memo?'打烊前的最后一首歌 · '+memo:'';}};
  closingSong?.watch(syncSong);syncSong();
  let rhythmMode=false,round=null,beatFrame=null,best=readRecordRhythm(null);
  let loan=readHomeVinyl(null);
+ let atCounter=false;
  let view=null,record=readRecord(null),focus=false,goal=null,marker=null,exitPlan=null,invite=null,routeCache=null;
  try{record=readRecord(storage.getItem(RECORD_KEY));best=readRecordRhythm(storage.getItem(RECORD_RHYTHM_KEY));loan=readHomeVinyl(storage.getItem(HOME_VINYL_KEY));}catch{}
+ function syncLoan(){
+  loanNote.hidden=!loan.track;
+  loanNote.textContent=loan.track?'唱片借用 · 《'+RECORD_TRACKS[loan.track].name+'》'+
+   (loan.place==='desk'?'和唱机在小屋书桌上。归还前先收进借用箱。':'和唱机已收进借用箱。到唱片铺柜台可归还。'):'';
+ }
  function sync(){
-  runtime.setLastRecord(record.last);
+  syncLoan();runtime.setLastRecord(record.last);
   entry.hidden=!record.heard;
   entry.textContent='河畔唱片铺 · 一起听过：'+Object.entries(RECORD_TRACKS)
     .filter(([id])=>record.heard&recordBit(id)).map(([,t])=>'《'+t.name+'》').join('、')+'。';
@@ -38,24 +47,33 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   if(scores.length){entry.hidden=false;entry.textContent=(record.heard?entry.textContent+' ': '河畔唱片铺 · ')+ '打拍子纪录：'+scores.join('、')+'。';}
  }
  sync();
+ doc.defaultView.addEventListener('wander-vinyl-changed',()=>{
+  try{loan=readHomeVinyl(storage.getItem(HOME_VINYL_KEY));syncLoan();}catch{}
+ });
  doc.defaultView.addEventListener('storage',e=>{
   if(e.storageArea!==storage)return;
-  if(e.key===HOME_VINYL_KEY)loan=readHomeVinyl(e.newValue);
+  if(e.key===HOME_VINYL_KEY){loan=readHomeVinyl(e.newValue);syncLoan();}
   if(e.key===RECORD_KEY){record=readRecord(e.newValue);sync();}
   if(e.key===RECORD_RHYTHM_KEY){best=readRecordRhythm(e.newValue);sync();}
  });
  const foreground=()=>view?.visible&&view.chapter===4&&!view.blocked&&!doc.hidden&&!runtime.status().recovering;
  const allowed=b=>foreground()&&!b.hidden&&!b.disabled;
- borrow.onclick=()=>{
-  if(!allowed(borrow)||doc.querySelector('dialog[open]')||!record.last||runtime.status().recordSound?.busy)return;
+ const alternate=()=>Object.keys(RECORD_TRACKS).find(id=>id!==record.last&&(record.heard&recordBit(id)));
+ function changeLoan(button,action,track){
+  if(!allowed(button)||doc.querySelector('dialog[open]')||runtime.status().recordSound?.busy||exitPlan)return;
   try{
-   const next=homeVinylAction({storage,view:runtime.snapshot(),action:'take',track:record.last,
+   const next=homeVinylAction({storage,view:runtime.snapshot(),action,track,
     ready:runtime.homeVinylStatus?.().ready===true,active:foreground()});
    if(!next)return;
-   loan=next;borrow.hidden=true;
-   notice('借到《'+RECORD_TRACKS[next.track].name+'》和袖珍唱机。回河畔小屋，走到书桌旁就能摆出来。');
+   loan=next;syncLoan();
+   borrow.hidden=borrowOther.hidden=giveBack.hidden=true;
+   notice(action==='return'?'唱片和唱机都还回来了。纪念册还留着试听记录，想听时可以再借。':
+    '借到《'+RECORD_TRACKS[next.track].name+'》和袖珍唱机。回河畔小屋，走到书桌旁就能摆出来。');
   }catch{notice('这次没有存住，唱片还是留在原处。');}
- };
+ }
+ borrow.onclick=()=>changeLoan(borrow,'take',record.last);
+ borrowOther.onclick=()=>changeLoan(borrowOther,'take',alternate());
+ giveBack.onclick=()=>changeLoan(giveBack,'return',loan.track);
  closingReturn.onclick=()=>{
   if(!allowed(closingReturn)||closingSong?.state().heard!==3||closingSong.state().stage!=='asked'||
      !inRecordShop(runtime.snapshot().player)||doc.querySelector('dialog[open]')||runtime.status().recordSound?.busy)return;
@@ -174,10 +192,15 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
  function pause(){focus=false;exitPlan=routeCache=null;clearInvite();stopPlayback();}
  return {pause,clearInvite,done:()=>record.heard!==0,goal:()=>goal,marker:()=>marker,refresh(f){
   view=f;goal=marker=null;
+  const here=f.visible&&!f.blocked&&!doc.hidden&&!f.status.recovering&&atRecordDeck(f.view);
+  if(here&&!atCounter){
+   try{loan=readHomeVinyl(storage.getItem(HOME_VINYL_KEY));syncLoan();}catch{}
+  }
+  atCounter=here;
   const {player,companion}=f.view,inside=inRecordShop(player),active=f.visible&&f.chapter===4&&f.status.recordShopReady;
   doc.body.dataset.recordShop=inside?'inside':'outside';doc.body.dataset.recordHeard=String(record.heard);
   route.hidden=!active;
-  approach.hidden=guest.hidden=cancel.hidden=glow.hidden=train.hidden=stop.hidden=leave.hidden=toggle.hidden=borrow.hidden=closingReturn.hidden=true;
+  approach.hidden=guest.hidden=cancel.hidden=glow.hidden=train.hidden=stop.hidden=leave.hidden=toggle.hidden=borrow.hidden=borrowOther.hidden=giveBack.hidden=closingReturn.hidden=true;
   if(f.blocked||doc.hidden||f.status.recovering){exitPlan=null;clearInvite();stopPlayback();return;}
   if(!active||!inside){
    clearInvite();
@@ -233,10 +256,20 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
    stopPlayback();
   }else if(round&&!s?.busy){round=null;cancelBeatFrame();}
   closingReturn.hidden=!(closingSong?.state().stage==='asked'&&closingSong.state().heard===3&&!s?.busy&&!player.moving&&!player.target);
-  if(near&&!s?.busy&&record.last&&loan.track!==record.last&&runtime.homeVinylStatus?.().ready){
-   borrow.hidden=false;
-   const label=(loan.track?'换借《':'借回《')+RECORD_TRACKS[record.last].name+'》和袖珍唱机';
-   if(borrow.textContent!==label)borrow.textContent=label;
+  if(near&&!s?.busy&&!exitPlan&&runtime.homeVinylStatus?.().ready){
+   // StorageEvent only mirrors writes from other tabs. Re-read on desk
+   // arrival (below) so packing at home on this page becomes visible here.
+   if(loan.place==='desk'){
+    giveBack.hidden=false;giveBack.disabled=true;
+    giveBack.textContent='唱机在小屋 · 先装箱';
+   }else if(loan.place==='packed'){
+    giveBack.hidden=false;giveBack.disabled=false;
+    giveBack.textContent='归还《'+RECORD_TRACKS[loan.track].name+'》和唱机';
+   }else if(record.last){
+    borrow.hidden=false;borrow.textContent='借《'+RECORD_TRACKS[record.last].name+'》回家';
+    const other=alternate();
+    if(other){borrowOther.hidden=false;borrowOther.textContent='借《'+RECORD_TRACKS[other].name+'》回家';}
+   }
   }
   if(s?.busy){
    stop.hidden=false;
