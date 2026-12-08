@@ -1,4 +1,4 @@
-import {atMeetup,meetupComplete,meetupNames,meetupOptions,meetupTransit,meetupKey,readMeetups,sameMeetupOrigin,saveMeetup} from './meetup.mjs';
+import {atMeetup,meetupComplete,meetupNames,meetupOptions,meetupRoute,meetupTransit,meetupKey,readMeetups,sameMeetupOrigin,saveMeetup} from './meetup.mjs';
 
 const MAP_ROUTE_REFRESH_MS=250;
 
@@ -72,7 +72,7 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
   return !!atlas?.open&&!run&&!!frame?.visible&&frame.chapter===4&&!doc.hidden&&!!selection()?.id&&sites.length>0&&canAsk();
  }
  function eligible(v){
-  return sameMeetupOrigin(v,v)?meetupOptions(sites,runtime.routeMeters):[];
+  return sameMeetupOrigin(v,v)?meetupOptions(sites,runtime.routeMeters,v):[];
  }
  const still=(r)=>run===r&&!doc.hidden&&frame?.visible&&(r.invite||frame.chapter===4)&&selection()?.id===r.role;
  route.onclick=async()=>{
@@ -100,12 +100,14 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
     notice(name+(words?'：'+words:choice.id==='wait'?'想先歇一会儿。':'想跟你一起走。'));
     return;
    }
-   const site=choice.site,meters=runtime.routeMeters('companion',site.companion.id);
-   const yours=runtime.routeMeters('player',site.player.id);
-   if(!(meters>=1&&meters<=55&&Number.isFinite(meters)&&Number.isFinite(yours)&&yours<=55)||!runtime.command('companion',
-       {type:'move',node:site.companion.id,requireClear:true})){cancel('去'+site.name+'的路暂时走不通。');return;}
+   const site=choice.site;
+   const route=meetupRoute(site,runtime.routeMeters,runtime.snapshot());
+   if(!route||!route.waitingHere&&!runtime.command('companion',{type:'move',node:site.companion.id,requireClear:true})){
+    cancel('去'+site.name+'的路暂时走不通。');return;
+   }
    Object.assign(turn,{phase:'walking',site,words,receipt:result.voiceReceipt,position:turn.origin.companion,progress:now()});
-   notice(name+'选了'+site.name+'，正在走过去。你可以自己慢慢来。');
+   if(route.waitingHere)waitAtSite(turn,true);
+   else notice(name+'选了'+site.name+'，正在走过去。你可以自己慢慢来。');
   }catch(e){if(still(turn))cancel(e.message);}
  };
  join.onclick=()=>{
@@ -142,6 +144,12 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
   // the memo is not a new arrival and never makes another model call.
   onArrive?.({site:turn.site,role:turn.role});
  }
+ function waitAtSite(turn,alreadyThere=false){
+  turn.phase='waiting';turn.waitStarted=now();
+  if(turn.words)offerVoice(turn.role,turn.receipt);
+  const where=alreadyThere?'就在':'到了';
+  notice(turn.name+where+turn.site.name+'。'+(turn.words?' '+turn.name+'：'+turn.words:' 可以过去找同伴。'));
+ }
  function refresh(f){
   frame=f; const r=run,v=f.view,key=meetupKey(selection()?.id);
   if(key!==owner){
@@ -177,9 +185,7 @@ export function mountMeetup(doc,{sites,runtime,request,selection,canAsk,prepare,
   }
   if(r.phase==='walking'){
    if(atMeetup(v.companion,r.site.companion)){
-    r.phase='waiting';r.waitStarted=now();
-    if(r.words)offerVoice(r.role,r.receipt);
-    notice(r.name+'到了'+r.site.name+'。'+(r.words?' '+r.name+'：'+r.words:' 可以过去找同伴。'));
+    waitAtSite(r);
    }else{
     if(!meetupTransit(v.companion,r.site.companion)){cancel('同伴没有走到，这段行程已结束。');return;}
     if(Math.hypot(v.companion.x-r.position.x,v.companion.z-r.position.z)>.07){

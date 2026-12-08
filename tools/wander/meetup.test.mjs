@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {meetupPlaces,meetupOptions,atMeetup,sameMeetupOrigin,meetupComplete,meetupTransit,meetupKey,readMeetups,saveMeetup} from './meetup.mjs';
+import {meetupPlaces,meetupOptions,meetupRoute,atMeetup,sameMeetupOrigin,meetupComplete,meetupTransit,meetupKey,readMeetups,saveMeetup} from './meetup.mjs';
 
 const point=(id,x,z)=>({id,x,y:0,z});
 const p=point('river_west_2',4,11),c=point('river_path_2',6,11),labels=['tea_outside','tea_room'];
@@ -55,4 +55,22 @@ test('the teahouse is an optional indoor meeting with two distinct anchors and a
  assert.deepEqual(meetupPlaces({...manifest,appearance:{}}),[]);
  assert.deepEqual(meetupPlaces({...manifest,layout:{...manifest.layout,chunks:[{id:'outside'}]}}),[]);
  assert.deepEqual(meetupPlaces({...manifest,appearance:{teaRoom:{...teaRoom,partner:player.id}}}),[]);
+});
+
+test('meetup can offer a reachable wait at the companion’s actual mark without claiming co-arrival',()=>{
+ const player={id:'p',x:2,y:0,z:0},companion={id:'c',x:0,y:0,z:0};
+ const site={id:'newstreet',name:'长街灯下',player,companion,required:['new_street_surface']};
+ const at=node=>({...node,moving:false,target:null});
+ const view={player:at({...player,x:9}),companion:at(companion)};
+ const meters=(role)=>{assert.equal(role,'player');return 7;};
+ const choice=meetupOptions([site],meters,view).at(-1);
+ assert.equal(choice.label,'在长街灯下等玩家（玩家走约7米）');
+ assert.equal(choice.site.meters,0);
+ assert.equal(meetupComplete(site,view,['new_street_surface']),false);
+ assert.equal(meetupRoute(site,()=>null,view),null);
+ assert.equal(meetupRoute(site,()=>56,view),null);
+ assert.equal(meetupRoute(site,()=>0,{...view,player:at(player)}),null);
+ const wrongFloor={...view,companion:at({...companion,y:2})};
+ assert.equal(meetupRoute(site,r=>r==='companion'?0:7,wrongFloor),null);
+ assert.equal(meetupComplete(site,{...view,player:at(player)},['new_street_surface']),true);
 });

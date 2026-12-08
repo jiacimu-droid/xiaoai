@@ -33,12 +33,23 @@ export function meetupPlaces(config){
    [{id,name,player,companion,required,...(inviteOnly?{inviteOnly:true}:{})}]:[];
  });
 }
-export function meetupOptions(places,routeMeters){
- const choices=places.filter(site=>!site.inviteOnly).map(site=>({...site,meters:routeMeters('companion',site.companion.id),playerMeters:routeMeters('player',site.player.id)}))
-  .filter(q=>finite(q.meters)&&q.meters>=1&&q.meters<=cap&&finite(q.playerMeters)&&q.playerMeters>=0&&q.playerMeters<=cap)
+export function meetupRoute(site,routeMeters,view){
+ if(!site||site.inviteOnly)return null;
+ const waitingHere=atMeetup(view?.companion,site.companion);
+ // When both are already on the two marks, there is no new visit to plan.
+ if(waitingHere&&atMeetup(view?.player,site.player))return null;
+ const meters=waitingHere?0:routeMeters('companion',site.companion.id);
+ const playerMeters=routeMeters('player',site.player.id);
+ return finite(meters)&&(waitingHere||meters>=1)&&meters<=cap&&
+  finite(playerMeters)&&playerMeters>=0&&playerMeters<=cap?{...site,waitingHere,meters,playerMeters}:null;
+}
+export function meetupOptions(places,routeMeters,view){
+ const choices=places.map(site=>meetupRoute(site,routeMeters,view)).filter(Boolean)
   .sort((a,b)=>a.meters-b.meters).slice(0,3);
  return [{id:'wait',label:'留在原地歇一会儿'},{id:'follow',label:'跟上玩家，一起走'},
-  ...choices.map((site,i)=>({id:'roam'+i,site,label:'走到'+site.name+'（约'+Math.ceil(site.meters)+'米）'}))];
+  ...choices.map((site,i)=>({id:'roam'+i,site,label:site.waitingHere?
+   '在'+site.name+'等玩家（玩家走约'+Math.ceil(site.playerMeters)+'米）':
+   '走到'+site.name+'（约'+Math.ceil(site.meters)+'米）'}))];
 }
 export function sameMeetupOrigin(origin,view){
  return ['player','companion'].every(r=>idle(origin[r])&&idle(view[r])&&gap(origin[r],view[r])<.6&&Math.abs(origin[r].y-view[r].y)<.15);
