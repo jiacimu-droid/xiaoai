@@ -35,11 +35,12 @@ function validAtelier(s){
   (s.phase==='pickedUp'?s.selected.length===0:s.phase==='checked'?s.selected.length<=2:s.selected.length===2);
 }
 export const KELP_RECIPE=Object.freeze({title:'芝麻昆布饭团',text:'趁饭还温着拌一点芝麻。海苔临上桌才包，吃起来才脆。不加酱汁。'});
+export const CITRUS_RECIPE=Object.freeze({title:'柚香三文鱼饭团',text:'用熟三文鱼饭团。先刷一层薄薄的柚子酱油，再撒细葱花。葱花最后撒，才留得住青香。'});
 export const DESK_RECIPES=Object.freeze([
  Object.freeze({title:'梅干紫苏饭团',text:'温饭里拌少许芝麻。把去核梅干和切细的紫苏放中间，用湿手轻捏成团。海苔吃前再包，才有脆响。'}),
  Object.freeze({title:'柚皮煎茶',text:'一小片无白瓤的柚皮放在杯边。让烧开的水稍凉，再冲煎茶；不到一分钟就倒进两只杯子，免得第二杯发苦。'}),
  Object.freeze({title:'葱花味噌汤',text:'豆腐和裙带菜加进热汤。关火后用一勺热汤化开味噌，再倒回锅里。最后撒葱花，不再滚煮。'}),
- KELP_RECIPE,
+ KELP_RECIPE,CITRUS_RECIPE,
 ]);
 const recipePage=p=>Number.isInteger(p)&&p>=0&&p<DESK_RECIPES.length;
 export function plantDay(date=new Date()){

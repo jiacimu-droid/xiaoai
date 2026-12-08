@@ -9,7 +9,7 @@ export function buildHomeMeal(T){
  const wedge=new T.ExtrudeGeometry(tri,{depth:.038,bevelSegments:1,bevelThickness:.003,bevelSize:.005});
  const mats=[],m=(color)=>{const x=new T.MeshStandardMaterial({color,roughness:.72});mats.push(x);return x;};
  const cedar=m(0x977253),linen=m(0xaeb49a),ware=m(0xe7d8b7),rim=m(0x8daba1),
-  rice=m(0xf8e9cc),nori=m(0x24483c),pink=m(0xe7a178),green=m(0x849751),toasted=m(0xcda576);
+  rice=m(0xf8e9cc),nori=m(0x24483c),pink=m(0xe7a178),green=m(0x849751),toasted=m(0xcda576),citrus=m(0xf5c873),scallion=m(0x427a42);
  const mesh=(p,mat,g,x,y,z,a,b,c)=>{
   const o=new T.Mesh(g,mat);o.position.set(x,y,z);o.scale.set(a,b,c);p.add(o);return o;
  };
@@ -35,7 +35,12 @@ export function buildHomeMeal(T){
    pose.position.set(x,y,z);pose.rotation.set(0,0,r);pose.updateMatrix();sesame.setMatrixAt(i,pose.matrix);
   }
   sesame.computeBoundingSphere();
-  portions[role]={portion,marking,sesame};
+  const topping=new T.Group();topping.name='YuzuAndChiveOnPortion';portion.add(topping);
+  for(const [x,y,z,rz] of [[-.021,.020,-.015,.20],[.012,.030,-.015,-.24],[.009,.042,-.016,.22]])
+   mesh(topping,citrus,box,x,y,z,.027,.0035,.006).rotation.z=rz;
+  for(const [x,y,z,rz] of grains)
+   mesh(topping,scallion,box,x,y,z-.006,.013,.003,.003).rotation.z=rz;
+  portions[role]={portion,marking,sesame,topping};
  }
  let active=false;
  function set(record){
@@ -45,6 +50,7 @@ export function buildHomeMeal(T){
    const x=portions[r];x.portion.visible=active&&!((record?.bites??0)&(1<<i));
    x.marking.material=record?.choice==='kelp'?green:pink;
    x.sesame.visible=record?.garnish==='wrapped';
+   x.topping.visible=record?.garnish==='citrus';
   }
  }
  set(null);

@@ -381,7 +381,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       if(!overlay){runs.forEach(q=>q.overlay.reset());return false;}
       runs.push({role,overlay});
     }
-    mealReceipt=null;mealPlay={mask,mealId:shopMealId(record),choice:record.choice,before:record.bites,runs,elapsed:0};
+    mealReceipt=null;mealPlay={mask,mealId:shopMealId(record),choice:record.choice,garnish:record.garnish??null,before:record.bites,runs,elapsed:0};
     return true;
   }
   function fitHomeBed(role){
@@ -719,7 +719,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         mealPlay.elapsed=Math.min(MEAL.duration,mealPlay.elapsed+dt);
         if(!mealPlay.runs.every(r=>r.overlay.pose(mealPlay.elapsed)))cancelHomeMeal();
         else if(mealPlay.elapsed===MEAL.duration&&!mealReceipt)
-          mealReceipt={rendered:true,mask:mealPlay.mask,mealId:mealPlay.mealId,before:mealPlay.before,choice:mealPlay.choice};
+          mealReceipt={rendered:true,mask:mealPlay.mask,mealId:mealPlay.mealId,before:mealPlay.before,choice:mealPlay.choice,garnish:mealPlay.garnish};
       }
     }
     const movingCups=!!cupRun;

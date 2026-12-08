@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {SHOP,readShop,shopHistory} from './corner-shop.mjs';
-import {MEAL,mealAt,beginMealRecord,finishMealRecord,prepareKelpRecipe} from './home-meal.mjs';
+import {MEAL,mealAt,beginMealRecord,finishMealRecord,prepareKelpRecipe,prepareMealRecipe} from './home-meal.mjs';
 import {buildHomeMeal} from './home-meal-scene.mjs';
 
 const park=n=>({...n,target:null,moving:false,node:n.id});
@@ -106,4 +106,33 @@ test('the kelp recipe persists only correct steps at the actual desk and uses th
  assert.equal(shopHistory(readShop(st.getItem())).cookedSharedMeals,1);
  art.set(eaten);assert(!art.parts.player.visible&&!art.parts.companion.visible);art.dispose();
  assert.equal(prepareKelpRecipe(storage({...legacy,choice:'salmon'}),pickup,'sesame',true),null);
+});
+
+test('salmon kitchen route survives interruption, renders its own garnish and only counts a finished shared meal',()=>{
+ const ready={version:2,choice:'salmon',stage:'home',visits:2,brought:2,first:'kelp',sharedMeals:1,
+  firstShared:'kelp',lastShared:'kelp',cookedSharedMeals:1};
+ const st=storage(ready);
+ const season=(id,view=pickup)=>prepareMealRecipe(st,view,'salmon',id,true);
+ assert.equal(season('chive'),null);
+ assert.equal(season('yuzu',meal),null);
+ assert.equal(season('sesame'),null);
+ assert.deepEqual(readShop(st.getItem()),ready);
+ assert.equal(season('yuzu').garnish,'brushed');
+ assert.equal(beginMealRecord(st,pickup,true),null);
+ assert.throws(()=>prepareMealRecipe({...st,setItem(){throw Error('quota');}},pickup,'salmon','chive',true),/quota/);
+ assert.equal(readShop(st.getItem()).garnish,'brushed');
+ assert.equal(season('chive').garnish,'citrus');
+ const plate=beginMealRecord(st,pickup,true),art=buildHomeMeal(T);art.set(plate);
+ assert(Object.values(art.parts).every(p=>p.getObjectByName('YuzuAndChiveOnPortion').visible&&
+  !p.getObjectByName('SesameOnPortion').visible));
+ const wrong={...token(3,'salmon'),mealId:2,garnish:null};
+ assert.equal(finishMealRecord(st,meal,3,wrong,true),null);
+ const proof={...wrong,garnish:'citrus'};
+ assert.equal(finishMealRecord(st,meal,3,{...proof,rendered:false},true),null);
+ assert.equal(finishMealRecord(st,meal,3,proof,true).citrusSharedMeals,1);
+ assert.equal(finishMealRecord(st,meal,3,proof,true),null);
+ const history=shopHistory(readShop(st.getItem()));
+ assert.deepEqual([history.visits,history.sharedMeals,history.cookedSharedMeals,history.citrusSharedMeals],[2,2,1,1]);
+ assert.equal(readShop(JSON.stringify({...readShop(st.getItem()),citrusSharedMeals:2})).stage,'empty');
+ art.dispose();
 });
