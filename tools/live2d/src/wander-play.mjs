@@ -2156,7 +2156,7 @@ if(config)try{
    roamTurn=null;stopRoam.hidden=true;
   }
   guidanceStatus(snap.player);
-  minimap.refresh(snap.player,guidedRoute?.point.id,status.residents,guidedRoute?.place.id);
+  minimap.refresh(snap.player,guidedRoute?.point.id,status.residents,guidedRoute?.place.id,snap.companion);
   if(status.loaded.length)hud.ready();
   if(stage!==lastStage){lastStage=stage;runtime.firstLanterns(stage);try{localStorage.setItem(key,String(stage));}catch{}}
   const part=story.inspect(snap,stage);

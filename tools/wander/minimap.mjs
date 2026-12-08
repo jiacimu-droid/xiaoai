@@ -8,6 +8,20 @@ export const MAP_HOME=HOME.points.player.id;
 export const MAP_BEDROOM=BEDROOM.points.player.id;
 const RADIUS=23,LOCATION_RADIUS=24,LOCATION_CELL=32;
 export const RESIDENT_DOT='#e7a9c0';
+export const COMPANION_DOT='#8fe5df';
+const finitePoint=p=>!!p&&[p.x,p.y,p.z].every(Number.isFinite);
+export function miniMapCompanion(player,companion){
+ if(!finitePoint(player)||!finitePoint(companion)||Math.abs(player.y-companion.y)>=.65||
+    Math.hypot(player.x-companion.x,player.z-companion.z)>=RADIUS)return null;
+ return companion;
+}
+export function drawCompanionDot(ctx,x,y){
+ // A hollow ring is distinct from the player arrow, pin and resident diamonds.
+ ctx.beginPath();ctx.arc(x,y,4.25,0,Math.PI*2);
+ ctx.strokeStyle='#182230';ctx.lineWidth=3.3;ctx.stroke();
+ ctx.strokeStyle=COMPANION_DOT;ctx.lineWidth=1.55;ctx.stroke();
+}
+const companionMoved=(a,b)=>!!a!==!!b||!!a&&Math.hypot(a.x-b.x,a.z-b.z)>=.4;
 const indoorSites=[
  [MALL.lobby.id,inMall],[SHOP.points.inside.id,inShop],[RECORD.points.foyer.id,inRecordShop],
 ];
@@ -151,7 +165,7 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,residen
  const roads=layout.edges.map(([a,b])=>[nodes.get(a),nodes.get(b)]).filter(([a,b])=>a&&b);
  const showRoads=indexMapRoads(roads);
  const ctx=canvas.getContext('2d');
- let previous=null,near=null,routeTarget=null,routePlace=null,seenW=0,seenH=0,residentAt=-Infinity,dots=[],drawnDots=[],cachedRoute=null;
+ let previous=null,near=null,routeTarget=null,routePlace=null,seenW=0,seenH=0,residentAt=-Infinity,dots=[],drawnDots=[],cachedRoute=null,drawnCompanion=null;
  map.onclick=()=>open(places.find(p=>p.id===routePlace)?.id??near?.id);
  const css=create('style',doc.head);
  css.textContent=`
@@ -164,7 +178,7 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,residen
  #atlasMarkers .atlas-pin.map-home-pin::before{content:'⌂';transform:none;display:grid;place-items:center;width:21px;height:21px;border-radius:5px;background:#6a4b31;color:#ffecc2;font-weight:700;border-color:#ffe6ab}
  #atlasMarkers .atlas-pin[data-map-label]::after{content:attr(data-map-label);position:absolute;top:31px;left:50%;transform:translateX(-50%);font-size:10px;line-height:1.2;white-space:nowrap;padding:2px 4px;border-radius:4px;background:#161c2be0;color:#fff0d3;pointer-events:none}
  `;
- return {refresh(player,target,loaded,placeId=target){
+ return {refresh(player,target,loaded,placeId=target,companion){
   if(!player||!ctx)return;
   routeTarget=target&&player.target===target?target:null;
   routePlace=routeTarget?placeId:null;
@@ -185,12 +199,13 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,residen
     dots=residentMapDots(player,residents(),loaded);residentAt=time;
    }
   }
-  if(unchanged&&!movingDots(dots,drawnDots))return;
+  const mate=miniMapCompanion(player,companion);
+  if(unchanged&&!movingDots(dots,drawnDots)&&!companionMoved(mate,drawnCompanion))return;
   if(!unchanged){
    cachedRoute=routeTarget?remainingRoute?.(routeTarget):null;
    previous={x:player.x,y:player.y,z:player.z,yaw:player.yaw??0,target:routeTarget};seenW=w;seenH=h;
   }
-  drawnDots=dots;
+  drawnDots=dots;drawnCompanion=mate?{x:mate.x,z:mate.z}:null;
   const dpr=Math.min(1.5,globalThis.devicePixelRatio||1);
   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
@@ -223,6 +238,10 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,residen
    if(x<5||y<5||x>w-5||y>h-5)continue;
    ctx.fillStyle=RESIDENT_DOT;ctx.beginPath();ctx.moveTo(x,y-3.4);ctx.lineTo(x+3.4,y);
    ctx.lineTo(x,y+3.4);ctx.lineTo(x-3.4,y);ctx.closePath();ctx.fill();
+  }
+  if(mate){
+   const [x,y]=xy(mate);
+   if(x>=5&&y>=5&&x<=w-5&&y<=h-5)drawCompanionDot(ctx,x,y);
   }
   ctx.save();ctx.translate(w/2,h/2);ctx.rotate(Math.PI-(player.yaw??0));ctx.fillStyle='#f4d8e8';
   ctx.strokeStyle='#171d2c';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(0,-6);ctx.lineTo(4.6,4.8);

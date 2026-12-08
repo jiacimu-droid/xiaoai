@@ -1,3 +1,4 @@
+import {COMPANION_DOT,drawCompanionDot,miniMapCompanion} from './minimap.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {MAP_BEDROOM,indexMapRoads,mapPoint,createMiniMapLocator,miniMapLocation,mountMiniMap,residentMapDots,RESIDENT_DOT} from './minimap.mjs';
@@ -248,4 +249,18 @@ test('arrival at a waypoint never implies a resident is available to greet',()=>
  assert.equal(atlasArrivalText(patrol,'stand',false),'已到常去街区 · 西门暂不在身边');
  assert.equal(atlasArrivalText({id:'home',name:'家'},'home',false),'已到达 · 家');
  assert.equal(atlasArrivalText({id:'home',name:'家'},'porch',false),'已到附近 · 家');
+});
+
+test('companion map marker only uses nearby real same-level coordinates and its own outline',()=>{
+ const player={x:2,y:0,z:3},mate={x:5,y:.1,z:7};
+ assert.equal(miniMapCompanion(player,mate),mate);
+ assert.equal(miniMapCompanion(player,{...mate,y:1}),null);
+ assert.equal(miniMapCompanion(player,{...mate,x:40}),null);
+ assert.equal(miniMapCompanion(player,{...mate,z:NaN}),null);
+ assert.equal(miniMapCompanion(player,null),null);
+ const strokes=[];
+ const ctx={beginPath(){},arc(x,y,r){assert.deepEqual([x,y,r],[17,19,4.25]);},
+  stroke(){strokes.push([this.strokeStyle,this.lineWidth]);}};
+ drawCompanionDot(ctx,17,19);
+ assert.deepEqual(strokes,[['#182230',3.3],[COMPANION_DOT,1.55]]);
 });

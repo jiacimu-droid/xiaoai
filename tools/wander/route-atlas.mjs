@@ -1,7 +1,7 @@
 import {createWalkSurface} from './world-core.mjs';
 import {PHOTO,photoPlan} from './street-photo.mjs';
 import {orbitGestures} from './orbit-gestures.mjs';
-import {MAP_BEDROOM,MAP_HOME,miniMapLocation} from './minimap.mjs';
+import {COMPANION_DOT,MAP_BEDROOM,MAP_HOME,drawCompanionDot,miniMapLocation} from './minimap.mjs';
 import {EAST_AVENUE} from './east-avenue.mjs';
 import {SHOP,inShop} from './corner-shop.mjs';
 import {RECORD,inRecordShop} from './record-shop.mjs';
@@ -226,10 +226,12 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
   [layout.recordShop,RECORD,RECORD.floor,RECORD.ceiling],
  ].filter(([built])=>built).map(([,box,floor,height])=>({box,floor,height}));
  const currentPosition=doc.createElement('span');
+ const companionKey=doc.createElement('span');
+ companionKey.textContent=' · ◌ 同伴';companionKey.style.color=COMPANION_DOT;companionKey.hidden=true;
  const legend=plot.querySelector('.atlasLegend');
- if(legend){legend.replaceChildren(doc.createElement('i'),currentPosition);
+ if(legend){legend.replaceChildren(doc.createElement('i'),currentPosition,companionKey);
   if(places.some(p=>p.resident))legend.append(' · 小地图粉点是附近街坊');}
- let current=places[0],zoom=1,yaw=initialYaw,pitch=initialPitch,center=null,preview=null,landing=null,player=null,frame=0;
+ let current=places[0],zoom=1,yaw=initialYaw,pitch=initialPitch,center=null,preview=null,landing=null,player=null,companionDot=null,frame=0;
  let poll=null,lastView=null,talkReady=false;
  function getGround(){
   if(ground)return ground;
@@ -300,6 +302,10 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
   if(player){
    ctx.fillStyle='#81d3d5';ctx.beginPath();ctx.arc(...xy(player),4.5,0,Math.PI*2);ctx.fill();
   }
+  if(companionDot){
+   const [x,y]=xy(companionDot);
+   if(x>=5&&x<=w-5&&y>=5&&y<=h-5)drawCompanionDot(ctx,x,y);
+  }
   const occupied=[];
   for(const [place,button] of points.slice().sort(([a],[b])=>Number(b.id===MAP_HOME)-Number(a.id===MAP_HOME)||Number(b===current)-Number(a===current))){
    const position=place===current&&landing?.liveResident?byNode.get(landing.id)??place.point:place.point;
@@ -338,6 +344,8 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
     !moved(lastView.origin,origin)&&(!companion||!moved(lastView.companion,companion)))return;
   lastView={origin,companion,requiresRise,inRange};
   player=origin;
+  companionDot=companion&&[companion.x,companion.y,companion.z].every(Number.isFinite)?companion:null;
+  companionKey.hidden=!companionDot;
   const updateText=(element,line)=>{if(element.textContent!==line)element.textContent=line;};
   updateText(currentPosition,'当前位置：'+miniMapLocation(player,places).name);
   const activeId=active?.place.id===current.id&&origin.target===active.point.id?active.point.id:null;
