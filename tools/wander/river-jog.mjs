@@ -130,14 +130,17 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
   route.hidden=!ready()||!(f.canPlan??f.visible);route.disabled=s.active||!still(f.view.player);
   activity.hidden=true;activity.disabled=false;
   if(pendingSave&&!onFinishPads(f.view))pendingSave=null;
-  doc.body.dataset.riverJog=s.active?'running':pendingSave?'unsaved':saved.rounds?'recorded':'idle';
-  if(!enabled){
-   if(s.active||s.receipt)runtime.stopRiverJog();
-   wasRunning=false;focus=false;return;
-  }
-  if(s.receipt){
+  // A foreground panel can open after the finish frame and before the
+  // HUD samples it. Keep that witnessed finish without permitting a new
+  // run behind the panel or saving during background/context loss.
+  if(s.receipt&&ready()){
    if(validFinish(s.receipt)&&onFinishPads(f.view))commitFinish(s.receipt,f.view);
    runtime.clearRiverJogReceipt();wasRunning=false;focus=false;
+  }
+  doc.body.dataset.riverJog=s.active?'running':pendingSave?'unsaved':saved.rounds?'recorded':'idle';
+  if(!enabled){
+   if(s.active||s.receipt&&!ready())runtime.stopRiverJog();
+   wasRunning=false;focus=false;return;
   }
   if(pendingSave){
    activity.hidden=false;activity.textContent='重试保存跑步记录';

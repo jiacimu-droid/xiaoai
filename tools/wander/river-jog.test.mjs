@@ -95,3 +95,29 @@ test('nearby discovery and the activities modal both lead to a real run, without
  assert.match(nodes.get('memoir').textContent,/两个人跑完 1 次/);
  assert.equal(notices.filter(s=>s.includes('已记进纪念册')).length,1);
 });
+
+test('opening a foreground panel cannot lose a finish already witnessed by the game',()=>{
+ const w=ready(),store=new Map(),nodes=new Map();
+ const el=()=>({append(button){nodes.set(button.id,button);},prepend(n){nodes.set('memoir',n);}});
+ const doc={hidden:false,body:{dataset:{}},createElement:el,querySelector:()=>el()};
+ let receipt=null,visible=true,recovering=false,stops=0,writes=0;
+ const runtime={snapshot:()=>w.snapshot(),riverJogState:()=>({active:w.jogStatus().kind==='walking',receipt}),
+  stopRiverJog(){stops++;w.stopPairJog();receipt=null;},clearRiverJogReceipt(){receipt=null;}};
+ const ui=mountRiverJog(doc,{runtime,storage:{getItem:k=>store.get(k),setItem(k,v){writes++;store.set(k,v);}},
+  walk:()=>false,notice(){},closeRoutes(){},beforeRun(){}});
+ const refresh=()=>ui.refresh({view:w.snapshot(),status:{jogRigReady:true,recovering},chapter:4,visible,canPlan:true});
+ assert(w.beginPairJog(lane));refresh();
+ for(let i=0;i<160;i++)w.tick(1/30);
+ assert.equal(w.jogStatus().kind,'arrived');
+ receipt={drawn:true,seconds:w.jogStatus().seconds};visible=false;
+ refresh();refresh();
+ assert.equal(readJog(store.get(RIVER_JOG_KEY)).rounds,1);
+ assert.equal(writes,1);assert.equal(stops,0);
+ assert.equal(nodes.get('riverJogAction').hidden,true);
+
+ // A hidden or broken render context must not mint a new result.
+ for(const [hidden,lost] of [[true,false],[false,true]]){
+  doc.hidden=hidden;recovering=lost;receipt={drawn:true,seconds:w.jogStatus().seconds};
+  refresh();assert.equal(writes,1);assert.equal(receipt,null);
+ }
+});
