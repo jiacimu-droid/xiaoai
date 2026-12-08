@@ -1,10 +1,10 @@
 import {conversationLens} from './residents.mjs';
 import {bindPlayerHair} from './player-hair.mjs';
-import {bindPlayerOutfit} from './player-outfit.mjs';
+import {bindPlayerOutfit,bindPlayerAccessories} from './player-outfit.mjs';
 import {batchStreetMeshes} from './street-batches.mjs';
 import {bindOldStreetDetail,oldStreetBarrier} from './old-street-detail.mjs';
 import {createLiveContact,streetAsphaltPads} from './live-contact.mjs';
-import {MALL,inMall} from './mall.mjs';
+import {MALL,MALL_ATELIER,mallRoomAt,inMall} from './mall.mjs';
 import {buildSwatch} from './tea-swatch-scene.mjs';
 import {swatchView,knownSwatch} from './tea-swatch.mjs';
 import {shopMealId} from './corner-shop.mjs';
@@ -332,7 +332,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         }
       }
       const height=new THREE.Box3().setFromObject(root).max.y;
-      actors.set(role,{root,role,mixer,actions,height,hair:role==='player'?bindPlayerHair(THREE,root,config):null,outfit:role==='player'?bindPlayerOutfit(root,config):null,uniformColor:role==='player'?createUniformColors(root,config):null,calibratedGait:!!gait,
+      actors.set(role,{root,role,mixer,actions,height,hair:role==='player'?bindPlayerHair(THREE,root,config):null,outfit:role==='player'?bindPlayerOutfit(root,config):null,accessories:role==='player'?bindPlayerAccessories(root,config):null,uniformColor:role==='player'?createUniformColors(root,config):null,calibratedGait:!!gait,
         jogRig:(role==='player'&&config.url==='models/player.glb'&&!config.customAvatar&&!!bindWalkingLegs(root,role)||
                 role==='companion'&&!!gait)&&(config.scale??1)===1,
         relaxedHands:stock?bindRelaxedHands(THREE,root,role):null,
@@ -552,6 +552,13 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     // complete navigation/terrain remains resident in the simulation.
     tofuRestricted=!!tofu&&tofuWindow(player,tofuRestricted);
     const wanted=new Map(tofuVisible(world.visibleChunksFrom([player,camera.position],radius),tofuRestricted).map(c=>[c.id,c]));
+    // The room is authored over the west annex and has no separate GLB.
+    // Keep its established exterior anchor while inside, so a cold start
+    // here has a rendered neighborhood before controls are enabled.
+    if(manifest.layout.mallAtelier&&mallRoomAt(player)===MALL_ATELIER&&!wanted.has('tea_outside')){
+      const anchor=chunkBounds.get('tea_outside');
+      if(anchor?.url==='models/tea-outside.glb')wanted.set(anchor.id,anchor);
+    }
     if(districtDecor?.needsSource(player)&&!tofuRestricted&&!wanted.has('center')){
       const donor=chunkBounds.get('center');
       if(isStreetscapeSource(donor?.id,donor?.url))wanted.set(donor.id,donor);
@@ -752,9 +759,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const recordRoom=manifest.layout.recordShop&&inRecordShop(p,-.037);
     const hut=manifest.layout.riverHome&&inHome(p,.07)||bedroom||largeLounge||shop||recordRoom;
     const hutBox=recordRoom?RECORD:shop?SHOP:largeLounge?HOME_LOUNGE:bedroom?BEDROOM:HOME;
-    const department=manifest.layout.mall&&inMall(p);
+    const department=manifest.layout.mall&&mallRoomAt(p);
     const pitch=department?Math.min(cameraPitch,.25):hut?Math.min(cameraPitch,.26):indoors?Math.min(cameraPitch,inTea?.29:.36):cameraPitch;
-    const distance=department?Math.min(cameraDistance,4.55):hut?Math.min(cameraDistance,largeLounge?3.5:2.38):indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
+    const distance=department?Math.min(cameraDistance,department===MALL?4.55:2.55):hut?Math.min(cameraDistance,largeLounge?3.5:2.38):indoors?Math.min(cameraDistance,inTea?3.0:4.2):cameraDistance;
     let tx=p.x+Math.sin(cameraYaw)*Math.cos(pitch)*distance;
     let ty=p.y+h+Math.sin(pitch)*distance;
     let tz=p.z+Math.cos(cameraYaw)*Math.cos(pitch)*distance;
@@ -795,9 +802,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
     }
     if(department){
-      tx=Math.max(MALL.west+.45,Math.min(MALL.east-.45,tx));
-      tz=Math.max(MALL.south+.45,Math.min(MALL.north-.45,tz));
-      if(!inMall({...camera.position,y:p.y}))blend=1;
+      const inset=department===MALL?.45:.69;
+      tx=Math.max(department.west+inset,Math.min(department.east-inset,tx));
+      tz=Math.max(department.south+inset,Math.min(department.north-inset,tz));
+      if(mallRoomAt({...camera.position,y:p.y})!==department)blend=1;
     }else if(hut){
       const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
       // The living room's real timber corner posts project farther in than
@@ -1135,7 +1143,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
   const parcelGrip=(role,target)=>actors.get(role)?.grip?.(target)===true;
-  return {start,frame,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit:id=>actors.get('player')?.outfit?.(id)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,chunkLoaded,loadedChunks,viewReady:()=>ready,cupBusy:()=>!!cupRun,handState:()=>handPhase,jogRigReady,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};
+  return {start,frame,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit:id=>actors.get('player')?.outfit?.(id)===true,playerAccessories:()=>actors.get('player')?.accessories?.state()??{},setPlayerAccessory:(id,on)=>actors.get('player')?.accessories?.set(id,on)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,chunkLoaded,loadedChunks,viewReady:()=>ready,cupBusy:()=>!!cupRun,handState:()=>handPhase,jogRigReady,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};
 }
 
 

@@ -190,3 +190,32 @@ test('the displayed station keepsake uses its own usable desk view',()=>{
  assert.equal(deskLook({player,companion:crowded},'ticket',shot.side),null);
  assert.equal(deskLook({player:{...player,target:HOME.points.branch.id}},'ticket'),null);
 });
+
+test('tea service and cookbook buy, place, use, and recover without duplicating furniture',()=>{
+ const storage=saveStore(),desk={homeReady:true,player:HOME.points.lamp},shop={mallReady:true,player:MALL.home};
+ const run=(action,id,more={})=>economyAction(storage,{action,id,...more});
+ const old={version:1,coins:40,job:null,deliveries:5,owned:['vase'],display:'vase'};
+ storage.setItem(ECONOMY_KEY,JSON.stringify(old));
+ assert.deepEqual(readEconomy(storage),old);
+ assert.equal(run('buy','teaTray',{...shop,player:MALL.jewelry}),null);
+ assert.equal(run('buy','teaTray',shop).coins,24);
+ assert.equal(run('buy','cookbook',shop).coins,12);
+ assert.equal(run('buy','cookbook',shop),null);
+ assert.equal(run('teaTray','teaTray',desk),null);
+ assert.equal(run('recipePage',1,desk),null);
+ assert.equal(run('display','teaTray',desk).display,'teaTray');
+ assert.equal(run('display','cookbook',{...desk,slot:'right'}).displayRight,'cookbook');
+ assert.equal(run('teaTray','teaTray',{...desk,player:{...desk.player,moving:true}}),null);
+ assert.equal(run('teaTray','teaTray',desk).teaFilled,true);
+ assert.equal(run('recipePage',99,desk),null);
+ assert.equal(run('recipePage',1,desk).recipePage,1);
+ const stocked=readEconomy(storage);
+ assert.deepEqual(stocked,{...old,coins:12,owned:['vase','teaTray','cookbook'],display:'teaTray',displayRight:'cookbook',teaFilled:true,recipePage:1});
+ assert.throws(()=>economyAction({...storage,setItem(){throw Error('quota');}},{action:'recipePage',id:2,...desk}),/quota/);
+ assert.deepEqual(readEconomy(storage),stocked);
+ assert.equal(run('display','teaTray',{...desk,slot:'right'}).teaFilled,true);
+ assert.equal(run('display','vase',{...desk,slot:'right'}).teaFilled,undefined);
+ assert.equal(run('display','cookbook',desk).recipePage,1);
+ assert.equal(run('recipePage',0,desk).recipePage,undefined);
+ assert.equal(readEconomy(storage).deliveries,5);
+});

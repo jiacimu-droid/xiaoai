@@ -1,6 +1,8 @@
 import test from 'node:test';
+import {mountResidents} from './residents-ui.mjs';
+import {REHEARSAL_KEY,DEBRIEF_KEY} from './street-rehearsal.mjs';
 import assert from 'node:assert/strict';
-import {neighbors,readNeighbors,changeNeighbors,residentConversation,nightMapNext,nightMapNotes,heardResidentOpening} from './resident-stories.mjs';
+import {neighbors,readNeighbors,changeNeighbors,residentConversation,nightMapNext,nightMapNotes,heardResidentOpening,NEIGHBOR_KEY,WRAP_UP_KEY,readWrapUp,advanceWrapUp,wrapUpNext,wrapUpMemo} from './resident-stories.mjs';
 
 const roundtrip=record=>readNeighbors(JSON.stringify(record));
 
@@ -76,4 +78,92 @@ test('jobs and the two street voices changed without changing the story cast IDs
  assert.match(neighbors.yeyan.persona,/接短场演出.+地铁西口/);
  assert.match(neighbors.xiaoyan.role,/店员/);
  assert(!neighbors.xiaohua.offer.reply.includes('要回百货上班'));
+});
+
+test('epilogue has two distinct routes, neither can skip the in-person confirmation or replace the other',()=>{
+ for(const [branch,id,other,term] of [['credit','xiaoyan','yeyan','服装调整'],['return','yeyan','xiaoyan','肩章']]){
+  let state=readWrapUp(null);
+  assert.equal(advanceWrapUp(state,'xiaohua','wrap-'+branch,false),null);
+  state=readWrapUp(JSON.stringify(advanceWrapUp(state,'xiaohua','wrap-'+branch,true)));
+  assert.equal(wrapUpNext(state,true),id);
+  assert.equal(advanceWrapUp(state,other,'wrap-confirm',true),null);
+  assert.equal(advanceWrapUp(state,'xiaohua','wrap-finish',true),null);
+  assert.equal(advanceWrapUp(state,'xiaohua','wrap-'+(branch==='credit'?'return':'credit'),true),null);
+  state=readWrapUp(JSON.stringify(advanceWrapUp(state,id,'wrap-confirm',true)));
+  assert.equal(wrapUpNext(state,true),'xiaohua');
+  assert.equal(wrapUpMemo(state),null);
+  state=readWrapUp(JSON.stringify(advanceWrapUp(state,'xiaohua','wrap-finish',true)));
+  assert.match(wrapUpMemo(state),new RegExp(term));
+  assert.equal(wrapUpNext(state,true),null);
+  assert.equal(advanceWrapUp(state,'xiaohua','wrap-finish',true),null);
+ }
+ for(const bad of ['','{}','{"version":1,"branch":"__proto__","stage":3}',
+  '{"version":1,"branch":"credit","stage":4}']){
+  assert.equal(wrapUpMemo(readWrapUp(bad)),null);
+ }
+});
+
+test('resident UI leads to the next physical encounter and safely resumes after reload or failed storage',()=>{
+ class Node{
+  constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.handlers={};this.classList={add(){},toggle(){}};this.scrollTop=0;}
+  setAttribute(){}
+  addEventListener(kind,cb){(this.handlers[kind]??=[]).push(cb);}
+  append(n){n.parentElement=this;this.children.push(n);}
+  prepend(n){n.parentElement=this;this.children.unshift(n);}
+  replaceChildren(){this.children=[];}
+  show(){this.open=true;}
+  close(){this.open=false;for(const cb of this.handlers.close??[])cb();}
+  focus(){}
+  all(){return [this,...this.children.flatMap(n=>n.all())];}
+  querySelector(q){return this.all().find(n=>q==='[data-wrap-next]'&&n.dataset.wrapNext);}
+ }
+ const blob=new Map([[NEIGHBOR_KEY,JSON.stringify({version:1,met:15,found:7,started:true,ending:'lit',heard:[31,31,31,31]})],
+  [REHEARSAL_KEY,'{"version":1,"mask":1,"last":"lit"}']]);
+ let fail=false;
+ const storage={getItem:k=>blob.get(k)??null,setItem(k,v){if(fail&&k===WRAP_UP_KEY)throw Error('full');blob.set(k,v);}};
+ const plan=['xiaohua','xiaoyan','ximen','yeyan'].map(id=>({id,name:id,area:'街道',meet:{id:id+'-meet'}}));
+ let here='xiaohua',focus,walks=[];
+ const mount=()=>{
+  const body=new Node('body'),deck=new Node('div'),chrome=new Node('div');
+  body.append(deck);body.append(chrome);
+  const chapter=new Node('div'),memo=new Node('div'),routes=new Node('div');
+  body.append(chapter);body.append(memo);body.append(routes);
+  const doc={body,hidden:false,getElementById:()=>chrome,createElement:t=>new Node(t),dispatchEvent(){},
+   querySelector(s){return ({'.routeButtons':deck,'.chapterControls':chapter,'#bookStory':memo,'#routes':routes,
+    'dialog[open]':body.all().find(n=>n.tag==='dialog'&&n.open)})[s];}};
+  const runtime={snapshot:()=>({player:{x:1}}),focusResident:id=>{focus=id;},focusedResident:()=>focus,
+   nearbyResident:(_player,id)=>!id||id===here?plan.find(p=>p.id===here):null,
+   residentLocations:()=>[],followingResident:()=>null};
+  const ui=mountResidents(doc,{plan,runtime,walk:id=>(walks.push(id),true),notice(){},openBook(){},pauseMovement(){},
+   closeRoutes(){},storage});
+  const refresh=()=>ui.refresh({view:{player:{x:1}},status:{residents:[]},chapter:4,visible:true});
+  refresh();
+  return {ui,doc,refresh,act:key=>ui.dialog.all().find(n=>n.dataset.residentAction===key),
+   byId:id=>body.all().find(n=>n.id===id)};
+ };
+ let v=mount();
+ assert(v.ui.greet('xiaohua'));
+ assert(!v.act('wrap-return'),'rehearsal alone does not unlock the epilogue');
+ v.act('rehearsal-debrief').onclick();
+ assert.equal(blob.get(DEBRIEF_KEY),'lit');
+ assert(v.act('wrap-return'));
+ fail=true;v.act('wrap-return').onclick();assert.equal(blob.has(WRAP_UP_KEY),false);
+ fail=false;v.act('wrap-return').onclick();
+ assert.equal(readWrapUp(blob.get(WRAP_UP_KEY)).stage,1);
+ v.ui.dialog.querySelector('[data-wrap-next]').onclick();
+ assert.deepEqual(walks,['yeyan-meet']);
+ assert(!v.ui.greet('yeyan'),'cannot reply from the other side of the map');
+ here='yeyan';v=mount();assert(v.ui.greet('yeyan'));
+ const meet=v.act('wrap-confirm');
+ v.doc.hidden=true;meet.onclick();
+ assert.equal(readWrapUp(blob.get(WRAP_UP_KEY)).stage,1);
+ v.doc.hidden=false;meet.onclick();
+ assert.equal(readWrapUp(blob.get(WRAP_UP_KEY)).stage,2);
+ assert(!v.byId('residentWrapUpMemo').textContent);
+ v.ui.dialog.close();here='xiaohua';v=mount();assert(v.ui.greet('xiaohua'));
+ v.act('wrap-finish').onclick();
+ assert.match(v.byId('residentWrapUpMemo').textContent,/叶言自己归还/);
+ assert.equal(readWrapUp(blob.get(WRAP_UP_KEY)).stage,3);
+ v=mount();assert.match(v.byId('residentWrapUpMemo').textContent,/不加拍/);
+ assert.equal(readNeighbors(blob.get(NEIGHBOR_KEY)).ending,'lit');
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Color} from '../live2d/node_modules/three/build/three.module.js';
-import {createUniformColors} from './uniform-colors.mjs';
+import {createUniformColors,mountUniformColors} from './uniform-colors.mjs';
 
 test('uniform previews affect only the stock uniform material and restore its original color',()=>{
  const cloth={name:'Mobile_M_School_Uniform',color:new Color(0xe7e4df)};
@@ -14,4 +14,33 @@ test('uniform previews affect only the stock uniform material and restore its or
  assert.equal(skin.color.getHex(),skinOriginal);
  assert(!wear('other'));
  assert(wear('original'));assert.equal(cloth.color.getHex(),clothOriginal);
+});
+
+test('wardrobe restores both accessory preferences and rolls back failed saves',()=>{
+ class Node {
+  constructor(){this.children=[];this.dataset={};this.attrs={};this.listeners={};this.style={setProperty(){}};}
+  append(n){this.children.push(n);}
+  replaceChildren(){this.children=[];}
+  setAttribute(k,v){this.attrs[k]=v;}
+  addEventListener(k,v){this.listeners[k]=v;}
+  walk(){return [this,...this.children.filter(n=>n instanceof Node).flatMap(n=>n.walk())];}
+ }
+ const doc={body:new Node(),head:new Node(),createElement:()=>new Node(),querySelector:()=>null};
+ const key='wander-player-accessories-v1',data=new Map([[key,'{"earrings":false,"hairpin":true}']]);
+ let fail=false;
+ const storage={getItem:k=>data.get(k)??null,setItem(k,v){if(fail)throw Error('quota');data.set(k,v);}};
+ let shown={earrings:true,hairpin:false};
+ const runtime={playerAccessories:()=>({...shown}),setPlayerAccessory(id,on){shown[id]=on;return true;},setUniformColor:()=>true};
+ mountUniformColors(doc,runtime,storage);
+ assert.deepEqual(shown,{earrings:false,hairpin:true});
+ const list=doc.body.walk().find(n=>n.id==='wanderAccessoryChoices'),[ear,hair]=list.children;
+ const click=button=>list.listeners.click({target:{closest:()=>button}});
+ click(ear);assert.equal(ear.attrs['aria-pressed'],'true');
+ assert.deepEqual(JSON.parse(data.get(key)),{earrings:true,hairpin:true});
+ fail=true;click(hair);assert.equal(hair.attrs['aria-pressed'],'true');
+ assert.deepEqual(shown,{earrings:true,hairpin:true});
+ assert.deepEqual(JSON.parse(data.get(key)),shown);
+ shown={earrings:false,hairpin:false};
+ mountUniformColors(doc,runtime,storage);
+ assert.deepEqual(shown,{earrings:true,hairpin:true});
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bindPlayerOutfit} from './player-outfit.mjs';
+import {bindPlayerOutfit,bindPlayerAccessories} from './player-outfit.mjs';
 function avatar(missing=null, broken=false){
  const names=['Body_cut','Pantie','School_Uniform_cut','Wardrobe_Body','Wardrobe_Shirt','Wardrobe_Trousers'];
  const bones=[{name:'spine'},{name:'ankle'}];
@@ -30,4 +30,21 @@ test('legacy, unpinned, custom and mismatched rigs cannot show a partial or fals
   assert.equal(a.getObjectByName('Body_cut').visible,true);
   assert.equal(a.getObjectByName('Wardrobe_Shirt').visible,false);
  }
+});
+
+test('stock rig accessories toggle independently and reject alternate skeletons',()=>{
+ const bones=Array.from({length:216},()=>({})),wrong=[...bones].reverse();
+ const mesh=(on,b=bones)=>({visible:on,isSkinnedMesh:true,skeleton:{bones:b}});
+ const data={Body_cut:mesh(true),Earrings:mesh(true),Hairpin:{visible:false,isGroup:true,children:[mesh(true),mesh(true)]}};
+ const a={getObjectByName:id=>data[id]},config={url:'models/player.glb'};
+ const accessories=bindPlayerAccessories(a,config);
+ assert.deepEqual(accessories.state(),{earrings:true,hairpin:false});
+ assert.equal(accessories.set('earrings',false),true);
+ assert.equal(accessories.set('hairpin',true),true);
+ assert.equal(accessories.set('hairpin',1),false);
+ assert.equal(accessories.set('__proto__',false),false);
+ assert.deepEqual(accessories.state(),{earrings:false,hairpin:true});
+ assert.equal(bindPlayerAccessories(a,{...config,customAvatar:true}),null);
+ data.Hairpin.children[1]=mesh(false,wrong);
+ assert.deepEqual(bindPlayerAccessories(a,config).state(),{earrings:false});
 });

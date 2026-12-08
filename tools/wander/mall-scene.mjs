@@ -1,7 +1,7 @@
-import {MALL,MALL_NAME,inMall} from './mall.mjs';
+import {MALL,MALL_ATELIER,MALL_NAME,inMall,inMallAtelier} from './mall.mjs';
 
 export function buildMall(T){
- const m=MALL,group=new T.Group(),roof=new T.Group(),geometry=new T.BoxGeometry(),materials=[],textures=[];
+ const m=MALL,a=MALL_ATELIER,group=new T.Group(),roof=new T.Group(),geometry=new T.BoxGeometry(),materials=[],textures=[];
  group.name='RiversideDepartmentStore';
  group.add(roof);
  function material(color,options={}){
@@ -44,8 +44,14 @@ export function buildMall(T){
    box(lit,x+.24,1.92,z+side*.23,.11,.31,.06);
   }
  }
- box(stucco,-73.89,2.28,24,.22,4.56,20);
- for(const z of [17.1,20.3,23.5,26.7,29.9]){
+ for(const [lo,hi] of [[m.south,a.doorSouth],[a.doorNorth,m.north]])
+  box(stucco,-73.89,2.28,(lo+hi)/2,.22,4.56,hi-lo);
+ const aj=(a.doorSouth+a.doorNorth)/2;
+ box(stucco,-73.89,3.48,aj,.22,2.16,a.doorNorth-a.doorSouth);
+ for(const z of [a.doorSouth+.015,a.doorNorth-.015])box(oak,-73.92,1.16,z,.23,2.32,.14);
+ box(brass,-73.90,2.34,aj,.23,.11,2.20);
+ sign('织物工作室',-73.70,2.71,aj,1.76,.39,Math.PI/2);
+ for(const z of [17.1,20.3,23.5,26.53]){
   box(rose,-73.75,1.20,z,.06,2.1,2.34);
   box(brass,-73.69,2.38,z,.06,.065,2.48);
   box(ink,-73.70,.28,z,.11,.21,2.48);
@@ -107,13 +113,59 @@ export function buildMall(T){
    box(brass,x,1.07,z,.31,.036,.28).rotation.y=(n-1.5)*.20;
   }
  }
+ const annex=new T.Group();annex.name='WanderClothAtelier';group.add(annex);
+ const ax=(a.west+a.east)/2,az=(a.south+a.north)/2;
+ const maple=material(0x9a7055),wall=material(0xd6b8a9),base=material(0x9d776e);
+ const studio=(mat,x,y,z,w,h,d)=>box(mat,x,y,z,w,h,d,annex);
+ studio(plinth,ax,-.265,az,6,.53,6);studio(maple,ax,0,az,6,.10,6);
+ const boxes=new Map(),pose=new T.Object3D();
+ const batch=(mat,x,y,z,w,h,d)=>{const vals=boxes.get(mat)??[];vals.push([x,y,z,w,h,d]);boxes.set(mat,vals);};
+ for(let k=1;k<12;k++)batch(oak,ax,.052,a.south+k*.5,5.96,.004,.013);
+ for(const z of [a.south+.11,a.north-.11]){
+  studio(wall,ax,1.52,z,6,3.04,.22);
+  studio(base,ax,.43,z+(z<az?.12:-.12),5.80,.64,.055);
+ }
+ studio(wall,a.west+.11,1.52,az,.22,3.04,6);
+ box(ink,ax,3.1,az,6.12,.16,6.12,roof);
+ for(const x of [-78.8,-76.5])studio(lit,x,2.95,28.6,.72,.055,.24);
+ const [tx0,tx1,tz0,tz1]=a.table,tx=(tx0+tx1)/2,tz=(tz0+tz1)/2;
+ studio(maple,tx,.84,tz,tx1-tx0,.095,tz1-tz0);
+ for(const x of [tx0+.12,tx1-.12])for(const z of [tz0+.10,tz1-.10])batch(oak,x,.45,z,.11,.73,.10);
+ for(const [i,cloth] of [linen,green,lilac,rose].entries()){
+  const x=tx-.83+i*.51;
+  studio(cloth,x,.906,tz,.46,.032,.58).rotation.y=(i-1.5)*.12;
+  batch(pearl,x-.10,.93,tz+.16,.11,.014,.062);
+ }
+ studio(ink,tx+.84,.928,tz+.17,.35,.022,.035);
+ const [sx0,sx1,sz0,sz1]=a.shelves,sx=(sx0+sx1)/2,sz=(sz0+sz1)/2;
+ for(const z of [sz0+.055,sz1-.055])batch(oak,sx,1.09,z,.49,2.08,.10);
+ for(let n=0;n<4;n++){
+  const y=.34+n*.50;
+  batch(maple,sx,y,sz,.51,.056,sz1-sz0);
+  for(let j=0;j<5;j++)for(let k=0;k<2+(n+j)%3;k++)
+   batch([green,blue,rose,lilac,linen][(n+j+k)%5],sx,y+.06+k*.053,sz0+.36+j*.59,.33,.046,.42);
+ }
+ for(const [mat,vals] of boxes){
+  const mesh=new T.InstancedMesh(geometry,mat,vals.length);
+  for(const [i,[x,y,z,w,h,d]] of vals.entries()){
+   pose.position.set(x,y,z);pose.scale.set(w,h,d);pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);
+  }
+  mesh.computeBoundingSphere();annex.add(mesh);
+ }
+ const frosted=material(0xa2b9b5,{emissive:0x7e9f9c,emissiveIntensity:.22});
+ studio(oak,ax,1.75,a.north-.135,2.63,1.38,.064);studio(frosted,ax,1.75,a.north-.174,2.48,1.23,.019);
+ for(const x of [ax-.82,ax,ax+.82])studio(brass,x,1.75,a.north-.191,.032,1.24,.017);
+ studio(maple,ax,1.10,a.north-.17,2.71,.075,.16);
+ const fill=new T.PointLight(0xffdbc4,17,8,2);fill.position.set(ax,2.65,az);group.add(fill);
  const lamp=new T.PointLight(0xffdecb,45,17,2);
  lamp.position.set(-62,3.4,23);group.add(lamp);
  return {group,frame(player){
   group.visible=player.x<-35&&player.z>2&&player.z<53;
-  const inside=inMall(player);roof.visible=!inside;lamp.visible=group.visible&&inside;
+  const inside=inMall(player),atelier=inMallAtelier(player);
+  roof.visible=!inside;lamp.visible=group.visible&&inside&&!atelier;fill.visible=group.visible&&atelier;
+  annex.visible=group.visible&&player.x<-63&&player.z>20&&player.z<38;
  },dispose(){
-  group.removeFromParent();geometry.dispose();
+  group.removeFromParent();annex.traverse(o=>{if(o.isInstancedMesh)o.dispose();});geometry.dispose();
   for(const mat of materials)mat.dispose();
   for(const map of textures)map.dispose();
  }};

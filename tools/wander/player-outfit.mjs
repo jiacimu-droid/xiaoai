@@ -22,3 +22,30 @@ export function bindPlayerOutfit(root,config){
   return true;
  };
 }
+
+export const PLAYER_ACCESSORY_KEY='wander-player-accessories-v1';
+export const PLAYER_ACCESSORIES=Object.freeze({earrings:'耳饰',hairpin:'发夹'});
+const accessoryMeshes={earrings:'Earrings',hairpin:'Hairpin'};
+export function bindPlayerAccessories(root,config){
+ if(config.customAvatar||config.url!=='models/player.glb')return null;
+ const body=root.getObjectByName('Body_cut'),bones=body?.skeleton?.bones;
+ if(!body?.isSkinnedMesh||bones?.length!==216)return null;
+ const meshes=new Map();
+ for(const [id,name] of Object.entries(accessoryMeshes)){
+  const object=root.getObjectByName(name);
+  const parts=object?.isSkinnedMesh?[object]:object?.isGroup?object.children:[];
+  if(parts.length&&parts.every(mesh=>{
+   const joints=mesh.skeleton?.bones;
+   return mesh.isSkinnedMesh&&joints?.length===bones.length&&joints.every((bone,i)=>bone===bones[i]);
+  }))meshes.set(id,object);
+ }
+ if(!meshes.size)return null;
+ return {
+  state:()=>Object.fromEntries([...meshes].map(([id,mesh])=>[id,mesh.visible])),
+  set(id,on){
+   const mesh=meshes.get(id);
+   if(!mesh||typeof on!=='boolean')return false;
+   mesh.visible=on;return true;
+  }
+ };
+}

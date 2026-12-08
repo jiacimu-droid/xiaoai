@@ -10,6 +10,13 @@ export const JOBS={
  tickets:{title:'送两张戏票',from:'yeyan',to:'xiaohua',pay:20,
   offer:'小花说她还没看过我们的小剧场。能帮我把这两张票带给她吗？'},
 };
+export const DESK_RECIPES=Object.freeze([
+ Object.freeze({title:'梅干紫苏饭团',text:'温饭里拌少许芝麻。把去核梅干和切细的紫苏放中间，用湿手轻捏成团。海苔吃前再包，才有脆响。'}),
+ Object.freeze({title:'柚皮煎茶',text:'一小片无白瓤的柚皮放在杯边。让烧开的水稍凉，再冲煎茶；不到一分钟就倒进两只杯子，免得第二杯发苦。'}),
+ Object.freeze({title:'葱花味噌汤',text:'豆腐和裙带菜加进热汤。关火后用一勺热汤化开味噌，再倒回锅里。最后撒葱花，不再滚煮。'}),
+]);
+const recipePage=p=>Number.isInteger(p)&&p>=0&&p<DESK_RECIPES.length;
+const onDesk=(s,id)=>s.display===id||s.displayRight===id;
 const blank=()=>({version:1,coins:0,job:null,deliveries:0,owned:[],display:null});
 const count=n=>Number.isSafeInteger(n)&&n>=0;
 const known=(table,id)=>typeof id==='string'&&Object.hasOwn(table,id);
@@ -21,6 +28,8 @@ export function readEconomy(storage){
     !Array.isArray(d.owned)||d.owned.some(id=>!known(MALL_GOODS,id))||
     new Set(d.owned).size!==d.owned.length||(d.display!==null&&!d.owned.includes(d.display))||
     (Object.hasOwn(d,'lanternOff')&&(d.lanternOff!==true||!d.owned.includes('lantern')))||
+    (Object.hasOwn(d,'teaFilled')&&(d.teaFilled!==true||!onDesk(d,'teaTray')))||
+    (Object.hasOwn(d,'recipePage')&&(!d.owned.includes('cookbook')||!recipePage(d.recipePage)))||
     (Object.hasOwn(d,'displayRight')&&(!d.owned.includes(d.displayRight)||d.displayRight===d.display)))
   throw new Error('街坊账本暂时无法读取。');
  return d;
@@ -51,6 +60,16 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    if(state.lanternOff)delete state.lanternOff;
    else state.lanternOff=true;
    break;
+  case 'teaTray':
+   if(!desk()||id!=='teaTray'||!onDesk(state,id))return null;
+   if(state.teaFilled)delete state.teaFilled;
+   else state.teaFilled=true;
+   break;
+  case 'recipePage':
+   if(!desk()||!onDesk(state,'cookbook')||!recipePage(id)||id===(state.recipePage??0))return null;
+   if(id===0)delete state.recipePage;
+   else state.recipePage=id;
+   break;
   case 'display': {
    if(!desk()||(id!==null&&!state.owned.includes(id))||(slot!=='left'&&slot!=='right'))return null;
    if(slot==='left'){
@@ -65,6 +84,7 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
      if(state.display===id)state.display=null;
     }
    }
+   if(state.teaFilled&&!onDesk(state,'teaTray'))delete state.teaFilled;
    break;
   }
   default:return null;

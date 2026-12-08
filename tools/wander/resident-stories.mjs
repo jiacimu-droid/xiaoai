@@ -140,3 +140,58 @@ export function heardResidentOpening(record,id){
  const mask=record.heard[visits.indexOf(id)]??0;
  return residentOpening(id).filter((_,index)=>mask&(1<<index));
 }
+
+// A separate, optional playable epilogue. Its evidence is actual A/B walk-through
+// plus Xiaohua's debrief; old story/appearance/online memories are not migrated.
+export const WRAP_UP_KEY='wander-shoot-wrap-up-v1';
+export const WRAP_UP_TITLE='收工前的一张便笺';
+const wrapBranches=Object.freeze({
+ credit:Object.freeze({
+  who:'xiaoyan',pick:'去找岑灯，当面核对署名',
+  start:'麻烦你去柜台跟岑灯核一遍：我改的是衣服，不是主持。替我把这句话原样带过去。',
+  ask:'把小花的署名要求告诉岑灯',
+  answer:'好，我把「服装调整：小花」单独写一行。「主持」先空着，别再替她挑活了。你回去请她看这一行。',
+  finish:'把岑灯核对过的署名告诉小花',
+  reply:'「服装调整：小花」。对，就这行，别再给我塞个“友情主持”。这张署名便笺放进纪念册吧。',
+  memo:'署名便笺 · 服装调整：小花。主持一栏留空，等本人同意。',
+ }),
+ return:Object.freeze({
+  who:'yeyan',pick:'去找叶言，确认戏服怎么还',
+  start:'那件肩章外套是借来的，我不想他还衣服时被扣押金。你到西口问他，别替他约加拍。',
+  ask:'问叶言戏服怎么归还',
+  answer:'左肩章我会拆下来装回布袋，跟外套一起还。今晚不加拍；要公开的话，也还是先给我本人看片。',
+  finish:'把叶言的还衣安排告诉小花',
+  reply:'那就不留他加拍。我把「外套和左肩章一起归还」记在这儿。等他自己去还，我们别代签。',
+  memo:'归还便笺 · 叶言自己归还外套和左肩章。今晚不加拍，公开仍须本人确认。',
+ }),
+});
+const wrapBlank=()=>({version:1,branch:null,stage:0});
+export function readWrapUp(raw){
+ if(typeof raw!=='string'||raw.length>96)return wrapBlank();
+ try{
+  const v=JSON.parse(raw);
+  if(v?.version===1&&Object.hasOwn(wrapBranches,v.branch)&&Number.isInteger(v.stage)&&v.stage>=1&&v.stage<=3)
+   return {version:1,branch:v.branch,stage:v.stage};
+ }catch{}
+ return wrapBlank();
+}
+const wrapChoice=(id,ask,reply)=>({id,ask,reply});
+export function wrapUpChoices(state,id,enabled){
+ if(!enabled)return [];
+ if(!state.stage)return id==='xiaohua'?Object.entries(wrapBranches).map(([branch,b])=>wrapChoice('wrap-'+branch,b.pick,b.start)):[];
+ const b=wrapBranches[state.branch];
+ if(!b)return [];
+ if(state.stage===1&&id===b.who)return [wrapChoice('wrap-confirm',b.ask,b.answer)];
+ if(state.stage===2&&id==='xiaohua')return [wrapChoice('wrap-finish',b.finish,b.reply)];
+ return [];
+}
+export function advanceWrapUp(state,id,action,enabled){
+ const choice=wrapUpChoices(state,id,enabled).find(c=>c.id===action);
+ if(!choice)return null;
+ return {version:1,stage:state.stage+1,branch:state.branch??action.slice('wrap-'.length)};
+}
+export function wrapUpNext(state,enabled){
+ if(!enabled||state.stage===3)return null;
+ return state.stage===1?wrapBranches[state.branch]?.who??null:'xiaohua';
+}
+export const wrapUpMemo=state=>state.stage===3?wrapBranches[state.branch]?.memo??null:null;

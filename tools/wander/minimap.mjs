@@ -1,4 +1,4 @@
-import {MALL,inMall} from './mall.mjs';
+import {MALL,MALL_ATELIER,inMall,inMallAtelier} from './mall.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {BEDROOM,HOME_LOUNGE,inBedroom,inHomeLounge} from './home-bedroom.mjs';
 import {SHOP,inShop} from './corner-shop.mjs';
@@ -58,6 +58,8 @@ export function miniMapLocation(player,places,outdoor=places){
   if(bed||home)return {name:'家 · 卧室',place:bed??home};
  }
  if(home&&inHome(player))return {name:'家 · 河畔小屋',place:home};
+ const atelier=places.find(p=>p.id===MALL_ATELIER.bench.id);
+ if(atelier&&inMallAtelier(player))return {name:atelier.name,place:atelier};
  const indoor=indoorLocation(player,places);if(indoor)return indoor;
  let nearest=null,best=LOCATION_RADIUS;
  for(const p of outdoor){

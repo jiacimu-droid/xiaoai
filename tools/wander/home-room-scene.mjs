@@ -171,6 +171,7 @@ export function buildHomeRoom(T,bedroom=false){
  for(let i=0;i<3;i++)part(sage,w-.148,y+1.85+i*.053,h.doorSouth-.35,.008,.018,.28-i*.039);
  const collection=new Map();
  let nightShade=null,nightLight=null,nightOn=true,deskSlots={};
+ const teaSurfaces=[],recipeMarks=[];
  for(const [id,good] of Object.entries(MALL_GOODS)){
   const stand=new T.Group();stand.name='WanderDeskItem-'+id;stand.visible=false;body.add(stand);collection.set(id,stand);
   const {x,y,z}=h.displaySpots.left,opts={parent:stand};
@@ -197,7 +198,31 @@ export function buildHomeRoom(T,bedroom=false){
    part(copper,x,y+.23,z,.19,.027,.19,{...opts,g:cylinder});
    nightLight=new T.PointLight(0xffbf81,0,1.5,2);nightLight.name='WanderDeskNightLight';
    nightLight.visible=false;nightLight.position.set(x,y+.18,z);stand.add(nightLight);
-  }else{
+  }else if(id==='teaTray'){
+   const cedar=mat(0x926048),porcelain=mat(0x63938e,{roughness:.39}),inner=mat(0xcee0ca,{roughness:.33}),tea=mat(0xb67432,{roughness:.26});
+   const bowl=new T.LatheGeometry([[.030,0],[.033,.01],[.040,.047],[.041,.054],[.034,.055],[.032,.045],[.025,.013],[0,.013]].map(([r,h])=>new T.Vector2(r,h)),24);
+   const lip=new T.TorusGeometry(.038,.0025,6,22);resources.push(bowl,lip);
+   part(cedar,x,y+.029,z,.34,.021,.216,{...opts,g:pillow});
+   for(const [dx,dz] of [[-.079,-.026],[.083,.028]]){
+    const xx=x+dx,zz=z+dz;
+    part(porcelain,xx,y+.049,zz,.12,.010,.12,{...opts,g:cylinder});
+    part(porcelain,xx,y+.054,zz,1,1,1,{...opts,g:bowl});
+    const ring=new T.Mesh(lip,inner);ring.rotation.x=Math.PI/2;ring.position.set(xx,y+.108,zz);stand.add(ring);
+    const surface=new T.Mesh(cylinder,tea);surface.scale.set(.063,.002,.063);surface.position.set(xx,y+.095,zz);surface.visible=false;stand.add(surface);teaSurfaces.push(surface);
+   }
+  }else if(id==='cookbook'){
+   const cover=mat(0x773e46),gold=mat(0xd8aa6e);
+   part(cover,x,y+.035,z,.31,.023,.214,{...opts,g:pillow});
+   for(const side of [-1,1]){
+    part(pages,x+side*.075,y+.060,z,.147,.032,.19,{...opts,ry:side*.04,g:pillow});
+    for(let i=0;i<4;i++)part(oakDark,x+side*.075,y+.077,z+.009+i*.016,.086-i*.009,.002,.002,opts);
+   }
+   part(gold,x,y+.075,z,.009,.003,.18,opts);
+   for(const [i,color] of [0xb87563,0x819f7e,0xc8a86e].entries()){
+    const mark=new T.Mesh(pillow,mat(color));mark.scale.set(.080,.003,.051);
+    mark.position.set(x+.075,y+.079,z-.044);mark.visible=i===0;stand.add(mark);recipeMarks.push(mark);
+   }
+  }else if(id==='vase'){
    const profile=points=>new T.LatheGeometry(points.map(([r,py])=>new T.Vector2(r,py)),20);
    const pottery=profile([[0,0],[.054,0],[.067,.009],[.073,.028],[.074,.055],[.063,.082],
     [.047,.103],[.032,.116],[.025,.136],[.026,.156],[.033,.164],[.033,.169],[.025,.170],[.022,.159],[.021,.143],[.016,.129],[0,.126]]);
@@ -232,6 +257,8 @@ export function buildHomeRoom(T,bedroom=false){
    const {left,right}=h.displaySpots;
    deskSlots={left:slots?.left??(typeof slots==='string'?slots:null),right:slots?.right??null};
    nightOn=slots?.lanternOn!==false;
+   for(const mesh of teaSurfaces)mesh.visible=slots?.teaFilled===true;
+   recipeMarks.forEach((mesh,i)=>{mesh.visible=i===(slots?.recipePage??0);});
    if(nightShade)nightShade.emissiveIntensity=nightOn?.68:.035;
    for(const [key,item] of collection){
     const onRight=key===slots?.right;

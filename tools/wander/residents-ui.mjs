@@ -2,7 +2,7 @@ import {rehearsalDebrief,receiveRehearsalDebrief} from './street-rehearsal.mjs';
 import {mountSceneDialogue} from './scene-dialogue.mjs';
 import {WALKING_RESIDENTS} from './resident-follow.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
- changeNeighbors,nightMapNext,nightMapNotes} from './resident-stories.mjs';
+ changeNeighbors,nightMapNext,nightMapNotes,WRAP_UP_KEY,WRAP_UP_TITLE,readWrapUp,wrapUpChoices,advanceWrapUp,wrapUpNext,wrapUpMemo} from './resident-stories.mjs';
 
 export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,storage=localStorage}){
  if(!plan?.length)return null;
@@ -19,8 +19,8 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  const greet=button('向街坊打招呼',doc.querySelector('.chapterControls'));greet.id='greetResident';greet.hidden=true;
  greet.setAttribute('aria-haspopup','dialog');
  const cast=new Map(plan.map(p=>[p.id,p]));
- let frame,active=null,record=readNeighbors(null);
- try{record=readNeighbors(storage.getItem(NEIGHBOR_KEY));}catch{}
+ let frame,active=null,record=readNeighbors(null),wrap=readWrapUp(null);
+ try{record=readNeighbors(storage.getItem(NEIGHBOR_KEY));wrap=readWrapUp(storage.getItem(WRAP_UP_KEY));}catch{}
 
  const {dialog,name,actions,panel,line,show}=mountSceneDialogue(doc,{
   id:'residentTalk',titleId:'residentTalkName',lineId:'residentTalkLine',choices:true,
@@ -37,6 +37,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  doc.querySelector('#bookStory').prepend(memo);
  add('h3',memo,NIGHT_MAP_TITLE);
  const notes=add('ul',memo),ending=add('p',memo),debrief=add('p',memo);
+ const wrapMemo=add('p',memo);wrapMemo.id='residentWrapUpMemo';
  debrief.id='rehearsalDebriefMemo';
  try{
   const old=readNeighbors(storage.getItem(OLD_NEIGHBOR_KEY));
@@ -49,6 +50,8 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   const report=rehearsalDebrief(storage);
   debrief.hidden=!report?.reported||memo.hidden;
   debrief.textContent=debrief.hidden?'':'回到老街 · 小花：'+report.line;
+  const slip=report?.reported&&!memo.hidden?wrapUpMemo(wrap):null;
+  wrapMemo.hidden=!slip;wrapMemo.textContent=slip?WRAP_UP_TITLE+' · '+slip:'';
   if(memo.hidden){ending.textContent='';return;}
   for(const note of nightMapNotes(record))add('li',notes,note);
   ending.textContent='这次选的试拍方案：'+neighbors.xiaohua.endings[record.ending].ask+'。';
@@ -82,6 +85,8 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   if(record.ending){
    const report=rehearsalDebrief(storage);
    if(report&&!report.reported){navigate(cast.get('xiaohua'));return;}
+   const next=wrapUpNext(wrap,report?.reported===true);
+   if(next){navigate(cast.get(next));return;}
    renderMemo();closeRoutes();openBook();return;
   }
   navigate(cast.get(nightMapNext(record)));
@@ -103,13 +108,17 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    return;
   }
   const talk=residentConversation(record,person.id,storyAvailable());
-  const report=person.id==='xiaohua'&&storyAvailable()?rehearsalDebrief(storage):null;
+  const report=storyAvailable()?rehearsalDebrief(storage):null;
+  const showWrap=report?.reported===true;
+  const wrapNext=cast.get(wrapUpNext(wrap,showWrap));
   name.textContent=person.name;line.textContent=reply??talk.intro;
   const hasStory=storyAvailable()&&record.started;
   const next=hasStory&&cast.get(nightMapNext(record));
   const opening=heardResidentOpening(record,person.id);
   progress.hidden=false;
-  progress.textContent=record.ending?'试拍方案已收进纪念册。':
+  progress.textContent=wrapNext?WRAP_UP_TITLE+' · '+(wrap.stage?'下一位 '+wrapNext.name:'找小花选一件收尾的事'):
+   showWrap&&wrapUpMemo(wrap)?WRAP_UP_TITLE+' · 便笺已记下':
+   record.ending?'试拍方案已收进纪念册。':
    next?nightMapNotes(record).length+' / 3 项确认 · 下一位 '+next.name:'初见话题 '+opening.length+' / 5';
   const scroll=actions.scrollTop;actions.replaceChildren();
   if(online){
@@ -131,6 +140,30 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
       line.focus({preventScroll:true});
      }else render(person);
     }catch{error.textContent='这句话还没存进纪念册，可以再试一次。';error.hidden=false;}
+   };
+  }
+  for(const choice of wrapUpChoices(wrap,person.id,showWrap)){
+   const b=button(choice.ask,actions);b.dataset.story='';b.dataset.residentAction=choice.id;
+   b.onclick=()=>{
+    if(!dialog.open||!storyAvailable()||active?.id!==person.id||nearby()?.id!==person.id)return;
+    try{
+     const latest=readWrapUp(storage.getItem(WRAP_UP_KEY));
+     const current=rehearsalDebrief(storage);
+     const earned=advanceWrapUp(latest,person.id,choice.id,current?.reported===true);
+     if(!earned){wrap=latest;render(person);return;}
+     storage.setItem(WRAP_UP_KEY,JSON.stringify(earned));
+     wrap=earned;error.hidden=true;renderMemo();render(person,choice.reply);
+     const next=wrapUpNext(wrap,true);
+     if(next&&next!==person.id)actions.querySelector('[data-wrap-next]')?.focus({preventScroll:true});
+     else line.focus({preventScroll:true});
+    }catch{error.textContent='这张便笺还没存下，可以再试一次。';error.hidden=false;}
+   };
+  }
+  if(wrapNext&&wrapNext.id!==person.id){
+   const go=button('去找'+wrapNext.name,actions);go.dataset.wrapNext=wrapNext.id;
+   go.onclick=()=>{
+    if(!dialog.open||!storyAvailable()||active?.id!==person.id||nearby()?.id!==person.id)return;
+    dialog.close();move(wrapNext);
    };
   }
   for(const choice of neighborhood?.residentChoices(person)??[]){
@@ -159,7 +192,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    go.onclick=()=>{dialog.close();move(next);};
   }
   if(record.ending){
-   if(report&&!report.reported){
+   if(person.id==='xiaohua'&&report&&!report.reported){
     const handoff=button('把两处走位结果告诉小花',actions);
     handoff.dataset.residentAction='rehearsal-debrief';
     handoff.onclick=()=>{
@@ -170,7 +203,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
       error.hidden=true;renderMemo();render(person,received?.line);line.focus({preventScroll:true});
      }catch{error.textContent='这段回访没有存住，可以再试一次。';error.hidden=false;}
     };
-   }else if(report?.reported){
+   }else if(person.id==='xiaohua'&&report?.reported){
     const again=button('再聊聊走位结果',actions);
     again.dataset.residentAction='rehearsal-debrief-recall';
     again.onclick=()=>{

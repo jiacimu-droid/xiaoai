@@ -1,5 +1,5 @@
 import {PLAYER_HAIR_KEY} from './player-hair.mjs';
-import {PLAYER_OUTFIT_KEY} from './player-outfit.mjs';
+import {PLAYER_OUTFIT_KEY,PLAYER_ACCESSORY_KEY,PLAYER_ACCESSORIES} from './player-outfit.mjs';
 import {MALL_GOODS} from './mall.mjs';
 import {readEconomy} from './neighborhood-economy.mjs';
 
@@ -64,6 +64,23 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
   const b=add('button',hairChoices,label);b.type='button';b.dataset.hairstyle=id;
   b.setAttribute('aria-pressed',String(id===chosenHair));
  }else add('p',hair,'当前人物没有可换发型。');
+ const accessory=add('section',dialog);add('h3',accessory,'随身饰品');
+ const accessoryChoices=add('div',accessory);accessoryChoices.id='wanderAccessoryChoices';accessoryChoices.setAttribute('role','group');accessoryChoices.setAttribute('aria-label','随身饰品');
+ const equipped=runtime.playerAccessories?.()??{};
+ const supportedIds=Object.keys(PLAYER_ACCESSORIES).filter(id=>typeof equipped[id]==='boolean');
+ accessory.hidden=!supportedIds.length;
+ let preferences={};
+ try{
+  const raw=storage.getItem(PLAYER_ACCESSORY_KEY);
+  const value=raw&&raw.length<160?JSON.parse(raw):null;
+  if(value&&typeof value==='object'&&!Array.isArray(value))
+   for(const id of Object.keys(PLAYER_ACCESSORIES))if(Object.hasOwn(value,id)&&typeof value[id]==='boolean')preferences[id]=value[id];
+ }catch{}
+ for(const id of supportedIds){
+  if(Object.hasOwn(preferences,id)&&runtime.setPlayerAccessory(id,preferences[id]))equipped[id]=preferences[id];
+  const b=add('button',accessoryChoices,PLAYER_ACCESSORIES[id]);b.type='button';b.dataset.accessory=id;
+  b.setAttribute('aria-pressed',String(equipped[id]));
+ }
  add('p',dialog,'雾汀百货衣饰柜台买到的配色，也会出现在这里。');
  const feedback=add('p',dialog);feedback.setAttribute('role','status');feedback.hidden=true;
  const turn=add('button',barActions,'转身预览');turn.type='button';turn.hidden=true;turn.onclick=()=>runtime.turnWardrobe?.();
@@ -80,7 +97,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  #wanderWardrobe{padding:12px;border:1px solid #dfd1c87e;border-radius:12px;background:#211e2bf5;color:#fff3e9}
  #wanderWardrobe::backdrop{background:#0d0e1655}
  #wanderWardrobe[data-preview=true]::backdrop{background:transparent}
- #wanderWardrobe h3{margin:8px 0 4px;font-size:14px}#wanderUniformChoices,#wanderOutfitChoices,#wanderHairChoices{display:flex;flex-wrap:wrap;gap:6px}
+ #wanderWardrobe h3{margin:8px 0 4px;font-size:14px}#wanderUniformChoices,#wanderOutfitChoices,#wanderHairChoices,#wanderAccessoryChoices{display:flex;flex-wrap:wrap;gap:6px}
  #wanderWardrobe button{min-height:36px}#wanderWardrobe button[aria-pressed=true]{border-color:#ffe0aa;background:#f3d39d;color:#342218}
  @media (orientation:portrait){#wanderWardrobe[data-preview=true]{inset:auto 8px 8px;width:auto;max-height:52dvh;max-width:none}}
  .uniformChip{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #fff9;margin-right:4px;background:var(--outfit-tint)}
@@ -121,6 +138,19 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
   for(const button of choices.children)button.setAttribute('aria-pressed',String(button.dataset.uniform===id));
   return true;
  }
+ accessoryChoices.addEventListener('click',e=>{
+  const button=e.target.closest('button'),id=button?.dataset.accessory;
+  if(!supportedIds.includes(id))return;
+  const previous=equipped[id],next=!previous;
+  if(!runtime.setPlayerAccessory(id,next))return;
+  const updated={...preferences,[id]:next};
+  try{storage.setItem(PLAYER_ACCESSORY_KEY,JSON.stringify(updated));}catch{
+   runtime.setPlayerAccessory(id,previous);feedback.textContent='饰品没能保存，已保留上一状态。';feedback.hidden=false;return;
+  }
+  preferences=updated;equipped[id]=next;
+  button.setAttribute('aria-pressed',String(next));
+  feedback.textContent=(next?'已戴上':'已取下')+PLAYER_ACCESSORIES[id];feedback.hidden=false;
+ });
  hairChoices.addEventListener('click',e=>{
   const id=e.target.closest('button')?.dataset.hairstyle;
   if(!hasHair||!Object.hasOwn(hairStyles,id)||id===chosenHair||!runtime.setPlayerHair(id))return;

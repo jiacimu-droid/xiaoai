@@ -5,7 +5,7 @@ import {COMPANION_DOT,MAP_BEDROOM,MAP_HOME,drawCompanionDot,miniMapLocation} fro
 import {EAST_AVENUE} from './east-avenue.mjs';
 import {SHOP,inShop} from './corner-shop.mjs';
 import {RECORD,inRecordShop} from './record-shop.mjs';
-import {MALL,MALL_NAME,inMall} from './mall.mjs';
+import {MALL,MALL_ATELIER,MALL_NAME,inMall} from './mall.mjs';
 import {HOME} from './home-room.mjs';
 import {RIVER_BENCH} from './river-bench.mjs';
 import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
@@ -16,7 +16,8 @@ const indoorStops=new Map([
  [MALL.lobby.id,[
   [MALL.fashion.id,'百货 · 衣饰柜台','从玻璃门厅进店，在衣饰柜台挑衣服配色和发带。'],
   [MALL.jewelry.id,'百货 · 饰品柜台','走到饰品柜台看看月牙胸针等小配饰。'],
-  [MALL.home.id,'百货 · 家居柜台','绕过门厅中央的展台，到家居柜台挑小夜灯和花瓶。'],
+  [MALL.home.id,'百货 · 家居柜台','绕过门厅中央的展台，到家居柜台挑家里的用品。'],
+  [MALL_ATELIER.bench.id,'百货 · 织物工作室','穿过百货后面的木门，里面有裁布台、布料架和暖灯。'],
  ]],
  [RECORD.points.foyer.id,[
   [RECORD.points.deck.id,'唱片铺 · 唱机','进唱片铺走到唱机边，可以选唱片；一起听仍需要同伴到位。'],
@@ -228,6 +229,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
   [layout.bedroom,BEDROOM,HOME.floor,HOME.ceiling+.7],
   [layout.riverHomeLounge,HOME_LOUNGE,HOME.floor,3.10],
   [layout.mall,MALL,.05,4.65],
+  [layout.mallAtelier,MALL_ATELIER,.05,MALL_ATELIER.ceiling],
   [layout.cornerShop,SHOP,SHOP.floor,2.42],
   [layout.recordShop,RECORD,RECORD.floor,RECORD.ceiling],
  ].filter(([built])=>built).map(([,box,floor,height])=>({box,floor,height}));
