@@ -127,7 +127,8 @@ export function buildMall(T){
  }
  studio(wall,a.west+.11,1.52,az,.22,3.04,6);
  box(ink,ax,3.1,az,6.12,.16,6.12,roof);
- for(const x of [-78.8,-76.5])studio(lit,x,2.95,28.6,.72,.055,.24);
+ const swatchLamp=material(0xfff1df,{emissive:0xffe3ba,emissiveIntensity:.6});
+ studio(swatchLamp,-78.8,2.95,28.6,.72,.055,.24);studio(lit,-76.5,2.95,28.6,.72,.055,.24);
  const [tx0,tx1,tz0,tz1]=a.table,tx=(tx0+tx1)/2,tz=(tz0+tz1)/2;
  studio(maple,tx,.84,tz,tx1-tx0,.095,tz1-tz0);
  for(const x of [tx0+.12,tx1-.12])for(const z of [tz0+.10,tz1-.10])batch(oak,x,.45,z,.11,.73,.10);
@@ -166,7 +167,13 @@ export function buildMall(T){
  const fill=new T.PointLight(0xffdbc4,17,8,2);fill.position.set(ax,2.65,az);group.add(fill);
  const lamp=new T.PointLight(0xffdecb,45,17,2);
  lamp.position.set(-62,3.4,23);group.add(lamp);
- return {group,setAtelierOrder(record){
+ const warm=new T.Color(0xffdbc4),cool=new T.Color(0xbbd9ff);
+ const warmShade=new T.Color(0xfff1df),coolShade=new T.Color(0xe0edff);
+ return {group,setAtelierLighting(tone){
+  fill.color.copy(tone==='cool'?cool:warm);
+  swatchLamp.color.copy(tone==='cool'?coolShade:warmShade);
+  swatchLamp.emissive.copy(tone==='cool'?cool:warm);
+ },setAtelierOrder(record){
   selectedSamples=record?.phase==='checked'?record.selected:[];
   packedSamples=record?.phase==='ready';
   wrapped.visible=packedSamples;

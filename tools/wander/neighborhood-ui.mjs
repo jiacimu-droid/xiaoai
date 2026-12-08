@@ -1,8 +1,8 @@
-import {ECONOMY_KEY,JOBS,DESK_RECIPES,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,atAtelierRack,atAtelierTable,readEconomy,economyAction} from './neighborhood-economy.mjs';
+import {ECONOMY_KEY,JOBS,DESK_RECIPES,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,atAtelierRack,atAtelierTable,atAtelierLamp,atelierPairReady,atelierLightLabel,readEconomy,economyAction} from './neighborhood-economy.mjs';
 import {MALL,MALL_ATELIER,MALL_GOODS,MALL_NAME,inMall,inMallAtelier,mallCounter} from './mall.mjs';
 import {HOME,inHome} from './home-room.mjs';
 
-export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive,outfits,storage=localStorage}){
+export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive,walkCompanion,outfits,storage=localStorage}){
  const add=(tag,parent,words='')=>{
   const el=doc.createElement(tag);el.textContent=words;parent.append(el);return el;
  };
@@ -18,7 +18,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  dialog.addEventListener('close',()=>{if(!dialog.open)returning=null;});
  error.setAttribute('role','status');
  button(dialog,'回到街上',()=>dialog.close());
- let frame=null,mode=null,record=null,returning=null;
+ let frame=null,mode=null,record=null,returning=null,compared=0,lampPreview=null;
  function load(){
   try{return readEconomy(storage);}catch{return null;}
  }
@@ -48,10 +48,10 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  }
  const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null,lanternOn:record?.lanternOff!==true,teaFilled:record?.teaFilled===true,recipePage:record?.recipePage??0});
  function apply(action,id,person,slot){
-  const status=runtime.status(),{player}=runtime.snapshot();
+  const status=runtime.status(),{player,companion}=runtime.snapshot();
   if(doc.hidden)return null;
   const atMerchant=person==='ximen'&&!!atelierClerk()&&runtime.nearbyResident(player,person)?.id===person;
-  const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,atMerchant});
+  const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,atMerchant,companion,comparedLights:compared});
   if(next&&action.startsWith('atelier'))runtime.setAtelierOrder?.(next.atelierOrder);
   if(next){record=next;if(['display','lanternPower','teaTray','recipePage'].includes(action))arrange();}
   return next;
@@ -104,22 +104,52 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    const task=clothTask(record),clerk=atelierClerk();
    if(task)row(task.title,task.summary,task.label,()=>followCloth(task));
    else if(clerk&&status.mallReady&&!record.atelierOrder)row(clothTitle,'去雾汀百货找西门接单 · 完工 '+ATELIER_FEE+' 枚','去找西门',()=>{dialog.close();openResident(clerk);});
-   else if(record.atelierOrder?.phase==='closed')row(clothTitle,'已交付 · 西门收到了两块布。');
+   else if(record.atelierOrder?.phase==='closed'){
+    row(clothTitle,'已交付 · 西门收到了两块布。');
+    if(status.mallReady)row('两个人试灯',record.atelierLighting?'上次定下的是'+atelierLightLabel[record.atelierLighting]+'。':'回裁布台和同伴试出一版夜景光。','去裁布台',()=>go(MALL_ATELIER.work.id,'裁布台'));
+   }
    if(status.mallReady)row(MALL_NAME,'衣饰、饰品和家居','前往百货',()=>go(MALL.lobby.id,MALL_NAME));
   }else if(mode==='atelier'){
    title.textContent=clothTitle;
    const work=record.atelierOrder;
    row('西门的便笺',clothNote);
    const update=(action,id)=>{
-    if(!dialog.open||mode!=='atelier')return;
+    if(!dialog.open||mode!=='atelier')return false;
     try{
-     if(!apply(action,id)){error.textContent=action==='atelierSelect'?'这块和便笺里的要求不符。可以再看标签。':'先停在对应的工作台前。';return;}
+     if(!apply(action,id)){error.textContent=action==='atelierSelect'?'这块和便笺里的要求不符。可以再看标签。':'先停在对应的工作台前。';return false;}
      render();list.querySelector('[data-atelier-next]')?.focus({preventScroll:true});
-    }catch{error.textContent='没存住，原来的进度和零钱都没动。';}
+    }catch{error.textContent='没存住，原来的进度和零钱都没动。';return false;}
    };
    if(!work||work.phase==='closed'){
     const clerk=atelierClerk();
-    row(work?'已经交单':'还有一张待领的单子',work?'这张订单只结算一次。':'先去柜台找西门。',clerk?'去找西门':null,()=>{dialog.close();openResident(clerk);});
+    if(!work)row('还有一张待领的单子','先去柜台找西门。',clerk?'去找西门':null,()=>{dialog.close();openResident(clerk);});
+    else {
+     const {companion}=runtime.snapshot(),saved=record.atelierLighting;
+     row('雨夜短片 · 两个人试灯',saved?'上次定下的是'+atelierLightLabel[saved]+'。可以重新对照。':
+      '你在裁布台看纹路，同伴到桌子另一头的灯位配合。试过两种光，再一起定一版。');
+     if(!atAtelierTable(player))row('先到裁布台','你负责看布料。','走到裁布台',()=>go(MALL_ATELIER.work.id,'裁布台'));
+     else if(companion.target===MALL_ATELIER.lightSpot.id)row('同伴正在去灯位','到位后再来试灯。');
+     else if(!atAtelierLamp(companion))row('另一头是灯位','由你指路，同伴沿路走过去。','带同伴去灯位',()=>{
+      if(!frame?.visible||doc.hidden||!atAtelierTable(runtime.snapshot().player))return;
+      if(walkCompanion?.(MALL_ATELIER.lightSpot.id))dialog.close();
+      else error.textContent='同伴还走不到灯位。给门口让点位置，或先结束正在做的动作。';
+     });
+     else {
+      for(const [tone,label] of Object.entries(atelierLightLabel)){
+       const b=row(label,tone==='warm'?'试试暖光下的布面。':'试试偏蓝的夜景光。','切换'+label,()=>{
+        const snap=runtime.snapshot();
+        if(!dialog.open||doc.hidden||!frame?.visible||!runtime.status().mallReady||!atelierPairReady(snap.player,snap.companion))return;
+        compared|=tone==='warm'?1:2;lampPreview=tone;runtime.setAtelierLighting(tone,true);
+        dialog.close();
+       });b.dataset.atelierLight=tone;
+      }
+      if(lampPreview&&compared===3&&saved!==lampPreview){
+       const b=row('定下'+atelierLightLabel[lampPreview],'保存试灯结果。不会重复结算上一张订单。','就选这版',()=>{
+        update('atelierLighting',lampPreview);
+       });b.id='saveAtelierLight';
+      }else if(lampPreview)row('现在是'+atelierLightLabel[lampPreview],compared===3?'这已经是上次保存的灯光。':'再试另一盏，回到这里就能确认。');
+     }
+    }
    }else if(work.phase==='pickedUp'){
     const rack=atAtelierRack(player);
     const b=row('第一步：认布样','布料架保存了每块布的标签。',rack?'查看四块布的标签':'走到布料架',
@@ -236,6 +266,10 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   if(atelier.hidden||!frame?.visible||doc.hidden||!atAtelier(runtime.snapshot().player))return;
   outfits.open(stopDrive);
  });atelier.id='atelierWardrobe';atelier.hidden=true;
+ function resetAtelierPreview(){
+  compared=0;lampPreview=null;runtime.setAtelierLighting(record?.atelierLighting??null);
+ }
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden)resetAtelierPreview();});
  const orderButton=button(deck,'看布料订单',()=>open('atelier'));
  orderButton.id='atelierOrder';orderButton.hidden=true;
  const deskBack=button(deck,'回到原视角',()=>runtime.inspectDesk(null));
@@ -252,10 +286,11 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  deskPower.id='deskInspectPower';
  shop.hidden=home.hidden=deskBack.hidden=deskPower.hidden=true;
  hud.onclick=()=>open('jobs');
- record=load();arrange();runtime.setAtelierOrder?.(record?.atelierOrder);
+ record=load();arrange();runtime.setAtelierOrder?.(record?.atelierOrder);runtime.setAtelierLighting(record?.atelierLighting??null);
  doc.defaultView.addEventListener('storage',e=>{
   if(e.key!==ECONOMY_KEY||e.storageArea!==storage)return;
   record=load();arrange();runtime.setAtelierOrder?.(record?.atelierOrder);
+  resetAtelierPreview();
   if(dialog.open)render();
  });
  return {
@@ -292,10 +327,15 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    return [...choices,{id:'jobAccept',ask:'接委托 · '+job.title+'（'+job.pay+' 枚）',run:()=>apply('accept',id,person.id)?job.offer:null}];
   },
   refresh(next){
-   frame=next;const {player}=next.view;
+   frame=next;const {player,companion}=next.view;
+   if((compared||lampPreview)&&(!next.visible||doc.hidden||!next.status.mallReady||!atelierPairReady(player,companion))){
+    resetAtelierPreview();
+   }
    shop.hidden=!next.visible||!next.status.mallReady||!inMall(player)||player.moving||!!player.target;
    atelier.hidden=!next.visible||!next.status.mallReady||!atAtelier(player);
    orderButton.hidden=!next.visible||!next.status.mallReady||!inMallAtelier(player)||player.moving||!!player.target;
+   const atelierCaption=record?.atelierOrder?.phase==='closed'?'跟同伴试灯':'看布料订单';
+   if(orderButton.textContent!==atelierCaption)orderButton.textContent=atelierCaption;
    home.hidden=!next.visible||!next.status.homeReady||!inHome(player)||player.moving||!!player.target;
    let focus=next.status.deskFocus;
    if(focus&&(!next.visible||doc.hidden||doc.querySelector('dialog[open]'))){runtime.inspectDesk(null);focus=null;}

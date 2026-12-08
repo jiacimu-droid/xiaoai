@@ -52,8 +52,30 @@ test('the two workshop stations are separate safe locations with a consistent ac
  const ground=createWalkSurface(layout.terrain);
  assert(ground.allowed(A.work.x,A.work.z));
  assert(ground.clearLine(A.bench,A.work));assert(ground.clearLine(A.work,A.bench));
- assert(ground.allowed(A.bench.x,A.bench.z));
+ assert(ground.allowed(A.bench.x,A.bench.z));assert(ground.allowed(A.lightSpot.x,A.lightSpot.z));
+ const center=layout.nodes.find(n=>n.id==='mall_atelier_center');
+ assert(ground.clearLine(center,A.lightSpot));assert(Math.hypot(A.work.x-A.lightSpot.x,A.work.z-A.lightSpot.z)>.83+.65);
  assert(Math.hypot(A.bench.x-A.work.x,A.bench.z-A.work.z)>.83*2);
  const item=boardActivities({chapter:2,commission:{id:'atelierCloth',summary:'去裁布台选齐两块布并打包。',title:'给雨夜短片配布',node:A.work.id,label:'去裁布台',pay:ATELIER_FEE}})[0];
  assert.equal(item.hint,'去裁布台选齐两块布并打包。');assert.equal(item.button,'去裁布台');assert.equal(item.walkNode,A.work.id);
+});
+
+test('saving a cloth lighting choice requires two stopped actors at separate stations, both lights viewed, a completed order and an atomic write',()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ const legacy={version:1,coins:20,deliveries:1,job:null,owned:[],display:null,atelierOrder:{phase:'closed',selected:['linen','moss']}};
+ storage.setItem(ECONOMY_KEY,JSON.stringify(legacy));
+ const write=(more={},s=storage)=>economyAction(s,{action:'atelierLighting',id:'cool',player:A.work,
+  companion:A.lightSpot,mallReady:true,comparedLights:3,...more});
+ assert.deepEqual(readEconomy(storage),legacy);
+ for(const more of [{mallReady:false},{player:A.bench},{companion:A.work},{companion:null},
+  {companion:{...A.lightSpot,moving:true}},{companion:{...A.lightSpot,target:A.entry.id}},
+  {player:{...A.work,target:A.bench.id}},{id:'toString'},{comparedLights:1}])assert.equal(write(more),null);
+ assert.throws(()=>write({}, {...storage,setItem(){throw Error('quota');}}),/quota/);
+ assert.deepEqual(readEconomy(storage),legacy);
+ assert.deepEqual(write(),{...legacy,atelierLighting:'cool'});
+ assert.equal(write(),null);
+ assert.deepEqual(write({id:'warm'}),{...legacy,atelierLighting:'warm'});
+ assert.deepEqual(readEconomy(storage),{...legacy,atelierLighting:'warm'});
+ storage.setItem(ECONOMY_KEY,JSON.stringify({...legacy,atelierOrder:{phase:'ready',selected:['linen','moss']}}));
+ assert.equal(write(),null);
 });

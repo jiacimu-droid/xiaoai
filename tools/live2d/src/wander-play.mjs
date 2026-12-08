@@ -1696,6 +1696,12 @@ if(config)try{
  };
  const neighborhood=mountNeighborhood(document,{
   runtime,sites:config.residentPlan??[],walk:guideTo,stopDrive,outfits,openResident:person=>residentUI?.navigate(person),
+  walkCompanion(id){
+   const {teaSeat,restBusy}=runtime.status();
+   if(teaSeat.kind!=='idle'||restBusy.companion||runtime.routeMeters('companion',id)===null)return false;
+   stopDrive();stopGuidance();cancelHands(true);invalidateCompanion();
+   return runtime.command('companion',{type:'move',node:id,requireClear:true});
+  },
  });
  const residentUI=mountResidents(document,{
   plan:config.residentPlan,runtime,neighborhood,notice:roleNotice,closeRoutes:()=>showRoutes(false),

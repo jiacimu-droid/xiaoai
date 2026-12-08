@@ -21,6 +21,10 @@ const wantedSwatch=id=>id==='moss'||id==='linen';
 const deskDistance=(p,n,r)=>!!p&&inMallAtelier(p)&&!p.moving&&!p.target&&Math.hypot(p.x-n.x,p.z-n.z)<=r;
 export const atAtelierRack=p=>deskDistance(p,MALL_ATELIER.bench,.83);
 export const atAtelierTable=p=>deskDistance(p,MALL_ATELIER.work,.83);
+export const atAtelierLamp=p=>deskDistance(p,MALL_ATELIER.lightSpot,.65);
+export const atelierLightLabel=Object.freeze({warm:'暖灯',cool:'冷灯'});
+export const atelierPairReady=(player,companion)=>atAtelierTable(player)&&atAtelierLamp(companion);
+const validLight=id=>typeof id==='string'&&Object.hasOwn(atelierLightLabel,id);
 function validAtelier(s){
  return s&&['pickedUp','checked','ready','closed'].includes(s.phase)&&Array.isArray(s.selected)&&
   s.selected.every(wantedSwatch)&&new Set(s.selected).size===s.selected.length&&
@@ -46,12 +50,13 @@ export function readEconomy(storage){
     (Object.hasOwn(d,'lanternOff')&&(d.lanternOff!==true||!d.owned.includes('lantern')))||
     (Object.hasOwn(d,'teaFilled')&&(d.teaFilled!==true||!onDesk(d,'teaTray')))||
     (Object.hasOwn(d,'atelierOrder')&&!validAtelier(d.atelierOrder))||
+    (Object.hasOwn(d,'atelierLighting')&&(d.atelierOrder?.phase!=='closed'||!validLight(d.atelierLighting)))||
     (Object.hasOwn(d,'recipePage')&&(!d.owned.includes('cookbook')||!recipePage(d.recipePage)))||
     (Object.hasOwn(d,'displayRight')&&(!d.owned.includes(d.displayRight)||d.displayRight===d.display)))
   throw new Error('街坊账本暂时无法读取。');
  return d;
 }
-export function economyAction(storage,{action,id,person,player,mallReady,homeReady,slot='left',atMerchant=false}){
+export function economyAction(storage,{action,id,person,player,mallReady,homeReady,slot='left',atMerchant=false,companion,comparedLights}){
  const state=readEconomy(storage);
  const job=known(JOBS,id)?JOBS[id]:null,good=known(MALL_GOODS,id)?MALL_GOODS[id]:null;
  const desk=()=>homeReady&&atDisplayDesk(player);
@@ -93,6 +98,11 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    if(!mallReady||!atMerchant||person!=='ximen'||!inMall(player)||state.atelierOrder?.phase!=='ready'||
       !count(state.coins+ATELIER_FEE)||!count(state.deliveries+1))return null;
    state.atelierOrder.phase='closed';state.coins+=ATELIER_FEE;state.deliveries++;
+   break;
+  case 'atelierLighting':
+   if(!mallReady||state.atelierOrder?.phase!=='closed'||!atelierPairReady(player,companion)||
+      comparedLights!==3||!validLight(id)||state.atelierLighting===id)return null;
+   state.atelierLighting=id;
    break;
   case 'lanternPower':
    if(!desk()||(state.display!=='lantern'&&state.displayRight!=='lantern'))return null;

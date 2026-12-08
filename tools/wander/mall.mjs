@@ -21,6 +21,7 @@ export const MALL_ATELIER=Object.freeze({
  west:-80,east:MALL.west,south:26,north:32,wall:.22,floor:.05,ceiling:3.04,
  doorSouth:27.8,doorNorth:30,
  entry:point('atelier_entry',-74.5,28.9),bench:point('atelier_bench',-78.3,30.1),work:point('atelier_table',-78.2,28.39),
+ lightSpot:point('atelier_light',-75.85,28.15),
  table:Object.freeze([-79.45,-76.95,26.65,27.60]),shelves:Object.freeze([-79.78,-79.26,28,31.35]),
 });
 export const MALL_GOODS={
@@ -59,11 +60,11 @@ export function mallLayout(layout){
   obstacles:[...(layout.terrain.obstacles??[]),...blockers]};
  const aisleEntry=point('island_east',-60.6,25),aisleTurn=point('island_west',-64.6,25);
  const approach=point('atelier_aisle',-63.5,28.9),threshold=point('atelier_approach',-72.5,28.9),center=point('atelier_center',-77,28.9);
- const nodes=[m.entry,m.lobby,m.fashion,m.jewelry,m.home,aisleEntry,aisleTurn,approach,threshold,a.entry,center,a.bench,a.work];
+ const nodes=[m.entry,m.lobby,m.fashion,m.jewelry,m.home,aisleEntry,aisleTurn,approach,threshold,a.entry,center,a.bench,a.work,a.lightSpot];
  const links=[[anchor,m.entry],[m.entry,m.lobby],[m.lobby,m.fashion],[m.lobby,m.jewelry],
   [m.lobby,aisleEntry],[aisleEntry,aisleTurn],[aisleTurn,m.home],
   [m.fashion,m.home],[m.jewelry,m.home],
-  [m.jewelry,approach],[approach,threshold],[threshold,a.entry],[a.entry,center],[center,a.bench],[center,a.work]];
+  [m.jewelry,approach],[approach,threshold],[threshold,a.entry],[a.entry,center],[center,a.bench],[center,a.work],[center,a.lightSpot]];
  const ground=createWalkSurface(terrain);
  if(nodes.some(n=>layout.nodes.some(old=>old.id===n.id)||!ground.allowed(n.x,n.z))||
     links.some(([a,b])=>!ground.clearLine(a,b)||!ground.clearLine(b,a)))return layout;
