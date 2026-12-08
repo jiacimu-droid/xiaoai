@@ -165,3 +165,40 @@ test('a cabinet and table move the original purchased inventory in one reversibl
  assert.equal(drinkDisplay(parseStopRecord(storage.getItem(STOP_KEY))),null);
  assert.equal(drinkDisplay(parseStopRecord(JSON.stringify({...original,picked:1,display:'cabinet'}))),null);
 });
+
+test('a finished sip is scoped to the player and the current vending receipt',async()=>{
+ const {finishVendingSip}=await import('./street-stop.mjs');
+ const storage=store(),r={version:2,location:'vending_stop',myDrink:'yuzu',friendDrink:'peach',picked:3,table:true};
+ storage.setItem(STOP_KEY,JSON.stringify(r));
+ const args={view:snapshot,seated:true,loaded:true,play:{kind:'vending',id:4,myDrink:'yuzu',friendDrink:'peach'},
+  event:{id:4,kind:'vending',completed:true,shared:false}};
+ for(const input of [{loaded:false},{seated:false},{event:null},{play:{kind:'vending'}},{event:{...args.event,completed:false}},
+  {event:{...args.event,id:5}},{event:{...args.event,shared:true}},{play:{...args.play,myDrink:'peach'}}]){
+  assert.equal(finishVendingSip(storage,{...args,...input}),null);
+  assert.deepEqual(parseStopRecord(storage.getItem(STOP_KEY)),r);
+ }
+ const failing={getItem:storage.getItem,setItem(){throw Error('quota');}};
+ assert.throws(()=>finishVendingSip(failing,args),/quota/);
+ assert.deepEqual(parseStopRecord(storage.getItem(STOP_KEY)),r);
+ assert.deepEqual(finishVendingSip(storage,args),{...r,playerDrank:true});
+ assert.equal(finishVendingSip(storage,args),null);
+ assert.deepEqual(parseStopRecord(storage.getItem(STOP_KEY)),{...r,playerDrank:true});
+});
+
+test('only the original player can moves from the real tray; partner can stays put and a cancel restores the mug',async()=>{
+ const T=await import('../live2d/node_modules/three/build/three.module.js');
+ const {teaDrinks}=await import('./tea-drinks.mjs');
+ const root=new T.Group(),wood=new T.Mesh(new T.BoxGeometry(.92,.10,.50),new T.MeshStandardMaterial());
+ wood.name='Interior_batch_·_Warm_walnut';wood.position.set(-44.30,.642,-1.24);root.add(wood);
+ const table=teaDrinks(T,root,{chunk:'tea_room',player:{x:-44.65,z:-2.39}});
+ const r={version:2,picked:3,table:true,myDrink:'yuzu',friendDrink:'peach'};
+ const mug=new T.Group();root.add(mug);table.set(r);
+ const can=root.getObjectByName('WanderTrayPlayer'),mate=root.getObjectByName('WanderTrayPartner');
+ const p=can.position.clone(),q=mate.position.clone(),at=new T.Vector3(-44.68,.692,-1.21);
+ const take=table.take({o:mug,at});assert.equal(take.sealed.o,can);
+ assert.equal(table.readyToSip,false);assert.equal(table.take({o:mug,at}),null);
+ take.ready(.5);assert.equal(mug.visible,false);assert(!p.equals(can.position));assert(q.equals(mate.position));
+ take.restore();assert(mug.visible&&p.equals(can.position)&&q.equals(mate.position));assert(table.readyToSip);
+ table.set({...r,playerDrank:true});assert.equal(table.readyToSip,false);assert(q.equals(mate.position));
+ assert.equal(can.children.at(-1).rotation.x,-1.05);
+});

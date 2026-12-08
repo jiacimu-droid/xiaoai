@@ -51,7 +51,9 @@ export function bindTeaCup(T,actor,cup) {
  const [A,E,W]=arm.joints.map(pos),len1=A.distanceTo(E),len2=E.distanceTo(W);
  const seatShoulder=new V(...c.shoulder);
  if(A.distanceTo(seatShoulder)>.036||len1<.075||len1>.27||len2<.14||len2>.28)return null;
- const wrist=new V(...c.wrist),sip=new V(...c.sip),rim=new V(0,.072,0);
+ const rimHeight=cup.rimHeight??.072;
+ const wrist=new V(...c.wrist),sip=new V(...c.sip),rim=new V(0,rimHeight,0);
+ if(cup.rimHeight)sip.y-=Math.min(.062,Math.max(0,rimHeight-.072));
  const away=actor.role==='player'?-1:1,wa=W.clone();
  const up=new V(0,1,0);
  const lifted=wrist.clone().add(new V(away*.012,.095,0));

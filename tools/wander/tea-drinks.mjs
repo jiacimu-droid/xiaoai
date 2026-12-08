@@ -39,11 +39,13 @@ export function teaDrinks(T,root,plan){
  const cans=[drinkCan(T),drinkCan(T)];
  for(const [i,c] of cans.entries()){c.group.name=i===0?'WanderTrayPlayer':'WanderTrayPartner';tray.add(c.group);}
  tray.visible=false;
- let active=null,shown=null;
+ let active=null,shown=null,used=false,turn=null;
  function set(receipt){
   const next=drinkDisplay(receipt),point=next==='table'?top:next==='cabinet'?shelf:null;
   tray.visible=!!(point&&paintCan(cans[0],receipt.myDrink)&&paintCan(cans[1],receipt.friendDrink));
   if(!tray.visible){active=null;return;}
+  used=receipt.playerDrank===true;
+  const tab=cans[0].group.children.at(-1);if(tab){tab.rotation.x=used?-1.05:-Math.PI/2;tab.position.y=used?.152:.145;}
   active=next;
   if(shown===next)return;
   shown=next;
@@ -53,8 +55,29 @@ export function teaDrinks(T,root,plan){
   cans[0].group.position.set(-spread,.011,0);
   cans[1].group.position.set(spread,.011,0);
  }
+ function take(mug){
+  if(turn||used||active!=='table'||!tray.visible||!mug?.o?.visible)return null;
+  const o=cans[0].group,basePosition=o.position.clone(),baseRotation=o.quaternion.clone();
+  const at=mug.at.clone(),end=tray.worldToLocal(at.clone());
+  const sealed={o,at,rimHeight:.144,basePosition:end.clone(),baseRotation:o.quaternion.clone()};
+  const stage={
+   sealed,
+   ready(t){
+    mug.o.visible=false;
+    o.position.copy(basePosition).lerp(end,Math.max(0,Math.min(1,t)));
+    o.updateWorldMatrix(false,true);
+   },
+   restore(){
+    if(turn!==stage)return;
+    turn=null;mug.o.visible=true;o.position.copy(basePosition);o.quaternion.copy(baseRotation);o.updateWorldMatrix(false,true);
+   },
+  };
+  turn=stage;return stage;
+ }
  return {
-  set,slots,
+  set,slots,take,
+  get readyToSip(){return active==='table'&&tray.visible&&!turn&&!used;},
+
   get visible(){return tray.visible;},
   get slot(){return active;},
   aim(camera){

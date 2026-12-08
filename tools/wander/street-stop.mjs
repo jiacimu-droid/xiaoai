@@ -48,6 +48,7 @@ export function parseStopRecord(raw){
   if(version===2&&Number.isInteger(r.picked)&&r.picked>=0&&r.picked<=3){
    const receipt={version,location,myDrink,friendDrink,picked:r.picked};
    if(r.picked===3){
+    if(r.playerDrank===true)receipt.playerDrank=true;
     if(r.table===true)receipt.table=true; // compatibility with old saved trays
     else if(r.display==='cabinet')receipt.display='cabinet';
    }
@@ -112,4 +113,16 @@ export function setDrinksDisplay({storage,plan,view,chapter,loaded,ready,slot}){
 export function setDrinksOnTable({tableReady,place,...context}){
  if(typeof place!=='boolean')return {status:'blocked',record:parseStopRecord(context.storage.getItem(STOP_KEY))};
  return setDrinksDisplay({...context,ready:tableReady?['table']:[],slot:place?'table':null});
+}
+
+// This receipt remains the only entitlement. A replayed animation or a can
+// from a different slot cannot spend it. Commit only a rendered completion.
+export function finishVendingSip(storage,{play,event,view,seated,loaded}){
+ const r=parseStopRecord(storage.getItem(STOP_KEY));
+ if(!r||r.playerDrank||drinkDisplay(r)!=='table'||seated!==true||loaded!==true||
+  !view?.player||view.player.moving||view.player.target!==null||
+  play?.kind!=='vending'||!Number.isSafeInteger(play.id)||play.id<1||event?.id!==play.id||event?.kind!=='vending'||
+  event.completed!==true||event.shared!==false||
+  play.myDrink!==r.myDrink||play.friendDrink!==r.friendDrink)return null;
+ const next={...r,playerDrank:true};storage.setItem(STOP_KEY,JSON.stringify(next));return next;
 }
