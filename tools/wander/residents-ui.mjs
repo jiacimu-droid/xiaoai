@@ -5,7 +5,7 @@ import {WALKING_RESIDENTS} from './resident-follow.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes,WRAP_UP_KEY,WRAP_UP_TITLE,readWrapUp,wrapUpChoices,advanceWrapUp,wrapUpNext,wrapUpMemo} from './resident-stories.mjs';
 
-export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,scoutWalk,stopScoutWalk,storage=localStorage}){
+export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,scoutWalk,stopScoutWalk,storage=localStorage}){
  if(!plan?.length)return null;
  function add(tag,parent,text){
   const e=doc.createElement(tag);e.textContent=text??'';parent.append(e);return e;
@@ -146,6 +146,27 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    const chat=button('和'+person.name+'自由聊天',actions);
    chat.dataset.residentChat=person.id;
    chat.onclick=()=>{if(dialog.open&&active?.id===person.id)message();};
+  }
+  if(benchStory&&storyAvailable()){
+   const there=()=>dialog.open&&storyAvailable()&&active?.id===person.id&&nearby()?.id===person.id;
+   for(const choice of benchStory.choices(person.id)){
+    const b=button(choice.ask,actions);b.dataset.residentAction=choice.id;b.dataset.story='';
+    b.onclick=()=>{
+     if(!there())return;
+     try{
+      const response=benchStory.talk(person.id,choice.id);
+      if(response){error.hidden=true;render(person,response);line.focus({preventScroll:true});}
+     }catch{error.hidden=false;error.textContent='这段故事没存住，可以再试一次。';}
+    };
+   }
+   if((person.id==='yeyan'||person.id==='ximen')&&benchStory.state().stage==='asked'){
+    const b=button('沿河走到那张长椅',actions);b.dataset.residentAction='bench-walk';
+    b.onclick=()=>{
+     if(!there())return;
+     dialog.close();
+     if(!benchStoryWalk?.())notice('现在走不到河畔长椅，可以从地图换个近一点的起点。');
+    };
+   }
   }
   if(person.id==='xiaohua'){
    const here=nearby(person.id),note=refreshScoutMemo();

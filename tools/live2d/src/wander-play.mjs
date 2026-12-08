@@ -3,6 +3,7 @@ import {homeSofaLayout,mountHomeSofa} from '../../wander/home-sofa.mjs';
 import {mountClearHud} from '../../wander/clear-hud.mjs';
 import {mountWinterMemoir} from '../../wander/winter-memoir.mjs';
 import {mountWanderMenu,readWanderPrefs,WANDER_PREFS} from '../../wander/wander-menu.mjs';
+import {BENCH_STORY_NAME,createBenchStory} from '../../wander/bench-story.mjs';
 import {RIVER_PHOTO_KEY,SOFA_PHOTO_KEY,riverPortraitFrame,sofaPortraitFrame} from '../../wander/river-portrait.mjs';
 import {wallPhotoChoices} from '../../wander/home-wall-photo.mjs';
 import {mallLayout,inMall,MALL,MALL_NAME} from '../../wander/mall.mjs';
@@ -823,7 +824,13 @@ if(config)try{
  let photoUrl=null,album=null,shooting=false,stopIntent=false,stopRecord=null;
  let riverPhoto=null,riverPhotoUrl=null,portraitBusy=false,portraitEpoch=0,portraitReady=null;
  let sofaPhoto=null,sofaPhotoUrl=null;
+ const benchStory=config.layout.riverBenchSeats&&config.residentPlan?.some(p=>p.id==='yeyan')&&
+  config.residentPlan.some(p=>p.id==='ximen'&&p.zone==='mall')?
+  createBenchStory(localStorage):null;
  const riverShutter=document.createElement('button'),showRiverPhoto=document.createElement('button');
+ const benchStoryShutter=document.createElement('button');
+ Object.assign(benchStoryShutter,{type:'button',id:'benchStoryShutter',textContent:'给叶言拍一张',hidden:true});
+ $('.chapterControls').append(benchStoryShutter);
  Object.assign(riverShutter,{type:'button',id:'riverPortrait',textContent:'拍一张河畔合影',hidden:true});
  Object.assign(showRiverPhoto,{type:'button',id:'showRiverPhoto',textContent:'看河畔合影',hidden:true});
  $('.chapterControls').append(riverShutter);showPhoto.after(showRiverPhoto);
@@ -1112,6 +1119,27 @@ if(config)try{
  showRiverPhoto.onclick=()=>showBook('river-photo');
  showSofaPhoto.onclick=()=>showBook('sofa-photo');
  const portraitLabel=site=>site==='sofa'?'拍一张客厅合影':'拍一张河畔合影';
+ if(benchStory){
+  const section=document.createElement('section'),title=document.createElement('h3');
+  const picture=document.createElement('img'),caption=document.createElement('p');
+  title.textContent=BENCH_STORY_NAME;section.id='benchStoryMemo';section.tabIndex=-1;
+  picture.alt='在河畔长椅拍下的两人合影';picture.style.width='100%';picture.style.maxWidth='320px';picture.style.borderRadius='8px';
+  section.append(title,picture,caption);$('#bookStory').append(section);
+  let currentPhoto=null,url=null;
+  const refresh=state=>{
+   section.hidden=state.stage==='idle';picture.hidden=!state.photo;
+   if(state.photo&&currentPhoto!==state.photo.jpeg){
+    try{
+     const next=jpegUrl(state.photo.jpeg);
+     if(url)URL.revokeObjectURL(url);
+     picture.src=url=next;currentPhoto=state.photo.jpeg;
+    }catch{picture.hidden=true;}
+   }
+   caption.textContent=state.stage==='asked'?'叶言想要河畔长椅的照片。到河边坐下，用「给叶言拍一张」。':benchStory.memo();
+  };
+  benchStory.watch(refresh);refresh(benchStory.state());
+  addEventListener('pagehide',()=>{if(url)URL.revokeObjectURL(url);},{once:true});
+ }
  function seatedPortrait(){
   if(document.hidden)return null;
   const snapshot=runtime.snapshot(),status=runtime.status(),site=status.teaSeat?.site;
@@ -1121,13 +1149,15 @@ if(config)try{
  function currentSeatedPortrait(){
   return document.querySelector('dialog[open]')?null:seatedPortrait();
  }
- async function captureSeatedPortrait({role=null,expectedSite=null}={}){
-  const valid=()=>!role||select.value===role;
+ async function captureSeatedPortrait({role=null,expectedSite=null,assignment=false}={}){
+  const identityAtStart=select.value;
+  const valid=()=>(!role||select.value===role)&&(!assignment||select.value===identityAtStart&&benchStory?.state().stage==='asked');
   const requested=currentSeatedPortrait();
   if(portraitBusy||shooting||!requested||!valid()||expectedSite&&requested.site!==expectedSite)return;
   const {site}=requested,turn=portraitEpoch;
-  portraitBusy=true;riverShutter.disabled=true;
-  riverShutter.textContent='正在拍摄…';
+  portraitBusy=true;riverShutter.disabled=benchStoryShutter.disabled=true;
+  const shutter=assignment?benchStoryShutter:riverShutter;
+  shutter.textContent='正在拍摄…';
   try{
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    const capture=currentSeatedPortrait();
@@ -1137,6 +1167,14 @@ if(config)try{
    if(turn!==portraitEpoch||!valid()||currentSeatedPortrait()?.site!==site)return;
    const entry=photoRecord(photo?.url);
    if(!entry)throw new Error('没有生成合影');
+   if(assignment){
+    if(!benchStory.addPhoto(entry,site==='river'&&capture.frame.riverSeated===true))throw new Error('故事合影没有保存');
+    showBook('story');
+    const proof=$('#benchStoryMemo');
+    book.scrollTop+=proof.getBoundingClientRect().top-book.getBoundingClientRect().top-10;
+    proof.focus({preventScroll:true});
+    return;
+   }
    if(site==='sofa'){
     localStorage.setItem(SOFA_PHOTO_KEY,JSON.stringify(entry));
     if(sofaPhotoUrl)URL.revokeObjectURL(sofaPhotoUrl);
@@ -1150,10 +1188,13 @@ if(config)try{
   }catch(e){
    roleNotice(e?.name==='QuotaExceededError'?'手机暂时没有空间，已有合影没有改动。':'没能保存这张合影，已有合影没有改动。');
   }finally{
-   portraitBusy=false;riverShutter.disabled=false;riverShutter.textContent=portraitLabel(site);
+   portraitBusy=false;riverShutter.disabled=benchStoryShutter.disabled=false;
+   riverShutter.textContent=portraitLabel(site);
+   benchStoryShutter.textContent='给叶言拍一张';
   }
  }
  riverShutter.onclick=()=>{void captureSeatedPortrait();};
+ benchStoryShutter.onclick=()=>{if(!benchStoryShutter.hidden)void captureSeatedPortrait({expectedSite:'river',assignment:true});};
 
  showStory.onclick=()=>showBook('story');
  showStop.onclick=()=>showBook('stop');
@@ -1706,6 +1747,7 @@ if(config)try{
  const residentUI=mountResidents(document,{
   plan:config.residentPlan,runtime,neighborhood,notice:roleNotice,closeRoutes:()=>showRoutes(false),
   pauseMovement(){stopDrive();stopMetroGlance();cancelHands(true);},
+  benchStory,benchStoryWalk:()=>guideTo({id:'river_bench_you',name:'河畔长椅'}),
   scoutWalk:point=>guideTo({id:point.id,name:'老街取景点旁'}),
   stopScoutWalk:()=>{if(guidedRoute?.point.id==='town_tailor_lookout')stopGuidance();},
   openBook:()=>showBook('story'),openSwatch:tea&&(()=>{updateHUD();$('#swatchRoute')?.click();}),online:conversations,
@@ -2442,7 +2484,8 @@ if(config)try{
   if(portraitReady&&portraitReady!==portraitSite)portraitEpoch++;
   portraitReady=portraitSite;
   riverShutter.hidden=!portraitSite;
-  riverShutter.disabled=portraitBusy||shooting;
+  riverShutter.disabled=benchStoryShutter.disabled=portraitBusy||shooting;
+  benchStoryShutter.hidden=portraitSite!=='river'||benchStory?.state().stage!=='asked';
   if(portraitSite&&!portraitBusy&&riverShutter.textContent!==portraitLabel(portraitSite))
    hudText(riverShutter,portraitLabel(portraitSite));
 
