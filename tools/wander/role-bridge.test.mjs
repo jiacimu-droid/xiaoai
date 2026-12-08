@@ -107,3 +107,37 @@ test('an empty first chat identifies its recipient without adding model context 
  assert.equal(lookup.get('gameChatEmpty').hidden,true);
  assert.match(lookup.get('gameChatLines').textContent,/马上打烊/);
 });
+
+test('interrupted chat warns only its original recipient and does not resend or save a late response',async()=>{
+ const elements=new Map();
+ const make=()=>({open:false,hidden:false,textContent:'',value:'',children:[],
+  append(el){this.children.push(el);el.parentElement=this;},
+  setAttribute(){},addEventListener(){},toggleAttribute(){},focus(){},
+  show(){this.open=true;},close(){this.open=false;},classList:{add(){},toggle(){}},
+  set id(v){this.domId=v;elements.set(v,this);},get id(){return this.domId;},
+ });
+ const doc={createElement:make,head:make(),body:make(),hidden:false,addEventListener(){},getElementById:id=>elements.get(id)};
+ for(const id of ['chromeContent','follow','messageComposer','gameChatInput','gameChatSubmit','talkPartner','gameChatClose']){
+  const el=make();el.id=id;doc.body.append(el);
+ }
+ const disk=new Map(),outbound=[];
+ const api=mountGameConversations(doc,{session:'scene',stopDrive(){},roleSelect:make(),
+  storage:{getItem:k=>disk.get(k),setItem:(k,v)=>disk.set(k,v)},
+  native:{call:request=>new Promise(resolve=>outbound.push({request,resolve}))},
+ });
+ const open=role=>api.open({speaker:'resident',person:'ximen',role,name:'同名店员',scene:()=>'',current:()=>true});
+ const input=elements.get('gameChatInput'),form=elements.get('messageComposer');
+ const status=()=>elements.get('wanderGameChat').children.find(e=>e.className==='talkPanel').children.find(e=>e.className==='talkStatus');
+ open('r1');input.value='已提交';const first=form.onsubmit({preventDefault(){}});
+ input.value='新草稿';api.close();open('r2');
+ assert.equal(status().textContent,'');assert.equal(input.value,'');
+ outbound[0].resolve({speech:'迟到的话'});await first;
+ assert.equal(disk.size,0);api.close();open('r1');
+ assert.match(status().textContent,/没能确认上一句/);assert.equal(input.value,'新草稿');
+ assert.equal(outbound.length,1);api.close();open('r1');assert.equal(status().textContent,'');
+ const next=form.onsubmit({preventDefault(){}});assert.equal(outbound[1].request.message,'新草稿');
+ outbound[1].resolve({speech:'这一句已回复'});await next;
+ assert.deepEqual(JSON.parse(disk.get('wander-game-chat-v1:resident:ximen:r1')),[
+  {role:'user',text:'新草稿'},{role:'assistant',text:'这一句已回复'},
+ ]);
+});
