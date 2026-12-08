@@ -5,6 +5,7 @@ import {mountWinterMemoir} from '../../wander/winter-memoir.mjs';
 import {mountWanderMenu,readWanderPrefs,WANDER_PREFS} from '../../wander/wander-menu.mjs';
 import {BENCH_STORY_NAME,createBenchStory} from '../../wander/bench-story.mjs';
 import {RIVER_PHOTO_KEY,SOFA_PHOTO_KEY,riverPortraitFrame,sofaPortraitFrame} from '../../wander/river-portrait.mjs';
+import {mountRiverStars} from '../../wander/river-stars-ui.mjs';
 import {wallPhotoChoices} from '../../wander/home-wall-photo.mjs';
 import {mallLayout,inMall,MALL,MALL_NAME} from '../../wander/mall.mjs';
 import {mountMiniMap} from '../../wander/minimap.mjs';
@@ -1198,6 +1199,7 @@ if(config)try{
  riverShutter.onclick=()=>{void captureSeatedPortrait();};
  benchStoryShutter.onclick=()=>{if(!benchStoryShutter.hidden)void captureSeatedPortrait({expectedSite:'river',assignment:true});};
 
+ const riverStars=mountRiverStars(document,{runtime,canvas,notice:roleNotice});
  showStory.onclick=()=>showBook('story');
  showStop.onclick=()=>showBook('stop');
  showMail.onclick=()=>showBook('mail');
@@ -2489,11 +2491,13 @@ if(config)try{
   const portraitSite=document.querySelector('dialog[open]')?null:
    benchTalk&&riverPortraitFrame(snap,status)?'river':
    sofaTalk&&sofaPortraitFrame(snap,status,config.layout)?'sofa':null;
+  riverStars.refresh(portraitSite==='river'&&!portraitBusy&&!shooting&&!conversations?.isOpen&&
+   !$('#chrome').classList.contains('clean'));
   if(portraitReady&&portraitReady!==portraitSite)portraitEpoch++;
-  portraitReady=portraitSite;
-  riverShutter.hidden=!portraitSite;
+  portraitReady=riverStars.active()?null:portraitSite;
+  riverShutter.hidden=!portraitReady;
   riverShutter.disabled=benchStoryShutter.disabled=portraitBusy||shooting;
-  benchStoryShutter.hidden=portraitSite!=='river'||benchStory?.state().stage!=='asked';
+  benchStoryShutter.hidden=portraitReady!=='river'||benchStory?.state().stage!=='asked';
   if(portraitSite&&!portraitBusy&&riverShutter.textContent!==portraitLabel(portraitSite))
    hudText(riverShutter,portraitLabel(portraitSite));
 

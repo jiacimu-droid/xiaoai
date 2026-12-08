@@ -1,3 +1,4 @@
+import {STAR_RAYS} from './river-stars.mjs';
 // Reconstruct world rays for the active perspective camera, including photos.
 // One clip-space triangle stays at the far depth behind opaque scenery.
 export function createStreetSky(THREE,tone){
@@ -9,6 +10,8 @@ export function createStreetSky(THREE,tone){
    upper:{value:new THREE.Color(tone.upper)},horizon:{value:new THREE.Color(tone.horizon)},
    haze:{value:new THREE.Color(tone.fog)},stars:{value:tone.stars},cloud:{value:tone.cloud},
    time:{value:0},overcast:{value:0},
+   watch:{value:0},watchProgress:{value:0},
+   watchRays:{value:STAR_RAYS.map(ray=>new THREE.Vector3(...ray).normalize())},
   },
   vertexShader:`varying vec3 vSky;
     void main(){
@@ -18,7 +21,8 @@ export function createStreetSky(THREE,tone){
       gl_Position=vec4(position.xy,1.,1.);
     }`,
   fragmentShader:`varying vec3 vSky;uniform vec3 upper,horizon,haze;
-  uniform float stars,cloud,time,overcast;
+  uniform float stars,cloud,time,overcast,watch,watchProgress;
+  uniform vec3 watchRays[4];
   float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float noise(vec2 p){
     vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -59,6 +63,23 @@ export function createStreetSky(THREE,tone){
       vec3 cloudDeck=mix(horizon,vec3(luminance)*vec3(.80,.93,1.11),.74);
       cloudDeck*=.74+.36*wisps;
       color=mix(color,cloudDeck,overcast*smoothstep(-.12,.13,dir.y));
+    }
+    if(watch>.5){
+      // Use the same projected rays for drawing and touch hit testing.
+      for(int i=0;i<4;i++){
+        float d=distance(dir,watchRays[i]);
+        vec3 accent=i==3?vec3(.47,.71,1.):vec3(1.,.72,.32);
+        float core=1.-smoothstep(.005,.009,d);
+        float bloom=exp(-d*90.)*.62;
+        color+=accent*(core*2.6+bloom);
+      }
+      for(int i=0;i<2;i++){
+        if(watchProgress>float(i)+1.5){
+          vec3 a=watchRays[i], delta=watchRays[i+1]-a;
+          vec3 near=normalize(a+delta*clamp(dot(dir-a,delta)/dot(delta,delta),0.,1.));
+          color+=vec3(.96,.66,.28)*(1.-smoothstep(.002,.0055,distance(dir,near)))*.76;
+        }
+      }
     }
     gl_FragColor=vec4(color,1.);
     #include <tonemapping_fragment>
