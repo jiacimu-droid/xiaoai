@@ -1,0 +1,116 @@
+import {SKIP_KEY,SKIP_PADS,SKIP_TARGETS,nearSkipBank,atSkipPad,skipPair,skipCharge,readSkips,saveSkips} from './river-skips.mjs';
+
+export function mountRiverSkips(doc,{runtime,walk,notice,prepare,storage=localStorage}){
+ const where=doc.querySelector('.chapterControls'),journal=doc.createElement('p');
+ doc.querySelector('#bookStory').append(journal);
+ function add(id,text){
+  const b=doc.createElement('button');Object.assign(b,{id,textContent:text,type:'button',hidden:true});where.append(b);return b;
+ }
+ const start=add('riverSkipStart','到河边打水漂'),hit=add('riverSkipHit','按住再松手'),close=add('riverSkipClose','收起石子');
+ const bar=doc.createElement('div'),marker=doc.createElement('span'),meter=doc.createElement('progress');
+ meter.id='riverSkipMeter';meter.max=1;bar.hidden=true;
+ meter.setAttribute('aria-label','蓄力条，松手前让亮条到达目标刻度');
+ Object.assign(bar.style,{position:'fixed',zIndex:'5',bottom:'max(65px,calc(env(safe-area-inset-bottom) + 62px))',
+  left:'50%',transform:'translateX(-50%)',width:'min(200px,46vw)',height:'12px',pointerEvents:'none'});
+ Object.assign(meter.style,{width:'100%',height:'12px',accentColor:'#f6cb83',display:'block'});
+ Object.assign(marker.style,{position:'absolute',top:'-4px',height:'20px',width:'3px',
+  borderRadius:'2px',background:'#fff8d5',boxShadow:'0 0 3px #251d20'});
+ bar.append(meter,marker);doc.body.append(bar);
+ let frame=null,active=false,held=null,raf=0,proof=[],pending=false,powerRole='player',finished=false;
+ function diary(){
+  let r=null;try{r=readSkips(storage.getItem(SKIP_KEY));}catch{}
+  journal.hidden=!r?.plays;
+  journal.textContent=r?.plays?'河畔打水漂 · 一起玩了 '+r.plays+' 轮，最好一轮 '+r.best+'／2 投入圈。':'';
+ }
+ diary();
+ const visible=()=>frame?.visible&&frame.chapter===4&&!doc.hidden&&!doc.querySelector('dialog[open]');
+ function clearCharge(){
+  held=null;
+  if(raf)doc.defaultView.cancelAnimationFrame(raf);
+  raf=0;
+ }
+ function stop(){
+  clearCharge();if(active)runtime.stopRiverSkips();active=pending=finished=false;proof=[];
+  hit.hidden=close.hidden=bar.hidden=true;
+ }
+ const words=(role)=>role==='player'?'你先投近圈。按住蓄力，亮条过半就松手。':'轮到同伴投远圈。你帮忙按住，亮条到八成左右时松手。';
+ function arm(role){
+  if(!runtime.armRiverSkip(role))return false;
+  powerRole=role;meter.value=0;
+  const split=SKIP_TARGETS[role].power*100;
+  meter.title='目标约 '+Math.round(split)+'%';marker.style.left='calc('+split+'% - 1px)';
+  notice(words(role));
+  return true;
+ }
+ function enter(){
+  if(!visible()||start.disabled||start.hidden)return;
+  const v=runtime.snapshot(),me=atSkipPad(v.player,'player'),mate=atSkipPad(v.companion,'companion');
+  if(!me||!mate){
+   const who=me?'companion':'player';
+   if(!walk(who,SKIP_PADS[who].id))notice('栏边有点挤，沿步道让一步再走。');
+   return;
+  }
+  prepare();
+  if(!arm('player'))return;
+  active=true;pending=finished=false;proof=[];
+ }
+ start.onclick=enter;close.onclick=stop;
+ const chargeClock=()=>doc.defaultView.performance.now();
+ function begin(id,since=chargeClock()){
+  if(!active||!visible()||hit.disabled||hit.hidden||held||!runtime.riverSkipsActive()||!skipPair(runtime.snapshot()))return false;
+  held={id,since};meter.value=0;
+  const draw=()=>{if(held){meter.value=skipCharge(chargeClock()-held.since);raf=doc.defaultView.requestAnimationFrame(draw);}};
+  raf=doc.defaultView.requestAnimationFrame(draw);return true;
+ }
+ function release(id,until=chargeClock()){
+  if(!held||held.id!==id)return;
+  const power=skipCharge(until-held.since);clearCharge();meter.value=power;
+  if(!active||!visible()||!runtime.throwRiverSkip(powerRole,power))return;
+  pending=true;
+ }
+ hit.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary||e.button!==0||!begin(e.pointerId,e.timeStamp))return;
+  hit.setPointerCapture?.(e.pointerId);e.preventDefault();
+ });
+ hit.addEventListener('pointerup',e=>{release(e.pointerId,e.timeStamp);e.preventDefault();});
+ hit.addEventListener('pointercancel',clearCharge);
+ hit.addEventListener('lostpointercapture',clearCharge);
+ hit.addEventListener('keydown',e=>{
+  if(e.key!==' '&&e.key!=='Enter')return;
+  if(!e.repeat)begin('key',e.timeStamp);e.preventDefault();
+ });
+ hit.addEventListener('keyup',e=>{
+  if(e.key!==' '&&e.key!=='Enter')return;
+  release('key',e.timeStamp);e.preventDefault();
+ });
+ hit.addEventListener('blur',clearCharge);
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden)stop();});
+ doc.defaultView.addEventListener('pagehide',stop);
+ return {refresh(f){
+  frame=f;
+  const v=f.view,ok=visible()&&f.status.ready&&!f.status.recovering&&!f.status.teaCupBusy;
+  if(active&&(!ok||!skipPair(v)||!runtime.riverSkipsActive()))stop();
+  start.hidden=!ok||!nearSkipBank(v.player)||active&&!finished;
+  hit.hidden=!active||finished;bar.hidden=hit.hidden;close.hidden=!active;
+  start.textContent=finished?'再玩一轮':!atSkipPad(v.player,'player')?'到河边打水漂':
+   atSkipPad(v.companion,'companion')?'一起打水漂':'请同伴到栏杆边';
+  start.disabled=!!v.player.target||v.player.moving||atSkipPad(v.player,'player')&&
+   (!nearSkipBank(v.companion,10)||!!v.companion.target||v.companion.moving);
+  hit.disabled=pending;
+  if(!active||!pending)return;
+  const receipt=runtime.riverSkipResult();
+  if(!receipt)return;
+  proof.push(receipt);pending=false;
+  if(proof.length===1){
+   if(!arm('companion'))stop();
+   else notice((receipt.hit?'近圈投中啦。':'这次离近圈差一点。')+words('companion'));
+   return;
+  }
+  finished=true;
+  try{
+   const r=saveSkips(storage,proof);
+   if(r){diary();notice('这一轮投中 '+r.last+'／2。最高纪录：'+r.best+'／2。');}
+   else notice('这一轮结束，但旧纪录没有改。');
+  }catch{notice('这一轮没能存进去，旧纪录没有改。');}
+ },active:()=>active,stop};
+}

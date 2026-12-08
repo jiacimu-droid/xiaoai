@@ -6,6 +6,8 @@ import {mountWanderMenu,readWanderPrefs,WANDER_PREFS} from '../../wander/wander-
 import {BENCH_STORY_NAME,createBenchStory} from '../../wander/bench-story.mjs';
 import {RIVER_PHOTO_KEY,SOFA_PHOTO_KEY,riverPortraitFrame,sofaPortraitFrame} from '../../wander/river-portrait.mjs';
 import {mountRiverStars} from '../../wander/river-stars-ui.mjs';
+import {skipLayout} from '../../wander/river-skips.mjs';
+import {mountRiverSkips} from '../../wander/river-skips-ui.mjs';
 import {wallPhotoChoices} from '../../wander/home-wall-photo.mjs';
 import {mallLayout,inMall,MALL,MALL_NAME} from '../../wander/mall.mjs';
 import {mountMiniMap} from '../../wander/minimap.mjs';
@@ -101,7 +103,7 @@ const config=await fetch(base+'manifest.json').then(r=>{
  if(!r.ok)throw new Error('没有找到资源包');
  return r.json();
 }).then(manifest=>{
- const layout=[southLaneLoop,eastAvenueLayout,riverLayout,riverBenchLayout,riverJogLayout,homeLayout,bedroomLayout,homeSofaLayout,shopLayout,homeMealLayout,recordLayout,mallLayout]
+ const layout=[southLaneLoop,eastAvenueLayout,riverLayout,riverBenchLayout,riverJogLayout,skipLayout,homeLayout,bedroomLayout,homeSofaLayout,shopLayout,homeMealLayout,recordLayout,mallLayout]
   .reduce((street,extend)=>extend(street),manifest.layout);
  return [withResidents,withHashiraResidents,withStreetErrand,rehearsalLayout,swatchLayout,lostLayout]
   .reduce((pack,extend)=>extend(pack),{...manifest,layout});
@@ -1920,6 +1922,18 @@ if(config)try{
    return runtime.command(role,{type:'move',node:id,requireClear:true});
   },
  }):null;
+ const riverSkips=config.layout.riverSkips?mountRiverSkips(document,{
+  runtime,notice:roleNotice,
+  prepare(){stopDrive();stopMetroGlance();invalidateCompanion();cancelHands(true);showRoutes(false);},
+  walk(role,id){
+   if(actor!=='player')document.querySelector('[data-role="player"]').click();
+   stopDrive();stopMetroGlance();cancelHands(true);
+   metroIntent=stopIntent=mailIntent=false;
+   if(role==='companion')invalidateCompanion();
+   else if(runtime.snapshot().companionMode==='follow')runtime.command('companion',{type:'wait'});
+   return runtime.command(role,{type:'move',node:id,requireClear:true});
+  },
+ }):null;
  const riverBenchUI=config.layout.riverBenchSeats?mountRiverBench(document,{
   runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
   walk(role,id){
@@ -2475,7 +2489,9 @@ if(config)try{
   tofuUI?.refresh(!sitting&&!arcadeOn&&!southUI?.isOpen()&&!status.vendingFocus&&!book.open,{view:snap,chapter:part?.index,status});
   if(tofuUI?.goal())goalText=tofuUI.goal();
   const ordinaryStreet=!sitting&&!arcadeOn&&!status.vendingFocus&&!book.open&&!document.hidden;
-  riverBenchUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!document.querySelector('dialog[open]')});
+  riverSkips?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen&&
+   !$('#chrome').classList.contains('clean')});
+  riverBenchUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!riverSkips?.active()&&!document.querySelector('dialog[open]')});
   const jogCanPlan=ordinaryStreet&&!southUI?.isOpen()&&!conversations?.isOpen&&!$('#chrome').classList.contains('clean');
   riverJogUI?.refresh({view:snap,status,chapter:part?.index,canPlan:jogCanPlan,
    visible:jogCanPlan&&!document.querySelector('dialog[open]')});
@@ -2508,7 +2524,7 @@ if(config)try{
    const text='和'+config.residentPlan.find(r=>r.id===following).name+'道别';
    if(dismissResident.textContent!==text)dismissResident.textContent=text;
   }
-  talkPartner.hidden=!status.ready||!(ordinaryStreet||benchTalk||sofaTalk)||theatreUI.active();
+  talkPartner.hidden=!status.ready||!(ordinaryStreet||benchTalk||sofaTalk)||theatreUI.active()||riverSkips?.active();
   conversations?.refresh();
   houseUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!theatreUI.active()});
   residentUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet});
