@@ -1,4 +1,4 @@
-import {ECONOMY_KEY,JOBS,DESK_RECIPES,readEconomy,economyAction} from './neighborhood-economy.mjs';
+import {ECONOMY_KEY,JOBS,DESK_RECIPES,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,atAtelierRack,atAtelierTable,readEconomy,economyAction} from './neighborhood-economy.mjs';
 import {MALL,MALL_ATELIER,MALL_GOODS,MALL_NAME,inMall,inMallAtelier,mallCounter} from './mall.mjs';
 import {HOME,inHome} from './home-room.mjs';
 
@@ -22,15 +22,37 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  function load(){
   try{return readEconomy(storage);}catch{return null;}
  }
+ const clothTitle='给雨夜短片配布',clothNote='西门：旧戏服缺两块不抢镜的布。找像雨后树根的绿色，以及一块不反光的浅色棉布。';
+ const atelierClerk=()=>{const p=find('ximen');return p?.zone==='mall'?p:null;};
+ function clothTask(saved){
+  const phase=saved?.atelierOrder?.phase,to=atelierClerk();
+  if(!phase||phase==='closed'||!to||!runtime.status().mallReady)return null;
+  const pick=phase==='pickedUp',hand=phase==='ready';
+  return {id:ATELIER_ORDER_ID,title:clothTitle,area:'雾汀百货',
+   name:hand?to.name:pick?'布料架':'裁布台',pay:ATELIER_FEE,
+   node:hand?to.meet.id:pick?MALL_ATELIER.bench.id:MALL_ATELIER.work.id,
+   label:hand?'去找西门':pick?'去布料架':'去裁布台',
+   summary:hand?'样布已经包好了，回去当面交给西门。':pick?'先去布料架辨认布样。':'去裁布台选齐两块布并打包。'};
+ }
+ function followCloth(job){
+  if(job?.id!==ATELIER_ORDER_ID)return;
+  const merchant=atelierClerk();
+  if(merchant&&job.node===merchant.meet.id){dialog.close();openResident(merchant);}
+  else if(walk({id:job.node,name:job.name})){if(dialog.open)dialog.close();}
+  else if(dialog.open)error.textContent='现在走不到，先挪到宽一点的地方。';
+ }
  function currentCommission(){
   const saved=load(),job=saved?.job&&JOBS[saved.job],to=job&&find(job.to);
-  if(!to)return null;
+  if(!to)return clothTask(saved);
   return {id:saved.job,title:job.title,name:to.name,area:to.area,pay:job.pay,node:to.meet.id};
  }
  const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null,lanternOn:record?.lanternOff!==true,teaFilled:record?.teaFilled===true,recipePage:record?.recipePage??0});
  function apply(action,id,person,slot){
   const status=runtime.status(),{player}=runtime.snapshot();
-  const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady});
+  if(doc.hidden)return null;
+  const atMerchant=person==='ximen'&&!!atelierClerk()&&runtime.nearbyResident(player,person)?.id===person;
+  const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,atMerchant});
+  if(next&&action.startsWith('atelier'))runtime.setAtelierOrder?.(next.atelierOrder);
   if(next){record=next;if(['display','lanternPower','teaTray','recipePage'].includes(action))arrange();}
   return next;
  }
@@ -79,7 +101,43 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
      dialog.close();openResident(from);
     });
    }
+   const task=clothTask(record),clerk=atelierClerk();
+   if(task)row(task.title,task.summary,task.label,()=>followCloth(task));
+   else if(clerk&&status.mallReady&&!record.atelierOrder)row(clothTitle,'去雾汀百货找西门接单 · 完工 '+ATELIER_FEE+' 枚','去找西门',()=>{dialog.close();openResident(clerk);});
+   else if(record.atelierOrder?.phase==='closed')row(clothTitle,'已交付 · 西门收到了两块布。');
    if(status.mallReady)row(MALL_NAME,'衣饰、饰品和家居','前往百货',()=>go(MALL.lobby.id,MALL_NAME));
+  }else if(mode==='atelier'){
+   title.textContent=clothTitle;
+   const work=record.atelierOrder;
+   row('西门的便笺',clothNote);
+   const update=(action,id)=>{
+    if(!dialog.open||mode!=='atelier')return;
+    try{
+     if(!apply(action,id)){error.textContent=action==='atelierSelect'?'这块和便笺里的要求不符。可以再看标签。':'先停在对应的工作台前。';return;}
+     render();list.querySelector('[data-atelier-next]')?.focus({preventScroll:true});
+    }catch{error.textContent='没存住，原来的进度和零钱都没动。';}
+   };
+   if(!work||work.phase==='closed'){
+    const clerk=atelierClerk();
+    row(work?'已经交单':'还有一张待领的单子',work?'这张订单只结算一次。':'先去柜台找西门。',clerk?'去找西门':null,()=>{dialog.close();openResident(clerk);});
+   }else if(work.phase==='pickedUp'){
+    const rack=atAtelierRack(player);
+    const b=row('第一步：认布样','布料架保存了每块布的标签。',rack?'查看四块布的标签':'走到布料架',
+     ()=>rack?update('atelierCheck'):go(MALL_ATELIER.bench.id,'布料架'));b.dataset.atelierNext='';
+   }else if(work.phase==='checked'){
+    const table=atAtelierTable(player);
+    if(!table){const b=row('第二步：上裁布台','带着认过的标签去桌前。','走到裁布台',()=>go(MALL_ATELIER.work.id,'裁布台'));b.dataset.atelierNext='';}
+    for(const sample of ATELIER_SWATCHES){
+     const picked=work.selected.includes(sample.id);
+     const b=row(sample.name,sample.note,table?picked?'已选':'选这块':null,()=>update('atelierSelect',sample.id));
+     if(b){b.disabled=picked;b.dataset.atelierSample=sample.id;}
+    }
+    if(table&&work.selected.length===2){
+     const b=row('两块布配齐了','打包后把它交给西门。','包好两块布',()=>update('atelierPack'));b.dataset.atelierNext='';
+    }
+   }else{
+    const b=row('第三步：交给西门','样布已经包好，回柜台交单。','去找西门',()=>followCloth(clothTask(record)));b.dataset.atelierNext='';
+   }
   }else if(mode==='mall'){
    title.textContent=MALL_NAME;
    const at=mallCounter(player);
@@ -178,6 +236,8 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   if(atelier.hidden||!frame?.visible||doc.hidden||!atAtelier(runtime.snapshot().player))return;
   outfits.open(stopDrive);
  });atelier.id='atelierWardrobe';atelier.hidden=true;
+ const orderButton=button(deck,'看布料订单',()=>open('atelier'));
+ orderButton.id='atelierOrder';orderButton.hidden=true;
  const deskBack=button(deck,'回到原视角',()=>runtime.inspectDesk(null));
  deskBack.id='deskInspectBack';
  const deskTea=button(deck,'给两只杯子斟茶',()=>{
@@ -192,10 +252,10 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  deskPower.id='deskInspectPower';
  shop.hidden=home.hidden=deskBack.hidden=deskPower.hidden=true;
  hud.onclick=()=>open('jobs');
- record=load();arrange();
+ record=load();arrange();runtime.setAtelierOrder?.(record?.atelierOrder);
  doc.defaultView.addEventListener('storage',e=>{
   if(e.key!==ECONOMY_KEY||e.storageArea!==storage)return;
-  record=load();arrange();
+  record=load();arrange();runtime.setAtelierOrder?.(record?.atelierOrder);
   if(dialog.open)render();
  });
  return {
@@ -204,29 +264,38 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   continueCommission(id){
    const job=currentCommission();
    if(frame?.visible&&job?.id===id&&!doc.hidden&&!doc.querySelector('dialog[open]')){
-    openResident(find(JOBS[id].to));
+    if(id===ATELIER_ORDER_ID)followCloth(job);else openResident(find(JOBS[id].to));
    }
   },
   residentChoices(person){
    const current=load();
    if(!current)return [];
+   const choices=[];
+   if(atelierClerk()?.id===person.id&&runtime.status().mallReady){
+    const phase=current.atelierOrder?.phase;
+    if(!phase)choices.push({id:'atelierAccept',ask:'接委托 · '+clothTitle,run:()=>apply('atelierAccept',null,person.id)?clothNote:null});
+    else if(phase==='ready')choices.push({id:'atelierDeliver',ask:'交给西门两块样布',run:()=>apply('atelierDeliver',null,person.id)?
+     '这两块在灯下都不抢镜。正是小花要的，收下 '+ATELIER_FEE+' 枚吧。':null});
+    else if(phase!=='closed')choices.push({id:'atelierHelp',ask:'再问问这张布料单',run:()=>clothNote});
+   }
    if(current.job){
     const job=JOBS[current.job];
-    if(job.to!==person.id)return [];
-    return [{id:'jobDeliver',ask:'交付「'+job.title+'」',run:()=>{
+    if(job.to!==person.id)return choices;
+    return [...choices,{id:'jobDeliver',ask:'交付「'+job.title+'」',run:()=>{
      if(!apply('deliver',current.job,person.id))return null;
      return '我收到了。辛苦你跑一趟，这是说好的 '+job.pay+' 枚。';
     }}];
    }
    const entry=Object.entries(JOBS).find(([,job])=>job.from===person.id&&find(job.to));
-   if(!entry)return [];
+   if(!entry)return choices;
    const [id,job]=entry;
-   return [{id:'jobAccept',ask:'接委托 · '+job.title+'（'+job.pay+' 枚）',run:()=>apply('accept',id,person.id)?job.offer:null}];
+   return [...choices,{id:'jobAccept',ask:'接委托 · '+job.title+'（'+job.pay+' 枚）',run:()=>apply('accept',id,person.id)?job.offer:null}];
   },
   refresh(next){
    frame=next;const {player}=next.view;
    shop.hidden=!next.visible||!next.status.mallReady||!inMall(player)||player.moving||!!player.target;
    atelier.hidden=!next.visible||!next.status.mallReady||!atAtelier(player);
+   orderButton.hidden=!next.visible||!next.status.mallReady||!inMallAtelier(player)||player.moving||!!player.target;
    home.hidden=!next.visible||!next.status.homeReady||!inHome(player)||player.moving||!!player.target;
    let focus=next.status.deskFocus;
    if(focus&&(!next.visible||doc.hidden||doc.querySelector('dialog[open]'))){runtime.inspectDesk(null);focus=null;}
@@ -239,7 +308,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    hud.hidden=!sites.length&&!next.status.mallReady;
    const text=record?'零钱 '+record.coins+' 枚':'街坊账本';
    if(hud.textContent!==text)hud.textContent=text;
-   if(dialog.open&&(!next.visible||mode==='mall'&&!inMall(player)||mode==='home'&&!inHome(player)))dialog.close();
+   if(dialog.open&&(!next.visible||mode==='mall'&&!inMall(player)||mode==='home'&&!inHome(player)||mode==='atelier'&&!inMallAtelier(player)))dialog.close();
   },
  };
 }

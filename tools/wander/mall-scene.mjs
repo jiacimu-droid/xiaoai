@@ -131,11 +131,18 @@ export function buildMall(T){
  const [tx0,tx1,tz0,tz1]=a.table,tx=(tx0+tx1)/2,tz=(tz0+tz1)/2;
  studio(maple,tx,.84,tz,tx1-tx0,.095,tz1-tz0);
  for(const x of [tx0+.12,tx1-.12])for(const z of [tz0+.10,tz1-.10])batch(oak,x,.45,z,.11,.73,.10);
+ const samplePieces=[],sampleLabels=[];let selectedSamples=[],packedSamples=false;
  for(const [i,cloth] of [linen,green,lilac,rose].entries()){
   const x=tx-.83+i*.51;
-  studio(cloth,x,.906,tz,.46,.032,.58).rotation.y=(i-1.5)*.12;
-  batch(pearl,x-.10,.93,tz+.16,.11,.014,.062);
+  const sample=studio(cloth,x,.906,tz,.42,.032,.52);sample.rotation.y=(i-1.5)*.12;
+  const label=studio(pearl,x-.10,.93,tz+.16,.11,.014,.062);
+  samplePieces.push({sample,x,cloth});sampleLabels.push(label);
  }
+ const wrapped=new T.Group();annex.add(wrapped);wrapped.visible=false;
+ box(linen,tx+.92,.935,tz-.29,.39,.086,.31,wrapped);
+ box(brass,tx+.92,.98,tz-.29,.045,.015,.32,wrapped);
+ box(brass,tx+.92,.98,tz-.29,.39,.015,.041,wrapped);
+ 
  studio(ink,tx+.84,.928,tz+.17,.35,.022,.035);
  const [sx0,sx1,sz0,sz1]=a.shelves,sx=(sx0+sx1)/2,sz=(sz0+sz1)/2;
  for(const z of [sz0+.055,sz1-.055])batch(oak,sx,1.09,z,.49,2.08,.10);
@@ -159,7 +166,17 @@ export function buildMall(T){
  const fill=new T.PointLight(0xffdbc4,17,8,2);fill.position.set(ax,2.65,az);group.add(fill);
  const lamp=new T.PointLight(0xffdecb,45,17,2);
  lamp.position.set(-62,3.4,23);group.add(lamp);
- return {group,frame(player){
+ return {group,setAtelierOrder(record){
+  selectedSamples=record?.phase==='checked'?record.selected:[];
+  packedSamples=record?.phase==='ready';
+  wrapped.visible=packedSamples;
+  const ids=['linen','moss','violet','rose'];
+  for(const [i,{sample,x}] of samplePieces.entries()){
+   const chosen=selectedSamples.includes(ids[i]);
+   sample.position.set(x,.906+(chosen?.045:0),tz+(chosen?.17:0));
+   sampleLabels[i].position.y=chosen?.971:.93;
+  }
+ },frame(player){
   group.visible=player.x<-35&&player.z>2&&player.z<53;
   const inside=inMall(player),atelier=inMallAtelier(player);
   roof.visible=!inside;lamp.visible=group.visible&&inside&&!atelier;fill.visible=group.visible&&atelier;

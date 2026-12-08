@@ -1,4 +1,4 @@
-import {MALL_GOODS,mallCounter} from './mall.mjs';
+import {MALL_GOODS,MALL_ATELIER,inMallAtelier,inMall,mallCounter} from './mall.mjs';
 import {atDisplayDesk} from './desk-look.mjs';
 
 export const ECONOMY_KEY='wander-neighborhood-economy-v1';
@@ -10,6 +10,22 @@ export const JOBS={
  tickets:{title:'送两张戏票',from:'yeyan',to:'xiaohua',pay:20,
   offer:'小花说她还没看过我们的小剧场。能帮我把这两张票带给她吗？'},
 };
+export const ATELIER_ORDER_ID='atelierCloth',ATELIER_FEE=20;
+export const ATELIER_SWATCHES=Object.freeze([
+ Object.freeze({id:'linen',name:'本色棉布',note:'浅米白。压在标签下也不反光。'}),
+ Object.freeze({id:'moss',name:'苔绿斜纹',note:'雨后树根旁的颜色，厚实，侧光下看得到斜纹。'}),
+ Object.freeze({id:'violet',name:'雾紫薄绸',note:'斜过来看会反光，摸起来很滑。'}),
+ Object.freeze({id:'rose',name:'旧玫红麻布',note:'比苔绿更粗，颜色偏红。'}),
+]);
+const wantedSwatch=id=>id==='moss'||id==='linen';
+const deskDistance=(p,n,r)=>!!p&&inMallAtelier(p)&&!p.moving&&!p.target&&Math.hypot(p.x-n.x,p.z-n.z)<=r;
+export const atAtelierRack=p=>deskDistance(p,MALL_ATELIER.bench,.83);
+export const atAtelierTable=p=>deskDistance(p,MALL_ATELIER.work,.83);
+function validAtelier(s){
+ return s&&['pickedUp','checked','ready','closed'].includes(s.phase)&&Array.isArray(s.selected)&&
+  s.selected.every(wantedSwatch)&&new Set(s.selected).size===s.selected.length&&
+  (s.phase==='pickedUp'?s.selected.length===0:s.phase==='checked'?s.selected.length<=2:s.selected.length===2);
+}
 export const DESK_RECIPES=Object.freeze([
  Object.freeze({title:'梅干紫苏饭团',text:'温饭里拌少许芝麻。把去核梅干和切细的紫苏放中间，用湿手轻捏成团。海苔吃前再包，才有脆响。'}),
  Object.freeze({title:'柚皮煎茶',text:'一小片无白瓤的柚皮放在杯边。让烧开的水稍凉，再冲煎茶；不到一分钟就倒进两只杯子，免得第二杯发苦。'}),
@@ -29,12 +45,13 @@ export function readEconomy(storage){
     new Set(d.owned).size!==d.owned.length||(d.display!==null&&!d.owned.includes(d.display))||
     (Object.hasOwn(d,'lanternOff')&&(d.lanternOff!==true||!d.owned.includes('lantern')))||
     (Object.hasOwn(d,'teaFilled')&&(d.teaFilled!==true||!onDesk(d,'teaTray')))||
+    (Object.hasOwn(d,'atelierOrder')&&!validAtelier(d.atelierOrder))||
     (Object.hasOwn(d,'recipePage')&&(!d.owned.includes('cookbook')||!recipePage(d.recipePage)))||
     (Object.hasOwn(d,'displayRight')&&(!d.owned.includes(d.displayRight)||d.displayRight===d.display)))
   throw new Error('街坊账本暂时无法读取。');
  return d;
 }
-export function economyAction(storage,{action,id,person,player,mallReady,homeReady,slot='left'}){
+export function economyAction(storage,{action,id,person,player,mallReady,homeReady,slot='left',atMerchant=false}){
  const state=readEconomy(storage);
  const job=known(JOBS,id)?JOBS[id]:null,good=known(MALL_GOODS,id)?MALL_GOODS[id]:null;
  const desk=()=>homeReady&&atDisplayDesk(player);
@@ -54,6 +71,28 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
   case 'buy':
    if(!mallReady||!good||mallCounter(player)!==good.department||state.owned.includes(id)||state.coins<good.price)return null;
    state.coins-=good.price;state.owned.push(id);
+   break;
+  case 'atelierAccept':
+   if(!mallReady||!atMerchant||person!=='ximen'||!inMall(player)||state.atelierOrder)return null;
+   state.atelierOrder={phase:'pickedUp',selected:[]};
+   break;
+  case 'atelierCheck':
+   if(!mallReady||!atAtelierRack(player)||state.atelierOrder?.phase!=='pickedUp')return null;
+   state.atelierOrder.phase='checked';
+   break;
+  case 'atelierSelect':
+   if(!mallReady||!atAtelierTable(player)||state.atelierOrder?.phase!=='checked'||
+      !wantedSwatch(id)||state.atelierOrder.selected.includes(id))return null;
+   state.atelierOrder.selected.push(id);
+   break;
+  case 'atelierPack':
+   if(!mallReady||!atAtelierTable(player)||state.atelierOrder?.phase!=='checked'||state.atelierOrder.selected.length!==2)return null;
+   state.atelierOrder.phase='ready';
+   break;
+  case 'atelierDeliver':
+   if(!mallReady||!atMerchant||person!=='ximen'||!inMall(player)||state.atelierOrder?.phase!=='ready'||
+      !count(state.coins+ATELIER_FEE)||!count(state.deliveries+1))return null;
+   state.atelierOrder.phase='closed';state.coins+=ATELIER_FEE;state.deliveries++;
    break;
   case 'lanternPower':
    if(!desk()||(state.display!=='lantern'&&state.displayRight!=='lantern'))return null;

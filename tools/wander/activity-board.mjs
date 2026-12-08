@@ -54,10 +54,10 @@ export function boardActivities(state){
  const items=[];
  if(state.chapter!==4&&state.main)
   items.push({route:'main',group:'故事',title:'第一盏为你留的灯',hint:state.hint||'从两盏街灯开始，和同伴一起找回散落的信纸。',status:'故事进行中',go:'main',button:'查看当前步骤'});
- if(state.chapter===4&&state.commission){
+ if(state.commission&&(state.chapter===4||state.commission.id==='atelierCloth')){
   const job=state.commission;
-  items.push({route:'jobRecipient',group:'打工',title:job.title,hint:'交给'+job.name+' · '+job.area+'。到了记得和对方说话，把东西交过去。',
-   status:'委托进行中',reward:'交付后获得 '+job.pay+' 枚零钱',go:'jobRecipient',button:'去找'+job.name,
+  items.push({route:'jobRecipient',group:'打工',title:job.title,hint:job.summary??('交给'+job.name+' · '+job.area+'。到了记得和对方说话，把东西交过去。'),
+   status:'委托进行中',reward:'交付后获得 '+job.pay+' 枚零钱',go:'jobRecipient',button:job.label??('去找'+job.name),
    ongoing:true,jobId:job.id,walkNode:job.node});
  }
  if(state.jobs)items.push({route:'jobs',group:'打工',title:'街坊委托',hint:'找街坊接一件差事，送到指定的人手里就能拿到零钱。',go:'jobs',button:'看委托'});
@@ -263,7 +263,7 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
   if(dialog.open)return;
   const state=read();
   if(!state.ready)return;
-  if(!filterPicked&&state.chapter===4){
+  if(!filterPicked&&(state.chapter===4||state.commission?.id==='atelierCloth')){
    const all=boardActivities(state);
    const next=all.some(item=>item.ongoing)?ongoing:visibleActivities(all,firstTime).length?firstTime:'全部';
    if(next!==active){active=next;page=0;chosen=null;}
