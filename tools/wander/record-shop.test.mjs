@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RECORD as R,RECORD_KEY,RECORD_TRACKS,readRecord,recordLayout,recordReady,recordExitStep,saveRecord} from './record-shop.mjs';
+import {recordRhythm,recordRhythmCues,readRecordRhythm,saveRecordRhythm,RECORD_RHYTHM_KEY} from './record-rhythm.mjs';
 import {createRecordAudio} from './record-audio.mjs';
 
 const at=p=>({...p,moving:false,target:null});
@@ -66,4 +67,44 @@ test('slow forward progress keeps the first exit; the arrival gait frame does no
  assert.equal(step({...end,node:end.id,moving:true},9100).state,'wait');
  assert.equal(step({...end,node:end.id,moving:false},9400).state,'walk');
  assert.equal(step({...end,x:end.x+.8,node:end.id,moving:false},9400).state,'blocked');
+});
+
+test('rhythm follows the audio clock, counts each cue once, and supports both tracks',()=>{
+ for(const [id,{beat}] of Object.entries(RECORD_TRACKS)){
+  const cues=recordRhythmCues(id);
+  const game=recordRhythm(id);
+  for(const n of [NaN,-2,0,beat*.37,beat*16,999])assert.equal(game.tap(n),false);
+  for(let i=0;i<8;i++){
+   const when=cues[i];
+   assert.equal(game.inspect(when).next,i+1);
+   assert.equal(game.tap(when),true);
+   assert.equal(game.inspect(when).open,false);
+   assert.equal(game.tap(when+.055),false);
+  }
+  assert.equal(game.finish(),8);
+ }
+ assert.equal(recordRhythm('constructor'),null);
+ assert.notDeepEqual(recordRhythmCues('glow').map(i=>Math.round(i/RECORD_TRACKS.glow.beat)),
+  recordRhythmCues('train').map(i=>Math.round(i/RECORD_TRACKS.train.beat)));
+ const quicker=recordRhythm('train'),adjacent=recordRhythmCues('train');
+ assert(quicker.tap(adjacent[1]+.23));assert(quicker.tap(adjacent[2]-.15));
+ const skipped=recordRhythm('glow');
+ assert(skipped.tap(.44*7+.15));assert(!skipped.tap(.44*3));
+ assert.equal(skipped.finish(),1);
+});
+test('rhythm bests are monotonic, per track, and written only after a real eligible receipt',()=>{
+ const data=new Map(),store={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ assert.equal(saveRecordRhythm(store,{track:'glow',hits:4},ready,false),null);
+ assert.equal(saveRecordRhythm(store,{track:'glow',hits:4},{...ready,companion:ready.player},true),null);
+ assert.equal(saveRecordRhythm(store,{track:'glow',hits:9},ready,true),null);
+ assert.equal(saveRecordRhythm(store,{track:'glow'},ready,true),null);
+ assert.deepEqual(saveRecordRhythm(store,{track:'glow',hits:0},ready,true),{record:{version:1,glow:0,train:0},improved:false});
+ assert.equal(data.size,0);
+ assert.equal(saveRecordRhythm(store,{track:'glow',hits:5},ready,true).improved,true);
+ assert.equal(saveRecordRhythm(store,{track:'glow',hits:4},ready,true).improved,false);
+ assert.equal(saveRecordRhythm(store,{track:'train',hits:2},ready,true).improved,true);
+ assert.deepEqual(readRecordRhythm(data.get(RECORD_RHYTHM_KEY)),{version:1,glow:5,train:2});
+ data.set(RECORD_RHYTHM_KEY,'corrupt');
+ assert.equal(saveRecordRhythm(store,{track:'glow',hits:8},ready,true),null);
+ assert.equal(data.get(RECORD_RHYTHM_KEY),'corrupt');
 });

@@ -1,4 +1,5 @@
 import {RECORD,RECORD_KEY,RECORD_TRACKS,atRecordDeck,atRecordGuest,inRecordShop,readRecord,recordBit,recordExitStep,saveRecord} from './record-shop.mjs';
+import {readRecordRhythm,RECORD_BEATS,RECORD_RHYTHM_KEY,saveRecordRhythm} from './record-rhythm.mjs';
 import {RECORD_INVITATION,canInviteRecord,currentRecordInvitation,recordInvitationProgress} from './record-invite.mjs';
 
 export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice=()=>{},rolePort,storage=localStorage,now=()=>performance.now()}){
@@ -11,30 +12,68 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   approach=make(deck,'recordAtDeck','走到唱机旁'),guest=make(deck,'recordGuest','请同伴到试听位'),
   cancel=make(deck,'recordInviteStop','取消这次邀请'),
   glow=make(deck,'recordGlow','试听《河面微光》'),train=make(deck,'recordTrain','试听《末班之前》'),
+  toggle=make(deck,'recordRhythmMode','切到听歌打拍子'),tap=make('#chromeContent','recordBeatTap','敲拍'),
   stop=make(deck,'recordStop','抬起唱针'),leave=make(deck,'recordLeave','走回河畔步道');
+ // Keep the input off the wrapping action row. Hiding the playback choices
+ // must not slide a stop button underneath a finger aimed at the beat pad.
+ if(tap.style)Object.assign(tap.style,{position:'absolute',right:'calc(var(--right) + 70px)',
+  bottom:'calc(var(--bottom) + clamp(78px, 28dvh, 126px))',zIndex:'3',
+  minWidth:'112px',minHeight:'46px',touchAction:'manipulation',userSelect:'none'});
  const entry=doc.createElement('p');doc.querySelector('#bookStory').prepend(entry);
+ let rhythmMode=false,round=null,beatFrame=null,best=readRecordRhythm(null);
  let view=null,record=readRecord(null),focus=false,goal=null,marker=null,exitPlan=null,invite=null,routeCache=null;
- try{record=readRecord(storage.getItem(RECORD_KEY));}catch{}
+ try{record=readRecord(storage.getItem(RECORD_KEY));best=readRecordRhythm(storage.getItem(RECORD_RHYTHM_KEY));}catch{}
  function sync(){
   runtime.setLastRecord(record.last);
   entry.hidden=!record.heard;
   entry.textContent='河畔唱片铺 · 一起听过：'+Object.entries(RECORD_TRACKS)
     .filter(([id])=>record.heard&recordBit(id)).map(([,t])=>'《'+t.name+'》').join('、')+'。';
+  const scores=Object.entries(RECORD_TRACKS).filter(([id])=>best[id]>0).map(([id,t])=>t.name+' '+best[id]+'/'+RECORD_BEATS);
+  if(scores.length){entry.hidden=false;entry.textContent=(record.heard?entry.textContent+' ': '河畔唱片铺 · ')+ '打拍子纪录：'+scores.join('、')+'。';}
  }
  sync();
  doc.defaultView.addEventListener('storage',e=>{
-  if(e.storageArea===storage&&e.key===RECORD_KEY){record=readRecord(e.newValue);sync();}
+  if(e.storageArea!==storage)return;
+  if(e.key===RECORD_KEY){record=readRecord(e.newValue);sync();}
+  if(e.key===RECORD_RHYTHM_KEY){best=readRecordRhythm(e.newValue);sync();}
  });
  const foreground=()=>view?.visible&&view.chapter===4&&!view.blocked&&!doc.hidden&&!runtime.status().recovering;
  const allowed=b=>foreground()&&!b.hidden&&!b.disabled;
  const go=(role,p)=>{if(walk(role,p.id))return true;notice('前面有点挤，留出门口再走。');return false;};
  route.onclick=()=>{if(allowed(route)){pauseOthers();focus=true;go('player',q.foyer);}};
  approach.onclick=()=>{if(allowed(approach))go('player',q.deck);};
+ function showBeat(beat){
+  tap.hidden=!beat;
+  if(!beat)return;
+  const tapText=beat.open?'现在敲！':'敲拍 '+beat.count+'/'+RECORD_BEATS;
+  if(tap.textContent!==tapText)tap.textContent=tapText;
+  if(tap.style&&tap.dataset.cue!==String(beat.open)){
+   tap.dataset.cue=String(beat.open);tap.style.backgroundColor=beat.open?'#f9e0ac':'';tap.style.color=beat.open?'#2e261c':'';
+  }
+ }
+ function cancelBeatFrame(){
+  if(beatFrame!==null)doc.defaultView.cancelAnimationFrame(beatFrame);
+  beatFrame=null;showBeat(null);
+ }
+ function animateBeat(attempt){
+  if(!doc.defaultView.requestAnimationFrame||!runtime.recordBeatCue)return;
+  function draw(){
+   beatFrame=null;
+   if(round!==attempt||!foreground()||attempt.role!==(rolePort?.role()||null)){showBeat(null);return;}
+   // The general HUD updates four times per second. Only the rhythm tap
+   // needs frame timing; drive it from the exact clock used to score taps.
+   const beat=runtime.recordBeatCue();
+   showBeat(beat);
+   if(beat)beatFrame=doc.defaultView.requestAnimationFrame(draw);
+  }
+  draw();
+ }
+ function stopPlayback(){round=null;cancelBeatFrame();runtime.stopRecord();}
  function clearInvite(message){
   const old=invite;invite=null;
   if(old?.phase==='walking'&&runtime.snapshot().companion.target===q.guest.id)
    runtime.command('companion',{type:'halt'});
-  if(old?.phase==='accepted')runtime.stopRecord();
+  if(old?.phase==='accepted')stopPlayback();
   if(message)notice(message);
  }
  const roleHere=turn=>invite===turn&&foreground()&&rolePort?.role()===turn.role;
@@ -77,7 +116,7 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
  };
  leave.onclick=()=>{
   if(!allowed(leave))return;
-  clearInvite();runtime.stopRecord();focus=false;
+  clearInvite();stopPlayback();focus=false;
   const current=runtime.snapshot();
   if(rolePort?.role()||!inRecordShop(current.companion)){go('player',q.porch);return;}
   // Do not send two bodies into the narrow door simultaneously. The player
@@ -85,23 +124,43 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   if(!atRecordDeck(current)){go('player',q.deck);return;}
   if(go('companion',q.mateExit))exitPlan={x:current.player.x,z:current.player.z,cx:current.companion.x,cz:current.companion.z,time:now()};
  };
- stop.onclick=()=>{if(allowed(stop)){runtime.stopRecord();notice('唱针抬起来了。这次试听没记入纪念册。');}};
+ function setMode(value){
+  rhythmMode=value;
+  toggle.textContent=value?'切回普通试听':'切到听歌打拍子';
+  for(const [id,b] of [['glow',glow],['train',train]])b.textContent=(value?'跟拍':'试听')+'《'+RECORD_TRACKS[id].name+'》';
+ }
+ toggle.onclick=()=>{if(allowed(toggle)&&!round&&!runtime.status().recordSound?.busy)setMode(!rhythmMode);};
+ const hit=()=>{
+  if(allowed(tap)&&round?.mode==='rhythm'&&round.role===(rolePort?.role()||null))runtime.tapRecordBeat();
+ };
+ // Score on contact, not a delayed click after the finger has lifted.
+ // Keep synthetic keyboard / accessibility clicks, never count both events.
+ tap.onpointerdown=e=>{if(e.isPrimary&&e.button===0)hit();};
+ tap.onclick=e=>{if(e.detail===0)hit();};
+ stop.onclick=()=>{if(allowed(stop)){stopPlayback();notice('唱针抬起来了。这次没记入纪念册。');}};
  for(const [track,b] of [['glow',glow],['train',train]])b.onclick=async()=>{
-  if(!allowed(b)||(rolePort?.role()&&invite?.phase!=='accepted'))return;
-  if(await runtime.startRecord(track)){clearNotice();return;}
+  if(!allowed(b)||round||(rolePort?.role()&&invite?.phase!=='accepted'))return;
+  const attempt={track,mode:rhythmMode?'rhythm':'listen',role:rolePort?.role()||null};
+  round=attempt;
+  glow.hidden=train.hidden=toggle.hidden=true;
+  const started=await runtime.startRecord(track,attempt.mode);
+  if(round!==attempt)return;
+  if(started){clearNotice();if(attempt.mode==='rhythm')animateBeat(attempt);return;}
+  round=null;
   if(!doc.hidden&&!runtime.status().recovering)notice('唱片没有开始播放。两人都站好后，点一下唱片再试。');
  };
- function pause(){focus=false;exitPlan=routeCache=null;clearInvite();runtime.stopRecord();}
+ function pause(){focus=false;exitPlan=routeCache=null;clearInvite();stopPlayback();}
  return {pause,clearInvite,done:()=>record.heard!==0,goal:()=>goal,marker:()=>marker,refresh(f){
   view=f;goal=marker=null;
   const {player,companion}=f.view,inside=inRecordShop(player),active=f.visible&&f.chapter===4&&f.status.recordShopReady;
   doc.body.dataset.recordShop=inside?'inside':'outside';doc.body.dataset.recordHeard=String(record.heard);
   route.hidden=!active;
-  approach.hidden=guest.hidden=cancel.hidden=glow.hidden=train.hidden=stop.hidden=leave.hidden=true;
-  if(f.blocked||doc.hidden||f.status.recovering){exitPlan=null;clearInvite();runtime.stopRecord();return;}
+  approach.hidden=guest.hidden=cancel.hidden=glow.hidden=train.hidden=stop.hidden=leave.hidden=toggle.hidden=true;
+  if(f.blocked||doc.hidden||f.status.recovering){exitPlan=null;clearInvite();stopPlayback();return;}
   if(!active||!inside){
    clearInvite();
-   if(!active){exitPlan=null;runtime.stopRecord();}
+   if(!active)exitPlan=null;
+   stopPlayback();
    if(active&&focus&&player.target===q.foyer.id){goal='沿河走进唱片铺。';marker=q.foyer;}
    return;
   }
@@ -115,6 +174,7 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   }
   leave.hidden=false;leave.disabled=!!exitPlan||player.moving||!!player.target;
   leave.textContent=exitPlan?'等同伴先走出门…':!role&&inRecordShop(companion)&&!near?'到唱机旁，准备一起离开':'走回河畔步道';
+  const beforeInvite=round;
   if(invite){
    if(!roleHere(invite))clearInvite();
    else if(invite.phase==='asking'&&!currentRecordInvitation(invite.origin,f.view))clearInvite('位置变了，这次邀请没有继续。');
@@ -126,21 +186,29 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
    }else if(invite.phase==='accepted'&&(!near||!together))clearInvite();
   }
   // A role change can clear a pending receipt in this same frame.
-  const s=f.status.recordSound?.receipt?runtime.status().recordSound:f.status.recordSound;
+  if(round&&round.role!==(role||null))stopPlayback();
+  const s=beforeInvite!==round||f.status.recordSound?.receipt?runtime.status().recordSound:f.status.recordSound;
   const invited=!role||invite?.phase==='accepted';
   const waiting=invite?.phase==='asking'||invite?.phase==='walking';
   cancel.hidden=!waiting;
   if(s?.receipt&&invited){
    try{
     const next=saveRecord(storage,s.receipt,f.view,!doc.hidden&&active);
-    if(next){record=next;sync();notice('一起听完了《'+RECORD_TRACKS[next.last].name+'》，已经记进纪念册。');}
+    if(next){record=next;sync();}
+    if(next&&round?.mode==='rhythm'&&round.track===s.receipt.track){
+     const result=saveRecordRhythm(storage,s.receipt,f.view,!doc.hidden&&active);
+     if(result){best=result.record;sync();}
+     notice(result?'跟上了 '+s.receipt.hits+'/'+RECORD_BEATS+' 拍。'+(result.improved?'新纪录已记下。':''):'一起听完了，这轮成绩没有保存。');
+    }else if(next)notice('一起听完了《'+RECORD_TRACKS[next.last].name+'》，已经记进纪念册。');
     else notice('本次试听没有记进纪念册。');
-   }catch{notice('这次试听没有存住，之前的记录还保留着。');}
-   runtime.stopRecord();
-  }
+   }catch{notice('这轮记录没能完整保存，之前的记录还保留着。');}
+   stopPlayback();
+  }else if(round&&!s?.busy){round=null;cancelBeatFrame();}
   if(s?.busy){
    stop.hidden=false;
-   goal=s.track?'唱机正在播放《'+RECORD_TRACKS[s.track].name+'》。两个人可以在这里听完。':'正在放下唱针…';
+   if(s.rhythm){
+    goal='唱片亮起时敲拍 · 已敲中 '+s.rhythm.count+'/'+RECORD_BEATS;
+   }else goal=s.track?'唱机正在播放《'+RECORD_TRACKS[s.track].name+'》。两个人可以在这里听完。':'正在放下唱针…';
   }else if(!near){
    approach.hidden=false;approach.disabled=player.moving||!!player.target;marker=q.deck;
    goal='木柜上有两张唱片。先去唱机旁。';
@@ -155,8 +223,8 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
    goal=role?(guest.disabled?'等同伴走到唱片铺附近、两人停稳，就能当面问。':'同伴可以答应，也可以说这次先不听。'):
     '给同伴留了另一块试听位。两人到齐再开唱机。';
   }else{
-   glow.hidden=train.hidden=!!exitPlan;
-   goal='任选一张唱片试听。走开、切后台或抬起唱针会停，不会伪记成听完。';
+   glow.hidden=train.hidden=toggle.hidden=!!exitPlan;
+   goal=rhythmMode?'选一张唱片。唱片每次亮起时敲一下，一共八拍。':'唱机旁的纸条画了八个拍点。可以普通试听，也可以跟着亮光试试。';
   }
  }};
 }

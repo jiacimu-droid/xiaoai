@@ -1,3 +1,4 @@
+import {RECORD_BEATS,RECORD_RHYTHM_KEY,readRecordRhythm} from './record-rhythm.mjs';
 import {rehearsalDebrief,receiveRehearsalDebrief} from './street-rehearsal.mjs';
 import {mountSceneDialogue} from './scene-dialogue.mjs';
 import {SCOUT_NOTE_KEY,scoutShotChoices,readScoutNote,saveScoutNote} from './resident-stories.mjs';
@@ -5,7 +6,7 @@ import {WALKING_RESIDENTS} from './resident-follow.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes,WRAP_UP_KEY,WRAP_UP_TITLE,readWrapUp,wrapUpChoices,advanceWrapUp,wrapUpNext,wrapUpMemo} from './resident-stories.mjs';
 
-export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,scoutWalk,stopScoutWalk,storage=localStorage}){
+export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,recordWalk,scoutWalk,stopScoutWalk,storage=localStorage}){
  if(!plan?.length)return null;
  function add(tag,parent,text){
   const e=doc.createElement(tag);e.textContent=text??'';parent.append(e);return e;
@@ -167,6 +168,26 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
      if(!benchStoryWalk?.())notice('现在走不到河畔长椅，可以从地图换个近一点的起点。');
     };
    }
+  }
+  if(person.id==='ximen'&&storyAvailable()&&recordWalk&&runtime.status().recordShopReady){
+   const current=()=>dialog.open&&storyAvailable()&&active?.id===person.id&&nearby()?.id===person.id;
+   const b=button('唱片铺那张拍点纸条是你留的吗？',actions);b.dataset.residentAction='record-note';
+   b.onclick=()=>{
+    if(!current())return;
+    let score=readRecordRhythm(null);
+    try{score=readRecordRhythm(storage.getItem(RECORD_RHYTHM_KEY));}catch{}
+    const words=score.train>0?
+     '《末班之前》你对上了 '+score.train+'/'+RECORD_BEATS+' 拍。头几下如果觉得挤，不怪你。我把以前车站检票机的声音记了下来，故意留了两个挨着的拍点。':
+     score.glow>0?'《河面微光》是 '+score.glow+'/'+RECORD_BEATS+' 拍，你听出来了吧？它比较松。《末班之前》有两处挨得很近，我以前总在那儿抢拍。':
+     '是。拍完商店街那条片子，我才发现剪太齐了，人走路又不是每步都正好一样。唱机边有两首，先试《河面微光》，再听《末班之前》哪儿故意挤了一下。';
+    render(person,words);line.focus({preventScroll:true});
+    const go=button('沿河去唱片铺',actions);go.dataset.residentAction='record-walk';actions.prepend(go);
+    go.onclick=()=>{
+     if(!current())return;
+     dialog.close();
+     if(!recordWalk())notice('唱片铺那边暂时走不过去，可以沿河换个近一点的起点。');
+    };
+   };
   }
   if(person.id==='xiaohua'){
    const here=nearby(person.id),note=refreshScoutMemo();

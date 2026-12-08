@@ -106,14 +106,14 @@ export function buildRecordShop(T){
    im.computeBoundingSphere();parent.add(im);instances.push(im);
   }
  }
- return {group:g,frame(p,clock,last){
+ return {group:g,frame(p,clock,last,beatCue=false){
   g.visible=p.x>-74&&p.x<-23&&p.z>10&&p.z<60;
   lamp.visible=inRecordShop(p);roof.visible=!inRecordShop(p,-.065);
   const key=clock?.track??last,angle=(clock?.elapsed??0)*Math.PI*2*33/60;
   radius.position.set(tx-.12+.061*Math.cos(angle),1.034,tz+.061*Math.sin(angle));vinyl.rotation.y=angle;
   arm.rotation.y=clock?.track?-.29+clock.fraction*.22:-1.16;
   matGlow.color.setHex(knownRecord(key)?RECORD_TRACKS[key].color:0x596e65);
-  matGlow.emissive.copy(matGlow.color);lamp.intensity=clock?14:11;
+  matGlow.emissive.copy(matGlow.color);matGlow.emissiveIntensity=beatCue ? .78 : .34;lamp.intensity=clock?14:11;
  },dispose(){
    g.removeFromParent();instances.forEach(o=>o.dispose());[box,ring,disk].forEach(o=>o.dispose());
    textures.forEach(t=>t.dispose());materials.forEach(a=>a.dispose());
