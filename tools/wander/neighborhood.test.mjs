@@ -219,3 +219,28 @@ test('tea service and cookbook buy, place, use, and recover without duplicating 
  assert.equal(run('recipePage',0,desk).recipePage,undefined);
  assert.equal(readEconomy(storage).deliveries,5);
 });
+
+test('original bottle charges once, its notes and orientation survive moving or storage',()=>{
+ const old={version:1,coins:24,job:null,deliveries:3,owned:['vase'],display:'vase'};
+ const map=new Map([[ECONOMY_KEY,JSON.stringify(old)]]),store={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ const mall={player:{x:-68.2,y:.05,z:23,moving:false,target:null},mallReady:true};
+ const desk={player:{x:-41.44,y:.05,z:11.49,moving:false,target:null},homeReady:true,bottleReady:true};
+ const act=(action,id,ctx)=>economyAction(store,{action,id,...ctx});
+ assert.equal(act('buy','streetBottle',mall),null);
+ assert.deepEqual(readEconomy(store),old);
+ assert.equal(act('buy','streetBottle',{...mall,bottleReady:true}).coins,12);
+ assert.equal(act('buy','streetBottle',{...mall,bottleReady:true}),null);
+ assert.equal(act('bottleNote','One',{...desk,bottleReady:false}),null);
+ assert.equal(act('bottleNote','One',desk),null);
+ assert.equal(act('display','streetBottle',{...desk,slot:'right'}).displayRight,'streetBottle');
+ assert.equal(act('bottleNote',' x\ny ',desk),null);
+ assert.equal(act('bottleNote','😀'.repeat(49),desk),null);
+ assert.equal(act('bottleNote','在河边留了一句',desk).bottleNotes.length,1);
+ assert.equal(act('bottleNote','在河边留了一句',desk),null);
+ assert.deepEqual(act('bottleNote','等你有空再看',desk).bottleNotes,['在河边留了一句','等你有空再看']);
+ assert.equal(act('bottleTurn',null,desk).bottleBack,true);
+ assert.equal(act('display',null,{...desk,slot:'right'}).display,'vase');
+ assert.equal(act('bottleNote','不能隔空写',desk),null);
+ assert.deepEqual(readEconomy(store).bottleNotes,['在河边留了一句','等你有空再看']);
+ assert.equal(act('display','streetBottle',{...desk,slot:'right'}).bottleBack,true);
+});

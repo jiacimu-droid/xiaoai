@@ -1,6 +1,9 @@
 import {MALL_GOODS,MALL_ATELIER,inMallAtelier,inMall,mallCounter} from './mall.mjs';
 import {atDisplayDesk} from './desk-look.mjs';
 
+export const BOTTLE_NOTE_LIMIT=12;
+export const BOTTLE_NOTE_CHARS=48;
+const noteText=v=>typeof v==='string'&&v===v.trim()&&[...v].length>0&&[...v].length<=BOTTLE_NOTE_CHARS&&!/[\r\n]/.test(v);
 export const ECONOMY_KEY='wander-neighborhood-economy-v1';
 export const JOBS={
  swatches:{title:'送一叠色卡',from:'xiaohua',to:'xiaoyan',pay:24,
@@ -59,13 +62,16 @@ export function readEconomy(storage){
     (Object.hasOwn(d,'teaFilled')&&(d.teaFilled!==true||!onDesk(d,'teaTray')))||
     (Object.hasOwn(d,'atelierOrder')&&!validAtelier(d.atelierOrder))||
     (Object.hasOwn(d,'atelierLighting')&&(d.atelierOrder?.phase!=='closed'||!validLight(d.atelierLighting)))||
+    (Object.hasOwn(d,'bottleBack')&&(d.bottleBack!==true||!d.owned.includes('streetBottle')))||
+    (Object.hasOwn(d,'bottleNotes')&&(!d.owned.includes('streetBottle')||!Array.isArray(d.bottleNotes)||
+      d.bottleNotes.length>BOTTLE_NOTE_LIMIT||!d.bottleNotes.every(noteText)))||
     (Object.hasOwn(d,'plantCare')&&(!d.owned.includes('windowPlant')||!validPlant(d.plantCare)))||
     (Object.hasOwn(d,'recipePage')&&(!d.owned.includes('cookbook')||!recipePage(d.recipePage)))||
     (Object.hasOwn(d,'displayRight')&&(!d.owned.includes(d.displayRight)||d.displayRight===d.display)))
   throw new Error('街坊账本暂时无法读取。');
  return d;
 }
-export function economyAction(storage,{action,id,person,player,mallReady,homeReady,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,today=plantDay()}){
+export function economyAction(storage,{action,id,person,player,mallReady,homeReady,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,bottleReady=false,today=plantDay()}){
  const state=readEconomy(storage);
  const job=known(JOBS,id)?JOBS[id]:null,good=known(MALL_GOODS,id)?MALL_GOODS[id]:null;
  const desk=()=>homeReady&&atDisplayDesk(player);
@@ -83,7 +89,7 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    state.job=null;state.coins+=job.pay;state.deliveries++;
    break;
   case 'buy':
-   if(!mallReady||!good||id==='windowPlant'&&!plantReady||mallCounter(player)!==good.department||state.owned.includes(id)||state.coins<good.price)return null;
+   if(!mallReady||!good||id==='windowPlant'&&!plantReady||id==='streetBottle'&&!bottleReady||mallCounter(player)!==good.department||state.owned.includes(id)||state.coins<good.price)return null;
    state.coins-=good.price;state.owned.push(id);
    break;
   case 'atelierAccept':
@@ -133,8 +139,20 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    if(id===0)delete state.recipePage;
    else state.recipePage=id;
    break;
+  case 'bottleTurn':
+   if(!desk()||!bottleReady||!onDesk(state,'streetBottle'))return null;
+   if(state.bottleBack)delete state.bottleBack;
+   else state.bottleBack=true;
+   break;
+  case 'bottleNote': {
+   const text=typeof id==='string'?id.trim():null,old=state.bottleNotes??[];
+   if(!desk()||!bottleReady||!onDesk(state,'streetBottle')||!noteText(text)||
+      old.length>=BOTTLE_NOTE_LIMIT||old.at(-1)===text)return null;
+   state.bottleNotes=[...old,text];
+   break;
+  }
   case 'display': {
-   if(!desk()||id==='windowPlant'&&!plantReady||(id!==null&&!state.owned.includes(id))||(slot!=='left'&&slot!=='right'))return null;
+   if(!desk()||id==='windowPlant'&&!plantReady||id==='streetBottle'&&!bottleReady||(id!==null&&!state.owned.includes(id))||(slot!=='left'&&slot!=='right'))return null;
    if(slot==='left'){
     if(state.display===id)return null;
     state.display=id;

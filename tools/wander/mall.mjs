@@ -33,6 +33,7 @@ export const MALL_GOODS={
  teaTray:{name:'青瓷双杯茶盘',department:'home',price:16,description:'一托两杯。摆在书桌上，可以斟上茶，也可以倒空。'},
  cookbook:{name:'河畔食谱册',department:'home',price:12,description:'四张简短食谱。摆到书桌上翻看，会记住上次那一页。'},
  windowPlant:{name:'原街小花盆',department:'home',price:18,description:'带回小屋放在书桌上。照料三天，花会逐一点开。'},
+ streetBottle:{name:'街角旧玻璃瓶',department:'home',price:12,description:'小口玻璃瓶，可以摆在书桌上，把一行想留的话收进去。'},
  vase:{name:'铃兰花瓶',department:'home',price:18,description:'青釉细口瓶，插着两枝铃兰。'},
 };
 export function mallLayout(layout){
