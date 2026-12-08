@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {createWanderDrafts,wanderConversationText} from './game-conversations.mjs';
+import {createWanderConversationHistory,createWanderDrafts,wanderConversationText} from './game-conversations.mjs';
 import assert from 'node:assert/strict';
 import {roleOptions,enactRoleChoice,makeRoleRequests} from './role-bridge.mjs';
 test('only actual stage destinations are offered and old model outputs are ignored',()=>{
@@ -57,4 +57,20 @@ test('resident transcripts keep real exchanges and distinguish pending messages 
  assert.equal(wanderConversationText({...landed,lines:Array.from({length:10},(_,i)=>({role:'user',text:String(i)}))})
   .split('\n').length,8);
  assert.equal(wanderConversationText({...landed,speaker:'companion',sending:'走吧'}),'你：剧本选项\n你：晚上好\n小花：晚上好呀\n你：走吧');
+});
+
+test('failed game dialogue writes keep the exchange for this role and retry without resending',()=>{
+ const a='resident:xiaohua:roleA', b='resident:xiaohua:roleB';
+ const old=[{role:'assistant',text:'上次说过的话'}];
+ const records=new Map([[a,JSON.stringify(old)]]);let full=true;
+ const storage={getItem:k=>records.get(k),setItem(k,v){if(full)throw Error('QuotaExceededError');records.set(k,v);}};
+ const history=createWanderConversationHistory(storage);
+ const actual=[...old,{role:'user',text:'晚上好'},{role:'assistant',text:'去看灯吧'}];
+ assert.equal(history.save(a,actual),false);
+ assert.deepEqual(JSON.parse(records.get(a)),old);
+ assert.deepEqual(history.open(a),{lines:actual,saved:false});
+ assert.deepEqual(history.open(b),{lines:[],saved:true});
+ full=false;
+ assert.deepEqual(history.open(a),{lines:actual,saved:true});
+ assert.deepEqual(createWanderConversationHistory(storage).open(a),{lines:actual,saved:true});
 });

@@ -31,6 +31,34 @@ export function createWanderDrafts(){
  };
 }
 
+// The same user/role-specific key is used for disk and temporary recovery.
+export function createWanderConversationHistory(storage){
+ const unsaved=new Map();
+ function read(key){
+  try{
+   const list=JSON.parse(storage.getItem(key)??'[]');
+   return Array.isArray(list)?list.slice(-lastLines).flatMap(m=>{
+    const line=text(m?.text,500);
+    return line&&['user','assistant'].includes(m?.role)?[{role:m.role,text:line}]:[];
+   }):[];
+  }catch{return [];}
+ }
+ function save(key,lines){
+  const bounded=lines.slice(-lastLines);
+  try{storage.setItem(key,JSON.stringify(bounded));unsaved.delete(key);return true;}
+  catch{
+   unsaved.delete(key);
+   if(unsaved.size>=24)unsaved.delete(unsaved.keys().next().value);
+   unsaved.set(key,bounded);
+   return false;
+  }
+ }
+ return {save,open(key){
+  const lines=unsaved.get(key);
+  return lines?{lines,saved:save(key,lines)}:{lines:read(key),saved:true};
+ }};
+}
+
 export function mountGameConversations(doc,{native,session,storage=localStorage,stopDrive,roleSelect,residents=[]}){
  function add(tag,parent,words){
   const el=doc.createElement(tag);if(words)el.textContent=words;parent.append(el);return el;
@@ -110,6 +138,14 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  });
  const stay=button('稍等',dialoguePanel);stay.id='gameChatStay';stay.hidden=true;
  const drafts=createWanderDrafts();
+ const history=createWanderConversationHistory(storage);
+ const historyStatus=add('p',dialoguePanel);historyStatus.id='gameChatHistoryStatus';
+ historyStatus.className='talkStatus';historyStatus.setAttribute('role','status');
+ function showHistoryStatus(saved){
+  historyStatus.hidden=saved;
+  historyStatus.textContent=saved?'':'对话暂未保存。退出游戏前可重新打开这段对话，游戏会再试一次。';
+ }
+
  const localButton=button('',dialoguePanel);localButton.id='gameChatLocalAction';localButton.hidden=true;
  // This is a user's local scene action, never an action requested by model output.
  function refreshLocalAction(turn){
@@ -149,15 +185,6 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   turn?.onClose?.();
  }
  chat.addEventListener('close',()=>{if(!chat.open)closeChat();});
- function history(key){
-  try{
-   const list=JSON.parse(storage.getItem(key)??'[]');
-   return Array.isArray(list)?list.slice(-lastLines).flatMap(m=>{
-    const line=text(m?.text,500);
-    return line&&['user','assistant'].includes(m?.role)?[{role:m.role,text:line}]:[];
-   }):[];
-  }catch{return [];}
- }
  function render(turn){
   const words=wanderConversationText(turn);
   if(transcript.textContent!==words){
@@ -226,7 +253,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    const words=text(reply?.speech,500);
    if(!words)throw Error('这次没有收到开场。你也可以先开口。');
    turn.lines=[...turn.lines,{role:'assistant',text:words}].slice(-lastLines);
-   try{storage.setItem(turn.key,JSON.stringify(turn.lines));}catch{}
+   showHistoryStatus(history.save(turn.key,turn.lines));
    status.textContent='';offerCompanionSpeech(turn,reply.voiceReceipt);
   }catch(e){
    if(valid())status.textContent=e.message;
@@ -253,7 +280,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    if(!words)throw new Error('角色这次没有给出可读的回复。');
    turn.sending=null;
    turn.lines=[...turn.lines,{role:'user',text:message},{role:'assistant',text:words}].slice(-lastLines);
-   try{storage.setItem(turn.key,JSON.stringify(turn.lines));}catch{}
+   showHistoryStatus(history.save(turn.key,turn.lines));
    const editing=input.value.trim()!==message;
    if(!editing)input.value='';
    turn.submitted=null;
@@ -288,7 +315,9 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    const key='wander-game-chat-v1:'+speaker+':'+(speaker==='companion'?role:person+(role?':'+role:''));
    const openingLines=seed.flatMap((line,index)=>[
     ...(index>0?[{role:'user',text:line.ask}]:[]),{role:'assistant',text:line.reply}]);
-   openChat={speaker,person,role,name,persona,seed,scene,current,key,openingLines,lines:history(key),pending:false,choices,enact,onClose,localAction};
+   const {lines,saved}=history.open(key);
+   showHistoryStatus(saved);
+   openChat={speaker,person,role,name,persona,seed,scene,current,key,openingLines,lines,pending:false,choices,enact,onClose,localAction};
    chat.toggleAttribute('data-companion-chat',speaker==='companion');
    names.textContent=name;input.value=drafts.take(key);status.textContent=arrival?'等'+name+'开口…':'';
    input.placeholder='发给'+name;
