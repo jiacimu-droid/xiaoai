@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {MAP_BEDROOM,indexMapRoads,mapPoint,miniMapLocation,mountMiniMap,residentMapDots,RESIDENT_DOT} from './minimap.mjs';
+import {MAP_BEDROOM,indexMapRoads,mapPoint,createMiniMapLocator,miniMapLocation,mountMiniMap,residentMapDots,RESIDENT_DOT} from './minimap.mjs';
 import {atlasPlaces,atlasBackdrop,atlasPinchFocus,atlasProjection,memoirPhotoPlace,atlasLanding} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM} from './home-bedroom.mjs';
@@ -213,4 +213,28 @@ test('busy landmark uses only close, same-floor, connected and physically clear 
  assert.equal(atlasLanding(place,companion,[near],route,line),null);
  assert.deepEqual(atlasLanding(place,companion,candidates,()=>['exact'],line),{id:'rug',path:['exact']});
  assert.deepEqual(atlasLanding(place,companion,candidates,()=>['active'],line,'landing'),{id:'landing',path:['active']});
+});
+
+test('minimap location index preserves exact cross-cell, floor and tie behavior without rescanning far pins',()=>{
+ let reads=0;
+ const p=(id,x,y,z)=>({id,name:id,point:{x,y,z}});
+ const far=Array.from({length:80},(_,i)=>({id:'far'+i,name:'far',point:{
+  get x(){reads++;return 500+i;},y:0,z:-100,
+ }}));
+ const places=[p('first',-33,0,-40),p('second',-31,0,-40),p('upper',-31,2,-40),
+  p('near limit',23,0,-60),p('other quadrant',32,0,64),...far];
+ const points=[{x:-32,y:0,z:-40},{x:-32,y:2,z:-40},{x:-32.001,y:0,z:-40},
+  {x:-.99,y:0,z:-60},{x:-1,y:0,z:-60},{x:-1.01,y:0,z:-60},
+  {x:31.999,y:0,z:63.999},{x:32,y:0,z:64},{x:525,y:0,z:-100}];
+ const expected=points.map(at=>miniMapLocation(at,places));
+ assert.equal(expected[0].place.id,'first');
+ assert.equal(expected[4].place,null);
+ const find=createMiniMapLocator(places);
+ reads=0;
+ for(let i=0;i<points.length-1;i++)assert.deepEqual(find(points[i]),expected[i]);
+ assert.equal(reads,0,'the outdoor scan never touches remote pins');
+ assert.deepEqual(find(points.at(-1)),expected.at(-1));
+ const once=reads;assert(once>0);
+ assert.deepEqual(find({...points.at(-1),yaw:2}),expected.at(-1));
+ assert.equal(reads,once,'a camera turn does not look up the same position again');
 });

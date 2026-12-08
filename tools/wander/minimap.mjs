@@ -6,7 +6,7 @@ import {RECORD,inRecordShop} from './record-shop.mjs';
 
 export const MAP_HOME=HOME.points.player.id;
 export const MAP_BEDROOM=BEDROOM.points.player.id;
-const RADIUS=23;
+const RADIUS=23,LOCATION_RADIUS=24,LOCATION_CELL=32;
 export const RESIDENT_DOT='#e7a9c0';
 const indoorSites=[
  [MALL.lobby.id,inMall],[SHOP.points.inside.id,inShop],[RECORD.points.foyer.id,inRecordShop],
@@ -34,7 +34,7 @@ function indoorLocation(player,places){
  }
  return null;
 }
-export function miniMapLocation(player,places){
+export function miniMapLocation(player,places,outdoor=places){
  if(!player)return {name:'街区地图',place:null};
  const home=places.find(p=>p.id===MAP_HOME);
  const lounge=places.find(p=>p.id===HOME_LOUNGE.points.rug.id);
@@ -45,8 +45,8 @@ export function miniMapLocation(player,places){
  }
  if(home&&inHome(player))return {name:'家 · 河畔小屋',place:home};
  const indoor=indoorLocation(player,places);if(indoor)return indoor;
- let nearest=null,best=24;
- for(const p of places){
+ let nearest=null,best=LOCATION_RADIUS;
+ for(const p of outdoor){
   if(p.resident||p.indoorParent)continue;
   const q=p.point;
   const d=Math.hypot(player.x-q.x,player.z-q.z,2*(player.y-q.y));
@@ -54,6 +54,35 @@ export function miniMapLocation(player,places){
  }
  const outsideVenue=nearest&&indoorSites.some(([id])=>id===nearest.id);
  return {name:nearest?(best<3&&!outsideVenue?nearest.name:nearest.name+'附近'):'东京街区',place:nearest};
+}
+// A place that can win the exact 24 m query belongs to every cell its
+// range touches. Push in source order so equal distances keep the same pin.
+export function createMiniMapLocator(places){
+ const cells=new Map(),empty=[];
+ const cell=n=>Math.floor(n/LOCATION_CELL);
+ for(const place of places){
+  if(place.resident||place.indoorParent)continue;
+  const {x,z}=place.point;
+  const x0=cell(x-LOCATION_RADIUS),x1=cell(x+LOCATION_RADIUS),
+        z0=cell(z-LOCATION_RADIUS),z1=cell(z+LOCATION_RADIUS);
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger))continue;
+  for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){
+   const key=i+':'+j;
+   if(!cells.has(key))cells.set(key,[]);
+   cells.get(key).push(place);
+  }
+ }
+ let last=null;
+ return player=>{
+  if(!player)return miniMapLocation(player,places);
+  const {x,y,z}=player;
+  if(last&&x===last.x&&y===last.y&&z===last.z)return last.value;
+  const i=cell(x),j=cell(z);
+  const candidates=Number.isSafeInteger(i)&&Number.isSafeInteger(j)?cells.get(i+':'+j)??empty:places;
+  const value=miniMapLocation(player,places,candidates);
+  last={x,y,z,value};
+  return value;
+ };
 }
 export function mapPoint(player,point,w,h){
  const scale=Math.min(w,h)/(2*RADIUS);
@@ -117,7 +146,7 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,residen
  const canvas=create('canvas',map);canvas.setAttribute('aria-hidden','true');
  const label=create('span',map,'街区地图');label.id='miniMapLocation';
  host.prepend(mini);
- const home=places.find(p=>p.id===MAP_HOME);
+ const home=places.find(p=>p.id===MAP_HOME),locate=createMiniMapLocator(places);
  const nodes=new Map(layout.nodes.map(node=>[node.id,node]));
  const roads=layout.edges.map(([a,b])=>[nodes.get(a),nodes.get(b)]).filter(([a,b])=>a&&b);
  const showRoads=indexMapRoads(roads);
@@ -142,7 +171,7 @@ export function mountMiniMap(doc,{layout,places,open,dock,remainingRoute,residen
   const clean=doc.getElementById('chrome')?.classList.contains('clean');
   if(clean)return;
   if(mini.hidden)mini.hidden=false;
-  const loc=miniMapLocation(player,places);near=loc.place;
+  const loc=locate(player);near=loc.place;
   if(label.textContent!==loc.name)label.textContent=loc.name;
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
