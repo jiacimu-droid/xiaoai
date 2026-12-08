@@ -51,3 +51,36 @@ test('only in-range explicit greetings nod once; motion layers have no drift and
  assert(look.greet(p));for(let i=0;i<13;i++)step(p);look.stop();
  assert(head.quaternion.equals(native));
 });
+
+test('a patrol gaze re-evaluates the real position and camera-facing body, not the original spawn',()=>{
+ const {body,head}=bodyOf('xiaohua'),look=makeResidentGaze({THREE:T,body,site});
+ const native=head.quaternion.clone(),player=point(10,1.4);
+ const at={position:point(10,0),yaw:Math.PI,talking:true};
+ assert(!look.greet(player));
+ assert(look.greet(player,at));
+ let max=0;
+ for(let i=0;i<27;i++){
+  look.beforeIdle();look.afterIdle(player,1/60,{...at,yaw:Math.PI*Math.exp(-i/8)});
+  max=Math.max(max,head.quaternion.angleTo(native));
+ }
+ assert(max>.17);
+ look.beforeIdle();look.afterIdle(player,1/60,{...at,position:point(10,4),yaw:0,talking:false});
+ for(let i=0;i<120;i++){look.beforeIdle();look.afterIdle(player,1/60,{...at,position:point(10,6),yaw:0,talking:false});}
+ assert(head.quaternion.angleTo(native)<.0015);
+});
+test('the actual local story cue varies by resident and no motion survives a closed dialogue',()=>{
+ const peaks=[];
+ for(const id of ['xiaohua','xiaoyan','ximen','yeyan']){
+  const {body,head}=bodyOf(id),n=residentRig(id),look=makeResidentGaze({THREE:T,body,site:{...site,id}});
+  const player=point(0,1.5,.1+n.eye-1.48),frame={position:site.p,yaw:0,talking:true};
+  const base=head.quaternion.clone();assert(!look.greet(player,frame,'walk'));
+  assert(look.greet(player,frame,'story'));assert(!look.greet(player,frame,'story'));
+  let peak=0;
+  for(let i=0;i<63;i++){look.beforeIdle();look.afterIdle(player,1/60,frame);peak=Math.max(peak,head.quaternion.angleTo(base));}
+  assert(peak>.075&&peak<.18);peaks.push(Math.round(peak*100));
+  assert(look.greet(player,frame,'story'));
+  look.beforeIdle();look.afterIdle(player,1/60,{...frame,talking:false});
+  assert(head.quaternion.angleTo(base)<.0015);
+ }
+ assert(new Set(peaks).size>=3);
+});

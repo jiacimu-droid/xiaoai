@@ -6,16 +6,24 @@ const rigs=Object.freeze({
 });
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const arrival=(v)=>v&&Number.isFinite(v.x)&&Number.isFinite(v.y)&&Number.isFinite(v.z);
+// Short, distinct gestures for authored resident lines only. The host
+// companion's own model output and animations are not assigned a mood here.
+const greetings=Object.freeze({
+ xiaohua:[.70,.17,-.04],xiaoyan:[.82,.21,.035],ximen:[.48,.125,0],yeyan:[.68,.17,.065],
+});
+const listening=Object.freeze({
+ xiaohua:[.84,-.035,-.12],xiaoyan:[.87,.115,.065],ximen:[.63,.095,0],yeyan:[.92,-.085,.105],
+});
 export const residentRig=id=>typeof id==='string'&&Object.hasOwn(rigs,id)?rigs[id]:null;
 // Look at the actual nearby player only. Check the same walk surface from
 // just outside the resident's own collider, not from inside their body.
-export function gazeTarget(site,player,surface){
+export function gazeTarget(site,player,surface,conversation=false){
  const r=residentRig(site?.id),p=site?.p;
  if(!r||!arrival(player)||!arrival(p)||!Number.isFinite(site.yaw)||Math.abs(player.y-p.y)>.27)return null;
  const dx=player.x-p.x,dz=player.z-p.z,d=Math.hypot(dx,dz);
  if(d<.60||d>=3.22)return null;
  const raw=Math.atan2(dx,dz)-site.yaw,angle=Math.atan2(Math.sin(raw),Math.cos(raw));
- if(Math.abs(angle)>1.11)return null;
+ if(!conversation&&Math.abs(angle)>1.11)return null;
  if(surface){
   if(!surface.allowed(player.x,player.z))return null;
   const k=.623/Math.max(Math.abs(dx),Math.abs(dz));
@@ -36,32 +44,40 @@ export function makeResidentGaze({THREE:T,body,site,surface}){
  // Add a world-space offset on top of the pose after the actual Idle mixer,
  // restoring that pose before its next update so offsets never accumulate.
  const native=head.quaternion.clone(),parent=new T.Quaternion(),inverse=new T.Quaternion(),
-  turn=new T.Quaternion(),bow=new T.Quaternion(),up=new T.Vector3(0,1,0),right=new T.Vector3();
- let yaw=0,pitch=0,nod=-1,layer=false,last=null,lastX,lastY,lastZ;
- function targetFor(player){
-  if(!arrival(player)){lastX=lastY=lastZ=undefined;last=null;return null;}
-  if(lastX!==undefined&&Math.abs(player.x-lastX)<.028&&Math.abs(player.z-lastZ)<.028&&Math.abs(player.y-lastY)<.02)return last;
-  lastX=player.x;lastY=player.y;lastZ=player.z;last=gazeTarget(site,player,surface);return last;
+  turn=new T.Quaternion(),bow=new T.Quaternion(),tilt=new T.Quaternion(),up=new T.Vector3(0,1,0),
+  right=new T.Vector3(),forward=new T.Vector3();
+ let yaw=0,pitch=0,gesture=null,age=0,requiresTalk=false,layer=false,last=null;
+ const sample={x:undefined},liveSite={id:site.id,p:site.p,yaw:site.yaw};
+ function targetFor(player,frame){
+  if(!arrival(player)){sample.x=undefined;last=null;return null;}
+  const at=frame?.position??site.p,heading=frame?.yaw??site.yaw,talking=frame?.talking===true;
+  if(!arrival(at)||!Number.isFinite(heading))return null;
+  if(sample.x!==undefined&&Math.abs(player.x-sample.x)<.028&&Math.abs(player.z-sample.z)<.028&&
+     Math.abs(player.y-sample.y)<.02&&Math.abs(at.x-sample.rx)<.028&&Math.abs(at.z-sample.rz)<.028&&
+     Math.abs(at.y-sample.ry)<.02&&Math.abs(heading-sample.heading)<.025&&talking===sample.talking)return last;
+  Object.assign(sample,{x:player.x,y:player.y,z:player.z,rx:at.x,ry:at.y,rz:at.z,heading,talking});
+  liveSite.p=at;liveSite.yaw=heading;last=gazeTarget(liveSite,player,surface,talking);return last;
  }
  function beforeIdle(){if(layer){head.quaternion.copy(native);layer=false;}}
- function afterIdle(player,seconds){
-  const dt=Number.isFinite(seconds)?clamp(seconds,0,.10):0,target=targetFor(player);
+ function afterIdle(player,seconds,frame){
+  const dt=Number.isFinite(seconds)?clamp(seconds,0,.10):0,target=targetFor(player,frame);
   const ease=1-Math.exp(-(target?8:6)*dt);
-  yaw+=( (target?.yaw??0)-yaw)*ease;pitch+=( (target?.pitch??0)-pitch)*ease;
-  if(nod>=0){nod+=dt;if(!target||nod>=.68)nod=-1;}
-  const tip=nod<0?0:.17*Math.sin(Math.PI*nod/.68)**2;
-  if(Math.abs(yaw)<.0009&&Math.abs(pitch)<.0009&&tip<.0009)return;
-  native.copy(head.quaternion);
-  head.parent.getWorldQuaternion(parent);
-  inverse.copy(parent).invert();
-  right.set(Math.cos(site.yaw+yaw),0,-Math.sin(site.yaw+yaw));
-  turn.setFromAxisAngle(up,yaw);
-  bow.setFromAxisAngle(right,pitch+tip).multiply(turn);
-  head.quaternion.copy(inverse).multiply(bow).multiply(parent).multiply(native).normalize();
+  yaw+=((target?.yaw??0)-yaw)*ease;pitch+=((target?.pitch??0)-pitch)*ease;
+  if(gesture){age+=dt;if(!target||requiresTalk&&frame?.talking!==true||age>=gesture[0])gesture=null;}
+  const weight=gesture?Math.sin(Math.PI*age/gesture[0])**2:0;
+  const dip=(gesture?.[1]??0)*weight,lean=(gesture?.[2]??0)*weight;
+  if(Math.abs(yaw)<.0009&&Math.abs(pitch)<.0009&&Math.abs(dip)<.0009&&Math.abs(lean)<.0009)return;
+  native.copy(head.quaternion);head.parent.getWorldQuaternion(parent);inverse.copy(parent).invert();
+  const angle=(frame?.yaw??site.yaw)+yaw;
+  right.set(Math.cos(angle),0,-Math.sin(angle));forward.set(Math.sin(angle),0,Math.cos(angle));
+  turn.setFromAxisAngle(up,yaw);bow.setFromAxisAngle(right,pitch+dip).multiply(turn);
+  tilt.setFromAxisAngle(forward,lean).multiply(bow);
+  head.quaternion.copy(inverse).multiply(tilt).multiply(parent).multiply(native).normalize();
   layer=true;
  }
- return {beforeIdle,afterIdle,greet(player){
-   if(nod>=0||!targetFor(player))return false;
-   nod=0;return true;
-  },stop(){beforeIdle();yaw=pitch=0;nod=-1;}};
+ return {beforeIdle,afterIdle,greet(player,frame,cue='hello'){
+   const preset=cue==='hello'?greetings[site.id]:cue==='story'?listening[site.id]:null;
+   if(!preset||gesture||!targetFor(player,frame))return false;
+   gesture=preset;age=0;requiresTalk=frame?.talking===true;return true;
+  },stop(){beforeIdle();yaw=pitch=0;gesture=null;sample.x=undefined;last=null;}};
 }

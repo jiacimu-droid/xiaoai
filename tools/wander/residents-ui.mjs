@@ -244,6 +244,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
      error.hidden=true;
      if(save(person,choice.id)){
       render(person,choice.reply);
+      if(choice.id==='clue'||choice.id==='lit'||choice.id==='wait'||choice.id==='start')runtime.greetResident?.(person.id,'story');
       line.focus({preventScroll:true});
      }else render(person);
     }catch{error.textContent='这句话还没存进纪念册，可以再试一次。';error.hidden=false;}

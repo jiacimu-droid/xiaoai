@@ -790,9 +790,9 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     inviteResident:id=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden&&
       (residents?.lead(id,world.snapshot().player)??false),
     dismissResident:()=>residents?.dismiss(),
-    greetResident(id){
+    greetResident(id,cue='hello'){
       return !closed&&!paused&&!recovering&&!contextLost&&!document.hidden&&
-        (residents?.greet(id,world.snapshot().player)??false);
+        (residents?.greet(id,world.snapshot().player,cue)??false);
     },beginRehearsal,stopRehearsal,canSaveRehearsal,setRehearsalMode(mode){rehearsalPlan=mode;},
     acceptRehearsal(receipt){
       if(!canSaveRehearsal(receipt))return false;

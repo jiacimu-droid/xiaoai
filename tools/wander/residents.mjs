@@ -239,7 +239,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
     slot.patrol??=residentPatrol(slot.r,slot.r.patrol,localSurface(slot));
     const pose=slot.patrol.read();body.position.set(pose.position.x,pose.position.y,pose.position.z);body.rotation.y=pose.yaw;
    }
-   slot.gaze=makeResidentGaze({THREE,body,site:slot.r,surface});
+   slot.gaze=makeResidentGaze({THREE,body,site:slot.r,surface:localSurface(slot)});
   }).catch(()=>{slot.retryAt=time+18;}).finally(()=>{slot.pending=false;inFlight--;});
  }
  const visible=()=>all.filter(s=>s.desired&&s.root?.visible).map(s=>s.r.id);
@@ -319,16 +319,23 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
        s.turning=talk!==null||Math.abs(error)>.012;
       }else s.root.rotation.y=pose.yaw;
       if(motion)s.stride?.draw(pose.moved,pose.yaw);
-      else s.gaze?.afterIdle(s.turning?null:player,elapsed);
+      // The actual current pose matters for residents who patrol or rotate
+      // toward the camera. Speaking is not a reason to suppress their face.
+      if(s.gaze){
+       s.gazeFrame??={};
+       s.gazeFrame.position=pose.position;s.gazeFrame.yaw=s.root.rotation.y;s.gazeFrame.talking=talk!==null;
+       s.gaze.afterIdle(pose.moved>0||s.walk&&pose.mode!=='follow'?null:player,elapsed,s.gazeFrame);
+      }
      }else s.gaze?.stop();
      if(!s.desired&&time-s.seen>7)drop(s);
     }else if(s.desired&&!s.pending&&time>=s.retryAt&&inFlight<1)load(s);
    }
   },
   loaded:visible,
-  greet(id,player){
-   if(nearby(player,id)?.id!==id)return false;
-   return byId.get(id)?.gaze?.greet(player)??false;
+  greet(id,player,cue='hello'){
+   const here=nearby(player,id),slot=byId.get(id);
+   if(here?.id!==id||here.moving||!slot?.root||player.moving||player.target!==null)return false;
+   return slot.gaze?.greet(player,{position:here.p,yaw:slot.root.rotation.y,talking:true},cue)??false;
   },
   stopAttention(){for(const s of all)s.gaze?.stop();},
   dispose(){closed=true;for(const s of all)drop(s);group.removeFromParent();},
