@@ -1,6 +1,7 @@
 import {PLAYER_HAIR_KEY} from './player-hair.mjs';
 import {PLAYER_OUTFIT_KEY,PLAYER_ACCESSORY_KEY,PLAYER_ACCESSORIES} from './player-outfit.mjs';
 import {MALL_GOODS} from './mall.mjs';
+import {createFittingSession} from './fitting-session.mjs';
 import {readEconomy} from './neighborhood-economy.mjs';
 
 const swatches=[
@@ -86,6 +87,22 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  const turn=add('button',barActions,'转身预览');turn.type='button';turn.hidden=true;turn.onclick=()=>runtime.turnWardrobe?.();
  const back=add('button',barActions,'返回街景');back.type='button';back.onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{runtime.wardrobePreview?.(false);delete dialog.dataset.preview;});
+ const fittingPanel=add('section',dialog);fittingPanel.hidden=true;
+ fittingPanel.id='wanderFittingPanel';
+ const item=add('h3',fittingPanel),hint=add('p',fittingPanel);
+ const compare=add('button',fittingPanel);compare.type='button';compare.id='mallFittingCompare';
+ const purchase=add('button',fittingPanel);purchase.type='button';purchase.id='mallFittingBuy';
+ let fitting=null;
+ function closeFitting(returnToCounter=true){
+  if(!fitting)return;
+  const {session,onReturn}=fitting;
+  fitting=null;session.close();delete dialog.dataset.fitting;
+  fittingPanel.hidden=true;title.textContent='换装';back.textContent='返回街景';turn.textContent='转身预览';
+  if(returnToCounter&&!doc.hidden)onReturn?.();
+ }
+ dialog.addEventListener('close',()=>{if(!dialog.open)closeFitting();});
+ doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden&&fitting){closeFitting(false);dialog.close();}});
+ doc.defaultView?.addEventListener('pagehide',()=>{if(fitting){closeFitting(false);dialog.close();}},{once:true});
  const css=add('style',doc.head);
  css.textContent=`
  #wanderWardrobe{inset:var(--top) var(--right) var(--bottom) auto;width:clamp(225px,46vw,340px);
@@ -100,6 +117,14 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  #wanderWardrobe h3{margin:8px 0 4px;font-size:14px}#wanderUniformChoices,#wanderOutfitChoices,#wanderHairChoices,#wanderAccessoryChoices{display:flex;flex-wrap:wrap;gap:6px}
  #wanderWardrobe button{min-height:36px}#wanderWardrobe button[aria-pressed=true]{border-color:#ffe0aa;background:#f3d39d;color:#342218}
  @media (orientation:portrait){#wanderWardrobe[data-preview=true]{inset:auto 8px 8px;width:auto;max-height:52dvh;max-width:none}}
+ #wanderWardrobe[data-fitting=true] section:not(#wanderFittingPanel),
+ #wanderWardrobe[data-fitting=true]>h3,#wanderWardrobe[data-fitting=true]>#wanderUniformChoices,
+ #wanderWardrobe[data-fitting=true]>p:not([role=status]){display:none}
+ #wanderWardrobe[data-fitting=true] header{gap:6px}
+ #wanderWardrobe[data-fitting=true] header h2{font-size:17px;white-space:nowrap}
+ #wanderWardrobe[data-fitting=true] header button{min-width:0;white-space:nowrap;padding-inline:8px}
+ #wanderFittingPanel button{margin:2px 6px 2px 0}
+ #mallFittingBuy:not(:disabled){background:#f3d39d;color:#342218;border-color:#ffe0aa}
  .uniformChip{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #fff9;margin-right:4px;background:var(--outfit-tint)}
  `;
  function owned(){
@@ -172,7 +197,56 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
   else{options(current);feedback.textContent='这款配色没能保存，已保留上一款。';}
   feedback.hidden=false;
  });
+ function repaintFitting(){
+  if(!fitting)return;
+  const sample=fitting.session.sample();
+  compare.textContent=sample?'对照原来穿着':'再试一次';
+  compare.setAttribute('aria-label',compare.textContent);
+  purchase.disabled=!sample||!fitting.afford;
+  purchase.textContent=fitting.afford?'买下收进衣柜 · '+fitting.good.price+' 枚':'零钱不足 · '+fitting.good.price+' 枚';
+ }
+ compare.onclick=()=>{
+  if(!fitting||!dialog.open)return;
+  if(!fitting.session.compare(!fitting.session.sample())){dialog.close();return;}
+  repaintFitting();
+ };
+ purchase.onclick=()=>{
+  if(!fitting||!dialog.open||purchase.disabled)return;
+  try{
+   const receipt=fitting.session.buy();
+   if(receipt){fitting.onResult?.('已收进衣柜。打开换装，选「校服」后就能使用这款配色。');dialog.close();return;}
+   feedback.textContent='没能购买，请确认还在衣饰柜台旁、零钱足够。';
+  }catch{feedback.textContent='这笔购买没有存住，未扣零钱。';}
+  feedback.hidden=false;
+ };
+ function fit(id,{valid,buy,afford,onReturn,onResult}){
+  const good=Object.hasOwn(MALL_GOODS,id)?MALL_GOODS[id]:null;
+  if(!supported||!good?.uniform||fitting||dialog.open||doc.hidden||doc.querySelector('dialog[open]')||!valid()||
+     runtime.wardrobePreview?.(true)!==true)return false;
+  const original={style,color:current};
+  function restore(){
+   const cloth=runtime.setUniformColor(original.color);
+   const cut=!supportedCut||runtime.setPlayerOutfit(original.style);
+   return cloth&&cut;
+  }
+  const session=createFittingSession({valid,restore,showSample:()=>{
+   if((supportedCut&&!runtime.setPlayerOutfit('uniform'))||!runtime.setUniformColor(id)){restore();return false;}
+   return true;
+  },checkout:()=>{
+   if(!buy())return null;
+   restore();return {owned:true};
+  }});
+  if(!session.compare(true)){session.close();runtime.wardrobePreview(false);return false;}
+  fitting={session,good,afford,onReturn,onResult};
+  fittingPanel.hidden=false;item.textContent=good.name;
+  hint.textContent='试穿不扣零钱。可以转身看细节，也可以和刚才的穿着对照。';
+  dialog.dataset.fitting=dialog.dataset.preview='true';title.textContent='衣饰试穿';back.textContent='返回柜台';
+  feedback.hidden=false;feedback.textContent='只在这里预览，不会改掉你原来的搭配。';
+  turn.textContent='转身';turn.hidden=false;repaintFitting();dialog.showModal();return true;
+ }
  return {
+  fit,canFit:()=>supported,
+  guardFitting(valid){if(fitting&&dialog.open&&!valid()){closeFitting(false);dialog.close();}},
   wear,refresh:()=>options(current),
   label:()=>style==='casual'?styles.casual:supported?allSwatches.find(s=>s.id===current)?.label??'':'',
   open(prepare){
