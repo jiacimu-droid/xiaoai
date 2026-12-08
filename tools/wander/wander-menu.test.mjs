@@ -34,6 +34,7 @@ test('atlas tracks real routes and rechecks a street greeting before handing off
  const doc={hidden:false,createElement:el,getElementById(id){if(!elements.has(id))elements.set(id,el());return elements.get(id);},
   querySelector(){return null;},addEventListener(event,fn){handlers.set(event,fn);}};
  const actions=el();doc.getElementById('atlasGo').parentElement=actions;
+ const toolbar=el();toolbar.insertBefore=toolbar.append;doc.getElementById('atlasReset').parentElement=toolbar;
  const a={id:'a',x:0,y:0,z:0},b={id:'b',x:8,y:0,z:0},spot={id:'npc',x:10,y:0,z:0};
  const dialog=doc.getElementById('routeAtlas');
  Object.assign(dialog,{open:false,showModal(){this.open=true;},close(){this.open=false;if(!delayClose)handlers.get('close')();},
@@ -57,6 +58,9 @@ test('atlas tracks real routes and rechecks a street greeting before handing off
  atlas.open();
  assert.equal(doc.getElementById('atlasPlaceName').textContent,'目的地');
  assert.equal(distance.textContent,'正在前往，剩余约 8 米');assert.equal(go.disabled,true);
+ const locate=toolbar.children[0];assert.equal(locate.hidden,false);
+ locate.onclick();assert.equal(doc.getElementById('atlasPlaceName').textContent,'目的地');
+ assert.deepEqual(walks,[]);assert.equal(stops,0);
  tick();assert.equal(pathReads,1);
  point={...point,x:3.5};tick();
  assert.equal(distance.textContent,'正在前往，剩余约 5 米');

@@ -193,6 +193,12 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
  const list=doc.getElementById('atlasPlaces'),name=doc.getElementById('atlasPlaceName');
  const description=doc.getElementById('atlasDescription'),distance=doc.getElementById('atlasDistance');
  const go=doc.getElementById('atlasGo'),ctx=canvas.getContext('2d');
+ const resetControl=doc.getElementById('atlasReset');
+ const locateMate=doc.createElement('button');locateMate.id='atlasLocateCompanion';locateMate.type='button';
+ locateMate.textContent='找同伴';locateMate.hidden=true;
+ locateMate.setAttribute('aria-label','把地图移到同伴位置');
+ resetControl.parentElement?.insertBefore(locateMate,resetControl);
+
  const stopButton=doc.createElement('button');
  stopButton.id='atlasStopNavigation';stopButton.type='button';stopButton.hidden=true;
  stopButton.textContent='停止导航';
@@ -345,7 +351,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
   lastView={origin,companion,requiresRise,inRange};
   player=origin;
   companionDot=companion&&[companion.x,companion.y,companion.z].every(Number.isFinite)?companion:null;
-  companionKey.hidden=!companionDot;
+  companionKey.hidden=locateMate.hidden=!companionDot;
   const updateText=(element,line)=>{if(element.textContent!==line)element.textContent=line;};
   updateText(currentPosition,'当前位置：'+miniMapLocation(player,places).name);
   const activeId=active?.place.id===current.id&&origin.target===active.point.id?active.point.id:null;
@@ -417,7 +423,17 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
   if(!angle||event.target!==plot)return;
   event.preventDefault();rotate(...angle);
  });
- doc.getElementById('atlasReset').onclick=reset;
+ resetControl.onclick=reset;
+ locateMate.onclick=()=>{
+  if(!dialog.open||doc.hidden)return;
+  const {companion}=runtime.snapshot();
+  if(!companion||![companion.x,companion.y,companion.z].every(Number.isFinite))return;
+  companionDot=companion;
+  // Locate is a view action, never a walking instruction or a new selection.
+  zoom=Math.max(zoom,1.45);
+  center={x:companionDot.x,z:companionDot.z};
+  schedule();
+ };
  doc.getElementById('atlasZoomIn').onclick=()=>setZoom(zoom*1.45);
  doc.getElementById('atlasZoomOut').onclick=()=>setZoom(zoom/1.45);
  const closeAtlas=()=>{stopRefresh();dialog.close();};
