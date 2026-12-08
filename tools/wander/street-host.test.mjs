@@ -530,3 +530,44 @@ test('the original companion gets one real indoor-arrival opening, not an imagin
  assert.match(calls[0][1].content,/两人实际会合于西边茶间/);
  assert.equal(calls[0].length,2);
 });
+
+test('leaving the same game window aborts outstanding text without affecting a different window',async()=>{
+ const results=[],calls=[],timeouts=new Set();
+ const ctx={
+  APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  DB:{},chars:[{id:'one',name:'A'}],activeApi:()=>({url:'https://game.invalid',key:'stub',model:'stub'}),
+  buildSys:()=>'same role',
+  window:{PhoneNative:{postMessage(raw){results.push(JSON.parse(raw));}}},
+  sendChatRaw:(_cfg,_prompt,{signal})=>new Promise((resolve,reject)=>{
+   calls.push({signal,resolve});signal.addEventListener('abort',()=>reject(new Error('aborted')),{once:true});
+  }),AbortController,setTimeout(fn){timeouts.add(fn);return fn;},clearTimeout(fn){timeouts.delete(fn);},
+ };
+ vm.runInNewContext(code,ctx);
+ const send=(id=ticket,port=portId)=>ctx.window.__wanderRoleTurn(id,JSON.stringify({
+  type:'gameChat',speaker:'companion',role:'one',session,portId:port,voiceForeground:true,
+  message:'在吗',scene:'河畔',recent:[],
+ }));
+ const p=send();assert.equal(calls.length,1);
+ ctx.window.__wanderVoiceLeave(ticket);assert.equal(calls[0].signal.aborted,false);
+ calls[0].resolve('我在这里。');await p;
+ assert.equal(results.at(-1).result.speech,'我在这里。');
+ const abandoned=send(ticket);
+ ctx.window.__wanderVoiceLeave(portId);
+ const stopped=calls[1].signal.aborted;
+ if(!stopped)calls[1].resolve('这句不该展示');
+ await abandoned;assert.equal(stopped,true);
+ assert.match(results.at(-1).result.error,/已离开/);
+ assert.equal(results.at(-1).result.voiceReceipt,undefined);
+ const current=send(portId,ticket);
+ assert.equal(calls.length,3);
+ calls[2].resolve('这边风挺凉。');await current;
+ assert.equal(results.at(-1).result.speech,'这边风挺凉。');
+ assert.equal(timeouts.size,0);
+ const slow=send();
+ assert.equal(calls.length,4);
+ for(const timeOut of timeouts)timeOut();
+ await slow;
+ assert.equal(calls[3].signal.aborted,true);
+ assert.match(results.at(-1).result.error,/超时/);
+ assert.equal(timeouts.size,0);
+});

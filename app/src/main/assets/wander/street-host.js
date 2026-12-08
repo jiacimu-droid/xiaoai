@@ -18,6 +18,7 @@
  const southText='在《与你漫游》的南街灯町，角色站在接线台，亲自和玩家一道接通三盏路灯。游戏纪念册已保存这段共同经历。';
  const storyText='在《与你漫游》中，角色按自己选定的路线抵达鸟居人行道，与玩家一起把「第一盏为你留的灯」写进纪念册。';
  let picking=false,receipt=null,writing=false,voiceLine=null,voiceJob=null,voiceTurn=0;
+ let textJob=null,decisionPort=null;
  const validSession=data=>typeof data.session==='string'&&/^[0-9]{10,16}-[a-z0-9]{1,8}$/.test(data.session)&&
       typeof data.portId==='string'&&/^[a-f0-9-]{36}$/.test(data.portId);
  const finishVoice=(job,value)=>{
@@ -35,7 +36,14 @@
   if(voiceLine?.portId===port)voiceLine=null;
   if(voiceJob?.line.portId===port)finishVoice(voiceJob,{cancelled:true});
  };
- window.__wanderVoiceLeave=port=>{if(typeof port==='string'&&/^[a-f0-9-]{36}$/.test(port))clearVoice(port);};
+ window.__wanderVoiceLeave=port=>{
+  if(typeof port!=='string'||!(/^[a-f0-9-]{36}$/).test(port))return;
+  if(textJob?.port===port){
+   textJob.left=true;clearVoice(port);textJob.controller.abort();
+  }else if(decisionPort===port||voiceLine?.portId===port||voiceJob?.line.portId===port){
+   clearVoice(port);
+  }
+ };
  const listen=async(line,finish)=>{
   if(voiceJob){finish({error:'正在准备或播放这句语音。'});return;}
   const voiceId=clean(line.role.voiceId,90);
@@ -125,6 +133,7 @@
   if(!cfg){finish({error:'请先在「游戏 API」选择模型。'});return;}
   picking=true;clearVoice(data.portId);
   const issued=voiceTurn,controller=new AbortController();
+  const job={port:data.portId,controller,left:false};textJob=job;
   const timer=setTimeout(()=>controller.abort(),18000);
   try{
    const identity=resident&&!boundResident?'虚构的东京街区居民资料：'+persona:
@@ -138,6 +147,7 @@
     ...(isArrival?[]:[...history.map(m=>({role:m.role,content:m.text.trim()})),
       {role:'user',content:message}]),
    ],{auxiliary:true,maxTokens:300,signal:controller.signal});
+   if(controller.signal.aborted){finish({error:job.left?'你已离开这段对话。':'游戏模型回应超时。'});return;}
    const raw=typeof result==='string'?result.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''):'';
    let speech=clean(raw,500),actionId=null;
    if(offered.length&&raw.startsWith('{')){
@@ -147,7 +157,7 @@
      if(offered.some(o=>o.id===proposal?.actionId))actionId=proposal.actionId;
     }catch{speech='';}
    }
-   if(issued!==voiceTurn||(!resident||boundResident)&&!availableRole(role)){finish({error:'你已离开这段对话。'});return;}
+   if(job.left||issued!==voiceTurn||(!resident||boundResident)&&!availableRole(role)){finish({error:'你已离开这段对话。'});return;}
    if(!speech){finish({error:'角色这轮没有说话。'});return;}
    const resultLine={speech,...(actionId?{actionId}:{})};
    if(data.speaker==='companion'){
@@ -155,8 +165,10 @@
     resultLine.voiceReceipt=ticket;
    }
    finish(resultLine);
-  }catch{finish({error:'游戏模型暂时没接通，请检查「游戏 API」。'});}
-  finally{clearTimeout(timer);picking=false;}
+  }catch{
+   finish({error:job.left?'你已离开这段对话。':controller.signal.aborted?
+    '游戏模型回应超时。':'游戏模型暂时没接通，请检查「游戏 API」。'});
+  }finally{clearTimeout(timer);textJob=null;picking=false;}
  }
  window.__wanderRoleTurn=async function(ticket,raw){
   const finish=result=>window.PhoneNative?.postMessage(JSON.stringify({event:'wander_role_result',ticket,result}));
@@ -371,7 +383,7 @@
   }
   if(east)facts.interaction='玩家在真实东广场问你要不要去看另一块街牌。可以拒绝，只有真的到牌前才读，别提前说出记号。';
   if(tea)facts.interaction=teaTaste?'你们已经坐在西边茶间同一桌。玩家给自己选了'+playerTea+'；另一杯由你决定。选现在真正想喝的茶，也可以先不喝。等实际喝完才算一起喝过。':teaCup?'在游戏里的西边茶间，你们已经各自坐在茶桌两侧。玩家问你要不要也端起茶杯喝一口。可以不喝；愿意则等游戏执行，才算一起喝过。':teaSeat?'两个人已经各自在西边茶间停好。玩家问你要不要在茶桌旁坐一会儿。可以不坐；同意后也要走到坐垫旁，真实坐下才算完成。':'玩家已在西边茶间相框旁停好，问你要不要进来。可以留在现在的位置，或亲自走进茶间，到茶桌另一侧。';
-  picking=true;
+  picking=true;decisionPort=data.portId;
   if(voiceJob)finishVoice(voiceJob,{cancelled:true});
   voiceLine=null;const issuedTurn=++voiceTurn;
   const controller=new AbortController();
@@ -415,7 +427,7 @@
    }
    finish(result);
   }catch{finish({error:'角色本轮未给出可用回复，未执行动作'});}
-  finally{picking=false;clearTimeout(timer);}
+  finally{picking=false;decisionPort=null;clearTimeout(timer);}
  };
 })();
 
