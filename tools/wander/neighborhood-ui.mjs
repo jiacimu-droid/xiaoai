@@ -1,4 +1,4 @@
-import {ECONOMY_KEY,JOBS,DESK_RECIPES,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,atAtelierRack,atAtelierTable,atAtelierLamp,atelierPairReady,atelierLightLabel,readEconomy,economyAction} from './neighborhood-economy.mjs';
+import {ECONOMY_KEY,JOBS,DESK_RECIPES,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,plantDay,atAtelierRack,atAtelierTable,atAtelierLamp,atelierPairReady,atelierLightLabel,readEconomy,economyAction} from './neighborhood-economy.mjs';
 import {MALL,MALL_ATELIER,MALL_GOODS,MALL_NAME,inMall,inMallAtelier,mallCounter} from './mall.mjs';
 import {HOME,inHome} from './home-room.mjs';
 
@@ -46,14 +46,14 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   if(!to)return clothTask(saved);
   return {id:saved.job,title:job.title,name:to.name,area:to.area,pay:job.pay,node:to.meet.id};
  }
- const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null,lanternOn:record?.lanternOff!==true,teaFilled:record?.teaFilled===true,recipePage:record?.recipePage??0});
+ const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null,lanternOn:record?.lanternOff!==true,teaFilled:record?.teaFilled===true,recipePage:record?.recipePage??0,plantCare:record?.plantCare??null});
  function apply(action,id,person,slot){
   const status=runtime.status(),{player,companion}=runtime.snapshot();
   if(doc.hidden)return null;
   const atMerchant=person==='ximen'&&!!atelierClerk()&&runtime.nearbyResident(player,person)?.id===person;
-  const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,atMerchant,companion,comparedLights:compared});
+  const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,atMerchant,companion,comparedLights:compared,plantReady:status.plantReady});
   if(next&&action.startsWith('atelier'))runtime.setAtelierOrder?.(next.atelierOrder);
-  if(next){record=next;if(['display','lanternPower','teaTray','recipePage'].includes(action))arrange();}
+  if(next){record=next;if(['display','lanternPower','teaTray','recipePage','waterPlant'].includes(action))arrange();}
   return next;
  }
  function row(name,detail,label,click){
@@ -177,6 +177,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
     }
     for(const [id,goods] of Object.entries(MALL_GOODS)){
      if(goods.department!==dept.id)continue;
+     if(id==='windowPlant'&&!status.plantReady){if(dept.id===at)row(goods.name,'原街花盆素材尚不可用，不会扣零钱。');continue;}
      const owned=record.owned.includes(id);
      const buy=row(goods.name,goods.description,owned?'已买下':'购买 · '+goods.price+' 枚',()=>{
       try{
@@ -217,6 +218,20 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
      if(runtime.inspectDesk(placed,id))dialog.close();
      else error.textContent='请在书桌旁停好。如果有人挡住，等对方让一步。';
     });
+    if(id==='windowPlant'){
+     if(!status.plantReady)add('p',main.parentElement,'这个地图包的原街花盆暂时不可用。你的花盆还在收藏里。');
+     else if(placed){
+      const cared=record.plantCare?.care??0,watered=(record.plantCare?.lastDay??-1)>=plantDay();
+      add('p',main.parentElement,cared===3?'花开齐了。你仍然可以浇水。':'已照料 '+cared+' / 3 天；不用天天来，也不会枯萎。');
+      const water=button(main.parentElement,watered?'今天浇过了':'浇一点水',()=>{
+       if(!dialog.open||mode!=='home'||doc.hidden)return;
+       try{
+        if(!apply('waterPlant','windowPlant')){error.textContent='请在桌旁停好，或等到下一天再浇。';return;}
+        render();
+       }catch{error.textContent='这次没有保存，照料进度没变。';}
+      });water.id='waterWindowPlant';water.disabled=watered;
+     }
+    }
     if(id==='teaTray'&&placed){
      const pour=button(main.parentElement,record.teaFilled?'倒空两只杯子':'给两只杯子斟茶',()=>{
       if(mode!=='home'||!dialog.open||doc.hidden)return;
@@ -327,6 +342,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    return [...choices,{id:'jobAccept',ask:'接委托 · '+job.title+'（'+job.pay+' 枚）',run:()=>apply('accept',id,person.id)?job.offer:null}];
   },
   refresh(next){
+   const previousPlantReady=frame?.status.plantReady;
    frame=next;const {player,companion}=next.view;
    if((compared||lampPreview)&&(!next.visible||doc.hidden||!next.status.mallReady||!atelierPairReady(player,companion))){
     resetAtelierPreview();
@@ -348,6 +364,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    hud.hidden=!sites.length&&!next.status.mallReady;
    const text=record?'零钱 '+record.coins+' 枚':'街坊账本';
    if(hud.textContent!==text)hud.textContent=text;
+   if(dialog.open&&next.visible&&previousPlantReady!==next.status.plantReady&&(mode==='mall'||mode==='home'))render();
    if(dialog.open&&(!next.visible||mode==='mall'&&!inMall(player)||mode==='home'&&!inHome(player)||mode==='atelier'&&!inMallAtelier(player)))dialog.close();
   },
  };

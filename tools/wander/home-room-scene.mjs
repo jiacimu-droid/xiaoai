@@ -1,5 +1,6 @@
 import {HOME,inHome} from './home-room.mjs';
 import {MALL_GOODS} from './mall.mjs';
+import {buildWindowPlant} from './home-plant.mjs';
 import {BEDROOM,inBedroom} from './home-bedroom.mjs';
 import {cottageDeskLight} from './lighting.mjs';
 import {buildWallPhoto,HOME_FRAME_POINT} from './home-wall-photo.mjs';
@@ -172,7 +173,9 @@ export function buildHomeRoom(T,bedroom=false){
  const collection=new Map();
  let nightShade=null,nightLight=null,nightOn=true,deskSlots={};
  const teaSurfaces=[],recipeMarks=[];
+ const plant=buildWindowPlant(T,body,h.displaySpots);
  for(const [id,good] of Object.entries(MALL_GOODS)){
+  if(id==='windowPlant')continue; // Whole original fixture; never draw an empty stand.
   const stand=new T.Group();stand.name='WanderDeskItem-'+id;stand.visible=false;body.add(stand);collection.set(id,stand);
   const {x,y,z}=h.displaySpots.left,opts={parent:stand};
   part(oakDark,x,y+.012,z,.37,.024,h.displayStandDepth,opts);
@@ -252,9 +255,10 @@ export function buildHomeRoom(T,bedroom=false){
  }
  const light=new T.PointLight(0xffd393,0,4.7,2);light.position.set(lx-.06,lampY+1e-2,lz-.17);light.visible=false;light.name='WanderReadingLamp';group.add(light);
  let lit=false;
- return {group,wallPhoto,deskLampObservation:()=>group.visible?{point:[lx,lampY,lz-.17],lit}:null,surfaces:{floor:plank,wall:[lime]},set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
+ return {group,wallPhoto,plant,deskLampObservation:()=>group.visible?{point:[lx,lampY,lz-.17],lit}:null,surfaces:{floor:plank,wall:[lime]},set(on){lit=on===true;glow.emissiveIntensity=lit?.81:.07;},
   setKeepsake(slots){
    const {left,right}=h.displaySpots;
+   plant.set(slots);
    deskSlots={left:slots?.left??(typeof slots==='string'?slots:null),right:slots?.right??null};
    nightOn=slots?.lanternOn!==false;
    for(const mesh of teaSurfaces)mesh.visible=slots?.teaFilled===true;
@@ -266,7 +270,7 @@ export function buildHomeRoom(T,bedroom=false){
     item.position.set(onRight?right.x-left.x:0,0,onRight?right.z-left.z:0);
    }
   },
-  showsKeepsake:(slot,id)=>Object.hasOwn(deskSlots,slot)&&deskSlots[slot]===id&&collection.get(id)?.visible===true,
+  showsKeepsake:(slot,id)=>Object.hasOwn(deskSlots,slot)&&deskSlots[slot]===id&&(id==='windowPlant'?plant.shows(slot):collection.get(id)?.visible===true),
   setTicket(displayed){ticketGroup.visible=displayed===true;},
   showsTicket:()=>group.visible&&ticketGroup.visible,
   ticketObservation:()=>group.visible&&ticketGroup.visible?[tx,ty+.18,tz-.018]:null,
@@ -277,7 +281,7 @@ export function buildHomeRoom(T,bedroom=false){
    const aperture=near&&(lit||shelfOn)?cottageDeskLight(p,h,bedroom?BEDROOM:null,inside):0;
    light.intensity=lit?4.2*aperture:0;light.visible=light.intensity>0;
    if(nightLight){nightLight.intensity=shelfOn?1.2*aperture:0;nightLight.visible=nightLight.intensity>0;}
-  },dispose(){wallPhoto.dispose();group.removeFromParent();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
+  },dispose(){plant.dispose();wallPhoto.dispose();group.removeFromParent();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
    for(const g of resources)g.dispose();for(const m of mats)m.dispose();},
  };
 }

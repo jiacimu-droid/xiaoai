@@ -36,6 +36,12 @@ export const DESK_RECIPES=Object.freeze([
  Object.freeze({title:'葱花味噌汤',text:'豆腐和裙带菜加进热汤。关火后用一勺热汤化开味噌，再倒回锅里。最后撒葱花，不再滚煮。'}),
 ]);
 const recipePage=p=>Number.isInteger(p)&&p>=0&&p<DESK_RECIPES.length;
+export function plantDay(date=new Date()){
+ return Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000);
+}
+function validPlant(s){
+ return s&&Number.isSafeInteger(s.lastDay)&&s.lastDay>=0&&Number.isInteger(s.care)&&s.care>=1&&s.care<=3;
+}
 const onDesk=(s,id)=>s.display===id||s.displayRight===id;
 const blank=()=>({version:1,coins:0,job:null,deliveries:0,owned:[],display:null});
 const count=n=>Number.isSafeInteger(n)&&n>=0;
@@ -51,12 +57,13 @@ export function readEconomy(storage){
     (Object.hasOwn(d,'teaFilled')&&(d.teaFilled!==true||!onDesk(d,'teaTray')))||
     (Object.hasOwn(d,'atelierOrder')&&!validAtelier(d.atelierOrder))||
     (Object.hasOwn(d,'atelierLighting')&&(d.atelierOrder?.phase!=='closed'||!validLight(d.atelierLighting)))||
+    (Object.hasOwn(d,'plantCare')&&(!d.owned.includes('windowPlant')||!validPlant(d.plantCare)))||
     (Object.hasOwn(d,'recipePage')&&(!d.owned.includes('cookbook')||!recipePage(d.recipePage)))||
     (Object.hasOwn(d,'displayRight')&&(!d.owned.includes(d.displayRight)||d.displayRight===d.display)))
   throw new Error('街坊账本暂时无法读取。');
  return d;
 }
-export function economyAction(storage,{action,id,person,player,mallReady,homeReady,slot='left',atMerchant=false,companion,comparedLights}){
+export function economyAction(storage,{action,id,person,player,mallReady,homeReady,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,today=plantDay()}){
  const state=readEconomy(storage);
  const job=known(JOBS,id)?JOBS[id]:null,good=known(MALL_GOODS,id)?MALL_GOODS[id]:null;
  const desk=()=>homeReady&&atDisplayDesk(player);
@@ -74,7 +81,7 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    state.job=null;state.coins+=job.pay;state.deliveries++;
    break;
   case 'buy':
-   if(!mallReady||!good||mallCounter(player)!==good.department||state.owned.includes(id)||state.coins<good.price)return null;
+   if(!mallReady||!good||id==='windowPlant'&&!plantReady||mallCounter(player)!==good.department||state.owned.includes(id)||state.coins<good.price)return null;
    state.coins-=good.price;state.owned.push(id);
    break;
   case 'atelierAccept':
@@ -104,6 +111,11 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
       comparedLights!==3||!validLight(id)||state.atelierLighting===id)return null;
    state.atelierLighting=id;
    break;
+  case 'waterPlant':
+   if(!desk()||!plantReady||!state.owned.includes('windowPlant')||!onDesk(state,'windowPlant')||
+      !Number.isSafeInteger(today)||today<0||today<=(state.plantCare?.lastDay??-1))return null;
+   state.plantCare={lastDay:today,care:Math.min(3,(state.plantCare?.care??0)+1)};
+   break;
   case 'lanternPower':
    if(!desk()||(state.display!=='lantern'&&state.displayRight!=='lantern'))return null;
    if(state.lanternOff)delete state.lanternOff;
@@ -120,7 +132,7 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    else state.recipePage=id;
    break;
   case 'display': {
-   if(!desk()||(id!==null&&!state.owned.includes(id))||(slot!=='left'&&slot!=='right'))return null;
+   if(!desk()||id==='windowPlant'&&!plantReady||(id!==null&&!state.owned.includes(id))||(slot!=='left'&&slot!=='right'))return null;
    if(slot==='left'){
     if(state.display===id)return null;
     state.display=id;

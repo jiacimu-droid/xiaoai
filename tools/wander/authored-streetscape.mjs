@@ -31,7 +31,7 @@ export const RIVER_LIGHT_X=-50.3, RIVER_LIGHT_Z=Object.freeze([15.7,23,31.2,39.2
 // that head, not at the centre of the pole. Scale is matched to the walkway.
 export const riverLamps=RIVER_LIGHT_Z.map(z=>[RIVER_LIGHT_X+.39,2.32,z]);
 
-function sourceParts(T,root,[nodeName,names]){
+export function sourceParts(T,root,[nodeName,names]){
  const anchor=root.getObjectByName(nodeName);
  if(!anchor)return null;
  const origin=anchor.getWorldPosition(new T.Vector3()),parts=new Map(),bounds=new T.Box3();
