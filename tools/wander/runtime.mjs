@@ -1,3 +1,5 @@
+import {canStartHomeVinyl,HOME_VINYL_DESK} from './home-vinyl.mjs';
+import {buildRecordDeck} from './record-deck-scene.mjs';
 import {memoirFrameGate} from './memoir-frame.mjs';
 import {bindFrameBuffer,frameBudget} from './frame-budget.mjs';
 import {buildMall} from './mall-scene.mjs';
@@ -173,6 +175,36 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   const recordScene=manifest.layout.recordShop?buildRecordShop(THREE):null;
   const recordAudio=recordScene?createRecordAudio():null;
   if(recordScene)scene.add(recordScene.group);
+  const homeDeck=recordScene&&readingRoom?buildRecordDeck(THREE):null;
+  if(homeDeck){
+    const p=HOME_VINYL_DESK;homeDeck.group.name='HomeListeningDeck';
+    homeDeck.group.position.set(p.x,p.y,p.z);homeDeck.group.scale.setScalar(p.scale);
+    homeDeck.group.visible=false;readingRoom.group.add(homeDeck.group);
+  }
+  const homeAudio=homeDeck?createRecordAudio():null;
+  let homeRecord=null,homeAudioVersion=0,homeBusy=false,homeClock=null;
+  function stopHomeRecord(){
+    if(!homeBusy)return;
+    homeAudioVersion++;homeBusy=false;homeClock=null;homeAudio.stop();
+    homeDeck.frame(null,homeRecord?.track);
+  }
+  function setHomeVinyl(record){
+    if(!homeDeck)return;
+    if(homeRecord?.track!==record?.track||homeRecord?.place!==record?.place)stopHomeRecord();
+    homeRecord=record;
+    homeDeck.group.visible=knownRecord(record?.track)&&record.place==='desk';
+    homeDeck.frame(homeClock,record?.track);
+  }
+  const homeAudible=p=>!closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&inHome(p,-.04);
+  async function startHomeRecord(track){
+    if(!homeAudio||homeBusy||!canStartHomeVinyl(track,homeRecord,world.snapshot(),homeAudible(world.snapshot().player)))return false;
+    const version=++homeAudioVersion;homeBusy=true;
+    const allowed=()=>version===homeAudioVersion&&homeAudible(world.snapshot().player)&&homeRecord?.place==='desk'&&homeRecord.track===track;
+    const starts=await homeAudio.start(track,allowed);
+    if(version!==homeAudioVersion)return false;
+    if(!starts||!allowed()||!(homeClock=homeAudio.clock())){stopHomeRecord();return false;}
+    return true;
+  }
   let recordStarting=false,recordVersion=0,recordFrame=null,recordReceipt=null,recordLast=null,recordLens=false,recordBeat=null;
   function stopRecord(){
     if(!recordStarting&&!recordFrame&&!recordReceipt)return;
@@ -344,6 +376,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       rehearsalFrame=state.run?.id??null;
       rehearsalScene.frame(snapshot?.player??pose,state,rehearsalPlan);
     }
+    if(homeBusy){
+      if(!homeAudible(snapshot?.player??pose))stopHomeRecord();
+      else if(homeClock){
+        homeClock=homeAudio.clock();
+        if(!homeClock||homeClock.finished)stopHomeRecord();
+        else homeDeck.frame(homeClock,homeRecord.track);
+      }
+    }
     if(recordScene){
       if((recordStarting||recordFrame||recordReceipt)&&!canPlayRecord(snapshot))stopRecord();
       if(recordFrame&&!recordReceipt){
@@ -425,7 +465,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     needsSource:p=>promenade?.needsSource(p)||cottageFinish.needsSource(p)||readingRoom.plant.needsSource(p)||readingRoom.bottle.needsSource(p),
     bindSource(root){promenade?.bindSource(root);cottageFinish.bindSource(root);readingRoom.plant.bindSource(root);readingRoom.bottle.bindSource(root);},
   }:promenade;
-  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,districtDecor,hasWallPhoto:()=>readingRoom?.wallPhoto.visible()===true,hasDeskItem:(slot,id)=>slot==='ticket'?id==='station-ticket'&&readingRoom?.showsTicket()===true:readingRoom?.showsKeepsake(slot,id)===true,streetLightLevel:()=>activeTone.lampI,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,
+  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,districtDecor,hasWallPhoto:()=>readingRoom?.wallPhoto.visible()===true,hasDeskItem:(slot,id)=>slot==='vinyl'?id==='home-vinyl'&&homeDeck?.group.visible===true:slot==='ticket'?id==='station-ticket'&&readingRoom?.showsTicket()===true:readingRoom?.showsKeepsake(slot,id)===true,streetLightLevel:()=>activeTone.lampI,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,
     residentFocus(player){
       if(!residentConversationId||!residents||paused||recovering||contextLost)return null;
       return residents.dialogueTarget(residentConversationId,player);
@@ -677,14 +717,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   function stop(){cancelAnimationFrame(raf);last=0;reader.reset();cadence.reset();}
   function setPaused(value){
-    if(closed)return;paused=!!value;if(paused){stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
+    if(closed)return;paused=!!value;if(paused){stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
   function lost(e){
     e.preventDefault();
     if(closed||contextLost)return;
-    contextLost=recovering=true;stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();stop();residents?.stopAttention();stopRecord();stopRehearsal(true);
+    contextLost=recovering=true;stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();stop();residents?.stopAttention();stopRecord();stopRehearsal(true);
     cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();
     view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);
     view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);
@@ -701,7 +741,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   const observer=new ResizeObserver(resize);
   function dispose(){
-    if(closed)return;closed=true;photoTask?.abort();stop();recordAudio?.dispose();recordScene?.dispose();rehearsalScene?.dispose();observer.disconnect();
+    if(closed)return;closed=true;photoTask?.abort();stop();stopHomeRecord();homeAudio?.dispose();homeDeck?.dispose();recordAudio?.dispose();recordScene?.dispose();rehearsalScene?.dispose();observer.disconnect();
     document.removeEventListener("visibilitychange",visibility);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
@@ -758,7 +798,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(!canSaveRehearsal(receipt))return false;
       const accepted=rehearsal.ack(receipt,world.snapshot(),true);
       if(accepted)rehearsalLens=false;return accepted;
-    },startRecord,stopRecord,recordBeatCue(){
+    },startRecord,stopRecord,setHomeVinyl,startHomeRecord,stopHomeRecord,homeVinylStatus:()=>({ready:!!homeDeck,busy:homeBusy,playing:!!homeClock}),recordBeatCue(){
       if(!recordBeat||recordReceipt||paused||contextLost||recovering||document.hidden)return null;
       const now=recordAudio.clock();
       return now&&!now.finished?recordBeat.inspect(now.elapsed):null;

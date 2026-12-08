@@ -1,3 +1,4 @@
+import {mountHomeVinyl} from './home-vinyl-ui.mjs';
 import {HOME,HOME_KEY,inHome,homeAction,readHome,homeStationTicket,placeHomeTicket} from './home-room.mjs';
 import {HOME_WALL_PHOTO,atWallPhoto,readWallPhoto,wallPhotoObjectURL,wallPhotoRecord,wallPhotoTitle} from './home-wall-photo.mjs';
 
@@ -6,6 +7,7 @@ export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>[],stora
   const b=doc.createElement('button');b.type='button';b.id=id;b.textContent=text;b.hidden=true;where.append(b);return b;
  };
  const routes=doc.querySelector('.routeButtons'),actions=doc.querySelector('.chapterControls');
+ const vinyl=mountHomeVinyl(doc,{runtime,storage,notice});
  const route=make('homeRoute','河畔小屋',routes),lamp=make('homeLamp','给小屋开灯',actions),
   invite=make('homeInvite','请同伴进小屋',actions),leave=make('homeLeave','走回步道',actions),
   ticketButton=make('homeStationTicket','把车票放上书桌',actions),ticketView=make('homeStationTicketView','近看双人车票',actions),photoButton=make('homeWallPhoto','把合影放进相框',actions),photoView=make('homeWallPhotoView','近看合影',actions);
@@ -218,9 +220,9 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   else go('companion',p.side);
  };
  return {refresh(next){
-  frame=next;
+  frame=next;vinyl?.refresh(next);
   if(active&&next.view?.player?.target!==p.player.id&&!inHome(next.view?.player))active=false;
   show();
  },shared:()=>record.shared,ticketOnDesk:()=>ticket.displayed,stationCompleted(){syncTicket();show();},
-  pause(){active=false;if(photoPicker?.open)photoPicker.close();runtime.showWallPhoto(false);if(photoBusy)photoEpoch++;show();},marker:()=>aim,goal:()=>hint};
+  pause(){active=false;vinyl?.pause();if(photoPicker?.open)photoPicker.close();runtime.showWallPhoto(false);if(photoBusy)photoEpoch++;show();},marker:()=>aim,goal:()=>hint};
 }

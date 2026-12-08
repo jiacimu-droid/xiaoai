@@ -1,16 +1,17 @@
-import {RECORD as R,inRecordShop,RECORD_TRACKS,knownRecord} from './record-shop.mjs';
+import {RECORD as R,inRecordShop} from './record-shop.mjs';
+import {buildRecordDeck} from './record-deck-scene.mjs';
 
 export function buildRecordShop(T){
- const g=new T.Group(),roof=new T.Group(),animated=new T.Group();
- g.name='RiverVinylListeningRoom';g.add(roof,animated);
- const box=new T.BoxGeometry(1,1,1),ring=new T.TorusGeometry(1,.016,5,36),disk=new T.CylinderGeometry(1,1,1,40);
+ const g=new T.Group(),roof=new T.Group();
+ g.name='RiverVinylListeningRoom';g.add(roof);
+ const box=new T.BoxGeometry(1,1,1),disk=new T.CylinderGeometry(1,1,1,40);
  const materials=[],textures=[],instances=[];
  const m=(color,extra={})=>{const x=new T.MeshStandardMaterial({color,roughness:.83,...extra});materials.push(x);return x;};
  const dark=m(0x262f35),cypress=m(0x7a5948),cherry=m(0x93624e),cherry2=m(0x7e503b),paper=m(0xdccaa8),
-  jade=m(0x405b56),ochre=m(0x92643e),black=m(0x161d24),silver=m(0xb4b8ae,{metalness:.45}),
+  jade=m(0x405b56),ochre=m(0x92643e),silver=m(0xb4b8ae,{metalness:.45}),
   glass=m(0xbfe7e5,{transparent:true,opacity:.20,depthWrite:false,roughness:.35}),
   warm=m(0xffd6a4,{emissive:0xffc683,emissiveIntensity:.8}),
-  aqua=m(0x64bfb5),dawn=m(0xe1a678),matGlow=m(0x64bfb5,{emissive:0x64bfb5,emissiveIntensity:.34});
+  aqua=m(0x64bfb5),dawn=m(0xe1a678);
  function part(mat,x,y,z,w,h,d,parent=g,geometry=box){
   const o=new T.Mesh(geometry,mat);o.position.set(x,y,z);o.scale.set(w,h,d);parent.add(o);return o;
  }
@@ -64,19 +65,8 @@ export function buildRecordShop(T){
  }
  slab(cherry,...desk,.80,.908);
  for(const x of [desk[0]+.14,desk[1]-.14])part(dark,x,.438,39.69,.16,.792,.70);
- const tx=-46.95,tz=39.75;
- part(dark,tx,.958,tz,1.02,.10,.62);
- part(silver,tx,.989,tz,.89,.031,.565);
- const vinyl=part(black,tx-.12,1.019,tz,.245,.022,.245,animated,disk);
- const label=part(matGlow,tx-.12,1.031,tz,.080,.004,.080,animated,disk);
- const spindle=part(silver,tx-.12,1.039,tz,.009,.024,.009,animated,disk);
- const radius=part(paper,tx-.12+.061,1.034,tz,.024,.005,.010,animated);
- for(const r of [.126,.163,.196,.224]){
-  const line=part(dark,tx-.12,1.032,tz,r,r,1,animated,ring);line.rotation.x=-Math.PI/2;
- }
- const arm=new T.Group();animated.add(arm);arm.position.set(tx+.324,1.081,tz+.10);
- part(silver,-.152,0,0,.31,.013,.014,arm);part(black,-.316,0,0,.041,.021,.036,arm);
- part(dark,tx+.324,1.020,tz+.10,.098,.052,.098,animated,disk);
+ const deck=buildRecordDeck(T);
+ deck.group.position.set(-46.95,.901,39.75);g.add(deck.group);
  const sleeves=[
   poster('河面微光','#24444a','#86cbc5',-48.00,1.28,40.095,.55,.55,'record'),
   poster('末班之前','#543d3e','#e9b689',-45.77,1.28,40.095,.55,.55,'record'),
@@ -109,13 +99,9 @@ export function buildRecordShop(T){
  return {group:g,frame(p,clock,last,beatCue=false){
   g.visible=p.x>-74&&p.x<-23&&p.z>10&&p.z<60;
   lamp.visible=inRecordShop(p);roof.visible=!inRecordShop(p,-.065);
-  const key=clock?.track??last,angle=(clock?.elapsed??0)*Math.PI*2*33/60;
-  radius.position.set(tx-.12+.061*Math.cos(angle),1.034,tz+.061*Math.sin(angle));vinyl.rotation.y=angle;
-  arm.rotation.y=clock?.track?-.29+clock.fraction*.22:-1.16;
-  matGlow.color.setHex(knownRecord(key)?RECORD_TRACKS[key].color:0x596e65);
-  matGlow.emissive.copy(matGlow.color);matGlow.emissiveIntensity=beatCue ? .78 : .34;lamp.intensity=clock?14:11;
+  deck.frame(clock,last,beatCue);lamp.intensity=clock?14:11;
  },dispose(){
-   g.removeFromParent();instances.forEach(o=>o.dispose());[box,ring,disk].forEach(o=>o.dispose());
+   g.removeFromParent();instances.forEach(o=>o.dispose());deck.dispose();[box,disk].forEach(o=>o.dispose());
    textures.forEach(t=>t.dispose());materials.forEach(a=>a.dispose());
  }};
 }
