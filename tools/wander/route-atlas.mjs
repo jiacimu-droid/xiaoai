@@ -251,7 +251,9 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
   return ground;
  }
  function schedule(){
-  if(!frame&&dialog.open)frame=requestAnimationFrame(()=>{frame=0;if(dialog.open)draw();});
+  if(!frame&&dialog.open&&!doc.hidden)frame=requestAnimationFrame(()=>{
+   frame=0;if(dialog.open&&!doc.hidden)draw();
+  });
  }
  function drawGeography(ctx,w,h,xy){
   ctx.fillStyle='#acbdde26';
@@ -370,7 +372,14 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
   if(frame)cancelAnimationFrame(frame);
   poll=null;frame=0;lastView=null;talkReady=false;backdrop.clear();
  }
+ function startRefresh(){
+  if(poll===null&&dialog.open&&!doc.hidden)poll=setInterval(refresh,450);
+ }
  dialog.addEventListener('close',()=>{if(!dialog.open)stopRefresh();});
+ doc.addEventListener('visibilitychange',()=>{
+  if(doc.hidden){stopRefresh();return;}
+  if(dialog.open){refresh(true);startRefresh();}
+ });
  function buttons(where,items,marker){
   return items.map(place=>{
    const button=doc.createElement('button');button.type='button';
@@ -403,8 +412,9 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
  doc.getElementById('atlasReset').onclick=reset;
  doc.getElementById('atlasZoomIn').onclick=()=>setZoom(zoom*1.45);
  doc.getElementById('atlasZoomOut').onclick=()=>setZoom(zoom/1.45);
- doc.getElementById('atlasClose').onclick=()=>dialog.close();
- doc.getElementById('atlasControls').onclick=()=>{dialog.close();prepare('controls');};
+ const closeAtlas=()=>{stopRefresh();dialog.close();};
+ doc.getElementById('atlasClose').onclick=closeAtlas;
+ doc.getElementById('atlasControls').onclick=()=>{closeAtlas();prepare('controls');};
  plot.addEventListener('wheel',event=>{event.preventDefault();setZoom(zoom*(event.deltaY<0?1.2:1/1.2));},{passive:false});
  new ResizeObserver(schedule).observe(plot);
  stopButton.onclick=()=>{
@@ -432,12 +442,12 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
    dialog.close();
    if(greet(choice.residentId))return;
    if(doc.hidden||doc.querySelector('dialog[open]'))return;
-   dialog.showModal();select(choice);poll=setInterval(refresh,450);
+   dialog.showModal();select(choice);startRefresh();
    distance.textContent='现在还没法交谈，再靠近一点试试。';
    return;
   }
   const result=walk(current,landing.id,landing.liveResident===true);
-  if(result)dialog.close();
+  if(result)closeAtlas();
   else distance.textContent='路线被挡住了，挪到宽一点的地方再试。';
  };
  return {dialog,open(id){
@@ -447,6 +457,6 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
   reset();
   const player=runtime.snapshot().player;
   select(places.find(place=>place.id===(id??player.target))??miniMapLocation(player,places).place??current);
-  poll=setInterval(refresh,450);
+  startRefresh();
  }};
 }

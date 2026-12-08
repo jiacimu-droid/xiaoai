@@ -32,7 +32,7 @@ test('atlas tracks real routes and rechecks a street greeting before handing off
   setAttribute(){},append(child){this.children.push(child);},querySelector(){return null;},addEventListener(){}});
  const elements=new Map();
  const doc={hidden:false,createElement:el,getElementById(id){if(!elements.has(id))elements.set(id,el());return elements.get(id);},
-  querySelector(){return null;}};
+  querySelector(){return null;},addEventListener(event,fn){handlers.set(event,fn);}};
  const actions=el();doc.getElementById('atlasGo').parentElement=actions;
  const a={id:'a',x:0,y:0,z:0},b={id:'b',x:8,y:0,z:0},spot={id:'npc',x:10,y:0,z:0};
  const dialog=doc.getElementById('routeAtlas');
@@ -60,9 +60,11 @@ test('atlas tracks real routes and rechecks a street greeting before handing off
  tick();assert.equal(pathReads,1);
  point={...point,x:3.5};tick();
  assert.equal(distance.textContent,'正在前往，剩余约 5 米');
- doc.hidden=true;point={...b,node:'b',moving:false,target:null};tick();
- assert.equal(pathReads,2);doc.hidden=false;tick();
- assert.equal(distance.textContent,'你就在这里');assert.equal(go.disabled,true);
+ const visibility=()=>handlers.get('visibilitychange')();
+ doc.hidden=true;point={...b,node:'b',moving:false,target:null};visibility();tick();
+ assert.equal(dialog.open,true);assert.equal(timers.size,0);assert.equal(pathReads,2);
+ doc.hidden=false;visibility();visibility();
+ assert.equal(timers.size,1);assert.equal(distance.textContent,'你就在这里');assert.equal(go.disabled,true);
  go.onclick();assert.deepEqual(walks,[]);
  doc.getElementById('atlasPlaces').children[0].onclick();
  assert.equal(distance.textContent,'步行约 8 米');assert.equal(go.disabled,false);
@@ -97,4 +99,6 @@ test('atlas tracks real routes and rechecks a street greeting before handing off
  active={point:b,place:destination};queued={node:'b',phase:'stand'};tick();
  assert.equal(stop.hidden,false);doc.hidden=true;stop.onclick();assert.equal(stops,1);
  doc.hidden=false;stop.onclick();assert.equal(stops,2);assert.equal(stop.hidden,true);
+ delayClose=false;dialog.close();doc.hidden=true;visibility();doc.hidden=false;visibility();
+ assert.equal(timers.size,0,'returning from background must not restart a closed map');
 });
