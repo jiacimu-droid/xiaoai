@@ -1,3 +1,4 @@
+import {atLoungeDisplay,loungeItem} from './lounge-display.mjs';
 import {MALL_GOODS,MALL_ATELIER,inMallAtelier,inMall,mallCounter} from './mall.mjs';
 import {atDisplayDesk} from './desk-look.mjs';
 
@@ -69,9 +70,13 @@ export function readEconomy(storage){
     (Object.hasOwn(d,'recipePage')&&(!d.owned.includes('cookbook')||!recipePage(d.recipePage)))||
     (Object.hasOwn(d,'displayRight')&&(!d.owned.includes(d.displayRight)||d.displayRight===d.display)))
   throw new Error('街坊账本暂时无法读取。');
+ // A pre-lounge APK can move the item back to the desk without knowing
+ // the new field. Respect that desk position without discarding its ledger.
+ if(Object.hasOwn(d,'displayLounge')&&(!loungeItem(d.displayLounge)||!d.owned.includes(d.displayLounge)||
+    d.display===d.displayLounge||d.displayRight===d.displayLounge))delete d.displayLounge;
  return d;
 }
-export function economyAction(storage,{action,id,person,player,mallReady,homeReady,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,bottleReady=false,today=plantDay()}){
+export function economyAction(storage,{action,id,person,player,mallReady,homeReady,loungeReady=false,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,bottleReady=false,today=plantDay()}){
  const state=readEconomy(storage);
  const job=known(JOBS,id)?JOBS[id]:null,good=known(MALL_GOODS,id)?MALL_GOODS[id]:null;
  const desk=()=>homeReady&&atDisplayDesk(player);
@@ -120,7 +125,8 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    state.atelierLighting=id;
    break;
   case 'waterPlant':
-   if(!desk()||!plantReady||!state.owned.includes('windowPlant')||!onDesk(state,'windowPlant')||
+   if(!plantReady||!state.owned.includes('windowPlant')||
+      !(desk()&&onDesk(state,'windowPlant')||loungeReady&&atLoungeDisplay(player)&&state.displayLounge==='windowPlant')||
       !Number.isSafeInteger(today)||today<0||today<=(state.plantCare?.lastDay??-1))return null;
    state.plantCare={lastDay:today,care:Math.min(3,(state.plantCare?.care??0)+1)};
    break;
@@ -151,6 +157,16 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    state.bottleNotes=[...old,text];
    break;
   }
+  case 'loungeDisplay':
+   if(!loungeReady||!atLoungeDisplay(player)||(id??null)===(state.displayLounge??null))return null;
+   if(id===null)delete state.displayLounge;
+   else {
+    if(state.displayLounge||!loungeItem(id)||!state.owned.includes(id)||id==='windowPlant'&&!plantReady)return null;
+    if(state.display===id)state.display=null;
+    if(state.displayRight===id)delete state.displayRight;
+    state.displayLounge=id;
+   }
+   break;
   case 'display': {
    if(!desk()||id==='windowPlant'&&!plantReady||id==='streetBottle'&&!bottleReady||(id!==null&&!state.owned.includes(id))||(slot!=='left'&&slot!=='right'))return null;
    if(slot==='left'){
@@ -165,6 +181,7 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
      if(state.display===id)state.display=null;
     }
    }
+   if(id!==null&&state.displayLounge===id)delete state.displayLounge;
    if(state.teaFilled&&!onDesk(state,'teaTray'))delete state.teaFilled;
    break;
   }

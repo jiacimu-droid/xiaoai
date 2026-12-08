@@ -33,7 +33,7 @@ export function buildWindowPlant(T,body,spots){
  let tried=false,ready=false,closed=false,slots=null,blooms=null;
  const own=o=>{owned.add(o);return o;};
  function apply(){
-  const slot=slots?.left===plantId?'left':slots?.right===plantId?'right':null;
+  const slot=slots?.left===plantId?'left':slots?.right===plantId?'right':slots?.lounge===plantId&&spots.lounge?'lounge':null;
   group.visible=ready&&slot!==null;
   if(!group.visible)return;
   const p=spots[slot];group.position.set(p.x,p.y+.001,p.z-.072);

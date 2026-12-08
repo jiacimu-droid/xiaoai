@@ -1,3 +1,5 @@
+import {atLoungeDisplay,loungeItem} from './lounge-display.mjs';
+import {HOME_LOUNGE,inHomeLounge} from './home-bedroom.mjs';
 import {ECONOMY_KEY,JOBS,DESK_RECIPES,BOTTLE_NOTE_LIMIT,BOTTLE_NOTE_CHARS,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,plantDay,atAtelierRack,atAtelierTable,atAtelierLamp,atelierPairReady,atelierLightLabel,readEconomy,economyAction} from './neighborhood-economy.mjs';
 import {MALL,MALL_ATELIER,MALL_GOODS,MALL_NAME,inMall,inMallAtelier,mallCounter} from './mall.mjs';
 import {HOME,inHome} from './home-room.mjs';
@@ -65,14 +67,14 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    reopen();error.textContent='现在不能试穿，先结束正在做的动作。';
   }
  }
- const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null,lanternOn:record?.lanternOff!==true,teaFilled:record?.teaFilled===true,recipePage:record?.recipePage??0,plantCare:record?.plantCare??null,bottleBack:record?.bottleBack===true});
+ const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null,lounge:record?.displayLounge??null,lanternOn:record?.lanternOff!==true,teaFilled:record?.teaFilled===true,recipePage:record?.recipePage??0,plantCare:record?.plantCare??null,bottleBack:record?.bottleBack===true});
  function apply(action,id,person,slot){
   const status=runtime.status(),{player,companion}=runtime.snapshot();
   if(doc.hidden)return null;
   const atMerchant=person==='ximen'&&!!atelierClerk()&&runtime.nearbyResident(player,person)?.id===person;
-  const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,atMerchant,companion,comparedLights:compared,plantReady:status.plantReady,bottleReady:status.bottleReady});
+  const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,loungeReady:!!status.bedroomReady,atMerchant,companion,comparedLights:compared,plantReady:status.plantReady,bottleReady:status.bottleReady});
   if(next&&action.startsWith('atelier'))runtime.setAtelierOrder?.(next.atelierOrder);
-  if(next){record=next;if(['display','lanternPower','teaTray','recipePage','waterPlant','bottleTurn'].includes(action))arrange();}
+  if(next){record=next;if(['display','loungeDisplay','lanternPower','teaTray','recipePage','waterPlant','bottleTurn'].includes(action))arrange();}
   return next;
  }
  function row(name,detail,label,click){
@@ -216,6 +218,44 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
      });
     }
    }
+  }else if(mode==='lounge'){
+   title.textContent='临水客厅 · 茶几';
+   if(!atLoungeDisplay(player)){
+    row('在茶几的窗侧摆东西','这里不挡原来的杯子和书。','走到茶几旁',()=>go(HOME_LOUNGE.points.aisle.id,'客厅茶几'));
+    return;
+   }
+   const id=record.displayLounge??null;
+   const applyHere=(action,value)=>{
+    if(!dialog.open||mode!=='lounge'||doc.hidden||!frame?.visible)return;
+    try{
+     if(!apply(action,value)){error.textContent='这次没能整理茶几，物品保持原样。';return;}
+     render();
+    }catch{error.textContent='没有存住，茶几保持原样。';}
+   };
+   if(id){
+    const placed=row(MALL_GOODS[id].name,'就摆在茶几窗侧，原有的位置已经腾出来。','收起摆件',()=>applyHere('loungeDisplay',null));
+    placed.id='loungeStore';
+    if(id!=='windowPlant'||status.plantReady)button(placed.parentElement,'近看'+MALL_GOODS[id].name,()=>{
+     if(!dialog.open||doc.hidden||mode!=='lounge')return;
+     if(runtime.inspectDesk('lounge',id))dialog.close();
+     else error.textContent='站到茶几外侧，等挡在前面的人让一点。';
+    }).id='loungeInspect';
+    if(id==='windowPlant'&&status.plantReady){
+     const cared=record.plantCare?.care??0,watered=(record.plantCare?.lastDay??-1)>=plantDay();
+     add('p',placed.parentElement,cared===3?'花都开了，今天依然能照料。':'已照料 '+cared+' / 3 天，搬位置不会重算。');
+     const water=button(placed.parentElement,watered?'今天浇过了':'浇一点水',()=>applyHere('waterPlant','windowPlant'));
+     water.disabled=watered;water.id='waterLoungePlant';
+    }
+   }else{
+    const available=record.owned.filter(loungeItem);
+    if(!available.length)row('窗边留了个空位','可摆雾汀百货的花盆或铃兰花瓶。');
+    for(const option of available){
+     const can=option!=='windowPlant'||status.plantReady,onDesk=record.display===option||record.displayRight===option;
+     const b=row(MALL_GOODS[option].name,can?(onDesk?'目前在书桌，挪过来会腾出原位。':'在你的收藏里。'):'原街素材未加载，花盆仍在收藏。',can?'摆到茶几':null,
+      ()=>applyHere('loungeDisplay',option));
+     if(b)b.dataset.loungeDisplay=option;
+    }
+   }
   }else{
    title.textContent='小屋的陈列';
    if(!record.owned.length)row('书桌还有空位','去雾汀百货挑一件喜欢的物品。');
@@ -232,7 +272,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
      }catch{error.textContent='陈列没有保存，物品留在原处。';}
     };
     const first=placed??'left';
-    const main=row(MALL_GOODS[id].name,placed?'正在书桌'+names[placed]:'在你的收藏里',
+    const main=row(MALL_GOODS[id].name,placed?'正在书桌'+names[placed]:record.displayLounge===id?'正在临水客厅的茶几上':'在你的收藏里',
      placed?'收起来':'摆到左边',()=>put(first,placed?null:id));
     main.dataset.shelfItem=id;
     const other=first==='left'?'right':'left';
@@ -326,6 +366,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   if(Math.hypot(p.x-n.x,p.z-n.z)>.85){walk({id:n.id,name:'小屋书桌'});return;}
   open('home');
  });
+ const lounge=button(deck,'布置客厅茶几',()=>open('lounge'));lounge.id='loungeDisplayButton';lounge.hidden=true;
  const atAtelier=p=>inMallAtelier(p)&&!p.moving&&!p.target&&
   Math.hypot(p.x-MALL_ATELIER.bench.x,p.z-MALL_ATELIER.bench.z)<1.75;
  const atelier=button(deck,'在工作室试穿',()=>{
@@ -410,6 +451,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    const atelierCaption=record?.atelierOrder?.phase==='closed'?'跟同伴试灯':'看布料订单';
    if(orderButton.textContent!==atelierCaption)orderButton.textContent=atelierCaption;
    home.hidden=!next.visible||!next.status.homeReady||!inHome(player)||player.moving||!!player.target;
+   lounge.hidden=!next.visible||!next.status.bedroomReady||!inHomeLounge(player)||player.moving||!!player.target;
    let focus=next.status.deskFocus;
    if(focus&&(!next.visible||doc.hidden||doc.querySelector('dialog[open]'))){runtime.inspectDesk(null);focus=null;}
    deskBack.hidden=!focus;deskPower.hidden=focus!=='lantern';deskTea.hidden=focus!=='teaTray';
@@ -417,12 +459,12 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    if(!deskTea.hidden&&deskTea.textContent!==teaLabel)deskTea.textContent=teaLabel;
    const label=record?.lanternOff?'点亮小夜灯':'熄灭小夜灯';
    if(!deskPower.hidden&&deskPower.textContent!==label)deskPower.textContent=label;
-   if(focus)home.hidden=true;
+   if(focus)home.hidden=lounge.hidden=true;
    hud.hidden=!sites.length&&!next.status.mallReady;
    const text=record?'零钱 '+record.coins+' 枚':'街坊账本';
    if(hud.textContent!==text)hud.textContent=text;
-   if(dialog.open&&next.visible&&(previousPlantReady!==next.status.plantReady||previousBottleReady!==next.status.bottleReady)&&(mode==='mall'||mode==='home'))render();
-   if(dialog.open&&(!next.visible||mode==='mall'&&!inMall(player)||mode==='home'&&!inHome(player)||mode==='atelier'&&!inMallAtelier(player)))dialog.close();
+   if(dialog.open&&next.visible&&(previousPlantReady!==next.status.plantReady||previousBottleReady!==next.status.bottleReady)&&(mode==='mall'||mode==='home'||mode==='lounge'))render();
+   if(dialog.open&&(!next.visible||mode==='mall'&&!inMall(player)||mode==='home'&&!inHome(player)||mode==='atelier'&&!inMallAtelier(player)||mode==='lounge'&&!inHomeLounge(player)))dialog.close();
   },
  };
 }

@@ -1,3 +1,4 @@
+import {LOUNGE_DISPLAY} from './lounge-display.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {MALL_GOODS} from './mall.mjs';
 import {BOTTLE_ID,buildDeskBottle} from './home-bottle.mjs';
@@ -174,7 +175,7 @@ export function buildHomeRoom(T,bedroom=false){
  const collection=new Map();
  let nightShade=null,nightLight=null,nightOn=true,deskSlots={};
  const teaSurfaces=[],recipeMarks=[];
- const plant=buildWindowPlant(T,body,h.displaySpots),bottle=buildDeskBottle(T,body,h.displaySpots);
+ const plant=buildWindowPlant(T,body,{...h.displaySpots,...(bedroom?{lounge:LOUNGE_DISPLAY}:{})}),bottle=buildDeskBottle(T,body,h.displaySpots);
  for(const [id,good] of Object.entries(MALL_GOODS)){
   if(id==='windowPlant')continue; // Whole original fixture; never draw an empty stand.
   const stand=new T.Group();stand.name='WanderDeskItem-'+id;stand.visible=false;body.add(stand);collection.set(id,stand);
@@ -260,15 +261,15 @@ export function buildHomeRoom(T,bedroom=false){
   setKeepsake(slots){
    const {left,right}=h.displaySpots;
    plant.set(slots);bottle.set(slots);
-   deskSlots={left:slots?.left??(typeof slots==='string'?slots:null),right:slots?.right??null};
+   deskSlots={left:slots?.left??(typeof slots==='string'?slots:null),right:slots?.right??null,lounge:bedroom?slots?.lounge??null:null};
    nightOn=slots?.lanternOn!==false;
    for(const mesh of teaSurfaces)mesh.visible=slots?.teaFilled===true;
    recipeMarks.forEach((mesh,i)=>{mesh.visible=i===(slots?.recipePage??0);});
    if(nightShade)nightShade.emissiveIntensity=nightOn?.68:.035;
    for(const [key,item] of collection){
-    const onRight=key===slots?.right;
-    item.visible=onRight||key===slots?.left||key===slots;
-    item.position.set(onRight?right.x-left.x:0,0,onRight?right.z-left.z:0);
+    const place=key===deskSlots.lounge?LOUNGE_DISPLAY:key===slots?.right?right:left;
+    item.visible=key===deskSlots.lounge||key===slots?.right||key===slots?.left||key===slots;
+    item.position.set(place.x-left.x,place.y-left.y,place.z-left.z);
    }
   },
   showsKeepsake:(slot,id)=>Object.hasOwn(deskSlots,slot)&&deskSlots[slot]===id&&(id==='windowPlant'?plant.shows(slot):id===BOTTLE_ID?bottle.shows(slot):collection.get(id)?.visible===true),

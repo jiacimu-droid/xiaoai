@@ -1,3 +1,4 @@
+import {loungeDisplayLook} from './lounge-display.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {HOME_VINYL_DESK} from './home-vinyl.mjs';
 
@@ -9,6 +10,7 @@ export function atDisplayDesk(p){
 // Two checked lines of sight: if the other person is in front of the
 // object, try the other angle. Never reposition, hide or stop the partner.
 export function deskLook(view,slot,side){
+ if(slot==='lounge')return loungeDisplayLook(view,side);
  const object=slot==='ticket'?HOME.ticket:slot==='vinyl'?HOME_VINYL_DESK:Object.hasOwn(HOME.displaySpots,slot)?HOME.displaySpots[slot]:null;
  if(!atDisplayDesk(view?.player)||!object)return null;
  const {x,y,z}=object,other=view.companion;
