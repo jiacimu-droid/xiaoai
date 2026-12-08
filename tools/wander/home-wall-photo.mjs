@@ -1,3 +1,4 @@
+import {inHomeLounge} from './home-bedroom.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {POSTCARDS} from './postcards.mjs';
 import {photoRecord} from './street-photo.mjs';
@@ -5,6 +6,11 @@ import {photoRecord} from './street-photo.mjs';
 // Shared with the physical prop; this is the front face of the actual frame.
 export const HOME_FRAME_POINT=Object.freeze([-40.32,HOME.floor+1.18,HOME.north-HOME.wall-.075]);
 export const HOME_WALL_PHOTO='wander-home-wall-photo-v1';
+export const LOUNGE_PHOTO='wander-lounge-shelf-photo-v1';
+export const LOUNGE_FRAME_POINT=Object.freeze([-37.72,1.763,17.104]);
+export const LOUNGE_PHOTO_LENS=Object.freeze({
+ eye:Object.freeze([-37.63,1.89,16.22]),aim:Object.freeze([-37.72,1.68,17.10]),
+});
 // In the clear space between the rug and desk, facing the wall, not from
 // behind the player or a furnishing. This is the actual room camera pose.
 export const WALL_PHOTO_LENS=Object.freeze({
@@ -12,6 +18,16 @@ export const WALL_PHOTO_LENS=Object.freeze({
  // Aim just below the frame so bottom touch controls do not cover the photo.
  aim:Object.freeze([-40.32,1.12,12.47]),
 });
+export const PHOTO_DISPLAY=Object.freeze({
+ study:Object.freeze({key:HOME_WALL_PHOTO,lens:WALL_PHOTO_LENS}),
+ lounge:Object.freeze({key:LOUNGE_PHOTO,lens:LOUNGE_PHOTO_LENS}),
+});
+export function atLoungePhoto(view){
+ const p=view?.player;
+ return !!p&&p.target===null&&!p.moving&&inHomeLounge(p)&&
+  p.x>=-37.42&&p.x<=-35.81&&p.z>=16.27&&p.z<=16.87;
+}
+export const atPhotoDisplay=(view,site)=>site==='study'?atWallPhoto(view):site==='lounge'&&atLoungePhoto(view);
 const titles=Object.freeze({sofa:'客厅合影',river:'河畔合影',street:'街灯合影',...Object.fromEntries(POSTCARDS.map(p=>[p.id,p.label]))});
 export const wallPhotoTitle=kind=>titles[kind]??'合影';
 export const wallPhotoURL=record=>'data:image/jpeg;base64,'+record.jpeg;

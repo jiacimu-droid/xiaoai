@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HOME} from './home-room.mjs';
 import {PerspectiveCamera,Vector3} from '../live2d/node_modules/three/build/three.module.js';
-import {atWallPhoto,wallPhotoRecord,readWallPhoto,chooseWallPhoto,wallPhotoChoices,buildWallPhoto,HOME_FRAME_POINT,WALL_PHOTO_LENS} from './home-wall-photo.mjs';
+import {atWallPhoto,wallPhotoRecord,readWallPhoto,chooseWallPhoto,wallPhotoChoices,buildWallPhoto,HOME_FRAME_POINT,WALL_PHOTO_LENS,LOUNGE_FRAME_POINT,LOUNGE_PHOTO_LENS,atPhotoDisplay,PHOTO_DISPLAY} from './home-wall-photo.mjs';
 
 const sofa={kind:'sofa',version:1,jpeg:'/9j/UVAA'};
 const river={...sofa,kind:'river',jpeg:'/9j/RkAA'};
@@ -76,4 +76,22 @@ test('decoded snapshots apply once, fit the physical frame and release on remove
  const closedSwap=await late;
  art.dispose();assert(!closedSwap.apply(()=>writes++));assert.equal(writes,1);
  assert.equal(released,4);assert.deepEqual(spare,{mat:true,geo:true});
+});
+
+test('the shelf is a separate saved frame at the real lounge bookcase',()=>{
+ const at={x:-35.95,y:.05,z:16.58,moving:false,target:null};
+ const home={...HOME.points.lamp,moving:false,target:null};
+ assert.notEqual(PHOTO_DISPLAY.study.key,PHOTO_DISPLAY.lounge.key);
+ assert(atPhotoDisplay({player:at},'lounge'));
+ assert(!atPhotoDisplay({player:at},'study'));
+ assert(!atPhotoDisplay({player:home},'lounge'));
+ assert(!atPhotoDisplay({player:{...at,target:'route'}},'lounge'));
+ assert(!atPhotoDisplay({player:{...at,x:-36,z:15.6}},'lounge'));
+ for(const aspect of [1.5,16/9,2.25]){
+  const camera=new PerspectiveCamera(49,aspect,.10,135);
+  camera.position.fromArray(LOUNGE_PHOTO_LENS.eye);camera.lookAt(...LOUNGE_PHOTO_LENS.aim);camera.updateMatrixWorld();
+  const [x,y,z]=LOUNGE_FRAME_POINT;
+  const bounds=[-.334,.334].flatMap(dx=>[-.225,.225].map(dy=>new Vector3(x+dx,y+dy,z).project(camera)));
+  assert(bounds.every(p=>Math.abs(p.x)<.75&&p.y>-.47&&p.y<.86&&p.z<1));
+ }
 });

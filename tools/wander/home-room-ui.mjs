@@ -1,6 +1,6 @@
 import {mountHomeVinyl} from './home-vinyl-ui.mjs';
 import {HOME,HOME_KEY,inHome,homeAction,readHome,homeStationTicket,placeHomeTicket} from './home-room.mjs';
-import {HOME_WALL_PHOTO,atWallPhoto,readWallPhoto,wallPhotoObjectURL,wallPhotoRecord,wallPhotoTitle} from './home-wall-photo.mjs';
+import {PHOTO_DISPLAY,atPhotoDisplay,readWallPhoto,wallPhotoObjectURL,wallPhotoRecord,wallPhotoTitle} from './home-wall-photo.mjs';
 
 export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>[],storage=localStorage}){
  const make=(id,text,where)=>{
@@ -20,13 +20,18 @@ body[data-home-photo-lens] #chromeContent #speechDock{
 }
  `;
  doc.head.append(lensStyle);
- let homePhoto=null,photoBusy=false,photoDrawn=false,photoEpoch=0,photoPicker=null;
+ const display={study:{photo:null,drawn:false},lounge:{photo:null,drawn:false}};
+ let photoBusy=false,photoEpoch=0,photoPicker=null,pickerSite=null,pendingPhotoSite=null;
+ const where=(view,status)=>Object.keys(display).find(site=>readyAt(site,status)&&atPhotoDisplay(view,site));
+ const readyAt=(site,status)=>site==='study'?status?.homeReady===true:status?.bedroomReady===true;
+ const noun=site=>site==='lounge'?'客厅书架':'书房墙上';
  const thumbURLs=new Set();
  function freeThumbs(){
   for(const url of thumbURLs)URL.revokeObjectURL(url);
   thumbURLs.clear();
  }
- function showPhotoPicker(photos,current=homePhoto){
+ function showPhotoPicker(photos,site,current=display[site].photo){
+  pickerSite=site;
   if(!photoPicker){
    photoPicker=doc.createElement('dialog');photoPicker.id='homePhotoPicker';photoPicker.setAttribute('aria-labelledby','homePhotoPickerTitle');
    const css=doc.createElement('style');css.textContent=`
@@ -45,13 +50,13 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   }
   freeThumbs();photoPicker.replaceChildren();
   const header=doc.createElement('header'),title=doc.createElement('h2');
-  title.id='homePhotoPickerTitle';title.textContent=current?'换一张墙上的照片':'选一张挂在家里';header.append(title);
+  title.id='homePhotoPickerTitle';title.textContent=(current?'换一张照片 · ':'选一张照片 · ')+noun(site);header.append(title);
   const cancel=make('homePhotoPickerCancel','取消',header);cancel.hidden=false;cancel.onclick=()=>photoPicker.close();
   const options=doc.createElement('section');photoPicker.append(header,options);
   for(const choice of photos){
    const record=wallPhotoRecord(choice.kind,choice.record);
    if(!record||(record.kind===current?.kind&&record.jpeg===current.jpeg))continue;
-   const button=make('homePhotoPick-'+choice.kind,'挂上'+wallPhotoTitle(choice.kind),options);
+   const button=make('homePhotoPick-'+choice.kind,(site==='study'?'挂上':'摆上')+wallPhotoTitle(choice.kind),options);
    button.hidden=false;
    try{
     const url=wallPhotoObjectURL(record),img=doc.createElement('img');thumbURLs.add(url);
@@ -60,7 +65,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
    button.onclick=()=>{
     if(!photoPicker.open)return;
     photoPicker.close();
-    if(photosNow().some(p=>p.kind===choice.kind&&p.record===choice.record))void hangPhoto(record);
+    if(photosNow().some(p=>p.kind===choice.kind&&p.record===choice.record))void hangPhoto(record,site);
    };
   }
   if(current){
@@ -70,18 +75,19 @@ body[data-home-photo-lens] #chromeContent #speechDock{
    const footer=doc.createElement('footer'),remove=make('homePhotoPickerRemove','收起照片',footer);
    remove.hidden=false;photoPicker.append(footer);
    remove.onclick=()=>{
-    if(!photoPicker.open||current!==homePhoto)return;
-    photoPicker.close();removePhoto();
+    if(!photoPicker.open||current!==display[site].photo)return;
+    photoPicker.close();removePhoto(site);
    };
   }
   if(options.childElementCount)photoPicker.showModal();
  }
  const photosNow=()=>photos();
- try{homePhoto=readWallPhoto(storage.getItem(HOME_WALL_PHOTO));}catch{}
- if(homePhoto){
-  const saved=homePhoto;
-  runtime.prepareWallPhoto?.(saved).then(prepared=>{
-   if(homePhoto===saved){photoDrawn=prepared?.apply()===true;show();}
+ for(const [site,value] of Object.entries(display)){
+  try{value.photo=readWallPhoto(storage.getItem(PHOTO_DISPLAY[site].key));}catch{}
+  if(!value.photo)continue;
+  const saved=value.photo;
+  runtime.prepareWallPhoto?.(saved,site).then(prepared=>{
+   if(value.photo===saved){value.drawn=prepared?.apply()===true;show();}
    else prepared?.discard();
   });
  }
@@ -105,19 +111,23 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   ticketButton.disabled=lamp.disabled;
   ticketView.hidden=!can||!switchHere||frame.chapter!==4||!ticket.displayed||!!doc.querySelector('dialog[open]');
   ticketButton.textContent=!switchHere?'到书桌旁看车票':ticket.displayed?'把车票收回纪念册':'把车票放上书桌';
-  const choices=homePhoto?[]:photosNow(),photo=homePhoto??choices[0];
-  if(photoPicker?.open&&(!can||!atWallPhoto(frame?.view)))photoPicker.close();
-  photoButton.hidden=!can||!atWallPhoto(frame?.view)||!photo||!!doc.querySelector('dialog[open]');
-  if(photoBusy&&photoButton.hidden)photoEpoch++;
+  const site=where(frame?.view,frame?.status),slot=site?display[site]:null;
+  const choices=slot&&!slot.photo?photosNow():[],photo=slot?.photo??choices[0];
+  if(photoPicker?.open&&(!can||pickerSite!==site))photoPicker.close();
+  photoButton.hidden=!can||!site||!photo||!!doc.querySelector('dialog[open]');
+  if(photoBusy&&(photoButton.hidden||site!==pendingPhotoSite))photoEpoch++;
   photoButton.disabled=photoBusy;
-  photoView.hidden=photoButton.hidden||!photoDrawn;
+  photoView.hidden=photoButton.hidden||!slot?.drawn;
   const requestedCloseup=frame?.status?.wallPhotoFocus===true;
-  const focused=requestedCloseup&&!photoView.hidden;
+  const focused=requestedCloseup&&!photoView.hidden&&frame.status.wallPhotoSite===site;
   if(requestedCloseup&&!focused)runtime.showWallPhoto(false);
   doc.body.toggleAttribute('data-home-photo-lens',focused);
-  photoView.textContent=focused?'回到原视角':'近看照片';
-  photoButton.textContent=photoBusy?'正在放进相框…':homePhoto?'更换墙上的照片':choices.length>1?'选一张照片挂上':'挂上'+wallPhotoTitle(photo?.kind);
-  doc.body.dataset.homeWallPhoto=photoDrawn?homePhoto.kind:'none';
+  photoView.textContent=focused?'回到原视角':site==='lounge'?'近看书架照片':'近看照片';
+  photoButton.textContent=photoBusy?'正在放进相框…':slot?.photo?'更换'+noun(site)+'的照片':
+   site==='lounge'?'在客厅书架摆照片':choices.length>1?'选一张照片挂上':'挂上'+wallPhotoTitle(photo?.kind);
+  const study=display.study,lounge=display.lounge;
+  doc.body.dataset.homeWallPhoto=study.drawn?study.photo.kind:'none';
+  doc.body.dataset.loungeShelfPhoto=lounge.drawn?lounge.photo.kind:'none';
   invite.hidden=!can||!inside||otherIn;
   invite.disabled=!!(other?.moving||other?.target);
   leave.hidden=!can||!(inside||porch&&otherIn);
@@ -175,42 +185,47 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   }catch{notice('这次没存住，车票留在原处。');}
   show();
  };
- const mayHang=()=>frame?.visible&&!doc.hidden&&!doc.querySelector('dialog[open]')&&
-  runtime.status().homeReady&&atWallPhoto(runtime.snapshot());
- photoView.onclick=()=>{
-  if(!photoView.hidden&&photoDrawn&&mayHang())runtime.showWallPhoto(!runtime.status().wallPhotoFocus);
+ const mayHang=site=>{
+  const status=runtime.status();
+  return frame?.visible&&!doc.hidden&&!doc.querySelector('dialog[open]')&&
+   !status.recovering&&readyAt(site,status)&&atPhotoDisplay(runtime.snapshot(),site);
  };
- async function hangPhoto(record){
-  if(!record||photoBusy||!mayHang())return;
-  const previous=homePhoto;
+ photoView.onclick=()=>{
+  const site=where(runtime.snapshot(),runtime.status());
+  if(site&&!photoView.hidden&&display[site].drawn&&mayHang(site))
+   runtime.showWallPhoto(runtime.status().wallPhotoSite!==site,site);
+ };
+ async function hangPhoto(record,site){
+  if(!record||photoBusy||!mayHang(site))return;
+  const slot=display[site],previous=slot.photo;
   if(record.kind===previous?.kind&&record.jpeg===previous.jpeg)return;
   const turn=++photoEpoch;
-  photoBusy=true;show();
+  photoBusy=true;pendingPhotoSite=site;show();
   let prepared=null;
   try{
-   prepared=await runtime.prepareWallPhoto(record);
-   if(turn!==photoEpoch||!mayHang())return;
-   if(!prepared){notice(previous?'没能读出新照片，原来的还在墙上。':'没能读出这张照片。');return;}
-   if(!prepared.apply(()=>storage.setItem(HOME_WALL_PHOTO,JSON.stringify(record))))return;
-   photoDrawn=true;homePhoto=record;runtime.showWallPhoto(true);
-   notice(previous?'换上新照片了，原照还在纪念册。':'照片挂好了，下次回家还能看见。');
-  }catch{notice(previous?'这次没存住，原来的照片还在墙上。':'这次没存住，照片没挂上。');}
-  finally{prepared?.discard();photoBusy=false;show();}
+   prepared=await runtime.prepareWallPhoto(record,site);
+   if(turn!==photoEpoch||!mayHang(site))return;
+   if(!prepared){notice(previous?'没能读出新照片，原来的还在相框里。':'没能读出这张照片。');return;}
+   if(!prepared.apply(()=>storage.setItem(PHOTO_DISPLAY[site].key,JSON.stringify(record))))return;
+   slot.drawn=true;slot.photo=record;runtime.showWallPhoto(true,site);
+   notice(previous?'换上新照片了，原照还在纪念册。':'照片留在'+noun(site)+'了，下次回家还能看见。');
+  }catch{notice(previous?'这次没存住，原来的照片还在。':'这次没存住，照片没摆上。');}
+  finally{prepared?.discard();photoBusy=false;pendingPhotoSite=null;show();}
  }
- function removePhoto(){
-  if(!homePhoto||photoBusy||!mayHang())return;
+ function removePhoto(site){
+  if(!display[site].photo||photoBusy||!mayHang(site))return;
   ++photoEpoch;
-  try{storage.removeItem(HOME_WALL_PHOTO);}catch{notice('没能收起，照片仍留在墙上。');return;}
-  homePhoto=null;photoDrawn=false;runtime.clearWallPhoto();
-  notice('墙上的照片收起来了，纪念册里的原照还在。');show();
+  try{storage.removeItem(PHOTO_DISPLAY[site].key);}catch{notice('没能收起，照片仍留在相框里。');return;}
+  display[site].photo=null;display[site].drawn=false;runtime.clearWallPhoto(site);
+  notice('照片收起来了，纪念册里的原照还在。');show();
  }
  photoButton.onclick=()=>{
-  if(photoButton.hidden||photoBusy||!mayHang())return;
+  const site=where(runtime.snapshot(),runtime.status());
+  if(!site||photoButton.hidden||photoBusy||!mayHang(site))return;
   const choices=photosNow();
-  if(homePhoto){showPhotoPicker(choices);return;}
-  if(choices.length>1){showPhotoPicker(choices);return;}
+  if(display[site].photo||choices.length>1){showPhotoPicker(choices,site);return;}
   const only=choices[0];
-  void hangPhoto(wallPhotoRecord(only?.kind,only?.record));
+  void hangPhoto(wallPhotoRecord(only?.kind,only?.record),site);
  };
  invite.onclick=()=>{if(!invite.hidden&&!invite.disabled&&!doc.hidden)go('companion',p.companion);};
  leave.onclick=()=>{

@@ -55,7 +55,7 @@ import {RECORD,inRecordShop} from './record-shop.mjs';
 import {lockPackScenery,staticChunkBounds,createSceneryCuller} from './static-scenery.mjs';
 import {embeddedMapImageKeys,createMapImagePool} from './shared-map-images.mjs';
 import {isStreetscapeSource} from './authored-streetscape.mjs';
-import {atWallPhoto,WALL_PHOTO_LENS} from './home-wall-photo.mjs';
+import {atPhotoDisplay,PHOTO_DISPLAY} from './home-wall-photo.mjs';
 
 export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},districtDecor=null,streetLightLevel=()=>0,frameTheatre=()=>false,hasWallPhoto=()=>false,hasDeskItem=()=>false,residentFocus=()=>null,bedroomRest=null,homeMeal=null,roomCamera=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
   if(!THREE||!renderer||!scene||!camera||!loader||!world)throw new Error("Missing renderer dependency");
@@ -983,11 +983,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
     }
     if(wallPhotoFocus){
-      if(!hasWallPhoto()||!atWallPhoto(snap)||
+      if(!hasWallPhoto(wallPhotoFocus)||!atPhotoDisplay(snap,wallPhotoFocus)||
         residentSpeaker||look!==null||seat.kind!=='idle'||mealPlay||handPhase!=='idle')wallPhotoFocus=false;
       else{
-        camera.position.set(...WALL_PHOTO_LENS.eye);
-        camera.lookAt(...WALL_PHOTO_LENS.aim);
+        const lens=PHOTO_DISPLAY[wallPhotoFocus].lens;
+        camera.position.set(...lens.eye);
+        camera.lookAt(...lens.aim);
         readingActor=actors.get('player')?.root;
       }
     }
@@ -1080,12 +1081,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
        bedroomRest?.busy('player')||bedroomRest?.busy('companion'))return false;
     wallPhotoFocus=false;homeTicketUntil=0;deskFocus={slot,id,side:shot.side};return true;
   }
-  function showWallPhoto(open){
+  function showWallPhoto(open,site='study'){
     if(open)deskFocus=null;
     wallPhotoFocus=false;
-    if(open===true&&hasWallPhoto()&&atWallPhoto(world.snapshot())&&
+    if(open===true&&Object.hasOwn(PHOTO_DISPLAY,site)&&hasWallPhoto(site)&&atPhotoDisplay(world.snapshot(),site)&&
       (world.teaSeatStatus?.()?.kind??'idle')==='idle'&&!mealPlay){
-      homeTicketUntil=0;wallPhotoFocus=true;
+      homeTicketUntil=0;wallPhotoFocus=site;
       return true;
     }
     return false;
@@ -1105,7 +1106,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return loaded;
   };
   const jogRigReady=()=>actors.get("player")?.jogRig===true&&actors.get("companion")?.jogRig===true;
-  function status(){return {swatchReady:!!swatch(),swatchSide,swatchDrawn,wallPhotoFocus:!!wallPhotoFocus,deskFocus:deskFocus?.id??null,mealBusy:!!mealPlay,mealReceipt,tofuSign:!!records.get(tofu?.chunk)?.tofuSign,ready,closed,drinkTableReady:!!getTable(),vendingSipReady:canCup()&&!!getTable()?.readyToSip&&!cupRun,drinkTableVisible:!!getTable()?.visible,drinkTableSlots:getTable()?.slots??[],drinkTableSlot:getTable()?.slot??null,drinkTableFocus:tableFocus,vendingReady:!!getVending(),vendingFocus,vendingCount:getVending()?.count()??0,vendingPicks:getVending()?.picks()??0,loading:active,loaded:loadedChunks(),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),riverBenchOK:canRiverBench(),homeSofaOK:canHomeSofa(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,playerLeadsHands:playerLeads,handPathBlocked:playerLeads&&world.pairStatus?.().blocked===true,handRigReady:canPose(),walkRigReady:canWalk(),jogRigReady:jogRigReady(),handGap,palmGap,walkOutcome};}
+  function status(){return {swatchReady:!!swatch(),swatchSide,swatchDrawn,wallPhotoFocus:!!wallPhotoFocus,wallPhotoSite:wallPhotoFocus||null,deskFocus:deskFocus?.id??null,mealBusy:!!mealPlay,mealReceipt,tofuSign:!!records.get(tofu?.chunk)?.tofuSign,ready,closed,drinkTableReady:!!getTable(),vendingSipReady:canCup()&&!!getTable()?.readyToSip&&!cupRun,drinkTableVisible:!!getTable()?.visible,drinkTableSlots:getTable()?.slots??[],drinkTableSlot:getTable()?.slot??null,drinkTableFocus:tableFocus,vendingReady:!!getVending(),vendingFocus,vendingCount:getVending()?.count()??0,vendingPicks:getVending()?.picks()??0,loading:active,loaded:loadedChunks(),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),riverBenchOK:canRiverBench(),homeSofaOK:canHomeSofa(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,playerLeadsHands:playerLeads,handPathBlocked:playerLeads&&world.pairStatus?.().blocked===true,handRigReady:canPose(),walkRigReady:canWalk(),jogRigReady:jogRigReady(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     const seatedSite=frame.seatSite||(frame.riverSeated?'river':null);

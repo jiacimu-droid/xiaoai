@@ -1,3 +1,4 @@
+import {buildWallPhoto,LOUNGE_FRAME_POINT} from './home-wall-photo.mjs';
 import {BEDROOM as B,HOME_LOUNGE as L,inBedroom,inHomeLounge} from './home-bedroom.mjs';
 import {inHome} from './home-room.mjs';
 import {cabinetCenter,drawerPose} from './bedroom-decor.mjs';
@@ -179,7 +180,7 @@ export function buildBedroom(T){
   }
   return false;
  }
- return {group,pickOwnBed,windowObservation(){
+ return {group,loungePhoto:lounge.photo,pickOwnBed,windowObservation(){
   if(!group.visible||!Number.isFinite(lastOpening)||lastOpening<0)return null;
   return {point:[WINDOW.east-.30,1.50,WINDOW.middle],
    curtain:lastOpening<.04?'closed':lastOpening>=.96?'open':'partial'};
@@ -283,13 +284,27 @@ export function buildHomeLounge(T){
   }
   out.computeBoundingSphere();out.receiveShadow=true;parent.add(out);instances.push(out);
  }
+ const photoGroup=new T.Group();photoGroup.name='LoungeShelfFrame';photoGroup.visible=false;group.add(photoGroup);
+ const [fx,fy,fz]=LOUNGE_FRAME_POINT;
+ const photoBack=new T.BoxGeometry(.665,.448,.044),back=new T.Mesh(photoBack,wood);
+ back.position.set(fx,fy,fz+.028);photoGroup.add(back);
+ const standard=buildWallPhoto(T,photoGroup,{visible:false},LOUNGE_FRAME_POINT);
+ const photo={
+  visible:standard.visible,
+  async prepare(record){
+   const ready=await standard.prepare(record);
+   return ready?{apply(write){const applied=ready.apply(write);if(applied)photoGroup.visible=true;return applied;},
+    discard:()=>ready.discard()}:null;
+  },
+  clear(){standard.clear();photoGroup.visible=false;},
+ };
  const ceilingPanel=addCeiling(T,group,mats,L,2.38);
- return {group,surfaces:{floor:boards,wall:[cream]},frame(q){
+ return {group,photo,surfaces:{floor:boards,wall:[cream]},frame(q){
   group.visible=!!q&&q.x>w-14&&q.x<e+9&&q.z>s-15&&q.z<n+13;
   const inside=inHomeLounge(q,.02);
   roof.visible=!inside;upper.visible=!inside;
   light.visible=group.visible&&inside;
- },dispose(){group.removeFromParent();instances.forEach(x=>x.dispose());box.dispose();round.dispose();cyl.dispose();ceilingPanel.dispose();mats.forEach(x=>x.dispose());light.dispose();}};
+ },dispose(){standard.dispose();photoBack.dispose();group.removeFromParent();instances.forEach(x=>x.dispose());box.dispose();round.dispose();cyl.dispose();ceilingPanel.dispose();mats.forEach(x=>x.dispose());light.dispose();}};
 }
 
 function addCeiling(T,group,mats,b,height){
