@@ -84,8 +84,7 @@ export function buildRiverWalk(THREE,pairedBench=false,mall=false){
   };
  }
  const metal=surface(0x3c5054,{metalness:.21}),timber=surface(0x95705b);
- const embankment=surface(0x4b6556),land=surface(0x354c46),window=surface(0xa9ad85,{emissive:0xb78e4f,emissiveIntensity:.17});
- const siding=surface(0x788386),roof=surface(0x3d494d),frames=surface(0x4f5d5e);
+ const embankment=surface(0x4b6556),land=surface(0x354c46);
  const warning=surface(0xb68b45),black=surface(0x2c3437),joints=surface(0x5d6063);
  const box=new THREE.BoxGeometry(1,1,1);
  let activeBatches=batches;
@@ -168,21 +167,6 @@ export function buildRiverWalk(THREE,pairedBench=false,mall=false){
    for(const dz of [-.54,.54])part(metal,-49.72,.235,z+1.7+dz,.56,.40,.07);
   }
  }
- for(let i=0;i<5;i++){
-  const x=-17+i*4.15,z=42+i%3*4.7,h=3.0+i%4*.8,w=3.05,d=3.6;
-  part(siding,x,h*.5-.5,z,w,h,d);
-  part(roof,x,h-.46,z,w+.28,.15,d+.22);
-  for(let floor=1.04;floor<h-.18;floor+=1.38){
-   for(const dz of [-.71,.71]){
-    part(frames,x-w*.5-.026,floor-.40,z+dz,.05,.68,.85);
-    part(window,x-w*.5-.060,floor-.40,z+dz,.024,.50,.65);
-   }
-   for(const dx of [-.64,.64]){
-    part(frames,x+dx,floor-.4,z-d*.5-.032,.81,.68,.05);
-    part(window,x+dx,floor-.4,z-d*.5-.063,.64,.50,.024);
-   }
-  }
- }
  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=192;
  const ctx=canvas.getContext('2d');
  let sign=null;
@@ -205,11 +189,7 @@ export function buildRiverWalk(THREE,pairedBench=false,mall=false){
   part(land,-1,-.50,side*34.5,108,.42,16.5);
   const z=side*11.7;
   part(retaining,0,.035,z,61,.48,.38);
-  for(let i=0;i<9;i++){
-   const x=-40+i*9.3,d=side*(28.5+(i%3)*3.7),w=4.6+(i%3)*1.34,h=3.9+(i%4)*1.21;
-   part(retaining,x,h*.5-.36,d,w,h,4.7);
-   part(window,x,h-1.25,d-side*2.36,w*.59,.40,.025);
-  }
+
  }
  const marker=new THREE.Object3D();
  for(const [target,entries] of [[walkGroup,batches],[verge,vergeBatches]]){

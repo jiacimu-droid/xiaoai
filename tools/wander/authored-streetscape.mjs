@@ -10,6 +10,22 @@ const models=[
  ['Line181',['Street_M_tree_base','Street_M_leaves_tree']],
  ['Cylinder014',['Street_M_streetlamp','Street_M_glass_specular','Street_M_emissive_01']],
 ];
+// Complete, independent building nodes from the already-shipped central
+// Tokyo tile. Use the original mesh parts and all of their material maps.
+const houses=[
+ ['Object1284833',['Street_M_walls_02','Street_M_beams_metal','Street_M_rooftiles','Street_M_walls_01',
+  'Street_M_storefronts_japan_01','Street_M_glass_specular_dark 1','Street_M_storefront_traditional','Street_M_windows_residental']],
+ ['Object1284783',['Street_M_walls_01','Street_M_storefronts_japan_01','Street_M_glass_untransparent','Street_M_pipes_01',
+  'Street_M_fences_01','Street_M_beams_metal','Street_M_fuseboxes_01','Street_M_walls_02']],
+];
+export const TOKYO_BACKGROUND_HOUSES=Object.freeze([
+ Object.freeze([[-16.2,-.34,40.9,3.65,-Math.PI/2],[-16.7,-.34,50.7,4.2,-Math.PI/2]]),
+ Object.freeze([[-14.4,-.34,46.1,4.15,-Math.PI/2],[-14.9,-.34,55.9,3.95,-Math.PI/2]]),
+]);
+const outerHouses=[
+ [[-22,-.27,-34,4.45,0],[-2,-.27,-34,4.55,0],[18,-.27,-34,4.95,0]],
+ [[-12,-.27,-37,5.2,Math.PI],[9,-.27,-37,4.6,Math.PI],[28,-.27,-37,4.85,Math.PI]],
+];
 export const RIVER_LIGHT_X=-50.3, RIVER_LIGHT_Z=Object.freeze([15.7,23,31.2,39.2]);
 // The real fixture leans inward from its base. Put the point light under
 // that head, not at the centre of the pole. Scale is matched to the walkway.
@@ -63,11 +79,11 @@ export function attachAuthoredStreetscape(T,root,walk,verge,{mall=false,mallSout
   });
  }
  const pose=new T.Object3D();
- function put(target,source,positions,isLamp=false){
+ function put(target,source,positions,isLamp=false,tag=''){
   if(!positions.length)return;
   for(const [g,m] of partsFor(source)){
    const mesh=new T.InstancedMesh(g,m,positions.length);
-   mesh.name='AuthoredTokyo_'+m.name;
+   mesh.name='AuthoredTokyo_'+tag+m.name;
    mesh.receiveShadow=!isLamp; // Keep the existing shadow budget.
    for(const [i,[x,y,z,h,angle]] of positions.entries()){
     const s=h/(source.bounds.max.y-source.bounds.min.y);
@@ -89,6 +105,15 @@ export function attachAuthoredStreetscape(T,root,walk,verge,{mall=false,mallSout
   }
   sets.forEach((coords,i)=>{if(coords.length)put(target,sources[i],coords);});
  }
+ // The facades are background scenery, outside the existing walkable ground.
+ // If an older pack doesn't have the complete original node, leave it empty.
+ houses.forEach((spec,i)=>{
+  const source=sourceParts(T,root,spec);
+  if(!source||source.bounds.max.y-source.bounds.min.y<.5||
+     !source.parts.some(({o})=>o.material.name.startsWith('Street_M_walls')&&o.material.map))return;
+  put(walk,source,TOKYO_BACKGROUND_HOUSES[i],false,'House'+i+'_');
+  put(verge,source,outerHouses[i],false,'House'+i+'_');
+ });
  put(walk,sources[2],RIVER_LIGHT_Z.filter(z=>!mall||z!==23).map(z=>[RIVER_LIGHT_X,.045,z,2.49,0]),true);
  return {frame(light){for(const m of emitters)m.emissiveIntensity=.34+(1-light)*.91;},
   dispose(){for(const mesh of batches){mesh.removeFromParent();mesh.dispose();}for(const resource of owned)resource.dispose();}};

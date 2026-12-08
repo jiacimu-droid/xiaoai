@@ -52,17 +52,26 @@ test('Tokyo verge props keep the authored transparent leaves and release only th
  function source(name,parts){
   const group=new T.Group();group.name=name;group.position.set(9,-.04,-8);group.scale.setScalar(.1);root.add(group);
   for(const n of parts){
-   const leaves=n.endsWith('leaves_tree'),m=new T.MeshStandardMaterial({map:leaves||n.endsWith('_streetlamp')?tex:null,alphaTest:leaves?.38:0});
+   const leaves=n.endsWith('leaves_tree'),m=new T.MeshStandardMaterial({map:leaves||n.endsWith('_streetlamp')||n.startsWith('Street_M_walls')?tex:null,alphaTest:leaves?.38:0});
    m.name=n;materials[n]=m;group.add(new T.Mesh(g,m));
   }
  }
  source('Line178',['Street_M_tree_base','Street_M_leaves_tree']);
  source('Cylinder014',['Street_M_streetlamp','Street_M_glass_specular','Street_M_emissive_01']);
+ source('Object1284833',['Street_M_walls_02','Street_M_beams_metal','Street_M_rooftiles','Street_M_walls_01',
+  'Street_M_storefronts_japan_01','Street_M_glass_specular_dark 1','Street_M_storefront_traditional','Street_M_windows_residental']);
  assert(isStreetscapeSource('center','models/district_center.glb'));
  assert(!isStreetscapeSource('east','models/district_center.glb'));
  assert.equal(attachAuthoredStreetscape(T,new T.Group(),walk,verge),null);
  const art=attachAuthoredStreetscape(T,root,walk,verge,{mall:true});
  assert(art);
+ const buildings=walk.children.filter(o=>o.name.startsWith('AuthoredTokyo_House'));
+ assert.equal(buildings.length,8);
+ assert(buildings.every(o=>o.count===2&&o.isInstancedMesh));
+ const wall=buildings.find(o=>o.material.name==='Street_M_walls_02');
+ assert.equal(wall.material.map.source,tex.source);
+ assert.equal(wall.material.color.getHex(),materials['Street_M_walls_02'].color.getHex());
+ assert(!verge.children.some(o=>o.name.startsWith('AuthoredTokyo_House1_')),'no placeholder for a missing donor');
  const lamp=walk.children.find(o=>o.material.name==='Street_M_streetlamp');
  assert.equal(lamp.count,riverLamps.length-1);
  const crowns=verge.children.filter(o=>o.material.name==='Street_M_leaves_tree');
