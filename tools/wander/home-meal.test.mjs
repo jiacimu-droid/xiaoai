@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {SHOP,readShop} from './corner-shop.mjs';
-import {MEAL,mealAt,beginMealRecord,finishMealRecord} from './home-meal.mjs';
+import {SHOP,readShop,shopHistory} from './corner-shop.mjs';
+import {MEAL,mealAt,beginMealRecord,finishMealRecord,prepareKelpRecipe} from './home-meal.mjs';
 import {buildHomeMeal} from './home-meal-scene.mjs';
 
 const park=n=>({...n,target:null,moving:false,node:n.id});
@@ -49,8 +49,8 @@ test('storage denial restores both halves; the legitimate shared rendering is pe
 import {mountHomeMeal} from './home-meal-ui.mjs';
 test('the frame does not read storage; actual shop events show the meal and invalidate a pending invitation',async()=>{
  const buttons=new Map(),st=storage({version:1,choice:'kelp',stage:'bag'});
- const doc={hidden:false,body:{dataset:{}},querySelector:()=>({append(){},prepend(){}}),
-  createElement:()=>({set id(v){buttons.set(v,this)}})};
+ const doc={hidden:false,body:{dataset:{},append(){}},addEventListener(){},querySelector:()=>({append(){},prepend(){}}),
+  createElement:()=>({append(){},setAttribute(){},set id(v){buttons.set(v,this)}})};
  let reads=0,started=0,finish;
  const raw=st.getItem;st.getItem=()=>{reads++;return raw()};
  const status={mealReady:true};
@@ -77,4 +77,33 @@ test('the frame does not read storage; actual shop events show the meal and inva
  assert.equal(started,0,'the old invitation does not apply to a replaced meal');
  assert.equal(ui.active(),false);
  assert.equal(reads,2);
+});
+
+test('the kelp recipe persists only correct steps at the actual desk and uses the paid meal once',()=>{
+ const legacy={version:1,choice:'kelp',stage:'home'},st=storage(legacy);
+ assert.equal(prepareKelpRecipe(st,meal,'sesame',true),null);
+ assert.equal(prepareKelpRecipe(st,pickup,'sesame',false),null);
+ assert.equal(prepareKelpRecipe(st,pickup,'nori',true),null);
+ assert.equal(prepareKelpRecipe(st,pickup,'sauce',true),null);
+ assert.deepEqual(readShop(st.getItem()),legacy);
+ assert.equal(prepareKelpRecipe(st,pickup,'sesame',true).garnish,'mixed');
+ assert.equal(readShop(st.getItem()).version,2);
+ assert.equal(shopHistory(readShop(st.getItem())).visits,1);
+ assert.equal(beginMealRecord(st,pickup,true),null);
+ assert.equal(prepareKelpRecipe(st,pickup,'sesame',true),null);
+ assert.throws(()=>prepareKelpRecipe({...st,setItem(){throw Error('disk');}},pickup,'nori',true),/disk/);
+ assert.equal(readShop(st.getItem()).garnish,'mixed');
+ assert.equal(prepareKelpRecipe(st,pickup,'nori',true).garnish,'wrapped');
+ assert.equal(prepareKelpRecipe(st,pickup,'nori',true),null);
+ assert.equal(beginMealRecord(st,pickup,true).garnish,'wrapped');
+ const art=buildHomeMeal(T);art.set(readShop(st.getItem()));
+ for(const part of Object.values(art.parts))assert(part.getObjectByName('SesameOnPortion').visible);
+ assert.equal(finishMealRecord(st,meal,3,{...token(3),mealId:1},false),null);
+ assert.equal(shopHistory(readShop(st.getItem())).cookedSharedMeals,undefined);
+ const eaten=finishMealRecord(st,meal,3,{...token(3),mealId:1},true);
+ assert.equal(eaten.cookedSharedMeals,1);assert.equal(eaten.sharedMeals,1);
+ assert.equal(finishMealRecord(st,meal,3,{...token(3),mealId:1},true),null);
+ assert.equal(shopHistory(readShop(st.getItem())).cookedSharedMeals,1);
+ art.set(eaten);assert(!art.parts.player.visible&&!art.parts.companion.visible);art.dispose();
+ assert.equal(prepareKelpRecipe(storage({...legacy,choice:'salmon'}),pickup,'sesame',true),null);
 });

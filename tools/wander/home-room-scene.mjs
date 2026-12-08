@@ -221,7 +221,7 @@ export function buildHomeRoom(T,bedroom=false){
     for(let i=0;i<4;i++)part(oakDark,x+side*.075,y+.077,z+.009+i*.016,.086-i*.009,.002,.002,opts);
    }
    part(gold,x,y+.075,z,.009,.003,.18,opts);
-   for(const [i,color] of [0xb87563,0x819f7e,0xc8a86e].entries()){
+   for(const [i,color] of [0xb87563,0x819f7e,0xc8a86e,0x8278a2].entries()){
     const mark=new T.Mesh(pillow,mat(color));mark.scale.set(.080,.003,.051);
     mark.position.set(x+.075,y+.079,z-.044);mark.visible=i===0;stand.add(mark);recipeMarks.push(mark);
    }

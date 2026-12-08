@@ -1,4 +1,4 @@
-import {SHOP,SHOP_KEY,readShop,shopScope,shopMealId} from './corner-shop.mjs';
+import {SHOP,SHOP_KEY,readShop,shopScope,shopMealId,shopHistory} from './corner-shop.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {createWalkSurface} from './world-core.mjs';
 
@@ -27,9 +27,21 @@ export function homeMealLayout(layout){
   links.some(([a,b])=>!by.get(a)||!by.get(b)||!g.clearLine(by.get(a),by.get(b))||!g.clearLine(by.get(b),by.get(a))))return layout;
  return {...layout,homeMeal:true,nodes:all,edges:[...layout.edges,...links]};
 }
+export const mealRecipeActions=Object.freeze([
+ {id:'sesame',label:'撒一点芝麻'},{id:'nori',label:'把海苔包上'},{id:'sauce',label:'淋上酱汁'},
+].map(Object.freeze));
+export function prepareKelpRecipe(storage,view,action,enabled){
+ if(!enabled||!view?.player||!shopScope(view).home)return null;
+ const old=readShop(storage.getItem(SHOP_KEY));
+ if(old.stage!=='home'||old.choice!=='kelp')return null;
+ const garnish=!old.garnish&&action==='sesame'?'mixed':old.garnish==='mixed'&&action==='nori'?'wrapped':null;
+ if(!garnish)return null;
+ const next={...old,...shopHistory(old),version:2,garnish};
+ storage.setItem(SHOP_KEY,JSON.stringify(next));return next;
+}
 export function beginMealRecord(storage,view,enabled){
  if(!enabled||!shopScope(view).home)return null;
- const old=readShop(storage.getItem(SHOP_KEY));if(old.stage!=='home')return null;
+ const old=readShop(storage.getItem(SHOP_KEY));if(old.stage!=='home'||old.garnish==='mixed')return null;
  const n={...old,stage:'plated',bites:0,shared:false};
  storage.setItem(SHOP_KEY,JSON.stringify(n));return n;
 }
@@ -39,6 +51,9 @@ export function finishMealRecord(storage,view,mask,token,enabled){
  const old=readShop(storage.getItem(SHOP_KEY));
  if(old.stage!=='plated'||old.choice!==token.choice||old.bites!==token.before||(token.mealId??(old.version===1?1:0))!==shopMealId(old)||(old.bites&mask)!==0)return null;
  const bites=old.bites|mask,next={...old,bites,stage:bites===3?'eaten':'plated',shared:mask===3};
- if(old.version===2&&next.shared){next.sharedMeals++;next.firstShared??=old.choice;next.lastShared=old.choice;}
+ if(old.version===2&&next.shared){
+  next.sharedMeals++;next.firstShared??=old.choice;next.lastShared=old.choice;
+  if(old.garnish==='wrapped')next.cookedSharedMeals=(old.cookedSharedMeals??0)+1;
+ }
  storage.setItem(SHOP_KEY,JSON.stringify(next));return next;
 }

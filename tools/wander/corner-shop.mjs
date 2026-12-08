@@ -68,7 +68,10 @@ function parseShop(raw){
   const plate=['plated','eaten'].includes(v.stage);
   if(plate&&(!count(v.bites,3)||v.stage!==(v.bites===3?'eaten':'plated')||
      typeof v.shared!=='boolean'||v.shared&&v.stage!=='eaten'))return null;
-  const row={version:v.version,choice:v.choice,stage:v.stage,...(plate?{bites:v.bites,shared:v.shared}:{})};
+  const garnish=v.garnish;
+  if(Object.hasOwn(v,'garnish')&&(v.choice!=='kelp'||!(garnish==='mixed'&&v.stage==='home'||
+     garnish==='wrapped'&&readyStages.includes(v.stage))))return null;
+  const row={version:v.version,choice:v.choice,stage:v.stage,...(plate?{bites:v.bites,shared:v.shared}:{}),...(garnish?{garnish}:{})};
   if(v.version===1)return row;
   const {visits,brought,first,sharedMeals,firstShared,lastShared}=v;
   if(!count(visits)||!count(brought,visits)||visits-brought!==(v.stage==='bag'?1:0)||
@@ -76,14 +79,16 @@ function parseShop(raw){
      (brought===0?first!==null:!good(first))||!count(sharedMeals,brought)||
      (sharedMeals===0?firstShared!==null||lastShared!==null:!good(firstShared)||!good(lastShared))||
      (row.shared&&lastShared!==row.choice)||v.stage==='plated'&&sharedMeals>=brought)return null;
-  return {...row,visits,brought,first,sharedMeals,firstShared,lastShared};
+  const cooked=v.cookedSharedMeals;
+  if(Object.hasOwn(v,'cookedSharedMeals')&&(!count(cooked,sharedMeals)||cooked===0))return null;
+  return {...row,visits,brought,first,sharedMeals,firstShared,lastShared,...(cooked?{cookedSharedMeals:cooked}:{})};
  }catch{return null;}
 }
 export const readShop=raw=>parseShop(raw)??empty;
 export function shopHistory(r){
  if(r?.version===2){
   const {visits,brought,first,sharedMeals,firstShared,lastShared}=r;
-  return {visits,brought,first,sharedMeals,firstShared,lastShared};
+  return {visits,brought,first,sharedMeals,firstShared,lastShared,...(r.cookedSharedMeals?{cookedSharedMeals:r.cookedSharedMeals}:{})};
  }
  const brought=readyStages.includes(r?.stage)?1:0,visits=purchased.includes(r?.stage)?1:0;
  return {visits,brought,first:brought?r.choice:null,sharedMeals:r?.shared?1:0,firstShared:r?.shared?r.choice:null,lastShared:r?.shared?r.choice:null};

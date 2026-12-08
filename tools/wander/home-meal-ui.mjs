@@ -1,6 +1,7 @@
 import {readShop,SHOP_KEY,SHOP_ITEMS,shopScope,shopMealId,shopHistory} from './corner-shop.mjs';
-import {MEAL,mealAt,mealStill,beginMealRecord,finishMealRecord} from './home-meal.mjs';
+import {MEAL,mealAt,mealStill,beginMealRecord,finishMealRecord,prepareKelpRecipe,mealRecipeActions} from './home-meal.mjs';
 import {inHome} from './home-room.mjs';
+import {KELP_RECIPE} from './neighborhood-economy.mjs';
 
 export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,available,recordChanged,storage=localStorage}){
  if(!runtime.status().mealReady)return null;
@@ -10,6 +11,17 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
  };
  const meal=make('homeMealMain','把饭团分成两份'),friend=make('homeMealInvite','问同伴要不要一起吃'),
   alone=make('homeMealAlone','先吃自己的'),cancel=make('homeMealCancel','先不吃');
+ const recipe=make('homeKelpRecipe','做芝麻昆布饭团');
+ const sheet=doc.createElement('dialog');sheet.id='homeKelpRecipePanel';sheet.className='wander-sheet';
+ sheet.setAttribute('aria-labelledby','homeKelpRecipeTitle');doc.body.append(sheet);
+ const add=(tag,text,parent=sheet)=>{
+  const e=doc.createElement(tag);e.textContent=text;parent.append(e);if(tag==='button')e.type='button';return e;
+ };
+ add('h2',KELP_RECIPE.title).id='homeKelpRecipeTitle';
+ add('p',KELP_RECIPE.text);
+ const recipeStep=add('p',''),recipeError=add('p','');recipeError.setAttribute('role','status');
+ const ingredients=add('section','');
+ const closeRecipe=add('button','先放一放');closeRecipe.onclick=()=>sheet.close();
  const memoir=doc.createElement('p');doc.querySelector('#bookStory').prepend(memoir);
  let record=readShop(null),frame=null,turn=null,mark=null,hint=null;
  try{record=readShop(storage.getItem(SHOP_KEY));}catch{}
@@ -18,7 +30,8 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
   if(push)recordChanged(r);else runtime.setHomeMeal(r);
   const h=shopHistory(r);memoir.hidden=!h.sharedMeals;
   memoir.textContent=h.sharedMeals?'小屋共餐 · '+h.sharedMeals+' 次。第一次，我们分着吃完了'+SHOP_ITEMS[h.firstShared]+'。'+
-   (h.sharedMeals>1?'最近一次是'+SHOP_ITEMS[h.lastShared]+'。':''):'';
+   (h.sharedMeals>1?'最近一次是'+SHOP_ITEMS[h.lastShared]+'。':'')+
+   (h.cookedSharedMeals?'其中 '+h.cookedSharedMeals+' 次一起吃了自己做的芝麻昆布饭团。':''):'';
  }
  paint(record,false);
  const allowed=b=>!b.hidden&&!b.disabled&&frame?.visible&&frame?.chapter===4&&!doc.hidden;
@@ -39,12 +52,38 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
  function sync(next){
   if(!next)return;
   const old=shopHistory(record),fresh=shopHistory(next);
-  const mealChanged=next.stage!==record.stage||next.choice!==record.choice||next.bites!==record.bites||shopMealId(next)!==shopMealId(record);
-  if(!mealChanged&&old.sharedMeals===fresh.sharedMeals&&old.firstShared===fresh.firstShared&&old.lastShared===fresh.lastShared)return;
+  const mealChanged=next.stage!==record.stage||next.choice!==record.choice||next.bites!==record.bites||next.garnish!==record.garnish||shopMealId(next)!==shopMealId(record);
+  if(!mealChanged&&old.sharedMeals===fresh.sharedMeals&&old.firstShared===fresh.firstShared&&old.lastShared===fresh.lastShared&&old.cookedSharedMeals===fresh.cookedSharedMeals)return;
   if(mealChanged&&turn)drop('桌上的饭团状态变了，这次动作已停下。');
   paint(next,false);
  }
  const readFresh=()=>{try{sync(readShop(storage.getItem(SHOP_KEY)));}catch{}};
+ function recipeAllowed(){
+  return allowed(recipe)&&runtime.status().mealReady===true&&shopScope(runtime.snapshot()).home&&
+    record.stage==='home'&&record.choice==='kelp'&&record.garnish!=='wrapped';
+ }
+ function renderRecipe(){
+  recipeStep.textContent=record.garnish==='mixed'?'芝麻已经拌进温饭。现在选收尾做法。':'先选一样拌进温饭。';
+  recipeError.textContent='';ingredients.replaceChildren();
+  for(const {id,label} of mealRecipeActions){
+   const b=add('button',label,ingredients);b.dataset.recipeIngredient=id;
+   b.onclick=()=>{
+    readFresh();if(!sheet.open||!recipeAllowed())return;
+    try{
+     const next=prepareKelpRecipe(storage,runtime.snapshot(),id,true);
+     if(!next){recipeError.textContent='这一步不对，饭团没动。再看看食谱上的顺序。';return;}
+     paint(next);
+     if(next.garnish==='wrapped'){sheet.close();notice('海苔刚贴好。可以把饭团分成两份了。');}
+     else renderRecipe();
+    }catch{recipeError.textContent='没存好，材料和进度都还在原处。';}
+   };
+  }
+ }
+ recipe.onclick=()=>{
+  readFresh();if(!recipeAllowed()||doc.querySelector('dialog[open]'))return;
+  renderRecipe();sheet.showModal();
+ };
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden&&sheet.open)sheet.close();});
  meal.onclick=()=>{
   if(!allowed(meal))return;
   readFresh();
@@ -97,7 +136,8 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
  return {refresh(f){
   frame=f;mark=hint=null;
   const enabled=f.visible&&f.chapter===4&&f.status.mealReady&&!doc.hidden,v=f.view,mask=mealAt(v);
-  meal.hidden=friend.hidden=alone.hidden=cancel.hidden=true;
+  meal.hidden=friend.hidden=alone.hidden=cancel.hidden=recipe.hidden=true;
+  if(sheet.open&&(!enabled||!shopScope(v).home))sheet.close();
   const phase=record.stage+':'+(record.bites??0);
   if(doc.body.dataset.homeMeal!==phase)doc.body.dataset.homeMeal=phase;
   if(turn&&!valid(turn)){drop();return;}
@@ -136,7 +176,10 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
   }
   if(!inHome(v.player))return;
   if(record.stage==='home'&&shopScope(v).home){
-   meal.hidden=false;meal.disabled=false;meal.textContent='把饭团分成两份';return;
+   meal.hidden=record.garnish==='mixed';meal.disabled=false;meal.textContent='把饭团分成两份';
+   recipe.hidden=record.choice!=='kelp'||record.garnish==='wrapped';
+   recipe.textContent=record.garnish==='mixed'?'继续做芝麻昆布饭团':'做芝麻昆布饭团';
+   return;
   }
   if(record.stage!=='plated')return;
   if(!(mask&1)){

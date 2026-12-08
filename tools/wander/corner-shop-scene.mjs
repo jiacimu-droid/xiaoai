@@ -79,6 +79,14 @@ export function buildCornerShop(T,giftReady=false){
   snack(k,x,y,z,'kelp');snack(t,x,y,z,'salmon');
   return {kelp:k,salmon:t};
  }
+ const garnish=new T.Group();garnish.name='ToastedSesamePrep';homeSnack.add(garnish);
+ const sesame=mat(0xd2b087);
+ const grains=[[-.045,-.039],[-.017,-.044],[.017,-.040],[.039,-.031],[-.028,-.019],[.007,-.025]];
+ const sesameBatch=new T.InstancedMesh(box,sesame,grains.length),grainPose=new T.Object3D();
+ grainPose.scale.set(.009,.004,.004);
+ grains.forEach(([x,z],i)=>{grainPose.position.set(x,.094,z);grainPose.rotation.y=x*27;grainPose.updateMatrix();sesameBatch.setMatrixAt(i,grainPose.matrix);});
+ sesameBatch.computeBoundingSphere();garnish.add(sesameBatch);
+ const looseNori=part(nori,.104,.014,-.03,.036,.006,.080,garnish);
  const shelfK=new T.Group(),shelfS=new T.Group();stock.add(shelfK,shelfS);
  snack(shelfK,56.22,1.058,18.72,'kelp');snack(shelfS,56.22,1.058,19.42,'salmon');
  const counter=modelBoth(stock,57.57,1.020,20.97),house=modelBoth(homeSnack,0,.062,0);
@@ -116,6 +124,7 @@ export function buildCornerShop(T,giftReady=false){
  let record=readShop(null);
  function set(next){
   record=next;
+  garnish.visible=record.choice==='kelp'&&!!record.garnish;looseNori.visible=record.garnish==='mixed';
   for(const type of ['kelp','salmon']){
    counter[type].visible=record.stage==='selected'&&record.choice===type;
    house[type].visible=record.stage==='home'&&record.choice===type;
@@ -140,5 +149,5 @@ export function buildCornerShop(T,giftReady=false){
  return {group,homeSnack,set,setShift,frame(p){
    group.visible=p.x>36&&p.x<81&&p.z>-1&&p.z<40;
    roof.visible=!inShop(p,-.07);homeSnack.visible=record.stage==='home'&&inHome(p);
-  },dispose(){group.removeFromParent();homeSnack.removeFromParent();samples.forEach(o=>o.dispose());instances.forEach(o=>o.dispose());box.dispose();triangular.dispose();signTex?.dispose();labels.forEach(t=>t.dispose());mats.forEach(m=>m.dispose());}};
+  },dispose(){group.removeFromParent();homeSnack.removeFromParent();sesameBatch.dispose();samples.forEach(o=>o.dispose());instances.forEach(o=>o.dispose());box.dispose();triangular.dispose();signTex?.dispose();labels.forEach(t=>t.dispose());mats.forEach(m=>m.dispose());}};
 }
