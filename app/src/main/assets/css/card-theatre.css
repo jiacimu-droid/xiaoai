@@ -148,3 +148,12 @@
 #cardtheatre .stg-bar2 textarea{min-width:0}
 
 #cardtheatre .stg-older{align-self:center;flex-shrink:0}#cardtheatre .stg-html-slot{width:100%;min-width:0}
+
+/* Stage-only contrast fallback; wallpaper stays above the underlay. */
+#cardtheatre #stgVPlay.stg-dark-text-underlay .stg-msgs{background-color:#20242b!important}
+#cardtheatre #stgVPlay.stg-dark-header-underlay>.hd{background-color:#252a31!important}
+#cardtheatre #stgVPlay.stg-dark-footer-underlay>.stg-bar2{background-color:#252a31!important}
+#cardtheatre #stgVPlay.stg-dark-footer-underlay .stg-bar2 textarea{background-color:#303740!important}
+#cardtheatre #stgThemeNotice{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:7px 12px;font-size:12px;line-height:1.4;color:#253147!important;background:#eaf0fb!important;text-shadow:none!important;font-style:normal!important}
+#cardtheatre #stgThemeNotice[hidden]{display:none!important}
+#cardtheatre #stgThemeNotice button{flex-shrink:0;border:1px solid #8497b4;border-radius:6px;padding:4px 8px;background:white;color:#253147;font-size:12px}

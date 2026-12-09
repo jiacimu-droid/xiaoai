@@ -245,7 +245,7 @@ function stgRenderPlay(){
    var w=stgWho(pt,cast);
    var who=(w.who||t.mode==='offline')?'<div class="stg-nm2">'+stgEsc(w.who||(cast[0]?stgNM(cast[0]):t.name||'角色'))+'</div>':'';
    h+='<div class="stg-m'+(stgHasHTML(w.text)?' stg-rich':'')+'"><div class="stg-mav">'+av+'</div>'
-    +'<div class="stg-mb mufy_ai_message_bubble react-markdown'+(t.mode==='offline'?' mufy_message_narration':'')+'">'+who+(nb?'':stgComponents(card,'before',m.text))+stgBody(w.text)+(nb?'':stgComponents(card,'after',m.text))+'</div></div>';
+    +'<div class="stg-mb mufy_ai_message_bubble react-markdown">'+who+(nb?'':stgComponents(card,'before',m.text))+stgBody(w.text)+(nb?'':stgComponents(card,'after',m.text))+'</div></div>';
   });
  });
  if(stgBusy)h+='<div class="stg-m"><div class="stg-mav">'+av+'</div><div class="stg-mb"><div class="stg-typing"><i></i><i></i><i></i></div></div></div>';
@@ -374,15 +374,16 @@ function stgTemplate(h,values){return String(h||'').replace(/\{\{([\w.-]+)\}\}/g
 function stgParts(s){const a=[],raw=stgStripState(s),re=/\x60{3}html[ \t]*\r?\n([\s\S]*?)\x60{3}/gi;let end=0,m;while((m=re.exec(raw))){if(m.index>end)a.push({text:raw.slice(end,m.index)});a.push({html:m[1]});end=re.lastIndex;}if(end<raw.length){const v=raw.slice(end);if(!a.length&&/^\s*(?:<!doctype\s+html\b|<!--|<(?:html|head|body|style|div|section|article|main|aside|header|footer|p|h[1-6]|table|ul|ol|figure|details|span|img|svg)\b)/i.test(v))a.push({html:v});else a.push({text:v});}return a;}
 function stgHasHTML(s){return stgParts(s).some(p=>p.html!==undefined);}
 function stgQueuePreview(html,height){const id=stgPreviewQueue.push({html,height})-1;return '<div class="stg-html-slot mufy_code_block" data-stg-preview="'+id+'"></div>';}
-function stgMessageHTML(s){return stgParts(s).map(p=>p.html!==undefined?stgQueuePreview(p.html,300):stgAttr(p.text.replace(/\[表情[:：]\s*([^\]]+)\]/g,'〔$1〕'))).join('');}
+function stgMessageHTML(s){return stgParts(s).map(p=>p.html!==undefined?stgQueuePreview(p.html,300):stgProse(p.text)).join('');}
+function stgProse(text){const s=String(text||'').replace(/\[表情[:：]\s*([^\]]+)\]/g,'〔$1〕');return s.split(/(\*[^*\r\n]+\*)/g).map((v,i)=>i%2?'<span class="mufy_message_narration">'+stgAttr(v.slice(1,-1))+'</span>':stgAttr(v)).join('');}
 // Inert template sanitization and a separate opaque-origin iframe. No scripts, bridges, network, forms or top navigation.
-function stgPreviewDocument(raw,themeCSS=''){
+function stgPreviewDocument(raw,themeCSS='',remotePreview=false){
  const t=document.createElement('template');t.innerHTML=String(raw||'').replace(/\u00a0/g,' ');
  t.content.querySelectorAll('script,iframe,frame,frameset,object,embed,applet,base,link,meta,form,input,textarea,select,button,portal,foreignObject,animate,set,animateTransform,animateMotion').forEach(e=>e.remove());
  t.content.querySelectorAll('*').forEach(e=>{for(const a of Array.from(e.attributes)){const n=a.name.toLowerCase();if(n.startsWith('on')||['href','xlink:href','srcdoc','srcset','action','formaction','ping','target','autofocus','download','background','poster'].includes(n)||(n==='src'&&!stgMedia(a.value,false)))e.removeAttribute(a.name);}});
- return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:; base-uri \'none\'; form-action \'none\'"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html{color-scheme:light dark}body{margin:0;padding:6px;overflow-wrap:anywhere;font:15px/1.6 system-ui,sans-serif}*{box-sizing:border-box}img,svg,video{max-width:100%}pre{white-space:pre-wrap}a{color:inherit}</style><style>'+themeCSS.replace(/<\/style/gi,'')+'</style></head><body>'+t.innerHTML+'</body></html>';
+ return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:'+ (remotePreview?' https:':'') +'; font-src data:; base-uri \'none\'; form-action \'none\'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html{color-scheme:light dark}body{margin:0;padding:6px;overflow-wrap:anywhere;font:15px/1.6 system-ui,sans-serif}*{box-sizing:border-box}img,svg,video{max-width:100%}pre{white-space:pre-wrap}a{color:inherit}</style><style>'+themeCSS.replace(/<\/style/gi,'')+'</style></head><body>'+t.innerHTML+'</body></html>';
 }
-function stgFrame(raw,height,themeCSS=''){const wrap=document.createElement('div');wrap.className='stg-html-preview';const frame=document.createElement('iframe');frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');frame.title='剧场 HTML 预览';frame.style.height=Math.max(80,Math.min(1200,Number(height)||300))+'px';frame.srcdoc=stgPreviewDocument(raw,themeCSS);const tools=document.createElement('div');tools.className='stg-preview-tools';const expand=document.createElement('button');expand.type='button';expand.textContent='展开 / 收起';expand.onclick=()=>{frame.style.height=frame.style.height==='900px'?Math.max(80,Math.min(1200,Number(height)||300))+'px':'900px';};const source=document.createElement('button');source.type='button';source.textContent='源码';source.onclick=()=>{const pre=wrap.querySelector('pre');if(pre)pre.remove();else{const p=document.createElement('pre');p.textContent=raw;wrap.append(p);}};tools.append(expand,source);wrap.append(frame,tools);return wrap;}
+function stgFrame(raw,height,themeCSS='',remotePreview=false){const wrap=document.createElement('div');wrap.className='stg-html-preview';const frame=document.createElement('iframe');frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');frame.title='剧场 HTML 预览';frame.style.height=Math.max(80,Math.min(1200,Number(height)||300))+'px';frame.srcdoc=stgPreviewDocument(raw,themeCSS,remotePreview);const tools=document.createElement('div');tools.className='stg-preview-tools';const expand=document.createElement('button');expand.type='button';expand.textContent='展开 / 收起';expand.onclick=()=>{frame.style.height=frame.style.height==='900px'?Math.max(80,Math.min(1200,Number(height)||300))+'px':'900px';};const source=document.createElement('button');source.type='button';source.textContent='源码';source.onclick=()=>{const pre=wrap.querySelector('pre');if(pre)pre.remove();else{const p=document.createElement('pre');p.textContent=raw;wrap.append(p);}};tools.append(expand,source);wrap.append(frame,tools);return wrap;}
 function stgMountPreviews(root){
  const data=stgPreviewQueue.slice(),slots=Array.from(root?.querySelectorAll('[data-stg-preview]')||[]);
  function mount(e){const p=data[Number(e.dataset.stgPreview)];if(!p||e.querySelector('iframe'))return;try{e.replaceChildren(stgFrame(p.html,p.height,stgComponentCSS(stgActiveTheme.css?.global)));}catch(err){e.textContent='HTML 预览失败，原文仍保留';console.error('[剧场]',err);}}
@@ -394,6 +395,7 @@ function stgComponents(c,pos,txt,values){const state=values||stgStateOf(txt)||{}
 function stgDecoratePlay(c,nb){const root=stgField('stgVPlay'),box=stgField('stgMsgs');if(!root||!box)return;
  const result=stgCompile(c.css,undefined,c.remoteTheme);let style=stgField('stgThemeStyle');if(!style){style=document.createElement('style');style.id='stgThemeStyle';document.head.append(style);}style.textContent=result.css;if(result.errors.length)console.warn('[剧场美化]',result.errors);
  box.style.backgroundImage=stgMedia(c.background,false)?'url("'+c.background+'")':'';box.style.backgroundSize='cover';box.style.backgroundPosition='center';
+ stgThemeAppearance(c,root,box);
  const values=Object.create(null);(stgSess.msgs||[]).filter(m=>m.role==='ai').forEach(m=>{const s=stgStateOf(m.text);if(s)Object.assign(values,s);});stgField('stgTopComponents').innerHTML=nb?'':stgComponents(c,'top','',values);stgField('stgBottomComponents').innerHTML=nb?'':stgComponents(c,'bottom','',values);
 }
 function stgPreviewInput(){const text=stgValue('stgInput');if(!stgHasHTML(text))return stgTip('请粘贴完整 HTML 或使用 html 围栏代码块');modal('<h3>HTML 消息预览</h3><div id="stgInputPreview"></div><button class="btn full" onclick="closeModal()">返回编辑</button>');const root=stgField('stgInputPreview');stgParts(text).forEach(p=>{if(p.html!==undefined)root.append(stgFrame(p.html,300,stgComponentCSS(stgActiveTheme.css?.global)));else{const d=document.createElement('p');d.textContent=p.text;root.append(d);}});}
@@ -402,7 +404,7 @@ function stgResume(){if(!stgSess||!stgRO||stgBusy)return;stgRO=false;stgSess.end
 function stgRetry(){if(!stgSess||stgRO||stgBusy)return;const a=stgSess.msgs;if(a.at(-1)?.role==='sys'&&a.at(-1)?.err)a.pop();if(a.at(-1)?.role==='ai')a.pop();stgPersistSession(stgSess);stgAsk();}
 
 function stgSnapshot(c){const d=Object.assign({},c||{});delete d.cover;delete d.coverType;delete d.background;return JSON.parse(JSON.stringify(d));}
-function stgDeactivate(){if(stgObserver){stgObserver.disconnect();stgObserver=null;}stgField('stgVPlay')?.querySelectorAll('[data-stg-preview]').forEach(e=>e.replaceChildren());stgField('cardtheatre')?.querySelectorAll('video').forEach(v=>v.pause());stgPreviewQueue=[];}
+function stgDeactivate(){stgThemeEpoch++;if(stgObserver){stgObserver.disconnect();stgObserver=null;}stgField('stgVPlay')?.querySelectorAll('[data-stg-preview]').forEach(e=>e.replaceChildren());stgField('cardtheatre')?.querySelectorAll('video').forEach(v=>v.pause());stgPreviewQueue=[];}
 function stgSafeRender(){try{stgRenderPlay();}catch(e){console.error('[剧场渲染]',e);stgTip('剧场渲染失败，记录未删除');}}
 function stgLoadOlder(){const box=stgField('stgMsgs');if(!box)return;const old=box.scrollHeight,top=box.scrollTop;stgVisibleCount+=24;stgSafeRender();box.scrollTop=Math.max(0,box.scrollHeight-old+top);}
 const STG_ZONE={global:'',header:'.hd',footer:'.stg-bar2',ai:'.stg-m:not(.me) .stg-mb',me:'.stg-m.me .stg-mb'};
@@ -411,7 +413,7 @@ function stgSelectors(s){let out=[],n=0,start=0,q='';for(let i=0;i<s.length;i++)
 function stgScope(s,base){
  s=s.trim();if(!s||/[{};<]/.test(s)||/:host|::slotted|:visited/i.test(s))return '';
  const maps=[
- [/^div\[class\*=["']bg-cover["']\]\[style\*=["']background-image["']\]$/i,'.stg-msgs'],
+ [/^(?:div)?\[class\*\s*=\s*["']bg-cover["']\]\s*\[style\*\s*=\s*["']background-image["']\]$/i,'.stg-msgs'],
  [/^#mufy_chat_header\s*>\s*div:nth-child\(1\).*\.mufy-ellipsis$/i,'.ti'],
  [/^#mufy_chat_input_box\s+div\.flex\.h-7\.flex-1\.justify-end\s*>\s*button/i,'.stg-go'],
  [/^textarea\.flex\.rounded-xl\.border\.border-input\.resize-none/i,'.stg-bar2 textarea']
@@ -449,4 +451,30 @@ function stgCompile(css,scope='#cardtheatre #stgVPlay',remote=false,frame=false)
 }
 let stgLastComponentRaw=null,stgLastComponentCSS='';
 function stgComponentCSS(raw){if(raw!==stgLastComponentRaw){stgLastComponentRaw=raw;stgLastComponentCSS=stgCompile({global:raw},'body',false,true).css;}return stgLastComponentCSS;}
-function stgThemePreview(){const card=stgReadCard(),result=stgCompile(card.css,'#stg-sample',false);stgField('stgThemeReport').textContent='有效规则 '+result.count+(result.errors.length?' · '+result.errors.join('；'):' · 可预览');modal('<h3>整套美化预览</h3><div id="stgThemePreview"></div><button class="btn full" onclick="closeModal()">返回编辑</button>');stgField('stgThemePreview')?.append(stgFrame('<style>.hd,.stg-bar2{padding:12px;background:#efefef;color:#333}.stg-msgs{padding:12px}.stg-mb{padding:10px;border:1px solid #ccc;border-radius:8px;margin:10px 0}'+result.css+'</style><div id="stg-sample"><div class="hd"><span class="bk">‹</span><span class="ti">剧场 · 示例</span></div><div class="stg-msgs"><div class="stg-m"><div class="stg-mb mufy_ai_message_bubble react-markdown">角色：窗外下雪了。</div></div><div class="stg-m me"><div class="stg-mb mufy_user_message_bubble">用户：一起看雪吧。</div></div></div><div class="stg-bar2"><button title="重新生成">↻</button><textarea placeholder="写下你的动作或话语…"></textarea><button class="stg-go">↑</button></div></div>',360));}
+function stgThemePreview(){const card=stgReadCard(),result=stgCompile(card.css,'#stg-sample',card.remoteTheme);stgField('stgThemeReport').textContent='有效规则 '+result.count+(result.errors.length?' · '+result.errors.join('；'):' · 可预览');modal('<h3>整套美化预览</h3><div id="stgThemePreview"></div><button class="btn full" onclick="closeModal()">返回编辑</button>');stgField('stgThemePreview')?.append(stgFrame('<style>.hd,.stg-bar2{padding:12px;background:#efefef;color:#333}.stg-msgs{padding:12px}.stg-mb{padding:10px;border:1px solid #ccc;border-radius:8px;margin:10px 0}'+result.css+'</style><div id="stg-sample"><div class="hd"><span class="bk">‹</span><span class="ti">剧场 · 示例</span></div><div class="stg-msgs"><div class="stg-m"><div class="stg-mb mufy_ai_message_bubble react-markdown">角色：窗外下雪了。</div></div><div class="stg-m me"><div class="stg-mb mufy_user_message_bubble">用户：一起看雪吧。</div></div></div><div class="stg-bar2"><button title="重新生成">↻</button><textarea placeholder="写下你的动作或话语…"></textarea><button class="stg-go">↑</button></div></div>',360,'',card.remoteTheme===true));}
+
+/* A theme may supply light foregrounds before its wallpaper loads. Keep the source intact
+   and give those foregrounds a readable underlay, independently of network permission. */
+let stgThemeEpoch=0,stgThemeImageCache=new Map();
+function stgColorParts(s){const m=/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i.exec(String(s||''));return m?[+m[1],+m[2],+m[3],m[4]===undefined?1:+m[4]]:null;}
+function stgOver(f,b){if(!f)return b;const a=f[3];return [0,1,2].map(i=>f[i]*a+b[i]*(1-a)).concat(1);}
+function stgLum(c){return [0,1,2].reduce((v,i)=>{const x=c[i]/255;return v+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4));},0);}
+function stgNeedsDark(f,b){if(!f||!b)return false;const a=stgLum(stgOver(f,b)),z=stgLum(b);return a>.44&&z>.3&&(Math.max(a,z)+.05)/(Math.min(a,z)+.05)<4.5;}
+function stgEffectiveBg(e,stop){const chain=[];for(let n=e;n;n=n.parentElement){chain.unshift(stgColorParts(getComputedStyle(n).backgroundColor));if(n===stop)break;}return chain.reduce((b,f)=>stgOver(f,b),[240,242,245,1]);}
+function stgThemeHasRemote(c){return Object.values(c?.css||{}).some(s=>/url\s*\(\s*['"]?https:\/\//i.test(String(s)));}
+function stgThemeNotice(message,enable){const n=stgField('stgThemeNotice');if(!n)return;n.replaceChildren();n.hidden=!message;if(!message)return;const t=document.createElement('span');t.textContent=message;n.append(t);if(enable){const b=document.createElement('button');b.type='button';b.textContent='允许图片';b.onclick=stgAllowThemeImages;n.append(b);}}
+async function stgAllowThemeImages(){const t=stgCurT;if(!t)return;const all=stgAll().map(x=>x.id===t.id?Object.assign({},x,{card:Object.assign({},x.card,{remoteTheme:true})}):x);if(!await DB.set(STG_KEY,all,true))return stgTip('设置保存失败');if(stgCurT?.id===t.id){stgCurT=stgFind(t.id);stgSafeRender();}}
+function stgThemeAppearance(c,root,box){
+ const epoch=++stgThemeEpoch;root.classList.remove('stg-dark-text-underlay','stg-dark-header-underlay','stg-dark-footer-underlay');
+ const sample=box.querySelector('.mufy_ai_message_bubble,.mufy_user_message_bubble');
+ if(sample&&stgNeedsDark(stgColorParts(getComputedStyle(sample).color),stgEffectiveBg(sample,root)))root.classList.add('stg-dark-text-underlay');
+ for(const [el,cl] of [[root.querySelector('.hd .ti'),'stg-dark-header-underlay'],[root.querySelector('.stg-bar2 textarea'),'stg-dark-footer-underlay']])if(el&&stgNeedsDark(stgColorParts(getComputedStyle(el).color),stgEffectiveBg(el,root)))root.classList.add(cl);
+ const wanted=stgThemeHasRemote(c);
+ if(wanted&&c.remoteTheme!==true){stgThemeNotice('本卡网络美化图片尚未授权，已使用可读背景。',true);return;}
+ stgThemeNotice('',false);if(!wanted)return;
+ const image=getComputedStyle(box).backgroundImage,match=/url\(\s*["']?(https:\/\/[^"')]+)["']?\s*\)/i.exec(image);
+ if(!match){if(!stgMedia(c.background,false))stgThemeNotice('网络背景规则未匹配，请检查美化选择器。',false);return;}
+ const url=match[1],cached=stgThemeImageCache.get(url);if(cached===true)return;if(cached===false){stgThemeNotice('背景图加载失败，已使用可读背景。请检查图床或网络。',false);return;}
+ stgThemeNotice('正在加载美化背景…',false);
+ const img=new Image();img.referrerPolicy='no-referrer';img.onload=()=>{if(stgThemeImageCache.size>32)stgThemeImageCache.clear();stgThemeImageCache.set(url,true);if(epoch===stgThemeEpoch)stgThemeNotice('',false);};img.onerror=()=>{if(stgThemeImageCache.size>32)stgThemeImageCache.clear();stgThemeImageCache.set(url,false);if(epoch===stgThemeEpoch)stgThemeNotice('背景图加载失败，已使用可读背景。请检查图床或网络。',false);};img.src=url;
+}
