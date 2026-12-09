@@ -60,7 +60,7 @@ export function localHandStartMatches(lane,view){
   return finite(a)&&finite(o)&&Number.isFinite(a.y)&&!a.moving&&!a.target&&length(a,o)<.07&&Math.abs(a.y-o.y)<.04;
  });
 }
-export function localHandLane(surface,view){
+export function localHandLane(surface,view,{playerLeads=false}={}){
  const p=view?.player,c=view?.companion;
  if(!finite(p)||!finite(c)||p.moving||p.target||c.moving||c.target||!Number.isFinite(p.y)||!Number.isFinite(c.y)||
     Math.abs(p.y-c.y)>.055)return null;
@@ -88,7 +88,9 @@ export function localHandLane(surface,view){
   if(!valid)continue;
   const at=floorPair(surface,a,b);
   if(!at)continue;
-  for(const meters of [10,8,6,4,2.5]){
+  // Player-led steering checks every real step; it only needs a safe stance.
+  // A fixed companion-led stroll still needs a real one-metre lane.
+  for(const meters of playerLeads?[10,8,6,4,2.5,1.5,1,0]:[10,8,6,4,2.5,1.5,1]){
    const endP={x:a.x+dx*meters,z:a.z+dz*meters},endC={x:b.x+dx*meters,z:b.z+dz*meters};
    if(!surface.clearLine(a,endP)||!surface.clearLine(b,endC))continue;
    let pass=true,last=at;

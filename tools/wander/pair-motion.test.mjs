@@ -191,3 +191,24 @@ test('world drive only accepts input from the player while they lead; stopping t
  assert(world.snapshot().player.x<stopped.player.x-1.5);
  assert.equal(world.snapshot().companion.x,stopped.companion.x);
 });
+
+test('player-led handhold can start in a small level pocket without a long runway',()=>{
+ const surface=createWalkSurface({walkable:[[-.38,1.26,-.40,.40]]});
+ const floor={...surface,heightAt:(x,z)=>surface.allowed(x,z)?0:null};
+ const stance={player:{x:0,y:0,z:0,yaw:0,target:null,moving:false},companion:{x:.88,y:0,z:0,target:null,moving:false}};
+ assert.equal(localHandLane(floor,stance),null);
+ const lane=localHandLane(floor,stance,{playerLeads:true});
+ assert(lane);
+ const alignment=createHandAlignment(floor);
+ assert(alignment.begin(lane,stance));
+ let pose;for(let i=0;i<30;i++){pose=alignment.step(.1);if(pose.kind==='ready')break;}
+ assert.equal(pose.kind,'ready');
+ const pair=createLedPairMotion(floor);
+ const ready=Object.fromEntries(Object.entries(pose.poses).map(([k,v])=>[k,{...v,target:null}]));
+ assert(pair.begin(ready,lane.yaw));
+ pair.drive(0,1);
+ let blocked=false;for(let i=0;i<100;i++)blocked=pair.step(.1).blocked||blocked;
+ assert(blocked);
+ const wall=createWalkSurface({walkable:[[-2,2,-2,2]],obstacles:[[.4,.48,-2,2]]});
+ assert.equal(localHandLane({...wall,heightAt:()=>0},stance,{playerLeads:true}),null);
+});

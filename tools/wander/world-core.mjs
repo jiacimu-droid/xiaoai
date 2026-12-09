@@ -829,7 +829,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   function visibleChunks(radius=40){return visibleChunksFrom(Object.values(actors),radius);}
   function drainEvents(){return events.splice(0);}
   return {setHandFloor:fn=>{handFloorAt=typeof fn==='function'?fn:null;},
-    localHandWalk:()=>Object.values(actors).every(parked)?localHandLane(handSurface,snapshot()):null,
+    localHandWalk:options=>Object.values(actors).every(parked)?localHandLane(handSurface,snapshot(),options):null,
     localHandStartMatches:lane=>Object.values(actors).every(parked)&&localHandStartMatches(lane,snapshot()),
     stageHandWalk,stopHandAlignment,handAlignmentState:()=>alignmentState,unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,followingMeters,routePreview,routeBlockedSeconds,queuedMove,tick,tickRoamFrame,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
 }

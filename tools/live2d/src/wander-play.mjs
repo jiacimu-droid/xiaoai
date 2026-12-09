@@ -2134,11 +2134,12 @@ if(config)try{
    cancelHands(false);showRoutes(false);updateHUD();return;
   }
   if(!status.walkRigReady){roleNotice('目前的这套人物模型还不支持牵手动作，换回默认人物就可以试。');return;}
-  const local=runtime.nearbyHandWalk();
+  const local=runtime.nearbyHandWalk({playerLeads:leader==='player'});
   if(local){inviteHands('walk',local,leader);return;}
   if(!lane||!hands(view,side?.index,status,'walk')?.nearby){
    const far=Math.hypot(view.player.x-view.companion.x,view.player.z-view.companion.z)>3.05;
-   roleNotice(far?'先走到同伴身边，停稳了再试。':'先让两个人都停稳。附近如果有台阶或挡路的物件，换一段平路再试。');return;
+   const moving=view.player.moving||view.companion.moving||view.player.target!==null||view.companion.target!==null;
+   roleNotice(far?'先走到同伴身边，停稳了再试。':moving?'先让两个人都停稳，再邀请牵手。':leader==='companion'?'附近没有找到可安全并肩走完的一小段路线，可以换个方向，或由你带路。':'附近还没有找到两人可以安全并肩站立的位置；请稍微调整站位再试。');return;
   }
   const spots=hands(view,side?.index,status,'walk');
   if(spots?.ready){inviteHands('walk',null,leader);return;}
