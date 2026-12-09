@@ -86,7 +86,8 @@ export function mountHomeSofa(doc,{layout,runtime,walk,notice,remember,rolePort,
  const validOffer=t=>offer===t&&rolePort.role()===t.role&&permitted()&&atSeatReady(runtime.snapshot().player,plan.player);
  const meters=mate=>atSeatReady(mate,plan.companion)?0:runtime.routeMeters('companion',target);
  function arrive(){
-  offer=null;recordSit();
+  offer=null;
+  if(recordSit())notice('同伴已经走到沙发另一侧。');
  }
  async function invite(role,view){
   if(offer||!rolePort.available()||!permitted())return;
