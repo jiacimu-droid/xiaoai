@@ -46,12 +46,68 @@ public final class CompanionPulseService extends Service {
         return acceptsPulse(recipient,version)&&pendingRevision==version?pendingPulse:0;
     }
     static void acknowledgePulse(String recipient,long version,long delivery){
-        if(delivery>0&&delivery==pendingDelivery(recipient,version))pendingPulse=0;
+        if(delivery>0&&delivery==pendingDelivery(recipient,version)){
+            pendingPulse=0;
+            if(running!=null){running.releaseDeliveryWake();running.scheduleWake();}
+        }
     }
     private static final int ID=724;
     private static final String CHANNEL="xiaoai_perception";
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable tick=this::tick;
+    private long alarmAt=-1, wakeDelivery;
+    private PowerManager.WakeLock deliveryWake;
+
+    public static final class WakeReceiver extends BroadcastReceiver {
+        @Override public void onReceive(Context c,Intent i){
+            CompanionPulseService service=running;
+            if(service==null)return;
+            service.alarmAt=-1;
+            service.handler.removeCallbacks(service.tick);
+            service.tick();
+        }
+    }
+    private PendingIntent wakeIntent(){
+        return PendingIntent.getBroadcast(this,727,new Intent(this,WakeReceiver.class),
+            PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    }
+    private void cancelWake(){
+        AlarmManager am=getSystemService(AlarmManager.class);
+        if(am!=null)am.cancel(wakeIntent());
+        alarmAt=-1;
+    }
+    private void scheduleWake(){
+        if(!enabled){cancelWake();return;}
+        long t=now();
+        long at=listener==null||!listener.ready()||pendingPulse!=0
+            ?t+60_000L:Math.max(t+1000L,clock.nextCheckAt(t,System.currentTimeMillis()));
+        // Keep an already scheduled earlier technical check, never move it
+        // later on every ordinary handler tick while the WebView is busy.
+        if(alarmAt>=t&&alarmAt<=at)return;
+        AlarmManager am=getSystemService(AlarmManager.class);
+        if(am==null)return;
+        try{
+            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,at,wakeIntent());
+            alarmAt=at;
+        }catch(RuntimeException e){android.util.Log.w("CompanionPulse","Unable to schedule background wake",e);}
+    }
+    private void holdDeliveryWake(long delivery){
+        if(delivery==0||wakeDelivery==delivery)return;
+        releaseDeliveryWake();
+        wakeDelivery=delivery;
+        PowerManager pm=getSystemService(PowerManager.class);
+        if(pm==null)return;
+        try{
+            deliveryWake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"xiaoai:perception-delivery");
+            deliveryWake.setReferenceCounted(false);
+            // Hold only while a due perception is delivered/processed, not during sleep.
+            deliveryWake.acquire(120_000L);
+        }catch(RuntimeException e){android.util.Log.w("CompanionPulse","Unable to hold delivery wake",e);}
+    }
+    private void releaseDeliveryWake(){
+        if(deliveryWake!=null&&deliveryWake.isHeld())deliveryWake.release();
+        deliveryWake=null;wakeDelivery=0;
+    }
     private static long now(){return SystemClock.elapsedRealtime();}
     private static long minutes(JSONObject c,String key,int def,int max){return Math.max(1,Math.min(max,c.optInt(key,def)))*CompanionPulseClock.MINUTE;}
     static JSONObject status(){
@@ -68,7 +124,7 @@ public final class CompanionPulseService extends Service {
     private static boolean update(Context c){
         try{
             if(enabled||!pkg.isEmpty()||hasReplyHolds()){
-                if(running!=null)running.refreshNotification();
+                if(running!=null){running.refreshNotification();running.scheduleWake();}
                 else c.startForegroundService(new Intent(c,CompanionPulseService.class));
             }else c.stopService(new Intent(c,CompanionPulseService.class));
             changed();return true;
@@ -113,6 +169,7 @@ public final class CompanionPulseService extends Service {
                 long[] times=new long[values==null?0:Math.min(16,values.length())];
                 for(int i=0;i<times.length;i++)times[i]=values.optLong(i,0);
                 clock.setDeadlines(times);
+                if(running!=null)running.scheduleWake();
                 return true;
             case "wake": clock.wake(t);break;
             case "keep": clock.keep(t);break;
@@ -126,6 +183,7 @@ public final class CompanionPulseService extends Service {
             default:return false;
         }
         saveClock(context);
+        if(running!=null)running.scheduleWake();
         changed();
         return true;
     }
@@ -175,9 +233,10 @@ public final class CompanionPulseService extends Service {
             ready&&!pkg.isEmpty()&&t>=nextShare&&phone!=null&&phone.isSharedTargetForeground(pkg));
         boolean wasAwake=clock.awake(), wasFast=clock.fast();
         boolean newDue=ready&&enabled&&clock.poll(t,System.currentTimeMillis());
-        if(pendingRevision!=revision){pendingPulse=0;pendingRevision=revision;}
+        if(pendingRevision!=revision){releaseDeliveryWake();pendingPulse=0;pendingRevision=revision;}
         if(newDue&&pendingPulse==0)pendingPulse=++pulseSequence;
         boolean roleDue=ready&&enabled&&pendingPulse!=0;
+        if(roleDue)holdDeliveryWake(pendingPulse);
         if(wasAwake!=clock.awake()||wasFast!=clock.fast()){
             saveClock(this);
             changed();
@@ -188,11 +247,13 @@ public final class CompanionPulseService extends Service {
             listener.pulse(shareRole,session,pkg,combined,revision);
         }
         if(roleDue&&!combined)listener.pulse(role,"","",true,revision);
+        scheduleWake();
         if(enabled||!pkg.isEmpty()||hasReplyHolds())handler.postDelayed(tick,15000L);else stopSelf();
     }
     @Override public void onDestroy(){
         handler.removeCallbacks(tick);
         if(running==this){
+            cancelWake();releaseDeliveryWake();
             running=null;
             replyHolds.clear();
             revision++;enabled=false;role="";pkg="";shareRole="";session="";

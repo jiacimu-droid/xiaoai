@@ -34,6 +34,18 @@ final class CompanionPulseClock {
     boolean fast() { return fastUntil != 0; }
     long nextAt() { return awake() ? nextPulse : nextWake; }
 
+    // Alarm scheduling observes the same clock; it never adds a model pulse.
+    long nextCheckAt(long now, long wallTime) {
+        long next = Math.max(now, nextAt());
+        for (long at : deadlines) {
+            if (at <= 0) continue;
+            long due = at > wallTime ? now + (at - wallTime)
+                : at > lastDeadlineCheck ? now : Math.max(now, deadlineRetry);
+            next = Math.min(next, due);
+        }
+        return next;
+    }
+
     void wake(long now) {
         if (!awake()) {
             awakeUntil = now + AWAKE_WINDOW;

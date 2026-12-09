@@ -10,6 +10,7 @@ public final class CompanionPulseClockTest {
         usualWakeAndRoleChosenContinuation();
         fastModeHasOneContinuousLimit();
         promisesStayIndependentOfSleepAndEachOther();
+        alarmTracksExistingClockWithoutExtraAppraisals();
     }
 
     private static void sharingWaitsForTheSelectedAppWithoutConsumingTheFirstSlot() {
@@ -73,6 +74,20 @@ public final class CompanionPulseClockTest {
         clock.setDeadlines(new long[0]);
         clock.sleep(7 * M, 0);
         check(!poll(clock, 12), "fulfilled promise leaves no background retry");
+    }
+
+    private static void alarmTracksExistingClockWithoutExtraAppraisals() {
+        CompanionPulseClock clock = new CompanionPulseClock();
+        clock.reset(120 * M, 120 * M);
+        check(clock.nextCheckAt(0,EPOCH)==120*M,"alarm follows chosen wake");
+        clock.setDeadlines(new long[]{EPOCH+7*M});
+        check(clock.nextCheckAt(0,EPOCH)==7*M,"earlier real promise is independent");
+        check(poll(clock,7),"one promise appraisal");
+        check(clock.nextCheckAt(7*M,EPOCH+7*M)==12*M,"next check follows existing retry or pulse");
+        check(!poll(clock,8),"technical alarm does not create extra appraisal");
+        clock.setDeadlines(new long[0]);
+        clock.sleep(8*M,50*M);
+        check(clock.nextCheckAt(8*M,EPOCH+8*M)==58*M,"role-selected sleep preserved");
     }
 
     private static boolean poll(CompanionPulseClock clock, int minute) {

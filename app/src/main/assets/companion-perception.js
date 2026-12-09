@@ -52,6 +52,13 @@ async function adjust(c,revision,choice){
  return rpc('perception_adjust',{role:String(c.id),revision,...choice});
 }
 let lastNativeDelivery=0;
+const nativeInFlight=new Set();
+function finishDelivery(event,delivery){
+ if(delivery<=0)return;
+ nativeInFlight.delete(delivery);
+ lastNativeDelivery=Math.max(lastNativeDelivery,delivery);
+ rpc('perception_ack',{role:String(event.role),revision:event.revision,delivery}).catch(()=>{});
+}
 async function pulse(event){
  const screen=event.source==='screen';
  if(!await sync()){
@@ -60,33 +67,34 @@ async function pulse(event){
  }
  const delivery=Number(event.delivery||0);
  if(delivery>0){
-  // A native retry may arrive after the first invocation has already begun.
-  // Acknowledge again, but never spend model tokens on the same delivery twice.
+  // A retry must neither launch a second model call nor acknowledge an
+  // appraisal before it has finished. Busy chat can defer the same token.
   if(!enabledFor(role(event.role)||{},event.revision))return;
-  rpc('perception_ack',{role:String(event.role),revision:event.revision,delivery}).catch(()=>{});
-  if(delivery<=lastNativeDelivery)return;
-  lastNativeDelivery=delivery;
+  if(delivery<=lastNativeDelivery){finishDelivery(event,delivery);return;}
+  if(nativeInFlight.has(delivery))return;
  }
  const c=role(event.role),cfg=activeApi();
  if(!c||c.blocked||!cfg||c._replying||c._q>0||typeof callPhase!=='undefined'&&callPhase==='connected'){
   if(screen)console.debug('[XaScreenShare] frame skipped:',!cfg?'no model configured':!c||c.blocked?'role unavailable':'role busy');
+  if(!c||c.blocked||!cfg)finishDelivery(event,delivery);
   return;
  }
  /* v1222：這段時間是這個角色自己設定的睡眠時段，後台感知不替他半夜發消息；
     但如果他先前答應過「到點叫妳」，約定照樣要守，不能睡過去就當沒這回事 */
  if(typeof charSleeping==='function'&&charSleeping(c)){
   const dueNow=Array.isArray(c.perceptionReminders)&&c.perceptionReminders.some(r=>Number.isFinite(r?.at)&&r.at<=Date.now());
-  if(!dueNow){if(screen)console.debug('[XaScreenShare] frame skipped: role asleep');return;}
+  if(!dueNow){if(screen)console.debug('[XaScreenShare] frame skipped: role asleep');finishDelivery(event,delivery);return;}
  }
  const revision=event.revision??state?.revision;
  const regular=(event.source!=='screen'||event.perceptionDue)&&enabledFor(c,revision);
  const image=event.source==='screen'&&shareMatches(c,event)&&typeof event.image==='string'&&event.image.length<=800100&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(event.image)?event.image:'';
  if(screen&&!image)console.debug('[XaScreenShare] no eligible JPEG: missing frame or old session');
- if(!regular&&!image)return;
+ if(!regular&&!image){finishDelivery(event,delivery);return;}
  if(busy.has(c.id)&&!busy.get(c.id).signal.aborted){
   if(image)console.debug('[XaScreenShare] frame skipped: perception already running');
   return;
  }
+ if(delivery>0)nativeInFlight.add(delivery);
  const ctrl=new AbortController();
  busy.set(c.id,ctrl);
  const userMessage=lastUser(c);
@@ -154,6 +162,7 @@ async function pulse(event){
  finally{
   clearTimeout(timer);
   if(busy.get(c.id)===ctrl)busy.delete(c.id);
+  finishDelivery(event,delivery);
  }
 }
 

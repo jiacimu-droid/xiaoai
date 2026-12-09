@@ -4,13 +4,13 @@ const source=fs.readFileSync(require.resolve('../app/src/main/assets/companion-p
 function run(){
  const c={id:'a',name:'A',msgs:[]},other={id:'b',name:'B',msgs:[]};
  let state={ok:true,enabled:true,role:'a',sharing:false,session:'',revision:1,awake:true,fast:false,sleep:120};
- let response='{"thought":"在想事情","message":""}',calls=[],adjustments=[];
- const window={xaPerceptionRpc:async(action,args)=>{if(action==='perception_adjust'){adjustments.push(args);if(['wake','sleep','normal','fast'].includes(args.mode))state={...state,awake:args.mode!=='sleep',fast:args.mode==='fast'};}return {...state}},addEventListener(){}};
+ let response='{"thought":"在想事情","message":""}',calls=[],adjustments=[],acks=[];
+ const window={xaPerceptionRpc:async(action,args)=>{if(action==='perception_ack')acks.push(args);if(action==='perception_adjust'){adjustments.push(args);if(['wake','sleep','normal','fast'].includes(args.mode))state={...state,awake:args.mode!=='sleep',fast:args.mode==='fast'};}return {...state}},addEventListener(){}};
  const context={window,chars:[c,other],document:{readyState:'loading',addEventListener(){},getElementById(){return null}},activeApi:()=>({}),buildChatHist:()=>[],buildSys:x=>'role '+x.name,sendChatRaw:async(cfg,msgs,opts)=>{calls.push(msgs);return typeof response==='function'?response(opts):response},AbortController,setTimeout,clearTimeout,xaSanitize:s=>s,save(){},chatVisible:()=>false,renderChars(){},renderContacts(){},console,Date};
  vm.createContext(context);
  installReplyRange(context);
  vm.runInContext(source,context);
- return {c,other,calls,adjustments,api:window.XaPerception,setState:x=>state={...state,...x},setResponse:x=>response=x};
+ return {c,other,calls,adjustments,acks,api:window.XaPerception,setState:x=>state={...state,...x},setResponse:x=>response=x};
 }
 test('native background stimulus may remain silent and never adds a fake user message',async()=>{
  const {api,c,calls}=run();
@@ -197,4 +197,21 @@ test('native background delivery retry does not consume a second model request',
  await api.pulse(event);
  assert.equal(calls.length,1);
  assert.equal(c.msgs.length,1);
+});
+
+test('busy chat defers a native token; only a completed appraisal acknowledges it',async()=>{
+ const {api,c,calls,acks,setResponse}=run();
+ const event={role:'a',source:'background',at:1,revision:1,delivery:24};
+ c._replying=true;
+ await api.pulse(event);
+ assert.equal(acks.length,0);assert.equal(calls.length,0);
+ c._replying=false;
+ let resolve;setResponse(()=>new Promise(r=>{resolve=r;}));
+ const work=api.pulse(event);
+ while(!resolve)await new Promise(r=>setImmediate(r));
+ await api.pulse(event);
+ assert.equal(calls.length,1);assert.equal(acks.length,0);
+ resolve(JSON.stringify({message:'我来了'}));await work;
+ assert.equal(acks.length,1);assert.equal(c.msgs.length,1);
+ await api.pulse(event);assert.equal(calls.length,1);assert.equal(acks.length,2);
 });
