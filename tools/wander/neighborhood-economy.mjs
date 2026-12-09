@@ -1,10 +1,17 @@
 import {atLoungeDisplay,loungeItem} from './lounge-display.mjs';
 import {MALL_GOODS,MALL_ATELIER,inMallAtelier,inMall,mallCounter} from './mall.mjs';
+import {inHomeLounge} from './home-bedroom.mjs';
 import {atDisplayDesk} from './desk-look.mjs';
 
 export const BOTTLE_NOTE_LIMIT=12;
 export const BOTTLE_NOTE_CHARS=48;
 const noteText=v=>typeof v==='string'&&v===v.trim()&&[...v].length>0&&[...v].length<=BOTTLE_NOTE_CHARS&&!/[\r\n]/.test(v);
+export const LOUNGE_TEAS=Object.freeze({
+ sencha:Object.freeze({label:'柚皮煎茶',color:0xacaa51,mark:1}),
+ hojicha:Object.freeze({label:'炭香焙茶',color:0x9e542a,mark:2}),
+});
+const liveTea=id=>typeof id==='string'&&Object.hasOwn(LOUNGE_TEAS,id);
+const validLoungeTea=tea=>tea&&liveTea(tea.kind)&&(tea.cups===1||tea.cups===2);
 export const ECONOMY_KEY='wander-neighborhood-economy-v1';
 export const JOBS={
  swatches:{title:'送一叠色卡',from:'xiaohua',to:'xiaoyan',pay:24,
@@ -66,6 +73,8 @@ export function readEconomy(storage){
     !Array.isArray(d.owned)||d.owned.some(id=>!known(MALL_GOODS,id))||
     new Set(d.owned).size!==d.owned.length||(d.display!==null&&!d.owned.includes(d.display))||
     (Object.hasOwn(d,'lanternOff')&&(d.lanternOff!==true||!d.owned.includes('lantern')))||
+    (Object.hasOwn(d,'loungeTea')&&(!d.owned.includes('teaTray')||!validLoungeTea(d.loungeTea)))||
+    (Object.hasOwn(d,'loungeTeaServed')&&(!d.owned.includes('teaTray')||![1,2,3].includes(d.loungeTeaServed)))||
     (Object.hasOwn(d,'teaFilled')&&(d.teaFilled!==true||!onDesk(d,'teaTray')))||
     (Object.hasOwn(d,'atelierOrder')&&!validAtelier(d.atelierOrder))||
     (Object.hasOwn(d,'atelierLighting')&&(d.atelierOrder?.phase!=='closed'||!validLight(d.atelierLighting)))||
@@ -85,6 +94,7 @@ export function readEconomy(storage){
  // the new field. Respect that desk position without discarding its ledger.
  if(Object.hasOwn(d,'displayLounge')&&(!loungeItem(d.displayLounge)||!d.owned.includes(d.displayLounge)||
     d.display===d.displayLounge||d.displayRight===d.displayLounge))delete d.displayLounge;
+ if(d.displayLounge!=='teaTray')delete d.loungeTea;
  return d;
 }
 export function economyAction(storage,{action,id,person,player,mallReady,homeReady,loungeReady=false,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,bottleReady=false,today=plantDay()}){
@@ -165,6 +175,19 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    if(state.teaFilled)delete state.teaFilled;
    else state.teaFilled=true;
    break;
+  case 'loungeTea': {
+   if(!loungeReady||!atLoungeDisplay(player)||state.displayLounge!=='teaTray')return null;
+   const old=state.loungeTea;
+   if(id==='clear'&&old)delete state.loungeTea;
+   else if(!old&&liveTea(id))state.loungeTea={kind:id,cups:1};
+   else if(id==='second'&&old?.cups===1){
+    state.loungeTea={kind:old.kind,cups:2};
+    if(inHomeLounge(companion)&&!companion.moving&&companion.target===null&&
+       Math.hypot(companion.x-player.x,companion.z-player.z)<2.6)
+     state.loungeTeaServed=(state.loungeTeaServed??0)|LOUNGE_TEAS[old.kind].mark;
+   }else return null;
+   break;
+  }
   case 'recipePage':
    if(!desk()||!onDesk(state,'cookbook')||!recipePage(id)||id===(state.recipePage??0))return null;
    if(id===0)delete state.recipePage;
@@ -184,12 +207,16 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
   }
   case 'loungeDisplay':
    if(!loungeReady||!atLoungeDisplay(player)||(id??null)===(state.displayLounge??null))return null;
-   if(id===null)delete state.displayLounge;
+   if(id===null){
+    delete state.displayLounge;
+    delete state.loungeTea;
+   }
    else {
     if(state.displayLounge||!loungeItem(id)||!state.owned.includes(id)||id==='windowPlant'&&!plantReady)return null;
     if(state.display===id)state.display=null;
     if(state.displayRight===id)delete state.displayRight;
     state.displayLounge=id;
+    if(id==='teaTray')delete state.teaFilled;
    }
    break;
   case 'display':
@@ -207,7 +234,10 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
      if(state.display===id)state.display=null;
     }
    }
-   if(id!==null&&state.displayLounge===id)delete state.displayLounge;
+   if(id!==null&&state.displayLounge===id){
+    delete state.displayLounge;
+    if(id==='teaTray')delete state.loungeTea;
+   }
    if(state.teaFilled&&!onDesk(state,'teaTray'))delete state.teaFilled;
    break;
   }

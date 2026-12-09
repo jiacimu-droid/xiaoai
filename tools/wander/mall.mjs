@@ -30,7 +30,7 @@ export const MALL_GOODS={
  ribbon:{name:'雾粉发带',department:'fashion',price:14,description:'薄绸打成的双尾结。'},
  brooch:{name:'月牙胸针',department:'jewelry',price:20,description:'香槟金镶一颗玻璃珠。默认主角可以别在衣服上，也可以收进家里陈列。'},
  lantern:{name:'琥珀小夜灯',department:'home',price:28,description:'摆在家里会亮起一小片暖光。'},
- teaTray:{name:'青瓷双杯茶盘',department:'home',price:16,description:'一托两杯。摆在书桌上，可以斟上茶，也可以倒空。'},
+ teaTray:{name:'青瓷双杯茶盘',department:'home',price:16,description:'一托两杯。摆在书桌上可斟茶；带到客厅茶几，还能选煎茶或焙茶。'},
  cookbook:{name:'河畔食谱册',department:'home',price:12,description:'四张简短食谱。摆到书桌上翻看，会记住上次那一页。'},
  windowPlant:{name:'原街小花盆',department:'home',price:18,description:'带回小屋放在书桌上。照料三天，花会逐一点开。'},
  streetBottle:{name:'街角旧玻璃瓶',department:'home',price:12,description:'小口玻璃瓶，可以摆在书桌上，把一行想留的话收进去。'},

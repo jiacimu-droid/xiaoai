@@ -263,3 +263,62 @@ test('bought moon brooch is an exclusive physical possession and equipping never
  assert.equal(readEconomy(store).wornBrooch,undefined);
  assert.equal(readEconomy(store).display,'brooch');
 });
+
+test('the home counter sells one movable tea tray; each lounge cup is saved independently',async()=>{
+ const {HOME_LOUNGE:L}=await import('./home-bedroom.mjs');
+ const storage=saveStore(),seed={version:1,coins:40,job:null,deliveries:3,owned:['vase'],display:'vase'};
+ storage.setItem(ECONOMY_KEY,JSON.stringify(seed));
+ const still=p=>({...p,target:null,moving:false}),guest=still(L.points.companion),aisle=still(L.points.aisle);
+ const act=(action,id,more={})=>economyAction(storage,{action,id,player:aisle,companion:guest,loungeReady:true,...more});
+ assert.equal(act('loungeTea','sencha'),null);
+ assert.equal(act('buy','teaTray',{mallReady:true,player:MALL.home}).coins,24);
+ assert.equal(act('buy','teaTray',{mallReady:true,player:MALL.home}),null);
+ assert.equal(act('display','teaTray',{homeReady:true,slot:'right',player:HOME.points.lamp}).displayRight,'teaTray');
+ assert.equal(act('teaTray','teaTray',{homeReady:true,player:HOME.points.lamp}).teaFilled,true);
+ const moved=act('loungeDisplay','teaTray');
+ assert.equal(moved.displayRight,undefined);
+ assert.equal(moved.teaFilled,undefined);
+ assert.equal(moved.display,'vase');
+ assert.equal(act('loungeTea','second'),null);
+ assert.deepEqual(act('loungeTea','sencha').loungeTea,{kind:'sencha',cups:1});
+ assert.equal(act('loungeTea','hojicha'),null);
+ assert.equal(act('loungeTea','second',{player:HOME.points.lamp}),null);
+ assert.deepEqual(readEconomy(storage).loungeTea,{kind:'sencha',cups:1});
+ const tooFar=act('loungeTea','second',{companion:still(HOME.points.lamp)});
+ assert.equal(tooFar.loungeTea.cups,2);
+ assert.equal(tooFar.loungeTeaServed,undefined);
+ assert.equal(act('loungeTea','clear').loungeTea,undefined);
+ assert.equal(act('loungeTea','hojicha').loungeTea.cups,1);
+ const both=act('loungeTea','second');
+ assert.equal(both.loungeTeaServed,2);
+ assert.equal(act('loungeTea','second'),null);
+ assert.deepEqual(readEconomy(storage),both);
+ const back=act('display','teaTray',{homeReady:true,slot:'right',player:HOME.points.lamp});
+ assert.equal(back.loungeTea,undefined);
+ assert.equal(back.displayLounge,undefined);
+ assert.equal(back.loungeTeaServed,2);
+ assert.deepEqual(back.owned,['vase','teaTray']);
+});
+
+test('the same physical tray moves, renders distinct cup counts and tint, and then restores desk behavior',async()=>{
+ const {buildHomeRoom}=await import('./home-room-scene.mjs');
+ const {LOUNGE_DISPLAY}=await import('./lounge-display.mjs');
+ const {LOUNGE_TEAS}=await import('./neighborhood-economy.mjs');
+ const T=await import('../live2d/node_modules/three/build/three.module.js');
+ const room=buildHomeRoom(T,true),tray=room.group.getObjectByName('WanderDeskItem-teaTray');
+ const a=tray.getObjectByName('WanderTeaSurface-0'),b=tray.getObjectByName('WanderTeaSurface-1');
+ try{
+  assert.equal(tray.visible,false);
+  room.setKeepsake({lounge:'teaTray',loungeTea:{cups:1,color:LOUNGE_TEAS.sencha.color}});
+  assert.equal(room.showsKeepsake('lounge','teaTray'),true);
+  assert.equal(Math.abs(tray.position.x-LOUNGE_DISPLAY.x+HOME.displaySpots.left.x)<1e-8,true);
+  assert.equal(a.visible,true);assert.equal(b.visible,false);
+  assert.equal(a.material.color.getHex(),LOUNGE_TEAS.sencha.color);
+  room.setKeepsake({lounge:'teaTray',loungeTea:{cups:2,color:LOUNGE_TEAS.hojicha.color}});
+  assert.equal(a.visible&&b.visible,true);assert.equal(b.material.color.getHex(),LOUNGE_TEAS.hojicha.color);
+  room.setKeepsake({left:'teaTray',teaFilled:true});
+  assert.equal(room.showsKeepsake('lounge','teaTray'),false);
+  assert.equal(room.showsKeepsake('left','teaTray'),true);
+  assert.equal(a.visible&&b.visible,true);assert.equal(a.material.color.getHex(),0xb67432);
+ }finally{room.dispose();}
+});

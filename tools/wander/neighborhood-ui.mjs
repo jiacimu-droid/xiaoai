@@ -1,6 +1,6 @@
 import {atLoungeDisplay,loungeItem} from './lounge-display.mjs';
 import {HOME_LOUNGE,inHomeLounge} from './home-bedroom.mjs';
-import {ECONOMY_KEY,JOBS,DESK_RECIPES,BOTTLE_NOTE_LIMIT,BOTTLE_NOTE_CHARS,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,plantDay,gardenCanClip,atAtelierRack,atAtelierTable,atAtelierLamp,atelierPairReady,atelierLightLabel,readEconomy,economyAction} from './neighborhood-economy.mjs';
+import {ECONOMY_KEY,JOBS,LOUNGE_TEAS,DESK_RECIPES,BOTTLE_NOTE_LIMIT,BOTTLE_NOTE_CHARS,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,plantDay,gardenCanClip,atAtelierRack,atAtelierTable,atAtelierLamp,atelierPairReady,atelierLightLabel,readEconomy,economyAction} from './neighborhood-economy.mjs';
 import {MALL,MALL_ATELIER,MALL_GOODS,MALL_NAME,inMall,inMallAtelier,mallCounter} from './mall.mjs';
 import {HOME,inHome} from './home-room.mjs';
 
@@ -21,6 +21,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  error.setAttribute('role','status');
  button(dialog,'回到街上',()=>dialog.close());
  let frame=null,mode=null,record=null,returning=null,compared=0,lampPreview=null;
+ const teaMemo=add('p',doc.querySelector('#bookStory'));teaMemo.id='loungeTeaMemo';teaMemo.hidden=true;
  function load(){
   try{return readEconomy(storage);}catch{return null;}
  }
@@ -67,14 +68,20 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    reopen();error.textContent='现在不能试穿，先结束正在做的动作。';
   }
  }
- const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null,lounge:record?.displayLounge??null,lanternOn:record?.lanternOff!==true,teaFilled:record?.teaFilled===true,recipePage:record?.recipePage??0,plantCare:record?.plantCare??null,flowerCut:record?.flowerCut??null,bottleBack:record?.bottleBack===true});
+ const arrange=()=>{
+  const tea=record?.loungeTea;
+  const brewed=Object.values(LOUNGE_TEAS).filter(v=>((record?.loungeTeaServed??0)&v.mark)!==0).map(v=>v.label);
+  teaMemo.hidden=!brewed.length;
+  teaMemo.textContent=brewed.length?'临水客厅 · 同伴在旁时，给两只杯子斟过'+brewed.join('和')+'。':'';
+  runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null,lounge:record?.displayLounge??null,lanternOn:record?.lanternOff!==true,teaFilled:record?.teaFilled===true,recipePage:record?.recipePage??0,plantCare:record?.plantCare??null,flowerCut:record?.flowerCut??null,bottleBack:record?.bottleBack===true,loungeTea:tea?{cups:tea.cups,color:LOUNGE_TEAS[tea.kind].color}:null});
+ };
  function apply(action,id,person,slot){
   const status=runtime.status(),{player,companion}=runtime.snapshot();
   if(doc.hidden)return null;
   const atMerchant=person==='ximen'&&!!atelierClerk()&&runtime.nearbyResident(player,person)?.id===person;
   const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,loungeReady:!!status.bedroomReady,atMerchant,companion,comparedLights:compared,plantReady:status.plantReady,bottleReady:status.bottleReady});
   if(next&&action.startsWith('atelier'))runtime.setAtelierOrder?.(next.atelierOrder);
-  if(next){record=next;if(['display','loungeDisplay','lanternPower','teaTray','recipePage','waterPlant','clipGardenFlowers','storeGardenFlowers','bottleTurn'].includes(action))arrange();}
+  if(next){record=next;if(['display','loungeDisplay','lanternPower','teaTray','loungeTea','recipePage','waterPlant','clipGardenFlowers','storeGardenFlowers','bottleTurn'].includes(action))arrange();}
   return next;
  }
  function row(name,detail,label,click){
@@ -252,6 +259,16 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
      if(runtime.inspectDesk('lounge',id))dialog.close();
      else error.textContent='站到茶几外侧，等挡在前面的人让一点。';
     }).id='loungeInspect';
+    if(id==='teaTray'){
+     const tea=record.loungeTea;
+     if(tea){
+      add('p',placed.parentElement,LOUNGE_TEAS[tea.kind].label+' · '+tea.cups+' / 2 杯');
+      if(tea.cups===1)button(placed.parentElement,'再斟一杯',()=>applyHere('loungeTea','second')).id='loungeTeaSecond';
+      button(placed.parentElement,'倒空茶杯',()=>applyHere('loungeTea','clear')).id='loungeTeaClear';
+     }else for(const [key,value] of Object.entries(LOUNGE_TEAS)){
+      button(placed.parentElement,'斟一杯'+value.label,()=>applyHere('loungeTea',key)).id='loungeTea-'+key;
+     }
+    }
     if(id==='vase'&&record.flowerCut?.display){
      add('p',placed.parentElement,'花瓶里插着你从书桌花盆剪来的小花。');
      button(placed.parentElement,'取下这束花',()=>applyHere('storeGardenFlowers','vase')).id='clearLoungeBouquet';
@@ -264,7 +281,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
     }
    }else{
     const available=record.owned.filter(loungeItem);
-    if(!available.length)row('窗边留了个空位','可摆雾汀百货的花盆或铃兰花瓶。');
+    if(!available.length)row('窗边留了个空位','可摆雾汀百货的茶盘、花盆或铃兰花瓶。');
     for(const option of available){
      const can=option!=='windowPlant'||status.plantReady,onDesk=record.display===option||record.displayRight===option;
      const b=row(MALL_GOODS[option].name,can?(onDesk?'目前在书桌，挪过来会腾出原位。':'在你的收藏里。'):'原街素材未加载，花盆仍在收藏。',can?'摆到茶几':null,
@@ -417,7 +434,12 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  deskBack.id='deskInspectBack';
  const deskTea=button(deck,'给两只杯子斟茶',()=>{
   if(deskTea.hidden||doc.hidden||doc.querySelector('dialog[open]')||runtime.status().deskFocus!=='teaTray')return;
-  try{apply('teaTray','teaTray');}catch{deskTea.textContent='没存住，茶杯没变';}
+  try{
+   if(atLoungeDisplay(runtime.snapshot().player)){
+    if(!record?.loungeTea){runtime.inspectDesk(null);open('lounge');return;}
+    apply('loungeTea',record.loungeTea.cups===1?'second':'clear');
+   }else apply('teaTray','teaTray');
+  }catch{deskTea.textContent='没存住，茶杯没变';}
  });
  deskTea.id='deskTeaTray';deskTea.hidden=true;
  const deskPower=button(deck,'熄灭小夜灯',()=>{
@@ -489,7 +511,8 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    let focus=next.status.deskFocus;
    if(focus&&(!next.visible||doc.hidden||doc.querySelector('dialog[open]'))){runtime.inspectDesk(null);focus=null;}
    deskBack.hidden=!focus;deskPower.hidden=focus!=='lantern';deskTea.hidden=focus!=='teaTray';
-   const teaLabel=record?.teaFilled?'倒空两只杯子':'给两只杯子斟茶';
+   const teaLabel=atLoungeDisplay(player)?!record?.loungeTea?'挑一种茶':record.loungeTea.cups===1?'再斟一杯':'倒空茶杯':
+     record?.teaFilled?'倒空两只杯子':'给两只杯子斟茶';
    if(!deskTea.hidden&&deskTea.textContent!==teaLabel)deskTea.textContent=teaLabel;
    const label=record?.lanternOff?'点亮小夜灯':'熄灭小夜灯';
    if(!deskPower.hidden&&deskPower.textContent!==label)deskPower.textContent=label;

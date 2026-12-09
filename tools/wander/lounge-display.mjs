@@ -3,7 +3,7 @@ import {HOME_LOUNGE,inHomeLounge} from './home-bedroom.mjs';
 // Free northeast corner of the existing low table. Original cups and book
 // stay in place and this arrangement adds no obstacle to the walking ring.
 export const LOUNGE_DISPLAY=Object.freeze({x:-35.65,y:.58,z:15.86});
-export const loungeItem=id=>id==='windowPlant'||id==='vase';
+export const loungeItem=id=>id==='windowPlant'||id==='vase'||id==='teaTray';
 export function atLoungeDisplay(p){
  const n=HOME_LOUNGE.points.aisle;
  return inHomeLounge(p)&&p.target===null&&!p.moving&&Math.hypot(p.x-n.x,p.z-n.z)<=.68;
