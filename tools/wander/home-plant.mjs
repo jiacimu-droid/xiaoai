@@ -30,15 +30,20 @@ export function stageFlowerIndices(index,vertexCount){
 export function buildWindowPlant(T,body,spots){
  const group=new T.Group(),owned=new Set(),meshes=[];
  group.name='OriginalTokyoDeskPlant';group.visible=false;body.add(group);
+ const bouquet=new T.Group();bouquet.name='OriginalTokyoVaseClippings';bouquet.visible=false;bouquet.rotation.x=.51;body.add(bouquet);
  let tried=false,ready=false,closed=false,slots=null,blooms=null;
  const own=o=>{owned.add(o);return o;};
  function apply(){
   const slot=slots?.left===plantId?'left':slots?.right===plantId?'right':slots?.lounge===plantId&&spots.lounge?'lounge':null;
   group.visible=ready&&slot!==null;
+  const vase=['left','right','lounge'].find(s=>slots?.[s]==='vase'&&spots[s]);
+  bouquet.visible=ready&&!!vase&&slots?.flowerCut?.display===true;
+  if(bouquet.visible){const p=spots[vase];bouquet.position.set(p.x,p.y+.300,p.z-.052);}
   if(!group.visible)return;
   const p=spots[slot];group.position.set(p.x,p.y+.001,p.z-.072);
-  const care=slots?.plantCare?.care??0;
-  blooms.geometry.setDrawRange(0,Math.min(16,4+4*care)*24);
+  const care=slots?.plantCare?.care??0,cut=slots?.flowerCut;
+  const count=cut&&slots?.plantCare?.lastDay<=cut.day?12:Math.min(16,4+4*care);
+  blooms.geometry.setDrawRange(0,count*24);
  }
  return {
   needsSource(p){return !closed&&!tried&&(inRiverScenery(p)||inMall(p));},
@@ -62,13 +67,38 @@ export function buildWindowPlant(T,body,spots){
     for(const [key,tex] of Object.entries(o.material))if(tex?.isTexture)material[key]=own(tex.clone());
     const mesh=new T.Mesh(geometry,material);mesh.receiveShadow=true;
     mesh.name='OriginalTokyoDeskPlant_'+material.name;group.add(mesh);meshes.push(mesh);
-    if(material.name===names[2]){geometry.setIndex(new T.BufferAttribute(order,1));blooms=mesh;}
+    if(material.name===names[2]){
+     geometry.setIndex(new T.BufferAttribute(order,1));blooms=mesh;
+     // Move four complete original flower heads; preserve source UVs and material.
+     const cut=order.slice(12*24),clipped=own(geometry.clone()),bounds=new T.Box3();
+     const point=new T.Vector3(),positions=clipped.attributes.position;
+     for(const i of cut)bounds.expandByPoint(point.fromBufferAttribute(positions,i));
+     const center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+     if(Math.max(size.x,size.z)>.001){
+      const k=.155/Math.max(size.x,size.z);clipped.translate(-center.x,-center.y,-center.z);
+      clipped.scale(k,k,k);clipped.setIndex(new T.BufferAttribute(cut,1));
+      const flowers=new T.Mesh(clipped,material);flowers.receiveShadow=true;bouquet.add(flowers);
+      // The donor's tiny flowers are separate indexed heads with no stems.
+      // Each new stem runs from inside the vase mouth to that head's underside.
+      const stem=own(new T.CylinderGeometry(.0024,.0036,1,7));
+      const green=own(new T.MeshStandardMaterial({color:0x596c3b,roughness:.84}));
+      const boundsHead=new T.Box3();
+      for(let j=0;j<4;j++){
+       boundsHead.makeEmpty();
+       for(const i of cut.slice(j*24,(j+1)*24))boundsHead.expandByPoint(point.fromBufferAttribute(positions,i));
+       const tip=boundsHead.getCenter(new T.Vector3());tip.y=boundsHead.min.y-.002;
+       const start=new T.Vector3((j-1.5)*.005,-.124,.110),delta=tip.clone().sub(start);
+       const twig=new T.Mesh(stem,green);twig.position.copy(start).lerp(tip,.5);
+       twig.scale.y=delta.length();twig.quaternion.setFromUnitVectors(T.Object3D.DEFAULT_UP,delta.normalize());bouquet.add(twig);
+      }
+     }
+    }
    }
    ready=true;apply();return true;
   },
   ready:()=>ready,
   set(next){slots=next;apply();},
   shows:slot=>group.visible&&slots?.[slot]===plantId,
-  dispose(){closed=true;group.removeFromParent();for(const mesh of meshes)mesh.removeFromParent();for(const r of owned)r.dispose();owned.clear();},
+  dispose(){closed=true;group.removeFromParent();bouquet.removeFromParent();for(const mesh of meshes)mesh.removeFromParent();for(const r of owned)r.dispose();owned.clear();},
  };
 }

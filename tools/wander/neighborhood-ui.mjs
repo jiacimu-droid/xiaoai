@@ -1,6 +1,6 @@
 import {atLoungeDisplay,loungeItem} from './lounge-display.mjs';
 import {HOME_LOUNGE,inHomeLounge} from './home-bedroom.mjs';
-import {ECONOMY_KEY,JOBS,DESK_RECIPES,BOTTLE_NOTE_LIMIT,BOTTLE_NOTE_CHARS,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,plantDay,atAtelierRack,atAtelierTable,atAtelierLamp,atelierPairReady,atelierLightLabel,readEconomy,economyAction} from './neighborhood-economy.mjs';
+import {ECONOMY_KEY,JOBS,DESK_RECIPES,BOTTLE_NOTE_LIMIT,BOTTLE_NOTE_CHARS,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,plantDay,gardenCanClip,atAtelierRack,atAtelierTable,atAtelierLamp,atelierPairReady,atelierLightLabel,readEconomy,economyAction} from './neighborhood-economy.mjs';
 import {MALL,MALL_ATELIER,MALL_GOODS,MALL_NAME,inMall,inMallAtelier,mallCounter} from './mall.mjs';
 import {HOME,inHome} from './home-room.mjs';
 
@@ -67,14 +67,14 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    reopen();error.textContent='现在不能试穿，先结束正在做的动作。';
   }
  }
- const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null,lounge:record?.displayLounge??null,lanternOn:record?.lanternOff!==true,teaFilled:record?.teaFilled===true,recipePage:record?.recipePage??0,plantCare:record?.plantCare??null,bottleBack:record?.bottleBack===true});
+ const arrange=()=>runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null,lounge:record?.displayLounge??null,lanternOn:record?.lanternOff!==true,teaFilled:record?.teaFilled===true,recipePage:record?.recipePage??0,plantCare:record?.plantCare??null,flowerCut:record?.flowerCut??null,bottleBack:record?.bottleBack===true});
  function apply(action,id,person,slot){
   const status=runtime.status(),{player,companion}=runtime.snapshot();
   if(doc.hidden)return null;
   const atMerchant=person==='ximen'&&!!atelierClerk()&&runtime.nearbyResident(player,person)?.id===person;
   const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,loungeReady:!!status.bedroomReady,atMerchant,companion,comparedLights:compared,plantReady:status.plantReady,bottleReady:status.bottleReady});
   if(next&&action.startsWith('atelier'))runtime.setAtelierOrder?.(next.atelierOrder);
-  if(next){record=next;if(['display','loungeDisplay','lanternPower','teaTray','recipePage','waterPlant','bottleTurn'].includes(action))arrange();}
+  if(next){record=next;if(['display','loungeDisplay','lanternPower','teaTray','recipePage','waterPlant','clipGardenFlowers','storeGardenFlowers','bottleTurn'].includes(action))arrange();}
   return next;
  }
  function row(name,detail,label,click){
@@ -252,6 +252,10 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
      if(runtime.inspectDesk('lounge',id))dialog.close();
      else error.textContent='站到茶几外侧，等挡在前面的人让一点。';
     }).id='loungeInspect';
+    if(id==='vase'&&record.flowerCut?.display){
+     add('p',placed.parentElement,'花瓶里插着你从书桌花盆剪来的小花。');
+     button(placed.parentElement,'取下这束花',()=>applyHere('storeGardenFlowers','vase')).id='clearLoungeBouquet';
+    }
     if(id==='windowPlant'&&status.plantReady){
      const cared=record.plantCare?.care??0,watered=(record.plantCare?.lastDay??-1)>=plantDay();
      add('p',placed.parentElement,cared===3?'花都开了，今天依然能照料。':'已照料 '+cared+' / 3 天，搬位置不会重算。');
@@ -334,7 +338,24 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
         render();
        }catch{error.textContent='这次没有保存，照料进度没变。';}
       });water.id='waterWindowPlant';water.disabled=watered;
+      if(cared===3){
+       const cut=record.flowerCut;
+       add('p',main.parentElement,cut?.display?'已经有一小束插在花瓶里。':
+        cut&&record.plantCare.lastDay<=cut.day?'等下一次浇水长出新花，再剪下一束。':'把铃兰花瓶也摆到书桌上，可以剪一小束。');
+       if(gardenCanClip(record,plantDay()))button(main.parentElement,'剪一小束插进花瓶',()=>{
+        if(!dialog.open||mode!=='home'||doc.hidden)return;
+        try{if(apply('clipGardenFlowers','windowPlant'))render();else error.textContent='先把两件摆好，站在书桌旁。';}
+        catch{error.textContent='这次没存住，花盆和花瓶保持原样。';}
+       }).id='clipWindowBouquet';
+      }
      }
+    }
+    if(id==='vase'&&placed&&record.flowerCut?.display){
+     add('p',main.parentElement,'从书桌花盆剪来的小花，会跟着这个花瓶一起搬。');
+     button(main.parentElement,'取下这束花',()=>{
+      if(!dialog.open||mode!=='home'||doc.hidden)return;
+      try{if(apply('storeGardenFlowers','vase'))render();}catch{error.textContent='这次没存住，花还留在瓶里。';}
+     }).id='clearDeskBouquet';
     }
     if(id==='teaTray'&&placed){
      const pour=button(main.parentElement,record.teaFilled?'倒空两只杯子':'给两只杯子斟茶',()=>{

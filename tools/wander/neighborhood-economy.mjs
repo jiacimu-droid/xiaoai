@@ -50,6 +50,11 @@ function validPlant(s){
  return s&&Number.isSafeInteger(s.lastDay)&&s.lastDay>=0&&Number.isInteger(s.care)&&s.care>=1&&s.care<=3;
 }
 const onDesk=(s,id)=>s.display===id||s.displayRight===id;
+const validCut=c=>c&&Number.isSafeInteger(c.day)&&c.day>=0&&typeof c.display==='boolean';
+export const gardenCanClip=(s,today)=>s?.plantCare?.care===3&&
+ onDesk(s,'windowPlant')&&onDesk(s,'vase')&&(!s.flowerCut||
+  (!s.flowerCut.display&&s.plantCare.lastDay>s.flowerCut.day))&&
+ Number.isSafeInteger(today)&&today>=s.plantCare.lastDay;
 const blank=()=>({version:1,coins:0,job:null,deliveries:0,owned:[],display:null});
 const count=n=>Number.isSafeInteger(n)&&n>=0;
 const known=(table,id)=>typeof id==='string'&&Object.hasOwn(table,id);
@@ -68,6 +73,8 @@ export function readEconomy(storage){
     (Object.hasOwn(d,'bottleNotes')&&(!d.owned.includes('streetBottle')||!Array.isArray(d.bottleNotes)||
       d.bottleNotes.length>BOTTLE_NOTE_LIMIT||!d.bottleNotes.every(noteText)))||
     (Object.hasOwn(d,'plantCare')&&(!d.owned.includes('windowPlant')||!validPlant(d.plantCare)))||
+    (Object.hasOwn(d,'flowerCut')&&(!validCut(d.flowerCut)||!d.owned.includes('windowPlant')||
+      !d.owned.includes('vase')||d.plantCare?.care!==3))||
     (Object.hasOwn(d,'recipePage')&&(!d.owned.includes('cookbook')||!recipePage(d.recipePage)))||
     (Object.hasOwn(d,'displayRight')&&(!d.owned.includes(d.displayRight)||d.displayRight===d.display)))
   throw new Error('街坊账本暂时无法读取。');
@@ -138,6 +145,15 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
       !(desk()&&onDesk(state,'windowPlant')||loungeReady&&atLoungeDisplay(player)&&state.displayLounge==='windowPlant')||
       !Number.isSafeInteger(today)||today<0||today<=(state.plantCare?.lastDay??-1))return null;
    state.plantCare={lastDay:today,care:Math.min(3,(state.plantCare?.care??0)+1)};
+   break;
+  case 'clipGardenFlowers':
+   if(!desk()||!plantReady||!gardenCanClip(state,today))return null;
+   state.flowerCut={day:today,display:true};
+   break;
+  case 'storeGardenFlowers':
+   if(!state.flowerCut?.display||!(desk()&&onDesk(state,'vase')||
+      loungeReady&&atLoungeDisplay(player)&&state.displayLounge==='vase'))return null;
+   state.flowerCut={...state.flowerCut,display:false};
    break;
   case 'lanternPower':
    if(!desk()||(state.display!=='lantern'&&state.displayRight!=='lantern'))return null;

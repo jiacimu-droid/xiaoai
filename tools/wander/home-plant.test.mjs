@@ -49,3 +49,22 @@ test('plant purchase, display and daily care use actual sites, persist across mo
  assert.equal(plantDay(new Date(2026,11,8,23))-plantDay(new Date(2026,11,8,1)),0);
  assert.equal(plantDay(new Date(2026,11,9,0))-plantDay(new Date(2026,11,8,23)),1);
 });
+
+test('a mature displayed plant is clipped only beside its actual vase, and watering regrows it without refilling that vase',()=>{
+ const m=new Map(),storage={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};
+ const desk={...HOME.points.lamp,target:null,moving:false};
+ const state={version:1,coins:0,job:null,deliveries:0,owned:['windowPlant','vase'],
+  display:'windowPlant',displayRight:'vase',plantCare:{care:3,lastDay:20600}};
+ const set=s=>storage.setItem(ECONOMY_KEY,JSON.stringify(s));
+ const op=(action,extra={})=>economyAction(storage,{action,plantReady:true,homeReady:true,player:desk,today:20600,...extra});
+ set({...state,displayRight:undefined});assert.equal(op('clipGardenFlowers'),null);
+ set(state);
+ assert.equal(op('clipGardenFlowers',{player:HOME.points.threshold}),null);
+ assert.equal(op('clipGardenFlowers',{plantReady:false}),null);
+ assert.deepEqual(op('clipGardenFlowers').flowerCut,{day:20600,display:true});
+ assert.deepEqual(readEconomy(storage).plantCare,state.plantCare);assert.equal(op('clipGardenFlowers'),null);
+ assert.equal(op('storeGardenFlowers').flowerCut.display,false);
+ assert.equal(op('clipGardenFlowers',{today:20601}),null);
+ assert.equal(op('waterPlant',{today:20601}).flowerCut.display,false);
+ assert.deepEqual(op('clipGardenFlowers',{today:20601}).flowerCut,{day:20601,display:true});
+});
