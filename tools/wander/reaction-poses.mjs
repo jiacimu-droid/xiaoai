@@ -28,23 +28,28 @@ export function reactionPhase(kind,t){
  }
  return {weight,pulse,nod:pitch*weight,tilt:tilt*weight};
 }
-export function reactionArms(T,{arms,arm,pos,front,right,head,role,phase,kind,solve}){
+export function reactionArms(T,{arms,arm,pos,front,right,head,role,phase,kind,solve,kissHand}){
  if(!Object.hasOwn(timings,kind))return null;
  const headPoint=pos(head);
- let hands=0;
+ let hands=0,hand=null;
  const endpoints=[];
  for(const side of kind==='shy'||kind==='blowKiss'?[arm]:arms){
   const A=pos(side.joints[0]),w=pos(side.joints[2]),out=right.clone().multiplyScalar(side===arm?1:-1);
   const goal=A.clone();
-  let fingers=null;
+  let fingers=null,shape=null;
   if(kind==='blowKiss'){
-   // Aim in the air in front of the lips, not into the face; there is no
-   // other-actor target, movement, contact, or synthesized reaction.
    const mouth=mouthReference(T,headPoint,front,role),s=phase.send;
-   goal.copy(mouth).addScaledVector(out,.074+.135*s).addScaledVector(front,.137+.154*s);
-   goal.y-=.084+.037*s;
-   fingers=mouth.clone().addScaledVector(out,.028+.228*s).addScaledVector(front,.082+.277*s);
-   fingers.y+=.028-.024*s;
+   // Hold fingers just off the lips. Then send the same hand outward and
+   // turn the palm up as the fingers unroll, rather than just lifting a wrist.
+   const direction=new T.Vector3(0,.83-.71*s,0).addScaledVector(out,-.60+.98*s)
+    .addScaledVector(front,-.07+.93*s).normalize();
+   const palm=new T.Vector3(0,s*.88,0).addScaledVector(front,-1+s*1.37).normalize();
+   const reach=role==='sanemi'?.058:.067;
+   const center=mouth.clone().addScaledVector(out,.053+.198*s).addScaledVector(front,.088+.242*s);
+   center.y-=.048+.034*s;
+   goal.copy(center).addScaledVector(direction,-reach);
+   fingers=goal.clone().addScaledVector(direction,.14);
+   shape={direction,palm,open:s,mouth};
   }else if(kind==='sad'){
    // Use each rig's resting position: lower and ease both hands toward
    // its own silhouette rather than moving a wrist across the body.
@@ -68,10 +73,11 @@ export function reactionArms(T,{arms,arm,pos,front,right,head,role,phase,kind,so
   if(weight<.001)continue;
   const target=w.lerp(goal,weight).addScaledVector(front,(kind==='sad'||kind==='blowKiss'?0:.052)*Math.sin(Math.PI*weight));
   if(solve(T,side,target,out,front,weight,fingers,kind==='sad')){
+   if(shape&&kissHand){const live=kissHand.apply(shape,weight);if(live)hand={...live,mouth:shape.mouth};}
    hands++;
    endpoints.push(pos(side.joints[2]));
   }
  }
- return {hands,height:endpoints.length?Math.max(...endpoints.map(p=>p.y-headPoint.y)):null,
+ return {hands,...(hand?{hand}:{}),height:endpoints.length?Math.max(...endpoints.map(p=>p.y-headPoint.y)):null,
   span:endpoints.length===2?endpoints[0].distanceTo(endpoints[1]):null};
 }

@@ -5,6 +5,7 @@ import {comicArms,comicCue} from './comic-rehearsal.mjs';
 import {expressionKind} from './face-expression.mjs';
 import {solveExpressiveArm,mouthReference} from './whole-body-expression.mjs';
 import {reactionPhase,reactionArms,isWideReaction} from './reaction-poses.mjs';
+import {bindBlownKissHand} from './blown-kiss-hand.mjs';
 import {bindSanemiWaveHand} from './sanemi-wave-hand.mjs';
 
 const length={closeKiss:closeKissEnd,blowKiss:2.25,wave:2.36,nod:1.48,smile:2.60,sad:2.75,brow:2.60,pout:2.30,surprise:2.05,coverLaugh:2.75,happy:2.6,shy:2.6,shrug:2.25,cheer:2.55};
@@ -56,11 +57,19 @@ export function bindGreetingPose(THREE,root,arms,role){
  const v=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),q=()=>new THREE.Quaternion();
  const pos=b=>b.getWorldPosition(v()),ori=b=>b.getWorldQuaternion(q());
  const [upper,elbow,wrist]=arm.joints;
+ // Rest-pose landmarks measured on the named rigs' actual render meshes.
+ const features={
+  player:[[0,1.3006,.0767],[0,1.3174,.0851],[0,1.399,.006]],
+  companion:[[0,1.4014,.1325],[0,1.4282,.1481],[0,1.503,.041]],
+  sanemi:[[0,1.5184,.0941],[0,1.5426,.1168],[0,1.635,-.016]],
+ }[role];
+ const kissLandmarks=features?.map(a=>head.worldToLocal(root.localToWorld(v(...a))));
  const waveHand=role==='sanemi'?bindSanemiWaveHand(THREE,root,wrist):null;
+ const kissHand=bindBlownKissHand(THREE,root,wrist,role);
  let applied=false;
  function restore(){
   if(!applied)return;
-  waveHand?.restore();
+  waveHand?.restore();kissHand?.restore();
   for(const z of backup){z.bone.position.copy(z.p);z.bone.quaternion.copy(z.q);}
   root.updateMatrixWorld(true);applied=false;
  }
@@ -117,7 +126,7 @@ export function bindGreetingPose(THREE,root,arms,role){
    }
   }
   if(comicCue(kind))hand=comicArms(THREE,{arms,arm,pos,front,right,phase,kind,reacting:observing,solve:solveExpressiveArm,binding});
-  if(!observing&&!comicCue(kind))hand??=reactionArms(THREE,{arms,arm,pos,front,right,head,role,phase,kind,solve:solveExpressiveArm});
+  if(!observing&&!comicCue(kind))hand??=reactionArms(THREE,{arms,arm,pos,front,right,head,role,phase,kind,solve:solveExpressiveArm,kissHand});
   // Use neutral visual attention on the receiver, not a scripted "yes".
   const pitch=observing&&!comicCue(kind)?-.034*phase.weight:phase.nod;
   turn(head,ori(head).premultiply(q().setFromAxisAngle(kind==='sad'||kind==='smile'||kind==='curious'||phase.tilt!==undefined?headRight:right,pitch)));
@@ -136,5 +145,5 @@ export function bindGreetingPose(THREE,root,arms,role){
   target.y-=kind==='comicTap'?.061:.127;
   return target;
  }
- return {apply,restore,comicTarget,lips:front=>mouthReference(THREE,pos(head),front,role)};
+ return {apply,restore,comicTarget,head,arms,kissLandmarks,blownKissReady:!!kissHand};
 }

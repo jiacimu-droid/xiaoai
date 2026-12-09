@@ -360,6 +360,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return closeKissPlacement(s.player,s.companion,visualSurface);
   }
   const canGesture=(role,kind)=>{
+    if(kind==='blowKiss')return !!actors.get(role)?.expression&&!!actors.get(role)?.greetingPose?.blownKissReady;
     if(kind==='closeKiss'){
       const a=actors.get('player'),b=actors.get('companion');
       return role==='player'&&!!a?.greetingPose&&!!b?.greetingPose&&!!a?.expression&&!!b?.kissLegs&&!!a?.legs&&!!(b.face?.mood||b.sanemiFace);
@@ -392,7 +393,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(kissPlan){
       closeKissRig=makeCloseKissPose(THREE,['player','companion'].map(id=>{
         const a=actors.get(id);
-        return {root:a.root,legs:id==='player'?a.legs:a.kissLegs,lips:a.greetingPose.lips};
+        return {root:a.root,legs:id==='player'?a.legs:a.kissLegs,landmarks:a.greetingPose.kissLandmarks,head:a.greetingPose.head,arms:a.greetingPose.arms};
       }));
       if(!closeKissRig){stopGreeting();return false;}
       greeting.current().kissPlan=kissPlan;
@@ -786,7 +787,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const list=a.face?.mood||a.sanemiFace?['smile','sad','nod','curious','surprise','happy','shy']:[];
     if(list.length&&gap>=1.12)list.push('coverLaugh');
     if(gap>=1.24&&[-1,1].every(side=>visualSurface.clearLine(b,
-         {x:b.x+(side*dz*.65+dx*.22)/gap,z:b.z+(-side*dx*.65+dz*.22)/gap}))){list.unshift('wave');if(a.face?.mood||a.sanemiFace)list.push('shrug','cheer','blowKiss');}
+         {x:b.x+(side*dz*.65+dx*.22)/gap,z:b.z+(-side*dx*.65+dz*.22)/gap}))){list.unshift('wave');if(a.face?.mood||a.sanemiFace){list.push('shrug','cheer');if(a.greetingPose.blownKissReady)list.push('blowKiss');}}
     return list;
   }
   function playCompanionVisual(id){
@@ -862,7 +863,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       const walking=wave.elapsed<.92||wave.elapsed>2.81;
       for(const [role,side] of [['player',1],['companion',-1]]){
         const pose=snap[role],offset=kissPlan.advance*kiss.walk*side;
-        const x=pose.x+kissPlan.x*offset,z=pose.z+kissPlan.z*offset;
+        const stagger=kissPlan.stagger*kiss.walk*side;
+        const x=pose.x+kissPlan.x*offset+kissPlan.z*stagger,z=pose.z+kissPlan.z*offset-kissPlan.x*stagger;
         const staged={...pose,x,z,y:visualSurface.heightAt(x,z)??pose.y,animation:walking?'walk':'idle',gaitRate:.65};
         if(role==='player')stagedPlayer=staged;else stagedBuddy=staged;
       }
@@ -982,7 +984,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       });
       const pose=ready?closeKissRig?.apply(kiss,kissPlan):null;
       if(pose){
-        if(kiss.contact&&wave.hitAt===undefined)wave.hitAt=wave.elapsed;
+        if(kiss.contact&&pose.contact&&wave.hitAt===undefined)wave.hitAt=wave.elapsed;
         actors.get('player').expression.apply('blowKiss',kiss.pucker);
         liveVisual?.face?.mood?.('blowKiss',kiss.pucker);
         liveVisual?.sanemiFace?.apply('blowKiss',kiss.pucker);
@@ -1328,7 +1330,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         // from the standing partner's side, not a synthetic portrait overlay.
         a.face.eyesAt(eyeTargets[0]);b.face.eyesAt(eyeTargets[1]);
         const aim=eyeTargets[0],eye=eyeTargets[1];
-        const reach=aim.distanceTo(eye),ratio=Math.min(1,.86/reach);
+        const reach=aim.distanceTo(eye),ratio=Math.min(1,(wave.kind==='blowKiss'?1.27:.86)/reach);
         residentCamera??=new THREE.PerspectiveCamera(49,1,.08,110);
         const fov=camera.aspect<.78?43:38;
         if(residentCamera.aspect!==camera.aspect||residentCamera.fov!==fov){
@@ -1365,7 +1367,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
           }
           outer: for(const radius of [2.28,1.95,1.62])for(const side of [1,-1]){
             const e={x:x+side*dz/d*radius,z:z-side*dx/d*radius};
-            const eye=new THREE.Vector3(e.x,h+1.45,e.z);
+            const eye=new THREE.Vector3(e.x,h+1.62,e.z);
             if(parts.length&&!blocked(aim,eye)&&!blocked(eye,aim)){wave.stageEye=e;break outer;}
           }
         }else for(const radius of [2.85,2.45,2.10])for(const side of [1,-1]){
@@ -1378,7 +1380,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         residentCamera.aspect=camera.aspect;residentCamera.fov=camera.aspect<1.2?54:44;residentCamera.updateProjectionMatrix();
         const midX=(stagedPlayer.x+stagedBuddy.x)/2,midZ=(stagedPlayer.z+stagedBuddy.z)/2,height=(a.y+b.y)/2;
         const zoom=kiss?kiss.lean*.31:0;
-        residentCamera.position.set(wave.stageEye.x+(midX-wave.stageEye.x)*zoom,height+(kiss?1.45:1.58),wave.stageEye.z+(midZ-wave.stageEye.z)*zoom);
+        residentCamera.position.set(wave.stageEye.x+(midX-wave.stageEye.x)*zoom,height+(kiss?1.62:1.58),wave.stageEye.z+(midZ-wave.stageEye.z)*zoom);
         residentCamera.lookAt(midX,height+(kiss?1.10+.22*kiss.lean:.91),midZ);
         finalCamera=residentCamera;readingActor=null;
       }
