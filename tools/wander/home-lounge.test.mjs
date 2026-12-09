@@ -6,6 +6,7 @@ import {BEDROOM,HOME_LOUNGE as L,bedroomLayout,readBedroom,cabinFurnitureBlocks,
 import {WINDOW} from './bedroom-window.mjs';
 import {LOUNGE_LIGHT_KEY as key,LOUNGE_SWITCH,readLoungeLight,changeLoungeLight} from './lounge-light.mjs';
 import {createHomeSight,homeSceneFacts} from './home-scene-facts.mjs';
+import {BOOK_PAGES,BOOK_POINT,BOOK_STAND,LOUNGE_BOOK_KEY,readLoungeBook,changeLoungeBook,loungeBookLook} from './lounge-book.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
 
@@ -154,4 +155,57 @@ test('existing real pendant emits three distinct levels and a model cannot obser
   assert.equal(bulb.visible,false,'no lamp lighting leaking into the bedroom');
   assert.equal(bulb.castShadow,false);
  }finally{house.dispose();}
+});
+
+test('the lounge book needs the actual side of the table and records no completion before the last page',()=>{
+ const legacy='wander-river-lounge-light-v1',s=store({[legacy]:'unrelated lounge light'});
+ const player=still(BOOK_STAND),companion=still(L.points.companion);
+ const view={player,companion};
+ const change=(action,from,v=view,ready=true)=>changeLoungeBook(s,{action,from,view:v,ready});
+ assert.equal(readLoungeBook(s.getItem(LOUNGE_BOOK_KEY)).page,0);
+ assert.equal(change('finish',0),null);
+ assert.equal(change('next',0,{player:still(BEDROOM.points.player),companion}),null);
+ assert.equal(change('next',0,{player:{...player,moving:true},companion}),null);
+ assert.equal(change('next',0,view,false),null);
+ assert.equal(change('next',0).page,1);
+ assert.equal(change('next',0),null,'an old tab cannot skip a page');
+ assert.deepEqual(readLoungeBook(s.getItem(LOUNGE_BOOK_KEY)),{version:1,page:1,finished:false});
+ assert.equal(change('next',1).page,2);
+ assert.equal(change('next',2),null);
+ assert.equal(change('finish',2).finished,true);
+ assert.equal(change('finish',2),null);
+ assert.deepEqual(change('prev',2),{version:1,page:1,finished:true});
+ assert.equal(s.getItem(legacy),'unrelated lounge light');
+ s.setItem(LOUNGE_BOOK_KEY,'{"version":9,"page":2,"finished":false}');
+ assert.equal(change('next',0),null);assert.match(s.getItem(LOUNGE_BOOK_KEY),/"version":9/);
+});
+
+test('a tabletop space opens the physical book, animates a page and restores its closed cover',()=>{
+ const home=buildBedroom(T),book=home.loungeBook;
+ const [x,y,z]=BOOK_POINT;
+ assert(x>L.table[0]&&x<L.table[1]&&z>L.table[2]&&z<L.table[3]&&y>.58);
+ const {eye,aim,side}=loungeBookLook({player:still(BOOK_STAND),companion:still(L.points.companion)});
+ assert(inHomeLounge({x:eye[0],y:L.floor,z:eye[2]}));
+ assert(aim[1]>.58);
+ assert.equal(loungeBookLook({player:still(BEDROOM.points.player)}),null);
+ const blocked={x:(aim[0]+eye[0])/2,y:L.floor,z:(aim[2]+eye[2])/2};
+ assert.equal(loungeBookLook({player:still(BOOK_STAND),companion:blocked},side),null);
+ const closed=book.group.getObjectByName('ClosedBookCover'),folio=book.group.getObjectByName('OpenBookPages'),leaf=book.group.getObjectByName('TurningBookPage');
+ try{
+  assert.equal(book.page,null);assert.equal(closed.visible,true);
+  assert.equal(book.choose(BOOK_PAGES.length,0),false);
+  assert.equal(book.choose(0,0),true);
+  assert.equal(closed.visible,false);assert.equal(folio.visible,true);
+  assert.equal(book.choose(1,100),true);
+  book.frame(270);
+  assert.equal(leaf.visible,true);
+  assert(Math.abs(leaf.rotation.z-Math.PI/2)<.001);
+  book.frame(500);assert.equal(leaf.visible,false);
+  assert.equal(book.choose(null,600),true);assert.equal(closed.visible,true);
+  assert.equal(folio.visible,false);
+  home.frame(L.points.aisle);
+  assert.deepEqual(home.loungeBookObservation(),BOOK_POINT);
+  home.frame({x:100,y:.05,z:100});
+  assert.equal(home.loungeBookObservation(),null);
+ }finally{home.dispose();}
 });

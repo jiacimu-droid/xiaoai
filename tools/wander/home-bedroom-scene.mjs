@@ -6,6 +6,8 @@ import {GIFT_STYLES,giftStyles} from './bedside-gift.mjs';
 import {buildGiftLamp} from './bedside-gift-scene.mjs';
 import {WINDOW,curtainShape,windowLight} from './bedroom-window.mjs';
 import {LOUNGE_LIGHTS,isLoungeLightMode} from './lounge-light.mjs';
+import {buildLoungeBook} from './lounge-book-scene.mjs';
+import {BOOK_POINT} from './lounge-book.mjs';
 
 export function buildBedroom(T){
  const group=new T.Group(),roof=new T.Group(),cabinet=new T.Group(),yourBed=new T.Group(),mateBed=new T.Group();
@@ -191,7 +193,8 @@ export function buildBedroom(T){
   }
   return false;
  }
- return {group,loungePhoto:lounge.photo,setLoungeLight:lounge.setLight,loungeLampObservation:lounge.lampObservation,pickOwnBed,windowObservation(){
+ return {group,loungePhoto:lounge.photo,setLoungeLight:lounge.setLight,loungeLampObservation:lounge.lampObservation,
+ loungeBook:lounge.book,loungeBookObservation:lounge.bookObservation,pickOwnBed,windowObservation(){
   if(!group.visible||!Number.isFinite(lastOpening)||lastOpening<0)return null;
   return {point:[WINDOW.east-.30,1.50,WINDOW.middle],
    curtain:lastOpening<.04?'closed':lastOpening>=.96?'open':'partial'};
@@ -273,8 +276,7 @@ export function buildHomeLounge(T){
   p(cream,x,.602,z,.18,.038,.18,group,cyl);
   p(clay,x,.663,z,.109,.120,.109,group,cyl);
  }
- p(indigo,tx-.055,.602,tz-.054,.28,.044,.203,group,box,0,.23,0);
- p(seam,tx-.055,.622,tz-.054,.263,.006,.192,group,box,0,.23,0);
+ const book=buildLoungeBook(T,indigo,cream,seam);group.add(book.group);
  const [ba,bb,bc,bd]=L.bookcase,bx=(ba+bb)/2,bz=(bc+bd)/2;
  for(const x of [ba+.035,bb-.035])p(dark,x,.78,bz,.07,1.47,bd-bc);
  for(const yy of [.13,.51,.90,1.32,1.51])p(wood,bx,yy,bz,bb-ba,.055,bd-bc);
@@ -321,13 +323,13 @@ export function buildHomeLounge(T){
   clear(){standard.clear();photoGroup.visible=false;},
  };
  const ceilingPanel=addCeiling(T,group,mats,L,2.38);
- return {group,photo,setLight,lampObservation:()=>group.visible?{point:[mx,1.98,15.52],mode}:null,
+ return {group,photo,book,setLight,bookObservation:()=>group.visible?BOOK_POINT:null,lampObservation:()=>group.visible?{point:[mx,1.98,15.52],mode}:null,
   surfaces:{floor:boards,wall:[cream]},frame(q){
   group.visible=!!q&&q.x>w-14&&q.x<e+9&&q.z>s-15&&q.z<n+13;
   const inside=inHomeLounge(q,.02);
   roof.visible=!inside;upper.visible=!inside;
   within=group.visible&&inside;light.visible=within&&light.intensity>0;
- },dispose(){standard.dispose();photoBack.dispose();group.removeFromParent();instances.forEach(x=>x.dispose());box.dispose();round.dispose();cyl.dispose();ceilingPanel.dispose();mats.forEach(x=>x.dispose());light.dispose();}};
+ },dispose(){book.dispose();standard.dispose();photoBack.dispose();group.removeFromParent();instances.forEach(x=>x.dispose());box.dispose();round.dispose();cyl.dispose();ceilingPanel.dispose();mats.forEach(x=>x.dispose());light.dispose();}};
 }
 
 function addCeiling(T,group,mats,b,height){

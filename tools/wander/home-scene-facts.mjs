@@ -58,7 +58,7 @@ export function createCottageSpeechBarrier({riverHome,bedroom,riverHomeLounge}={
  };
 }
 
-export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,stationTicket,loungeLamp,clearRay}={}){
+export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,stationTicket,loungeLamp,loungeBook,clearRay}={}){
  const owner=view?.player,observer=view?.companion;
  if(!observer||typeof clearRay!=='function')return '';
  const room=rooms.find(r=>ready[r.id]&&r.inside(observer));
@@ -82,6 +82,7 @@ export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,statio
  if(room.id==='study'&&deskLamp?.point&&typeof deskLamp.lit==='boolean'){
   items.push([deskLamp.point,deskLamp.lit?'书桌上的台灯亮着':'书桌上的台灯没开']);
  }
+ if(room.id==='lounge'&&loungeBook)items.push([loungeBook,'茶几上有一本小书']);
  if(room.id==='lounge'&&loungeLamp?.point){
   const state=loungeLamp.mode==='off'?'客厅吊灯关着':
    loungeLamp.mode==='reading'?'客厅吊灯开着明亮的阅读档':loungeLamp.mode==='ambient'?'客厅吊灯开着柔和的暖光':'';
