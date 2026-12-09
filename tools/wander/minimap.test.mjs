@@ -2,7 +2,7 @@ import {COMPANION_DOT,drawCompanionDot,miniMapCompanion} from './minimap.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {MAP_BEDROOM,indexMapRoads,mapPoint,createMiniMapLocator,miniMapLocation,mountMiniMap,residentMapDots,RESIDENT_DOT} from './minimap.mjs';
-import {atlasArrivalText,atlasPlaces,atlasBackdrop,atlasPinchFocus,atlasProjection,memoirPhotoPlace,atlasLanding} from './route-atlas.mjs';
+import {atlasArrivalText,atlasPlaces,atlasBackdrop,atlasPinchFocus,atlasProjection,memoirPhotoPlace,atlasLanding,atlasPinGroups} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
 import {BEDROOM} from './home-bedroom.mjs';
 import {MALL,MALL_NAME} from './mall.mjs';
@@ -263,4 +263,22 @@ test('companion map marker only uses nearby real same-level coordinates and its 
   stroke(){strokes.push([this.strokeStyle,this.lineWidth]);}};
  drawCompanionDot(ctx,17,19);
  assert.deepEqual(strokes,[['#182230',3.3],[COMPANION_DOT,1.55]]);
+});
+
+
+test('shown atlas touch buttons do not overlap or merge a chain of distant places',()=>{
+ const pts=[{id:'home',x:90,y:90},{id:'mall',x:70,y:78},{id:'metro',x:225,y:89},
+  {id:'record',x:122,y:93},{id:'door',x:164,y:90},{id:'between',x:143,y:91}];
+ const groups=atlasPinGroups(pts);
+ assert.deepEqual(groups[0].map(x=>x.id),['home','mall','record']);
+ assert.deepEqual(groups[2].map(x=>x.id),['door','between']);
+ assert.equal(groups.flat().length,pts.length);
+ assert.equal(groups[0][0].id,'home','prioritized place stays at its real point');
+ assert.deepEqual(groups[1],[pts[2]]);
+ for(const [i,[a]] of groups.entries())for(const [b] of groups.slice(i+1))
+  assert(Math.abs(a.x-b.x)>=40||Math.abs(a.y-b.y)>=40);
+ const coincident=[{x:1,y:1},{x:1,y:1}];
+ assert.deepEqual(atlasPinGroups(coincident),[coincident]);
+ assert.deepEqual(atlasPinGroups(pts.map(({id},i)=>({id,x:i*40,y:i*40}))).map(g=>g.length),[1,1,1,1,1,1]);
+ assert.deepEqual(atlasPinGroups([]),[]);
 });

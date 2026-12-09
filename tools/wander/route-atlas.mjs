@@ -193,6 +193,24 @@ export function atlasLanding(place,companion,candidates,route,clearLine,activeId
  }
  return null;
 }
+// Group projected 40px touch targets, not world coordinates. A pin joins
+// the nearest overlapping anchor rather than merging a chain of distant
+// locations; only anchors take taps and their hit areas cannot overlap.
+export function atlasPinGroups(markers,hitSize=40){
+ const groups=[];
+ for(const marker of markers){
+  let group=null,nearest=Infinity;
+  for(const candidate of groups){
+   const dx=Math.abs(candidate[0].x-marker.x),dy=Math.abs(candidate[0].y-marker.y);
+   if(dx>=hitSize||dy>=hitSize)continue;
+   const dist=dx*dx+dy*dy;
+   if(dist<nearest){group=candidate;nearest=dist;}
+  }
+  if(group)group.push(marker);else groups.push([marker]);
+ }
+ return groups;
+}
+
 export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,navigating=()=>null,stopNavigation}){
  const dialog=doc.getElementById('routeAtlas'),plot=doc.getElementById('atlasPlot');
  const canvas=doc.getElementById('atlasDrawing'),map=doc.getElementById('atlasMarkers');
@@ -204,6 +222,54 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
  locateMate.textContent='找同伴';locateMate.hidden=true;
  locateMate.setAttribute('aria-label','把地图移到同伴位置');
  resetControl.parentElement?.insertBefore(locateMate,resetControl);
+
+ const cluster=doc.createElement('section');cluster.id='atlasClusterChoices';cluster.hidden=true;
+ const clusterTitle=doc.createElement('h3');clusterTitle.id='atlasClusterTitle';
+ clusterTitle.textContent='这里有几个地点';cluster.setAttribute('aria-labelledby',clusterTitle.id);
+ const cancelCluster=doc.createElement('button');cancelCluster.type='button';cancelCluster.textContent='返回全部地点';
+ const clusterTop=doc.createElement('header');clusterTop.append(clusterTitle,cancelCluster);
+ const clusterOptions=doc.createElement('div');cluster.append(clusterTop,clusterOptions);list.before(cluster);
+ const style=doc.createElement('style');
+ style.textContent=`
+ #atlasMarkers .atlas-pin[hidden]{display:none}
+ #atlasMarkers .atlas-pin[data-cluster-count][aria-expanded]::before{content:attr(data-cluster-count);transform:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#474361;color:#fff0df;border:1px solid #f0cdbb;font-size:12px;font-weight:700}
+ #atlasMarkers .atlas-pin[data-cluster-count][aria-expanded=true]::before{background:#edbcd0;color:#271c34}
+ #atlasClusterChoices{margin:7px 0 5px;padding:6px 8px;border:1px solid #b9abca66;border-radius:9px;background:#292439}
+ #atlasClusterChoices header{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:4px}
+ #atlasClusterChoices h3{font-size:13px;margin:0}
+ #atlasClusterChoices div{display:flex;flex-wrap:wrap;gap:6px;max-height:35dvh;overflow:auto;padding-bottom:1px}
+ #atlasClusterChoices button{white-space:nowrap;min-height:36px;flex:none}
+ #atlasPlaces[hidden],#atlasClusterChoices[hidden]{display:none}
+ `;
+ doc.head.append(style);
+ let openCluster=null;
+ const clusters=new Map();
+ function closeCluster(refreshPreview=false,restoreFocus=false){
+  if(!openCluster)return;
+  const previous=openCluster;openCluster=null;
+  cluster.hidden=true;list.hidden=false;clusterOptions.replaceChildren();
+  if(restoreFocus&&!previous.button.hidden)previous.button.focus({preventScroll:true});
+  if(refreshPreview)refresh(true);
+ }
+ cancelCluster.onclick=()=>closeCluster(true,true);
+ function openNearby(pick,button){
+  if(!dialog.open||doc.hidden)return;
+  if(openCluster?.key===pick.key){closeCluster(true,true);return;}
+  openCluster={key:pick.key,button};cluster.hidden=false;list.hidden=true;
+  clusterTitle.textContent='附近的 '+pick.members.length+' 个地点';
+  clusterOptions.replaceChildren();
+  for(const {place} of pick.members){
+   const option=doc.createElement('button');option.type='button';option.textContent=place.name;
+   option.dataset.atlasClusterPlace=place.id;
+   option.onclick=()=>{
+    if(!dialog.open||doc.hidden||openCluster?.key!==pick.key)return;
+    closeCluster();select(place);go.focus({preventScroll:true});
+   };
+   clusterOptions.append(option);
+  }
+  go.disabled=true;schedule();cluster.scrollIntoView({block:'nearest'});
+  clusterOptions.firstElementChild?.focus({preventScroll:true});
+ }
 
  const stopButton=doc.createElement('button');
  stopButton.id='atlasStopNavigation';stopButton.type='button';stopButton.hidden=true;
@@ -307,7 +373,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
   ctx.setTransform(dpi,0,0,dpi,0,0);ctx.clearRect(0,0,w,h);
   backdrop.paint(ctx,{width:canvas.width,height:canvas.height,dpi,camera:[w,h,yaw,pitch,zoom,focus.x,focus.z]},
    layer=>drawGeography(layer,w,h,xy));
-  if(preview?.length>1){
+  if(!openCluster&&preview?.length>1){
    ctx.strokeStyle='#f5c1d4';ctx.lineWidth=2.6;ctx.lineJoin='round';ctx.beginPath();
    ctx.moveTo(...xy(preview[0]));for(const p of preview.slice(1))ctx.lineTo(...xy(p));
    ctx.stroke();
@@ -319,23 +385,41 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
    const [x,y]=xy(companionDot);
    if(x>=5&&x<=w-5&&y>=5&&y<=h-5)drawCompanionDot(ctx,x,y);
   }
-  const occupied=[];
+  const occupied=[],visible=[],shown=new Set();
+  clusters.clear();
   for(const [place,button] of points.slice().sort(([a],[b])=>Number(b.id===MAP_HOME)-Number(a.id===MAP_HOME)||Number(b===current)-Number(a===current))){
    const position=place===current&&landing?.liveResident?byNode.get(landing.id)??place.point:place.point;
    const [gx,gy]=xy(position),[x,y]=xy({...position,y:position.y+2.4});
-   button.hidden=x<15||x>w-15||y<15||y>h-15||
-    (place.indoorParent?place!==current:!keySpots.has(place.id)&&place!==current&&zoom===1);
-   button.style.left=x+'px';button.style.top=y+'px';
-   if(!button.hidden){
-    ctx.strokeStyle=place===current?'#f5c1d4b0':'#c0bbd277';ctx.lineWidth=1;
-    ctx.beginPath();ctx.moveTo(gx,gy);ctx.lineTo(x,y);ctx.stroke();
-   }
-   if(!button.hidden&&y<h-31&&x>=30&&x<=w-30&&
-      (place.id===MAP_HOME||place===current||keySpots.has(place.id))&&
-      !occupied.some(([a,b])=>Math.abs(x-a)<58&&Math.abs(y-b)<28)){
-    button.dataset.mapLabel=place.id===MAP_HOME?'家':place.name;occupied.push([x,y]);
-   }else delete button.dataset.mapLabel;
+   delete button.dataset.mapLabel;delete button.dataset.clusterCount;
+   button.removeAttribute('aria-expanded');button.removeAttribute('aria-controls');
+   button.title=place.name;button.setAttribute('aria-label',place.name+' · 地图标记');
+   if(x<15||x>w-15||y<15||y>h-15||
+      (place.indoorParent?place!==current:!keySpots.has(place.id)&&place!==current&&zoom===1))continue;
+   visible.push({place,button,x,y,gx,gy});
   }
+  let stillOpen=false;
+  for(const members of atlasPinGroups(visible)){
+   const {place,button,x,y,gx,gy}=members[0];
+   shown.add(button);button.style.left=x+'px';button.style.top=y+'px';
+   if(members.length>1){
+    const key=JSON.stringify(members.map(m=>m.place.id).sort());
+    clusters.set(button,{key,members});button.dataset.clusterCount=String(members.length);
+    const expanded=openCluster?.key===key;
+    if(expanded){stillOpen=true;openCluster.button=button;}
+    button.title='附近的 '+members.length+' 个地点';
+    button.setAttribute('aria-label',button.title+' · '+members.slice(0,4).map(m=>m.place.name).join('、'));
+    button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-controls',cluster.id);
+   }
+   ctx.strokeStyle=members.some(m=>m.place===current)?'#f5c1d4b0':'#c0bbd277';ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(gx,gy);ctx.lineTo(x,y);ctx.stroke();
+   if(y<h-31&&x>=30&&x<=w-30&&(place.id===MAP_HOME||members.length>1||place===current||keySpots.has(place.id))&&
+      !occupied.some(([a,b])=>Math.abs(x-a)<58&&Math.abs(y-b)<28)){
+    button.dataset.mapLabel=members.length>1?(place.id===MAP_HOME?'家和附近':'附近地点'):place.id===MAP_HOME?'家':place.name;
+    occupied.push([x,y]);
+   }
+  }
+  for(const [,button] of points)button.hidden=!shown.has(button);
+  if(openCluster&&!stillOpen)closeCluster(true);
  }
  // Opening the atlas stops the joystick, not an itinerary already walking.
  // Refresh only while it is on screen; avoid a route search on every frame.
@@ -377,12 +461,12 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
   updateText(go,talkReady?'打招呼':exact?'前往街坊身边':current.roaming?'前往常去街区':nearby?'前往旁边':'前往');
   updateText(distance,inRange?'街坊就在你身边':!Number.isFinite(meters)?'当前位置暂时走不通':meters<.4?(current.roaming?'已在街坊常去的街区':nearby?'你就在附近':'你就在这里'):
    (enRoute?'正在前往'+approach+'，剩余约 ':requiresRise?'起身后步行'+approach+'约 ':'步行'+approach+'约 ')+Math.ceil(meters)+' 米');
-  go.disabled=!talkReady&&(inRange||!Number.isFinite(meters)||meters<.4||enRoute);
+  go.disabled=!!openCluster||!talkReady&&(inRange||!Number.isFinite(meters)||meters<.4||enRoute);
   schedule();
  }
  function select(place){
   if(!place)return;
-  current=place;
+  closeCluster();current=place;
   name.textContent=place.name;description.textContent=place.description;
   for(const [item,button] of [...points,...tabs])button.setAttribute('aria-pressed',String(item===place));
   if(zoom>1)center=place.point;
@@ -391,7 +475,7 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
  function stopRefresh(){
   if(poll!==null)clearInterval(poll);
   if(frame)cancelAnimationFrame(frame);
-  poll=null;frame=0;lastView=null;talkReady=false;backdrop.clear();
+  poll=null;frame=0;lastView=null;talkReady=false;backdrop.clear();closeCluster();
  }
  function startRefresh(){
   if(poll===null&&dialog.open&&!doc.hidden)poll=setInterval(refresh,450);
@@ -407,7 +491,12 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
    if(marker){button.className='atlas-pin';button.setAttribute('aria-label',place.name+' · 地图标记');button.title=place.name;button.dataset.atlasNode=place.id;
     if(place.id===MAP_HOME)button.classList.add('map-home-pin');}
    else button.textContent=place.name;
-   button.onclick=()=>select(place);where.append(button);return [place,button];
+   button.onclick=()=>{
+    const pick=marker&&clusters.get(button);
+    if(pick)openNearby(pick,button);
+    else if(!button.hidden)select(place);
+   };
+   where.append(button);return [place,button];
   });
  }
  const points=buttons(map,places,true),tabs=buttons(list,places,false);

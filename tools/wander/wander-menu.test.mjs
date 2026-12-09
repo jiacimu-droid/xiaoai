@@ -29,9 +29,9 @@ test('atlas tracks real routes and rechecks a street greeting before handing off
   if(desc)Object.defineProperty(globalThis,key,desc);else delete globalThis[key];
  }});
  const el=()=>({dataset:{},style:{},children:[],classList:{add(){}},
-  setAttribute(){},append(child){this.children.push(child);},querySelector(){return null;},addEventListener(){}});
+  setAttribute(){},before(){},append(...children){this.children.push(...children);},querySelector(){return null;},addEventListener(){}});
  const elements=new Map();
- const doc={hidden:false,createElement:el,getElementById(id){if(!elements.has(id))elements.set(id,el());return elements.get(id);},
+ const doc={hidden:false,head:el(),createElement:el,getElementById(id){if(!elements.has(id))elements.set(id,el());return elements.get(id);},
   querySelector(){return null;},addEventListener(event,fn){handlers.set(event,fn);}};
  const actions=el();doc.getElementById('atlasGo').parentElement=actions;
  const toolbar=el();toolbar.insertBefore=toolbar.append;doc.getElementById('atlasReset').parentElement=toolbar;
