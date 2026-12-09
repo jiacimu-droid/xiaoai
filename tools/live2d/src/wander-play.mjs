@@ -2191,7 +2191,8 @@ if(config)try{
   const supported=runtime.canGesture(actor)&&runtime.canGesture(actor==='player'?'companion':'player');
   for(const b of socialOptions)b.hidden=!supported;
   for(const b of expressionOptions)b.hidden=!supported||!runtime.canGesture(actor,b.dataset.motion);
-  comicToggle.hidden=!supported||actor!=='player';
+  for(const option of comicPad.querySelectorAll('button'))option.hidden=!runtime.canGesture(actor,option.dataset.motion);
+  comicToggle.hidden=!comicPad.querySelector('button:not([hidden])');
   motion.hidden=false;wheel.setAttribute('aria-expanded','true');
  }
  function gait(type){
@@ -2202,7 +2203,7 @@ if(config)try{
  function takeMotion(type){
   if(type==='comicMenu'){
    if(actor!=='player')return;
-   highlight(null);expressionTray.hidden=true;comicPad.hidden=false;comicPad.querySelector('button')?.focus();return;
+   highlight(null);expressionTray.hidden=true;comicPad.hidden=false;comicPad.querySelector('button:not([hidden])')?.focus();return;
   }
   if(comicCue(type)){
    if(actor==='player'&&!document.hidden&&!document.querySelector('dialog[open]')&&!isMoving()&&!runtime.startGreeting('player',type))
@@ -2217,7 +2218,7 @@ if(config)try{
   hideMotionChoices();
  }
  wheel.onkeydown=e=>{
-  if(e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();showMotionChoices();gestures[0].focus();}
+  if(e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();showMotionChoices();gestures.find(button=>!button.closest('[hidden]'))?.focus();}
   if(e.key==='Escape')hideMotionChoices();
  };
  wheel.onpointerdown=e=>{
@@ -2312,11 +2313,17 @@ if(config)try{
  function hudText(node,text){
   if(node.textContent!==text)node.textContent=text;
  }
+ let seenComicMiss=0;
  function updateHUD(){
   if(document.hidden||viewState!=='ready')return;
   syncLight();
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
-  const gestureCovered=status.greeting&&document.querySelector('dialog[open]');
+  const dialogOpen=document.querySelector('dialog[open]');
+  const gestureCovered=status.greeting&&dialogOpen;
+  if(status.comicMiss>seenComicMiss){
+   seenComicMiss=status.comicMiss;
+   if(!dialogOpen&&listen.hidden)roleNotice('这次动作没对上，双方没有触碰。站稳后可以再试。');
+  }
   if(gestureCovered)runtime.stopGreeting();
   const playing=gestureCovered?'':status.greeting??'';
   if((document.body.dataset.greeting??'')!==playing)document.body.dataset.greeting=playing;

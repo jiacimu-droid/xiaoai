@@ -31,3 +31,22 @@ test('walls, drops, an active route, or selecting the companion stop the local p
   assert.equal(g.step({...scene,companion:{...scene.companion,target:'away'}},true,.03),null);
  }
 });
+
+test('only a naturally finished miss is reported, never cancellation, repeat frames or contact',()=>{
+ const g=createGreeting(),step=()=>g.step(scene,true,.1);
+ assert(g.begin('player','comicTap',scene,()=>true));
+ for(let i=0;i<20;i++)step();
+ g.cancel();assert.equal(g.missSerial(),0);
+ assert(g.begin('player','comicSweep',scene,()=>true));
+ for(let i=0;i<30;i++)step();
+ assert.equal(g.missSerial(),1);assert.equal(step(),null);assert.equal(g.missSerial(),1);
+ assert(g.begin('player','comicTap',scene,()=>true));
+ g.current().hitAt=1.06;
+ for(let i=0;i<50;i++)step();
+ assert.equal(g.missSerial(),1);
+ assert(g.begin('player','comicPush',scene,()=>true));
+ g.step(scene,false,.1);assert.equal(g.missSerial(),1);
+ assert(g.begin('player','wave',scene,()=>true));
+ for(let i=0;i<30;i++)step();
+ assert.equal(g.missSerial(),1);
+});

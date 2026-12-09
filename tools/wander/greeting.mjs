@@ -25,17 +25,21 @@ export function greetingEligible(view,role,kind,clear){
  return gap>=(comicCue(kind)?.84:kind==='wave'||isWideReaction(kind)?1.24:kind==='coverLaugh'?1.12:.85)&&gap<=(comicCue(kind)?2.12:3.3)&&Math.abs(a.y-b.y)<.18&&clear(a,b,kind);
 }
 export function createGreeting(){
- let live=null;
+ let live=null,missSerial=0;
  const cancel=()=>{live=null;};
  const current=()=>live;
- return {current,cancel,begin(role,kind,view,clear){
+ return {current,cancel,missSerial:()=>missSerial,begin(role,kind,view,clear){
   if(live||!greetingEligible(view,role,kind,clear))return false;
   live={role,kind,elapsed:0};return true;
  },step(view,open,dt){
   if(!live)return null;
   if(!open||!greetingEligible(view,live.role,live.kind,()=>true)){cancel();return null;}
   live.elapsed+=Number.isFinite(dt)?Math.min(.10,Math.max(0,dt)):0;
-  if(live.elapsed>=(comicCue(live.kind)?.end??length[live.kind])){cancel();return null;}
+  const cue=comicCue(live.kind);
+  if(live.elapsed>=(cue?.end??length[live.kind])){
+   if(cue&&!Number.isFinite(live.hitAt))missSerial++;
+   cancel();return null;
+  }
   return live;
  }};
 }
