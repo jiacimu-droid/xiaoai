@@ -189,7 +189,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(!vendingFramed||!vendingFocus||!vendingAt(world.snapshot().player))return null;
     return getVending()?.pick(camera,renderer.domElement.getBoundingClientRect(),clientX,clientY)??null;
   }
-  let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05,glance=null,seatLens=null,homeTicketUntil=0,wallPhotoFocus=false,deskFocus=null;
+  let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05,glance=null,seatLens=null,seatChatShift=0,homeTicketUntil=0,wallPhotoFocus=false,deskFocus=null;
   const hall=manifest.appearance?.metro?.chunk;
   let pairedArcade=false,arcadeFramingSuppressed=false,arcadeFocus=null,renderedArcadeFocus=null;
   function setArcadeFocus(side){
@@ -1015,7 +1015,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     // Aim at the other real eye line, not at the camera or a dialogue label.
     // Sample both actors before moving either so a frame cannot feed itself.
-    const contact=(wave||look!==null&&playerLook!==null||duetLocked)&&
+    const seatedContact=companionConversation&&!residentSpeaker&&seat.kind==='seated'&&
+      (seat.site==='sofa'||seat.site==='river')&&actors.get('player')?.seatAtRest&&actors.get('companion')?.seatAtRest&&
+      !wardrobeView&&!activeHands&&!mealPlay&&!cupRun&&!document.hidden;
+    const contact=(wave||look!==null&&playerLook!==null||duetLocked||seatedContact)&&
       !snap.player.moving&&!snap.companion.moving&&!wardrobeView&&
       !activeHands&&!mealPlay&&!cupRun&&!bedroomRest?.amount('player')&&!bedroomRest?.amount('companion');
     const faces=contact&&actors.get('player')?.face&&actors.get('companion')?.face;
@@ -1026,10 +1029,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         if(!amount)return target;
         lowerGazeTarget.copy(target);lowerGazeTarget.y-=.36*amount;return lowerGazeTarget;
       };
-      a.apply(lowered(eyeTargets[1],playerGazeLower),dt);
-      b.apply(lowered(eyeTargets[0],companionGazeLower),dt);
+      a.apply(lowered(eyeTargets[1],playerGazeLower),dt,seatedContact===true);
+      b.apply(lowered(eyeTargets[0],companionGazeLower),dt,seatedContact===true);
     }else for(const a of actors.values())a.face?.cancel();
-    actors.get("companion")?.face?.speech?.(spokenPose.frame(dt,canFace&&look!==null&&playerLook!==null&&
+    actors.get("companion")?.face?.speech?.(spokenPose.frame(dt,(seatedContact||canFace&&look!==null&&playerLook!==null)&&
       !snap.player.moving&&!snap.companion.moving&&!document.hidden));
     actors.get("player")?.hair?.apply();
     const p=courseFollow?snap.companion:snap.player,h=1.23-seat.fold*.47;
@@ -1153,6 +1156,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       camera.position.set(-46.04,1.65,32.78);
       camera.lookAt(-44.95,.92,29.22);
     }
+    // Conversation text occupies the lower edge of the viewport. Leave
+    // it space without zooming into either face or changing the photo lens.
+    seatChatShift+=((seatedContact?.64:0)-seatChatShift)*(1-Math.exp(-9*dt));
     if(seat.site==="sofa"){
       seatLens??={yaw:cameraYaw,pitch:cameraPitch,distance:cameraDistance};
       const {player,companion}=manifest.layout.homeSofaSeats;
@@ -1161,7 +1167,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       const range=Math.max(-.36,Math.min(.30,(cameraDistance-seatLens.distance)*.16));
       const tilt=Math.max(-.15,Math.min(.22,cameraPitch-seatLens.pitch));
       camera.position.set(x+3.28+range,1.63+tilt,z+.43+pan);
-      camera.lookAt(x+.15,1.03+(1-seat.fold)*.27,z);
+      camera.lookAt(x+.15,1.03+(1-seat.fold)*.27-seatChatShift,z);
     }else if(seat.site==="river"){
       seatLens??={yaw:cameraYaw,pitch:cameraPitch,distance:cameraDistance};
       const u=manifest.layout.riverBenchSeats.player.spot,v=manifest.layout.riverBenchSeats.companion.spot;
@@ -1170,7 +1176,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       const zoom=Math.max(-.42,Math.min(.65,(cameraDistance-seatLens.distance)*.18));
       const tilt=Math.max(-.18,Math.min(.30,cameraPitch-seatLens.pitch));
       camera.position.set(x+3.1+zoom,u.y+1.42+tilt,z+1.24+pan);
-      camera.lookAt(x+.08,u.y+.75+(1-seat.fold)*.23,z);
+      camera.lookAt(x+.08,u.y+.75+(1-seat.fold)*.23-seatChatShift,z);
     }else if(inTea&&seat.kind!=="idle"&&room?.status==="loaded"){
       // Use a checked camera inside the little room, not the outside chase
       // camera, which can see the wall from its back face at cushion height.
@@ -1477,6 +1483,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const stats={},oldContact=liveContact?.mesh.visible;
     if(liveContact)liveContact.mesh.visible=false;
     try{
+      // Keep composed seated portraits as before, without importing an
+      // in-progress conversation glance. Live photos keep the current pose.
+      if(seatedSite)for(const [a] of poses)a.face?.restore();
       // Gaze at the lens only for this captured frame; do not rotate physics actors.
       if(handPhase==="idle"&&!seatedSite)for(const [a] of poses){
         const liveArm=a.standingArms?.active();

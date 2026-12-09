@@ -93,3 +93,20 @@ test('expressions come from offered role choices, then ease and clear without to
  assert(companionMoodDelta('sad',.029,1.486,.115)>.006);
  assert.equal(companionMoodDelta('sad',.043,1.459,.113),0);
 });
+
+test('a seated side glance eases only the head, is bounded and restores exactly',()=>{
+ for(const role of ['player','companion']){
+  const {root,head}=make(role),face=bindFaceAttention(T,root,role),base=head.quaternion.clone();
+  const target=new T.Vector3(role==='player'?1.45:-1.45,1.37,0);
+  const position=root.position.clone(),orientation=root.quaternion.clone();
+  assert.equal(face.apply(target,.02),false,'standing gaze outside its normal cone stays unchanged');
+  assert(face.apply(target,.02,true));
+  assert(head.quaternion.angleTo(base)>.03&&head.quaternion.angleTo(base)<.22,'eases in on the first frame');
+  for(let i=0;i<90;i++){face.restore();assert(head.quaternion.equals(base));assert(face.apply(target,.02,true));}
+  assert(head.quaternion.angleTo(base)>.85&&head.quaternion.angleTo(base)<=.901);
+  assert(root.position.equals(position)&&root.quaternion.equals(orientation));
+  face.cancel();assert(head.quaternion.equals(base));
+  assert.equal(face.apply(new T.Vector3(.4,1.37,-1.4),.04,true),false,'do not crank back toward someone behind the seat');
+  assert(head.quaternion.equals(base));
+ }
+});

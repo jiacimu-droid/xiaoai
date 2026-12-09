@@ -56,6 +56,7 @@ export function bindFaceAttention(T,root,role){
  const nodes=[...eyes,...(blinking?lids:[])],previous=nodes.map(b=>({b,p:b.position.clone(),s:b.scale.clone()}));
  const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
  const q=new T.Quaternion(),sp=new T.Quaternion();
+ const headBase=new T.Quaternion(),seatRotation=new T.Quaternion();
  const forward=v(),right=v(),up=v(),center=v(),ray=v(),point=v(),pp=v(),a=v(),b=v();
  root.updateMatrixWorld(true);
  head.getWorldQuaternion(q).invert();root.getWorldQuaternion(sp);
@@ -63,16 +64,20 @@ export function bindFaceAttention(T,root,role){
   headRight=v(1,0,0).applyQuaternion(sp).applyQuaternion(q),headUp=v(0,1,0).applyQuaternion(sp).applyQuaternion(q);
  const morph=role==='companion'?bindCompanionBlink(T,root,head,skin[0]):null;
  const clock=createBlinkClock(morph ? .68 : 0);
- let dirty=false,engaged=false,x=0,y=0;
+ let dirty=false,headDirty=false,engaged=false,x=0,y=0,seatTurn=0;
  function restore(){
-  if(!dirty)return;
-  for(const {b,p,s} of previous){b.position.copy(p);b.scale.copy(s);}
-  morph?.set(0);head.updateWorldMatrix(false,true);dirty=false;
+  if(!dirty&&!headDirty)return;
+  if(dirty){
+   for(const {b,p,s} of previous){b.position.copy(p);b.scale.copy(s);}
+   morph?.set(0);dirty=false;
+  }
+  if(headDirty){head.quaternion.copy(headBase);headDirty=false;}
+  head.updateWorldMatrix(false,true);
  }
- function cancel(){if(!engaged&&!dirty)return;restore();engaged=false;x=0;y=0;clock.reset();}
+ function cancel(){if(!engaged&&!dirty&&!headDirty)return;restore();engaged=false;x=0;y=0;seatTurn=0;clock.reset();}
  function eyesAt(out){return out.copy(eyes[0].getWorldPosition(a)).add(eyes[1].getWorldPosition(b)).multiplyScalar(.5);}
- function apply(target,dt){
-  if(dirty)return false;
+ function apply(target,dt,seated=false){
+  if(dirty||headDirty)return false;
   if(!target||![target.x,target.y,target.z,dt].every(Number.isFinite)||dt<=0){if(engaged)cancel();return false;}
   engaged=true;
   head.getWorldQuaternion(q);
@@ -81,7 +86,25 @@ export function bindFaceAttention(T,root,role){
   const dist=ray.length();
   if(dist<.54||dist>3.75){cancel();return false;}
   ray.divideScalar(dist);
-  if(ray.dot(forward)<.40){cancel();return false;}
+  if(seated){
+   // Both seat roots face the same way. Ease at the original head joint so
+   // eye contact can reach sideways without rotating hips or moving the seat.
+   const towards=Math.atan2(ray.dot(right),ray.dot(forward));
+   if(Math.abs(towards)>2.10){cancel();return false;}
+   seatTurn+=(clamp(towards,-.90,.90)-seatTurn)*(1-Math.exp(-8*Math.min(.10,dt)));
+   headBase.copy(head.quaternion);
+   head.quaternion.multiply(seatRotation.setFromAxisAngle(headUp,seatTurn));
+   headDirty=true;head.updateWorldMatrix(false,true);
+   head.getWorldQuaternion(q);
+   right.copy(headRight).applyQuaternion(q);up.copy(headUp).applyQuaternion(q);forward.copy(headForward).applyQuaternion(q);
+   eyesAt(center);ray.copy(target).sub(center).normalize();
+   // Initial frames may still be outside the eyes' comfort cone. Let the
+   // head finish the lead-in instead of resetting it on every render.
+   if(ray.dot(forward)<.40)return true;
+  }else{
+   seatTurn=0;
+   if(ray.dot(forward)<.40){cancel();return false;}
+  }
   const g=gazeOffset(ray.dot(right),ray.dot(up),ray.dot(forward));
   const amount=1-Math.exp(-14*Math.min(.10,dt));
   x+=(g.x-x)*amount;y+=(g.y-y)*amount;
