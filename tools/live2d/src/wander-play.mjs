@@ -2024,6 +2024,7 @@ if(config)try{
  }):null;
  const riverJogUI=config.layout.riverJog?mountRiverJog(document,{
   runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
+  rolePort:activityRolePort,canStage:()=>canRoam(runtime.status())&&!conversations?.isOpen,
   walk(role,node){
    if(actor!=='player')document.querySelector('[data-role="player"]').click();
    stopDrive();stopMetroGlance();cancelHands(true);invalidateCompanion();

@@ -121,3 +121,75 @@ test('opening a foreground panel cannot lose a finish already witnessed by the g
   refresh();assert.equal(writes,1);assert.equal(receipt,null);
  }
 });
+
+function boundJog({startNearby=false}={}){
+ const world=createWanderWorld({...checked,spawn:{
+  player:ts.player.start.id,companion:startNearby?'river_path_2':ts.companion.start.id,
+ }});
+ world.command('companion',{type:'wait'});
+ const buttons=new Map(),notices=[],requests=[];
+ const root={append(b){buttons.set(b.id,b);},prepend(){}};
+ const doc={hidden:false,body:{dataset:{}},querySelector:s=>s==='dialog[open]'?null:root,createElement:()=>({})};
+ let selected='actor-a',begun=0,receipt=null;
+ const storage=new Map(),runtime={
+  snapshot:()=>world.snapshot(),routeMeters:(role,id)=>world.routeMeters(role,id),
+  command:(role,cmd)=>world.command(role,cmd),
+  riverJogState:()=>({active:world.jogStatus().kind==='walking',receipt}),
+  beginRiverJog(){begun++;return world.beginPairJog(lane);},
+  stopRiverJog:()=>world.stopPairJog(),clearRiverJogReceipt(){receipt=null;},
+ };
+ const ui=mountRiverJog(doc,{runtime,walk:(r,n)=>world.command(r,{type:'move',node:n,requireClear:true}),
+  notice:s=>notices.push(s),closeRoutes(){},beforeRun(){},canStage:()=>true,
+  rolePort:{role:()=>selected,available:()=>true,ask(role,view,options){
+   return new Promise(resolve=>requests.push({role,view,options,resolve}));
+  }},
+  storage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
+ });
+ const refresh=()=>ui.refresh({view:world.snapshot(),status:{jogRigReady:true},chapter:4,visible:!doc.hidden});
+ const step=(n=180)=>{for(let i=0;i<n;i++){world.tick(1/30);refresh();}};
+ const answer=async actionId=>{requests.at(-1).resolve({actionId});await Promise.resolve();refresh();};
+ const action=buttons.get('riverJogAction');
+ refresh();
+ return {world,runtime,storage,doc,requests,notices,step,answer,refresh,action,
+  select:id=>{selected=id;refresh();},
+  begun:()=>begun,finish:()=>{receipt={drawn:true,seconds:world.jogStatus().seconds};refresh();}};
+}
+
+test('bound jog asks rather than walking the companion; refusal never moves or writes a record',async()=>{
+ const f=boundJog({startNearby:true}),old=f.world.snapshot().companion;
+ f.action.onclick();f.refresh();
+ assert.equal(f.requests.length,1);
+ assert.deepEqual(f.requests[0].options.map(x=>x.id),['wait','roam0']);
+ assert.equal(f.action.textContent,'取消邀请');
+ assert.deepEqual(f.world.snapshot().companion,old);
+ await f.answer('wait');f.step();
+ assert.equal(f.begun(),0);assert.deepEqual(f.world.snapshot().companion,old);
+ assert.equal(f.storage.size,0);
+});
+
+test('an accepted jog walks to the second line, then really runs and saves only one witnessed finish',async()=>{
+ const f=boundJog({startNearby:true});
+ f.action.onclick();f.refresh();await f.answer('roam0');
+ assert.equal(f.action.textContent,'取消等候');assert.equal(f.begun(),0);
+ assert.equal(f.world.snapshot().companion.target,ts.companion.start.id);
+ f.step(500);assert.equal(f.begun(),1);assert.equal(f.world.jogStatus().kind,'arrived');
+ assert.equal(f.storage.size,0);f.finish();f.refresh();
+ assert.equal(readJog(f.storage.get(RIVER_JOG_KEY)).rounds,1);
+ assert.equal(f.requests.length,1);
+});
+
+test('late acceptance after cancellation, changing bound role, or backgrounding is ignored',async()=>{
+ for(const cancel of [
+  f=>f.action.onclick(),f=>f.select('actor-b'),f=>{f.doc.hidden=true;f.refresh();},
+ ]){
+  const f=boundJog();f.action.onclick();f.refresh();cancel(f);await f.answer('roam0');
+  f.step();assert.equal(f.begun(),0);assert.equal(f.storage.size,0);
+ }
+});
+
+test('cancel during accepted companion approach halts only that walk and never starts a run',async()=>{
+ const f=boundJog({startNearby:true});f.action.onclick();f.refresh();await f.answer('roam0');
+ assert.equal(f.action.textContent,'取消等候');f.step(5);f.action.onclick();
+ f.step();assert.equal(f.world.snapshot().companion.target,null);
+ assert.equal(f.begun(),0);assert.equal(f.storage.size,0);
+});

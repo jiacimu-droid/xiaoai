@@ -47,6 +47,10 @@ export function readJog(raw){
  }catch{}
  return blank;
 }
+const JOG_INVITATION=Object.freeze([
+ Object.freeze({id:'wait',label:'这次不一起跑，留在原地'}),
+ Object.freeze({id:'roam0',label:'和玩家在河畔两条步道并肩跑到终点；若不在起跑线，先走到自己的那条线'}),
+]);
 const onFinishPads=view=>roles.every(role=>atJogPad(view?.[role],role,'finish'));
 const validFinish=receipt=>receipt?.drawn===true&&Number.isFinite(receipt.seconds)&&Math.abs(receipt.seconds-expected)<=1e-5;
 export function saveJog(storage,receipt,view,enabled){
@@ -70,7 +74,7 @@ export function buildJogMarks(T){
  return {group,dispose(){group.removeFromParent();stripe.dispose();pales.forEach(m=>m.dispose());}};
 }
 
-export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,storage=localStorage}){
+export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,rolePort,canStage,storage=localStorage}){
  const make=(sel,id,text)=>{
   const b=doc.createElement('button');Object.assign(b,{type:'button',id,textContent:text,hidden:true});
   doc.querySelector(sel).append(b);return b;
@@ -78,7 +82,7 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
  const route=make('.routeButtons','riverJogRoute','河畔并肩跑');
  const activity=make('.chapterControls','riverJogAction','去起跑线');
  const log=doc.createElement('p');doc.querySelector('#bookStory').prepend(log);
- let frame=null,goal=null,marker=null,focus=false,wasRunning=false,pendingSave=null;
+ let frame=null,goal=null,marker=null,focus=false,wasRunning=false,pendingSave=null,offer=null;
  let saved=blank;
  try{saved=readJog(storage.getItem(RIVER_JOG_KEY));}catch{}
  const paint=()=>{
@@ -105,6 +109,46 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
   if(!walk(role,track(role).start.id)){notice('起跑线旁现在过不去，挪一步再试。');return false;}
   closeRoutes();return true;
  };
+ const target=track('companion').start;
+ const validMate=mate=>still(mate)&&Number.isFinite(mate.x)&&Number.isFinite(mate.z)&&
+   Math.abs(mate.y-target.y)<.25&&dist(mate,target)<8;
+ const meters=mate=>atJogPad(mate,'companion','start')?0:runtime.routeMeters?.('companion',target.id);
+ const reachable=mate=>{
+  const length=meters(mate);
+  return validMate(mate)&&Number.isFinite(length)&&length>=0&&length<=12;
+ };
+ const activeOffer=t=>offer===t&&rolePort?.role()===t.role&&allowed()&&canStage?.()===true&&
+  !doc.querySelector('dialog[open]')&&atJogPad(runtime.snapshot().player,'player','start');
+ function cancelOffer(message){
+  const current=offer;offer=null;
+  if(current?.walking&&runtime.snapshot().companion.target===target.id)runtime.command('companion',{type:'halt'});
+  if(current&&message)notice(message);
+ }
+ function tryRun(){
+  offer=null;beforeRun();
+  if(runtime.beginRiverJog()){focus=true;wasRunning=true;notice('从两条起跑线一起出发。');}
+  else notice('还不能开跑。等两个人站稳，或者先结束正在进行的动作。');
+ }
+ async function askJog(role,view){
+  if(offer||!rolePort.available()||!canStage?.()||!atJogPad(view.player,'player','start'))return;
+  if(!reachable(view.companion)){notice('同伴还没走到能一起起跑的位置。');return;}
+  const t={role,origin:view.companion,walking:false};offer=t;focus=true;
+  notice('问同伴要不要一起跑到河畔终点…');
+  try{
+   const reply=await rolePort.ask(role,view,JOG_INVITATION);
+   if(!activeOffer(t))return;
+   const mate=runtime.snapshot().companion;
+   if(!reachable(mate)||mate.node!==t.origin.node||gap(mate,t.origin)>.08){cancelOffer();return;}
+   if(reply?.actionId==='wait'){cancelOffer('同伴这次不想一起跑。');return;}
+   if(reply?.actionId!=='roam0'){cancelOffer('没收到同伴答应一起跑的回复。');return;}
+   if(atJogPad(mate,'companion','start')){tryRun();return;}
+   if(runtime.command('companion',{type:'move',node:target.id,requireClear:true})){
+    t.walking=true;notice('同伴答应了，正走到起跑线。');
+   }else cancelOffer('同伴答应了，但现在走不到起跑线。');
+  }catch{if(activeOffer(t))cancelOffer('这次没问到同伴，先不出发。');}
+  finally{if(offer===t&&!t.walking)offer=null;}
+ }
+ doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden)cancelOffer();});
  route.onclick=()=>{if(allowed()&&!route.hidden&&!route.disabled){focus=go('player');}};
  activity.onclick=()=>{
   if(!allowed()||activity.hidden||activity.disabled)return;
@@ -115,19 +159,20 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
    else pendingSave=null;
    return;
   }
+  if(offer){cancelOffer('已取消这次邀请。');return;}
   const {player,companion}=current;
   if(!near(player)||!atJogPad(player,'player','start')){focus=go('player');return;}
+  const role=rolePort?.role();
+  if(role){void askJog(role,current);return;}
   if(!atJogPad(companion,'companion','start')){focus=go('companion');return;}
-  beforeRun();
-  if(runtime.beginRiverJog()){focus=true;wasRunning=true;notice('从两条起跑线一起出发。');}
-  else notice('还不能开跑。等两个人站稳，或者先结束正在进行的动作。');
+  tryRun();
  };
  return {refresh(f){
   frame=f;goal=marker=null;
   const s=runtime.riverJogState(),enabled=allowed();
   // The activity sheet is itself a dialog. Keep the outing listed while it
   // is open, but do not let the underlying scene button run behind it.
-  route.hidden=!ready()||!(f.canPlan??f.visible);route.disabled=s.active||!still(f.view.player);
+  route.hidden=!ready()||!(f.canPlan??f.visible);route.disabled=s.active||!!offer||!still(f.view.player);
   activity.hidden=true;activity.disabled=false;
   if(pendingSave&&!onFinishPads(f.view))pendingSave=null;
   // A foreground panel can open after the finish frame and before the
@@ -138,6 +183,16 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
    runtime.clearRiverJogReceipt();wasRunning=false;focus=false;
   }
   doc.body.dataset.riverJog=s.active?'running':pendingSave?'unsaved':saved.rounds?'recorded':'idle';
+  if(offer){
+   const mate=f.view.companion;
+   if(!activeOffer(offer))cancelOffer();
+   else if(offer.walking){
+    if(atJogPad(mate,'companion','start')){tryRun();return;}
+    const settling=mate.moving&&mate.target===null&&mate.node===target.id&&gap(mate,target)<.45;
+    if(mate.target!==target.id&&!settling||(runtime.routeBlockedSeconds?.('companion')??0)>2.5)
+     cancelOffer('同伴没能走到起跑线，这次没有开跑。');
+   }else if(!validMate(mate)||mate.node!==offer.origin.node||gap(mate,offer.origin)>.08)cancelOffer();
+  }
   if(!enabled){
    if(s.active||s.receipt&&!ready())runtime.stopRiverJog();
    wasRunning=false;focus=false;return;
@@ -146,6 +201,11 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
    activity.hidden=false;activity.textContent='重试保存跑步记录';
    goal='已经一起跑到了终点，纪念册还没存下。';
    return;
+  }
+  if(offer){
+   activity.hidden=false;activity.textContent=offer.walking?'取消等候':'取消邀请';
+   goal=offer.walking?'在起跑线等同伴，或随时取消。':'等同伴自己决定要不要一起跑。';
+   marker=offer.walking?target:null;return;
   }
   if(s.active){activity.hidden=false;activity.textContent='停下跑步';goal='两个人沿不同的线一起跑，想停随时停。';return;}
   if(wasRunning){wasRunning=false;focus=false;}
@@ -158,9 +218,12 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,sto
    return;
   }
   const you=atJogPad(player,'player','start'),mate=atJogPad(companion,'companion','start');
-  activity.hidden=false;activity.disabled=!still(player)||you&&!still(companion);
-  activity.textContent=!you?'走到自己那条线':!mate?'手动让同伴去另一条线':'开始并肩跑';
-  goal=!you?'先到河畔的浅绿起跑线。':!mate?'同伴要在另一条线站好，两个人才一起跑。':'两个人都在起跑线上了。';
-  marker=!you?track('player').start:!mate?track('companion').start:null;
+  const bound=!!rolePort?.role();
+  activity.hidden=false;activity.disabled=!still(player)||you&&(!still(companion)||
+   bound&&(!validMate(companion)||!rolePort.available()||!canStage?.()));
+  activity.textContent=!you?'走到自己那条线':bound?'问同伴要不要一起跑':!mate?'手动让同伴去另一条线':'开始并肩跑';
+  goal=!you?'先到河畔的浅绿起跑线。':bound?'同伴答应之后，两个人才会一起出发。':
+   !mate?'同伴要在另一条线站好，两个人才一起跑。':'两个人都在起跑线上了。';
+  marker=!you?track('player').start:!bound&&!mate?target:null;
  },goal:()=>goal,marker:()=>marker,done:()=>saved.rounds>0};
 }
