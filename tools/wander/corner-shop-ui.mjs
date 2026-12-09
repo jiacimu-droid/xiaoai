@@ -1,6 +1,6 @@
 import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopMealId,shopBalance,canShopSelect,SHIFT_KEY,readShift,changeShift,ORDER_KEY,readCornerOrder,orderDay,cornerOrderMenu,changeCornerOrder} from './corner-shop.mjs';
 import {inHome} from './home-room.mjs';
-import {CHECKOUT_INVITATION,checkoutCanAsk,checkoutReachable,checkoutChoice,checkoutProgress} from './checkout-invite.mjs';
+import {CHECKOUT_INVITATION,shopWorkInvitation,checkoutCanAsk,checkoutReachable,checkoutChoice,checkoutProgress} from './checkout-invite.mjs';
 
 export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer,rolePort,recordChanged,storage=localStorage}){
  if(!runtime.status().cornerShopReady)return null;
@@ -11,6 +11,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  const p=button('.chapterControls','cornerShopAction','去货架看一看');
  const partner=button('.chapterControls','cornerShopPartner','请同伴进店');
  const cancelInvite=button('.chapterControls','cornerShopInviteCancel','取消这次邀请');
+ const taskInvite=button('.chapterControls','cornerShopWorkInvite','问同伴要不要一起帮忙');
  const earn=button('.chapterControls','cornerShopEarn','去双人街机赢体验券');
  const exit=button('.chapterControls','cornerShopExit','走回街上');
  const kelp=button('.chapterControls','cornerShopKelp','选昆布饭团');
@@ -109,23 +110,23 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   const v=runtime.snapshot(),s=shopScope(v);
   if(!orderFocus){dropCheckout();pauseOthers();shiftFocus=focus=false;orderFocus=true;}
   if(!order.work){if(s.till)orderAct('start');else go('player',SHOP.points.till);}
-  else if(!s.partner)go('companion',SHOP.points.guest);
+  else if(!s.partner){if(rolePort?.role()){if(!s.till)go('player',SHOP.points.till);}else go('companion',SHOP.points.guest);}
   else if(pendingFlavor()){if(!s.shelf)go('player',SHOP.points.aisle);}
   else if(!s.till)go('player',SHOP.points.till);
   else orderAct('finish');
  };
- orderPause.onclick=()=>{if(allowed(orderPause)){orderFocus=false;notice('订单进度留在店里，下回来可以接着做。');}};
+ orderPause.onclick=()=>{if(allowed(orderPause)){dropCheckout();orderFocus=false;notice('订单进度留在店里，下回来可以接着做。');}};
  shiftButton.onclick=()=>{
   if(!allowed(shiftButton)||!shift)return;
   const s=shopScope(runtime.snapshot());
-  if(!shiftFocus){pauseOthers();focus=false;shiftFocus=true;}
+  if(!shiftFocus){dropCheckout();pauseOthers();orderFocus=focus=false;shiftFocus=true;}
   if(shift.stage==='off'){if(s.till)shiftAct('start');else go('player',SHOP.points.till);}
-  else if(!s.partner)go('companion',SHOP.points.guest);
+  else if(!s.partner){if(rolePort?.role()){if(!s.till)go('player',SHOP.points.till);}else go('companion',SHOP.points.guest);}
   else if(shift.stock<3){if(!s.shelf)go('player',SHOP.points.aisle);}
   else if(!s.till)go('player',SHOP.points.till);
   else shiftAct('finish');
  };
- shiftStop.onclick=()=>{if(allowed(shiftStop)){shiftFocus=false;notice('补货进度已保留，回店就能接着做。');}};
+ shiftStop.onclick=()=>{if(allowed(shiftStop)){dropCheckout();shiftFocus=false;notice('补货进度已保留，回店就能接着做。');}};
  function sortStock(button,choice){
   if(!allowed(button)||!shiftFocus||shift?.stage!=='sorting'||shift.stock===3)return;
   const role=shift.stock&1?'companion':'player';
@@ -149,8 +150,15 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  route.addEventListener('focus',()=>{route.textContent=record.stage==='bag'?'便利店：把小食带回家':'暖灯便利店';});
  kelp.onclick=()=>{if(allowed(kelp)){dropCheckout();advance('select','kelp');}};
  salmon.onclick=()=>{if(allowed(salmon)){dropCheckout();advance('select','salmon');}};
+ const invitationKey=kind=>{
+  if(kind==='checkout')return record.stage==='selected'?'snack:'+record.choice:null;
+  if(kind==='order')return orderFocus&&order?.work&&record.stage!=='selected'
+   ?'order:'+order.work.day+':'+order.work.kelp+':'+order.work.salmon:null;
+  if(kind==='shift')return shiftFocus&&shift?.stage==='sorting'&&record.stage!=='selected'?'shift:'+shift.stock:null;
+  return null;
+ };
  const canRespond=t=>checkout===t&&rolePort?.role()===t.role&&frame?.visible&&frame.chapter===4&&!doc.hidden&&
-  !doc.querySelector('dialog[open]')&&!runtime.status().recovering&&record.stage==='selected'&&record.choice===t.snack;
+  !doc.querySelector('dialog[open]')&&!runtime.status().recovering&&invitationKey(t.kind)===t.key;
  function dropCheckout(words){
   const t=checkout;checkout=null;
   if(t?.phase==='walking'&&runtime.snapshot().companion.target===SHOP.points.guest.id)runtime.command('companion',{type:'halt'});
@@ -158,23 +166,28 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  }
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)dropCheckout();});
  doc.defaultView.addEventListener('pagehide',()=>dropCheckout());
- cancelInvite.onclick=()=>{if(allowed(cancelInvite))dropCheckout('先不问了，饭团和体验券都没动。');};
- partner.onclick=async()=>{
-  if(!allowed(partner)||checkout)return;
-  const role=rolePort?.role();
-  if(!role){go('companion',SHOP.points.guest);return;}
+ cancelInvite.onclick=()=>{if(allowed(cancelInvite))dropCheckout('先不问了，店里的进度留在原处。');};
+ partner.onclick=()=>inviteShop(partner,'checkout');
+ taskInvite.onclick=()=>inviteShop(taskInvite,orderFocus?'order':'shift');
+ async function inviteShop(button,kind){
+  if(!allowed(button)||checkout||doc.querySelector('dialog[open]'))return;
+  const role=rolePort?.role(),key=invitationKey(kind);
+  if(!key)return;
+  if(!role){if(kind==='checkout')go('companion',SHOP.points.guest);return;}
+  const work=kind!=='checkout',options=work?shopWorkInvitation(kind,order?.work):CHECKOUT_INVITATION;
+  if(!options)return;
   const origin=runtime.snapshot(),guest=SHOP.points.guest.id;
   if(!rolePort.available()||!checkoutCanAsk(origin)||!checkoutReachable(runtime.routeMeters('companion',guest))){
    notice('等你在柜台停好、同伴也在附近，再问问。');return;
   }
-  const t={role,phase:'asking',snack:record.choice,origin};checkout=t;
+  const t={role,kind,key,phase:'asking',origin};checkout=t;
   notice('等同伴自己决定要不要过来。');
   try{
-   const answer=await rolePort.ask(role,origin,CHECKOUT_INVITATION);
+   const answer=await rolePort.ask(role,origin,options);
    if(!canRespond(t)){if(checkout===t)dropCheckout();return;}
    const view=runtime.snapshot(),decision=checkoutChoice(origin,view,answer,runtime.routeMeters('companion',guest));
    if(decision!=='accept'){
-    dropCheckout(decision==='declined'?'同伴这次没过来，体验券还没用。':
+    dropCheckout(decision==='declined'?(work?'同伴这次不来帮忙。进度留在店里。':'同伴这次没过来，体验券还没用。'):
      decision==='stale'?'位置变了，这次邀请没有继续。':'没有收到明确选择，不会让同伴走过来。');
     return;
    }
@@ -182,9 +195,9 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
     dropCheckout('同伴想过来，但柜台旁暂时走不通。');return;
    }
    Object.assign(t,{phase:'walking',last:view.companion,progress:performance.now()});
-   notice('同伴愿意过来。等走到柜台，再由你决定要不要用体验券。');
+   notice(work?'同伴愿意来帮忙。等他在冷柜旁站稳，再核对货架。':'同伴愿意过来。等走到柜台，再由你决定要不要用体验券。');
   }catch(e){if(checkout===t)dropCheckout(canRespond(t)?(e.message||'这次邀请没送到。'):null);}
- };
+ }
  earn.onclick=()=>{
   if(!allowed(earn)||balance()!==0)return;
   const offer=arcadeOffer?.();
@@ -208,7 +221,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   route.hidden=!active;route.textContent=record.stage==='bag'?'便利店：把小食带回家':'暖灯便利店';
   p.hidden=partner.hidden=kelp.hidden=salmon.hidden=exit.hidden=earn.hidden=true;
   shiftButton.hidden=shiftA.hidden=shiftB.hidden=shiftStop.hidden=cancelInvite.hidden=true;
-  orderButton.hidden=orderPause.hidden=orderRead.hidden=true;quantities.forEach(b=>{b.hidden=true;});
+  orderButton.hidden=orderPause.hidden=orderRead.hidden=taskInvite.hidden=true;quantities.forEach(b=>{b.hidden=true;});
   if(checkout){
    const t=checkout;
    if(!canRespond(t)||!s.till)dropCheckout();
@@ -217,8 +230,8 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    }else{
     const next=checkoutProgress(t,v,performance.now());
     if(next==='arrived'){
-     checkout=null;notice('同伴已经走到柜台旁。要结账时再用体验券。');
-    }else if(next==='blocked'||next==='left')dropCheckout('同伴还没到柜台，体验券没扣。');
+     checkout=null;notice(t.kind==='checkout'?'同伴已经走到柜台旁。要结账时再用体验券。':'同伴已经到冷柜旁。现在可以走到货架核对。');
+    }else if(next==='blocked'||next==='left')dropCheckout(t.kind==='checkout'?'同伴还没到柜台，体验券没扣。':'同伴还没走到冷柜，店里的进度没有变。');
    }
   }
   doc.body.dataset.cornerShop=s.inside?'inside':'outside';doc.body.dataset.shopSnack=record.stage;
@@ -236,6 +249,16 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   }
   if(!(s.inside||record.stage==='bag'&&inHome(v.player)))return;
   exit.hidden=!s.inside;exit.disabled=!!v.player.target||v.player.moving;
+  const workPartner=(button,list='')=>{
+   const bound=!!rolePort?.role();
+   if(!bound){button.textContent='请同伴站到冷柜旁';goal='等同伴在冷柜旁站好。'+list;guide=SHOP.points.guest;return;}
+   if(!s.till){button.textContent='回柜台和同伴碰头';goal='回柜台，再问同伴想不想帮忙。'+list;guide=SHOP.points.till;return;}
+   button.hidden=true;
+   cancelInvite.hidden=!checkout;
+   taskInvite.hidden=!!checkout;
+   taskInvite.disabled=!rolePort.available()||!checkoutCanAsk(v);
+   goal=(checkout?'等同伴回应或走到冷柜旁。':'你可以问同伴想不想一起来；他可以拒绝。')+list;
+  };
   if(s.inside&&order&&shift?.stage==='done'&&record.stage!=='selected'&&!f.status.recovering){
    const day=orderDay(),work=order.work,kind=pendingFlavor();
    orderButton.hidden=!work&&!!order.finished&&day<=order.finished;
@@ -249,12 +272,12 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
      goal=(menu?.note??'今日订单')+list;
      orderButton.textContent=s.till?'接单':'到柜台接单';guide=s.till?null:SHOP.points.till;
     }else if(!s.partner){
-     orderButton.textContent='请同伴站到冷柜旁';goal='等同伴在冷柜旁站好。'+list;guide=SHOP.points.guest;
+     workPartner(orderButton,list);
     }else if(kind&&!s.shelf){
      orderButton.textContent='走到木货架';goal='同伴到了，你去木架核对数量。'+list;guide=SHOP.points.aisle;
     }else if(kind){
      orderButton.hidden=true;quantities.forEach(b=>{b.hidden=false;});
-     goal=(kind==='kelp'?'你这格放几份昆布饭团？':'帮冷柜旁的同伴核对：三文鱼放几份？')+list;
+     goal=(kind==='kelp'?'你这格放几份昆布饭团？':'冷柜这格需要核对：三文鱼放几份？')+list;
     }else{
      orderButton.textContent=s.till?'核对完毕，交单':'回柜台交单';
      goal='两格饭团都按单装好了。回柜台交单，别漏了体验券。';guide=s.till?null:SHOP.points.till;
@@ -272,12 +295,12 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
      shiftButton.textContent=s.till?'接下这次补货':'到柜台接活';
      guide=s.till?null:SHOP.points.till;goal='店里有两格空架。你们可以一起整理，交班后领一张店内体验券。';
     }else if(!s.partner){
-     shiftButton.textContent='让同伴走到冷柜';guide=SHOP.points.guest;goal='同伴去冷柜旁，等两人都在各自货架前再补货。';
+     workPartner(shiftButton);
     }else if(shift.stock<3&&!s.shelf){
      shiftButton.textContent='你去木架';guide=SHOP.points.aisle;goal='同伴已在冷柜，你到木架前分货。';
     }else if(shift.stock<3){
      shiftButton.hidden=true;shiftA.hidden=shiftB.hidden=false;
-     goal=shift.stock&1?'木架已补齐。轮到同伴：冷柜粉标签放哪种？':'轮到你：木架绿标签放哪种？';
+     goal=shift.stock&1?'木架已补齐。你来核对冷柜粉标签：该放哪种？':'轮到你：木架绿标签放哪种？';
     }else{
      shiftButton.textContent=s.till?'核对两格，交班领券':'回柜台交班';
      guide=s.till?null:SHOP.points.till;goal='两格都补好了。你到柜台核对，同伴留在冷柜旁。';

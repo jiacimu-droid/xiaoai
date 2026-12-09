@@ -5,6 +5,14 @@ export const CHECKOUT_INVITATION=Object.freeze([
  Object.freeze({id:'roam0',label:'走到暖灯便利店柜台旁，陪玩家结账'}),
 ]);
 
+export function shopWorkInvitation(kind, work){
+ const task=kind==='shift'?'帮玩家整理两格饭团':kind==='order'&&work?.day?'和玩家一起核对便利店订单':null;
+ return task?[
+  CHECKOUT_INVITATION[0],
+  {id:'roam0',label:'走到暖灯便利店冷柜旁，'+task},
+ ]:null;
+}
+
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const finite=p=>p&&typeof p.node==='string'&&p.node.length>0&&[p.x,p.y,p.z].every(Number.isFinite);
 const parked=p=>finite(p)&&!p.moving&&p.target===null;
