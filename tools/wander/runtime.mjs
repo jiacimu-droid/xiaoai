@@ -1,5 +1,5 @@
 import {postcardAt,postcardPlan} from './postcards.mjs';
-import {canStartHomeVinyl,HOME_VINYL_DESK} from './home-vinyl.mjs';
+import {canStartHomeVinyl,homeListenReady,HOME_VINYL_DESK} from './home-vinyl.mjs';
 import {buildRecordDeck} from './record-deck-scene.mjs';
 import {memoirFrameGate} from './memoir-frame.mjs';
 import {bindFrameBuffer,frameBudget} from './frame-budget.mjs';
@@ -183,8 +183,9 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     homeDeck.group.visible=false;readingRoom.group.add(homeDeck.group);
   }
   const homeAudio=homeDeck?createRecordAudio():null;
-  let homeRecord=null,homeAudioVersion=0,homeBusy=false,homeClock=null;
+  let homeRecord=null,homeAudioVersion=0,homeBusy=false,homeClock=null,homePair=null,homeReceipt=null,homeDrawn=false;
   function stopHomeRecord(){
+    homeReceipt=null;homePair=null;homeDrawn=false;
     if(!homeBusy)return;
     homeAudioVersion++;homeBusy=false;homeClock=null;homeAudio.stop();
     homeDeck.frame(null,homeRecord?.track);
@@ -197,10 +198,12 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     homeDeck.frame(homeClock,record?.track);
   }
   const homeAudible=p=>!closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&inHome(p,-.04);
-  async function startHomeRecord(track){
+  async function startHomeRecord(track,sharedId=null){
     if(!homeAudio||homeBusy||!canStartHomeVinyl(track,homeRecord,world.snapshot(),homeAudible(world.snapshot().player)))return false;
+    if(sharedId!==null&&(!Number.isSafeInteger(sharedId)||sharedId<1||!homeListenReady(world.snapshot())))return false;
+    homeReceipt=null;homeDrawn=false;homePair=sharedId;
     const version=++homeAudioVersion;homeBusy=true;
-    const allowed=()=>version===homeAudioVersion&&homeAudible(world.snapshot().player)&&homeRecord?.place==='desk'&&homeRecord.track===track;
+    const allowed=()=>version===homeAudioVersion&&homeAudible(world.snapshot().player)&&homeRecord?.place==='desk'&&homeRecord.track===track&&(homePair===null||homeListenReady(world.snapshot()));
     const starts=await homeAudio.start(track,allowed);
     if(version!==homeAudioVersion)return false;
     if(!starts||!allowed()||!(homeClock=homeAudio.clock())){stopHomeRecord();return false;}
@@ -378,11 +381,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       rehearsalScene.frame(snapshot?.player??pose,state,rehearsalPlan);
     }
     if(homeBusy){
-      if(!homeAudible(snapshot?.player??pose))stopHomeRecord();
+      if(!homeAudible(snapshot?.player??pose)||homePair!==null&&!homeListenReady(snapshot??world.snapshot()))stopHomeRecord();
       else if(homeClock){
         homeClock=homeAudio.clock();
-        if(!homeClock||homeClock.finished)stopHomeRecord();
-        else homeDeck.frame(homeClock,homeRecord.track);
+        if(homeClock?.finished){
+          const done=homePair!==null&&homeDrawn?Object.freeze({id:homePair,track:homeRecord.track}):null;
+          stopHomeRecord();homeReceipt=done;
+        }else if(!homeClock)stopHomeRecord();
+        else{homeDeck.frame(homeClock,homeRecord.track);homeDrawn=true;}
       }
     }
     if(recordScene){
@@ -809,7 +815,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(!canSaveRehearsal(receipt))return false;
       const accepted=rehearsal.ack(receipt,world.snapshot(),true);
       if(accepted)rehearsalLens=false;return accepted;
-    },startRecord,stopRecord,setHomeVinyl,startHomeRecord,stopHomeRecord,homeVinylStatus:()=>({ready:!!homeDeck,busy:homeBusy,playing:!!homeClock}),recordBeatCue(){
+    },startRecord,stopRecord,setHomeVinyl,startHomeRecord,stopHomeRecord,homeVinylStatus:()=>({ready:!!homeDeck,busy:homeBusy,playing:!!homeClock,receipt:homeReceipt}),recordBeatCue(){
       if(!recordBeat||recordReceipt||paused||contextLost||recovering||document.hidden)return null;
       const now=recordAudio.clock();
       return now&&!now.finished?recordBeat.inspect(now.elapsed):null;

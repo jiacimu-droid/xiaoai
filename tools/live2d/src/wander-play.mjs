@@ -1664,23 +1664,6 @@ if(config)try{
  toggle.onclick=()=>atlas.open();
  const postcardUI=mountPostcards(document,{plan:postcardPlan(config.layout),runtime,canvas,notice:roleNotice,
   stop(){stopDrive();stopMetroGlance();stopGuidance();}});
- const houseUI=config.layout.riverHome?mountHomeRoom(document,{
-  runtime,notice:roleNotice,photos:()=>[...wallPhotoChoices(sofaPhoto,riverPhoto,album),...(postcardUI?.choices()??[])],
-  pause(){parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();streetUI?.pause();},
-  walk(role,id){
-   stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);metroIntent=false;
-   if(role==='companion')invalidateCompanion();return runtime.command(role,{type:'move',node:id});
-  },
- }):null;
- const bedroomUI=mountBedroom(document,{
-  runtime,notice:roleNotice,
-  walk(role,id){
-   stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);metroIntent=false;
-   if(role==='companion')invalidateCompanion();
-   else if(runtime.snapshot().companionMode==='follow')runtime.command('companion',{type:'wait'});
-   return runtime.command(role,{type:'move',node:id,requireClear:true});
-  },
- });
  const activityRolePort=window.WanderRoleNative?{
    role:()=>select.value,
    available:()=>!awaiting&&!roamTurn&&!arrival&&!arcadeGame&&!seatTravel&&!meetupUI?.active()&&
@@ -1698,6 +1681,23 @@ if(config)try{
    },
    offerVoice:(role,receipt)=>voice.offer(role,receipt),
   }:null;
+ const houseUI=config.layout.riverHome?mountHomeRoom(document,{
+  runtime,notice:roleNotice,rolePort:activityRolePort,photos:()=>[...wallPhotoChoices(sofaPhoto,riverPhoto,album),...(postcardUI?.choices()??[])],
+  pause(){parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();streetUI?.pause();},
+  walk(role,id){
+   stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);metroIntent=false;
+   if(role==='companion')invalidateCompanion();return runtime.command(role,{type:'move',node:id});
+  },
+ }):null;
+ const bedroomUI=mountBedroom(document,{
+  runtime,notice:roleNotice,
+  walk(role,id){
+   stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);metroIntent=false;
+   if(role==='companion')invalidateCompanion();
+   else if(runtime.snapshot().companionMode==='follow')runtime.command('companion',{type:'wait'});
+   return runtime.command(role,{type:'move',node:id,requireClear:true});
+  },
+ });
  const closingSong=runtime.status().recordShopReady&&config.residentPlan?.some(p=>p.id==='ximen')?createClosingSong(localStorage):null;
  recordUI=mountRecordShop(document,{
   runtime,notice:roleNotice,clearNotice(){speech.hidden=true;speech.textContent='';},

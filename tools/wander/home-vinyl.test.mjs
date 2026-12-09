@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HOME} from './home-room.mjs';
 import {RECORD,RECORD_KEY} from './record-shop.mjs';
-import {HOME_VINYL_KEY,HOME_VINYL_DESK,atHomeVinyl,canStartHomeVinyl,homeVinylAction,readHomeVinyl} from './home-vinyl.mjs';
+import {HOME_VINYL_KEY,HOME_VINYL_DESK,atHomeVinyl,canStartHomeVinyl,homeVinylAction,readHomeVinyl,homeListenInvitation,homeListenReady,homeListenSame,homeListenOptions,HOME_LISTEN_PAD,HOME_LISTEN_KEY,saveHomeListen,readHomeListen} from './home-vinyl.mjs';
 const memory=(obj={})=>{
  const data=new Map(Object.entries(obj));
  return {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
@@ -68,4 +68,28 @@ test('borrower deck clears the existing display slot, ticket and desk edge',()=>
  assert.ok(!intersects(ticket.x-ticket.width/2,ticket.x+ticket.width/2,ticket.z-ticket.depth/2,ticket.z+ticket.depth/2));
  for(const spot of Object.values(HOME.displaySpots))assert.ok(!intersects(spot.x-.185,spot.x+.185,spot.z-.12,spot.z+.12));
  assert.ok(p.y>=HOME.floor+.786);
+});
+
+test('shared listening requires two genuine study positions and a matching completed play on the current loan',()=>{
+ const view={player:home,companion:pose(HOME_LISTEN_PAD)};
+ const st=memory({[RECORD_KEY]:heard});
+ assert(homeListenInvitation(view)&&homeListenReady(view)&&homeListenSame(view,view));
+ assert.deepEqual(homeListenOptions('train').map(x=>x.id),['wait','roam0']);
+ assert(!homeListenInvitation({...view,companion:shop}));
+ assert(!homeListenSame(view,{...view,companion:{...view.companion,x:view.companion.x+.19}}));
+ assert(!homeListenReady({...view,companion:{...view.companion,moving:true}}));
+ commit(st,shop,'take');commit(st,home,'place');
+ const proof={id:2,track:'glow'};
+ assert.equal(saveHomeListen(st,view,null,2),null);
+ assert.equal(saveHomeListen(st,view,proof,1),null);
+ assert.equal(saveHomeListen(st,{...view,companion:shop},proof,2),null);
+ assert.equal(saveHomeListen(st,view,{...proof,track:'train'},2),null);
+ assert.equal(st.getItem(HOME_LISTEN_KEY),null);
+ const written=saveHomeListen(st,view,proof,2);
+ assert.deepEqual(written,{version:1,heard:1,last:'glow'});
+ assert.deepEqual(readHomeListen(st.getItem(HOME_LISTEN_KEY)),written);
+ commit(st,home,'pack');commit(st,shop,'return');
+ assert.equal(saveHomeListen(st,view,proof,2),null);
+ assert.equal(st.getItem(RECORD_KEY),heard);
+ assert.deepEqual(readHomeListen(st.getItem(HOME_LISTEN_KEY)),written);
 });

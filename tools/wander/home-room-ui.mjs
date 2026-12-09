@@ -2,12 +2,12 @@ import {mountHomeVinyl} from './home-vinyl-ui.mjs';
 import {HOME,HOME_KEY,inHome,homeAction,readHome,homeStationTicket,placeHomeTicket} from './home-room.mjs';
 import {PHOTO_DISPLAY,atPhotoDisplay,readWallPhoto,wallPhotoObjectURL,wallPhotoRecord,wallPhotoTitle} from './home-wall-photo.mjs';
 
-export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>[],storage=localStorage}){
+export function mountHomeRoom(doc,{runtime,walk,pause,notice,photos=()=>[],storage=localStorage,rolePort=null}){
  const make=(id,text,where)=>{
   const b=doc.createElement('button');b.type='button';b.id=id;b.textContent=text;b.hidden=true;where.append(b);return b;
  };
  const routes=doc.querySelector('.routeButtons'),actions=doc.querySelector('.chapterControls');
- const vinyl=mountHomeVinyl(doc,{runtime,storage,notice});
+ const vinyl=mountHomeVinyl(doc,{runtime,storage,notice,rolePort,walk});
  const route=make('homeRoute','河畔小屋',routes),lamp=make('homeLamp','给小屋开灯',actions),
   invite=make('homeInvite','请同伴进小屋',actions),leave=make('homeLeave','走回步道',actions),
   ticketButton=make('homeStationTicket','把车票放上书桌',actions),ticketView=make('homeStationTicketView','近看双人车票',actions),photoButton=make('homeWallPhoto','把照片放进相框',actions),photoView=make('homeWallPhotoView','近看照片',actions);
