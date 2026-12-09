@@ -1,3 +1,5 @@
+import {bindCompanionBlink} from './companion-blink.mjs';
+
 // A visual layer, not a role decision or an emotional label. These bindings
 // are for the two reviewed, shipped rigs. Unknown bodies retain their clips.
 const profiles={
@@ -59,12 +61,13 @@ export function bindFaceAttention(T,root,role){
  head.getWorldQuaternion(q).invert();root.getWorldQuaternion(sp);
  const headForward=v(0,0,1).applyQuaternion(sp).applyQuaternion(q),
   headRight=v(1,0,0).applyQuaternion(sp).applyQuaternion(q),headUp=v(0,1,0).applyQuaternion(sp).applyQuaternion(q);
- const clock=createBlinkClock();
+ const morph=role==='companion'?bindCompanionBlink(T,root,head,skin[0]):null;
+ const clock=createBlinkClock(morph ? .68 : 0);
  let dirty=false,engaged=false,x=0,y=0;
  function restore(){
   if(!dirty)return;
   for(const {b,p,s} of previous){b.position.copy(p);b.scale.copy(s);}
-  head.updateWorldMatrix(false,true);dirty=false;
+  morph?.set(0);head.updateWorldMatrix(false,true);dirty=false;
  }
  function cancel(){if(!engaged&&!dirty)return;restore();engaged=false;x=0;y=0;clock.reset();}
  function eyesAt(out){return out.copy(eyes[0].getWorldPosition(a)).add(eyes[1].getWorldPosition(b)).multiplyScalar(.5);}
@@ -82,7 +85,7 @@ export function bindFaceAttention(T,root,role){
   const g=gazeOffset(ray.dot(right),ray.dot(up),ray.dot(forward));
   const amount=1-Math.exp(-14*Math.min(.10,dt));
   x+=(g.x-x)*amount;y+=(g.y-y)*amount;
-  const blink=blinking?clock.step(dt):0;
+  const blink=blinking||morph?clock.step(dt):0;
   for(const old of previous){old.p.copy(old.b.position);old.s.copy(old.b.scale);}
   dirty=true;
   for(const eye of eyes){
@@ -90,7 +93,7 @@ export function bindFaceAttention(T,root,role){
    eye.position.copy(eye.parent.worldToLocal(point));
   }
   if(blinking&&blink>0)for(const lid of lids)lid.scale.z*=1-.88*blink;
-  head.updateWorldMatrix(false,true);return true;
+  morph?.set(blink);head.updateWorldMatrix(false,true);return true;
  }
- return {restore,cancel,apply,eyesAt,blinking};
+ return {restore,cancel,apply,eyesAt,blinking:blinking||!!morph};
 }

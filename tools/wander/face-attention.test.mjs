@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
+import {companionBlinkDelta} from './companion-blink.mjs';
 import {bindFaceAttention,createBlinkClock,gazeOffset} from './face-attention.mjs';
 
 function make(role){
@@ -58,4 +59,20 @@ for(const role of ['player','companion'])test(role+' uses only reviewed eyes; th
 test('peripheral gaze is clamped and never aims at something behind the head',()=>{
  assert.deepEqual(gazeOffset(.9,-.8,.82),{x:1,y:-1});
  assert.deepEqual(gazeOffset(.3,.2,-.5),{x:0,y:0});
+});
+
+test('companion eyelid displacement closes the gap without moving brow, lips or depth of skin',()=>{
+ const a=companionBlinkDelta(.043,1.47,.111,false);
+ const b=companionBlinkDelta(-.043,1.47,.111,false);
+ const under=companionBlinkDelta(.043,1.444,.113,false);
+ assert.deepEqual(a,b);
+ assert(a.up<-.017&&under.up>.005);
+ assert.equal(a.depth,0);
+ for(const p of [[.043,1.491,.112],[.012,1.40,.131],[.043,1.46,.085],[.086,1.46,.112]]){
+  const d=companionBlinkDelta(...p,false);
+  assert.equal(Math.abs(d.up),0);assert.equal(d.depth,0);
+ }
+ const hi=companionBlinkDelta(.043,1.474,.111,true),lo=companionBlinkDelta(.043,1.443,.111,true);
+ assert((1.474+hi.up)-(1.443+lo.up)<.002);
+ assert.equal(hi.depth,lo.depth);
 });
