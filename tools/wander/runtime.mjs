@@ -598,7 +598,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(recovering||contextLost)return false;
     if(cmd&&(['move','follow','halt'].includes(cmd.type)||
        cmd.type==='drive'&&Math.hypot(cmd.x,cmd.z)>.01)){
-      view.swatchPreview(null);stopRecord();stopRehearsal();
+      view.stopGreeting();view.swatchPreview(null);stopRecord();stopRehearsal();
       if(role==='player'||lostRoom.status().open)lostAction('cancel');
       if(role==='player'){cancelBedroomActions();view.showWallPhoto(false);view.inspectDesk(null);}
       if(homeMeal)view.cancelHomeMeal();
@@ -781,14 +781,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   function stop(){cancelAnimationFrame(raf);last=0;reader.reset();cadence.reset();}
   function setPaused(value){
-    if(closed)return;paused=!!value;if(paused){stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
+    if(closed)return;paused=!!value;if(paused){view.stopGreeting();stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
   function lost(e){
     e.preventDefault();
     if(closed||contextLost)return;
-    contextLost=recovering=true;stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();stop();residents?.stopAttention();stopRecord();stopRehearsal(true);
+    contextLost=recovering=true;view.stopGreeting();stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();stop();residents?.stopAttention();stopRecord();stopRehearsal(true);
     cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();
     view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);
     view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);
@@ -844,7 +844,22 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(puzzle)bedroomScene.loungeBook.setPuzzle(puzzle);
       bookLens=shot;loungeLightUntil=0;return true;
     }
-    return {command,captureStreetPostcard,companionHomeFacts,companionStreetWeather,showLoungeBook,residentLocations:()=>residents?.locations()??[],
+    let gestureSurface=null;
+    function startGreeting(role,kind){
+      if(!liveConversationScene()||photoTask||loungeLightUntil>performance.now()||bookLens||starOn||skipActive||
+        theatreLens||lostLens||rehearsalLens||recordLens||atelierLens||curtainLens||decorLens||
+        view.arcadeFocused()||view.status().vendingFocus||loanUmbrella?.visible())return false;
+      gestureSurface??=createWalkSurface(manifest.layout.terrain);
+      return view.beginGreeting(role,kind,(a,b,motion)=>{
+        if(!gestureSurface.clearLine(a,b))return false;
+        if(motion==='nod')return true;
+        const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
+        // Keep the swept arm inside the current walkable opening.
+        return [-1,1].every(side=>gestureSurface.clearLine(a,
+          {x:a.x+(side*dz*.65+dx*.22)/d,z:a.z+(-side*dx*.65+dz*.22)/d}));
+      });
+    }
+    return {command,startGreeting,canGesture:view.canGesture,stopGreeting:view.stopGreeting,captureStreetPostcard,companionHomeFacts,companionStreetWeather,showLoungeBook,residentLocations:()=>residents?.locations()??[],
      startXiaohuaGuide:()=>!closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&residents?.startXiaohuaGuide(world.snapshot().player)===true,
      stopXiaohuaGuide:()=>residents?.stopXiaohuaGuide(),
     residentRoute:id=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden?

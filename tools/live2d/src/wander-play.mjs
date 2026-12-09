@@ -714,7 +714,7 @@ if(config)try{
    else if(select.options.length===1)roleNotice('还没有可供选择的应用角色。');
   }).catch(e=>roleNotice(e.message));
   select.onchange=()=>{
-   portraitEpoch++;
+   runtime.stopGreeting();portraitEpoch++;
    try{localStorage.setItem(bodyKey,select.value);}catch{}
 
    invalidateCompanion();seatManual=false;eastFallback=false;if(runtime.status().teaSeat.kind!=='idle')runtime.leaveTeaSeats();teaManualFallback=false;speech.hidden=true;speech.textContent='';
@@ -2117,7 +2117,7 @@ if(config)try{
  };
  syncSpeech();
  for(const b of controls){
-  if(b.dataset.role)b.onclick=()=>{cancelHands(true);stopDrive();if(b.dataset.role==='companion'){recordUI?.clearInvite();lostUI?.cancelInvite();if(roamTurn||meetupUI?.active())invalidateCompanion();}actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
+  if(b.dataset.role)b.onclick=()=>{runtime.stopGreeting();cancelHands(true);stopDrive();if(b.dataset.role==='companion'){recordUI?.clearInvite();lostUI?.cancelInvite();if(roamTurn||meetupUI?.active())invalidateCompanion();}actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
   if(b.dataset.node)b.onclick=()=>{stopMetroGlance();metroIntent=false;stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
  }
  function startHandWalk(leader){
@@ -2147,6 +2147,12 @@ if(config)try{
  const wheel=$('#sprint'),motion=$('#motionChoices');
  const restOption=document.createElement('button');
  restOption.type='button';restOption.dataset.motion='rest';restOption.hidden=true;motion.append(restOption);
+ const socialOptions=['wave','nod'].map((id,i)=>{
+  const b=document.createElement('button');b.type='button';b.dataset.motion=id;
+  b.textContent=i?'点头示意':'挥手打招呼';b.hidden=true;
+  b.style.right='145px';b.style.bottom=i?'51px':'1px';
+  motion.append(b);return b;
+ });
  const gestures=[...motion.querySelectorAll('[data-motion]')];
  let wheelPointer=null,wheelTimer=null,held=false,choice=null;
  function highlight(option){
@@ -2161,6 +2167,8 @@ if(config)try{
   const bed=$('#bedroomPlayer');
   restOption.hidden=!bed||bed.hidden||bed.disabled;
   if(!restOption.hidden)restOption.textContent=bed.textContent;
+  const supported=runtime.canGesture(actor)&&runtime.canGesture(actor==='player'?'companion':'player');
+  for(const b of socialOptions)b.hidden=!supported;
   motion.hidden=false;wheel.setAttribute('aria-expanded','true');
  }
  function gait(type){
@@ -2171,6 +2179,10 @@ if(config)try{
  function takeMotion(type){
   if(type==='rest'){
    const bed=$('#bedroomPlayer');if(bed&&!bed.hidden&&!bed.disabled)bed.click();
+  }else if(type==='wave'||type==='nod'){
+   if(!document.hidden&&!document.querySelector('dialog[open]')&&!isMoving()){
+    if(!runtime.startGreeting(actor,type))roleNotice('靠近同伴、两人停稳后再试。挥手要给手臂留点位置。');
+   }
   }else gait(type);
   hideMotionChoices();
  }
@@ -2274,6 +2286,10 @@ if(config)try{
   if(document.hidden||viewState!=='ready')return;
   syncLight();
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
+  const gestureCovered=status.greeting&&document.querySelector('dialog[open]');
+  if(gestureCovered)runtime.stopGreeting();
+  const playing=gestureCovered?'':status.greeting??'';
+  if((document.body.dataset.greeting??'')!==playing)document.body.dataset.greeting=playing;
   if(handLeadInput.needsReplay(status))applyDrive(status);
   if(roamTurn?.node){
    const turn=roamTurn,body=snap.companion,now=performance.now();

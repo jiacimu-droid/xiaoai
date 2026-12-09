@@ -69,3 +69,31 @@ test('released or aborted directions do not spill into a later walk or an ordina
  assert.equal(input.mode({handStatus:'idle'},true,true),'normal');
  assert.equal(input.mode(aligning,false,true),'normal','companion control does not queue a player direction');
 });
+
+import {createGreeting,gesturePhase,greetingEligible} from './greeting.mjs';
+
+test('greetings need two stationary visible bodies with space and cleanly stop on motion or transition',()=>{
+ const v={player:{x:0,y:0,z:0,target:null,moving:false},companion:{x:1.5,y:0,z:0,target:null,moving:false}};
+ const clear=()=>true,m=createGreeting();
+ assert.equal(greetingEligible(v,'player','wave',()=>false),false);
+ assert.equal(greetingEligible({...v,companion:{...v.companion,y:.4}},'player','wave',clear),false);
+ assert.equal(greetingEligible({...v,companion:{...v.companion,x:1}},'player','wave',clear),false);
+ assert.equal(greetingEligible({...v,companion:{...v.companion,x:1}},'player','nod',clear),true);
+ assert(m.begin('player','wave',v,clear));
+ assert.equal(m.begin('companion','nod',v,clear),false);
+ assert.equal(m.step(v,true,50).elapsed,.10);
+ assert.equal(m.step({...v,player:{...v.player,moving:true}},true,.1),null);
+ assert(m.begin('companion','nod',v,clear));
+ assert.equal(m.step(v,false,.10),null);
+ assert(m.begin('companion','wave',v,clear));
+ for(let i=0;i<24;i++)m.step(v,true,.10);
+ assert.equal(m.current(),null);
+});
+test('gesture timing eases into and out of the same neutral pose and gives the wave changing direction',()=>{
+ assert.equal(gesturePhase('wave',0).weight,0);
+ assert.equal(gesturePhase('wave',2.36).weight,0);
+ assert(gesturePhase('wave',.55).beat>0&&gesturePhase('wave',.91).beat<0);
+ assert.equal(gesturePhase('wave',1).weight,1);
+ assert(gesturePhase('nod',.75).nod>.22);
+ assert.equal(gesturePhase('nod',1.48).nod,0);
+});
