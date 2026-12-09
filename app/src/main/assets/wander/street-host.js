@@ -172,6 +172,9 @@
   if(picking){finish({error:'有一轮游戏回复还在进行。'});return;}
   const cfg=gameApi();
   if(!cfg){finish({error:'请先在「游戏 API」选择模型。'});return;}
+  const visualLabels={wave:'挥手招呼',smile:'轻轻微笑、抬眼',sad:'眉头微蹙、低下头'};
+  const visuals= data.speaker==='companion'&&Array.isArray(data.visuals)&&data.visuals.length<=3
+   ?[...new Set(data.visuals.filter(id=>typeof id==='string'&&Object.hasOwn(visualLabels,id)))]:[];
   picking=true;clearVoice(data.portId);
   const issued=voiceTurn,controller=new AbortController();
   const job={port:data.portId,controller,left:false};textJob=job;
@@ -179,9 +182,9 @@
   try{
    const identity=resident&&!boundResident?'虚构的东京街区居民资料：'+persona:
     rolePrompt(role);
-   const behavior=bedroomScene?'这是卧室场景开场，只输出你此刻想说的自己的话，不代说、不虚构已发生的动作。':isArrival?'刚刚真实会合，请按本人的性格先开口，只说自己的一句短台词。没收到玩家新发言，不代说、不编造过去或动作。':offered.length?'只输出 JSON：{"speech":"自然发言","actionId":"给定动作或留空"}。可以只说话；只有本人确实想现在走才填给定 ID，不得声称已经走到。':
+   const behavior=visuals.length?'按本人此刻的意愿说话、做身体表达或保持安静。不代说、不声称动作已发生。只输出 JSON：{"speech":"想说的话或空字符串","visual":null,"actionId":null}。visual 只选现场可用的身体表达，actionId 只选现场可用的路线，均可留空。':bedroomScene?'这是卧室场景开场，只输出你此刻想说的自己的话，不代说、不虚构已发生的动作。':isArrival?'刚刚真实会合，请按本人的性格先开口，只说自己的一句短台词。没收到玩家新发言，不代说、不编造过去或动作。':offered.length?'只输出 JSON：{"speech":"自然发言","actionId":"给定动作或留空"}。可以只说话；只有本人确实想现在走才填给定 ID，不得声称已经走到。':
     '只输出要说的话，不补造已经发生的动作或剧情。';
-   const context=offered.length?JSON.stringify({scene:facts,options:offered.map(o=>({id:o.id,label:o.label.trim()}))}):facts;
+   const context=offered.length||visuals.length?JSON.stringify({scene:facts,options:offered.map(o=>({id:o.id,label:o.label.trim()})),...(visuals.length?{visuals:visuals.map(id=>({id,label:visualLabels[id]}))}:{})}):facts;
    const result=await sendChatRaw(cfg,[
     {role:'system',content:identity+'\n你在《与你漫游》的现场。'+(isArrival?'':'按本人的性格自然接一句话。')+behavior},
     {role:'user',content:(bedroomScene?'游戏程序事件（不是玩家发言）：玩家与你都实际在河畔小屋的卧室，玩家打开了这里的对话，没有说新台词。':isArrival?'游戏程序事件（不是玩家发言）：两人实际会合于'+meetupNames[data.arrival]+'。':'')+'游戏现场：'+context},
@@ -190,18 +193,21 @@
    ],{auxiliary:true,maxTokens:300,signal:controller.signal});
    if(controller.signal.aborted){finish({error:job.left?'你已离开这段对话。':'游戏模型回应超时。'});return;}
    const raw=typeof result==='string'?result.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''):'';
-   let speech=clean(raw,500),actionId=null;
-   if(offered.length&&raw.startsWith('{')){
+   let speech=clean(raw,500),actionId=null,visual=null,quiet=false;
+   if((offered.length||visuals.length)&&raw.startsWith('{')){
     try{
      const proposal=JSON.parse(raw);
      speech=clean(proposal?.speech,500);
      if(offered.some(o=>o.id===proposal?.actionId))actionId=proposal.actionId;
+     if(visuals.includes(proposal?.visual))visual=proposal.visual;
+     quiet=visuals.length>0&&typeof proposal?.speech==='string'&&!speech&&
+      (proposal.visual==null||proposal.visual==='')&&(proposal.actionId==null||proposal.actionId==='');
     }catch{speech='';}
    }
    if(job.left||issued!==voiceTurn||(!resident||boundResident)&&!availableRole(role)){finish({error:'你已离开这段对话。'});return;}
-   if(!speech){finish({error:'角色这轮没有说话。'});return;}
-   const resultLine={speech,...(actionId?{actionId}:{})};
-   if(data.speaker==='companion'){
+   if(!speech&&!visual&&!quiet){finish({error:'角色这轮没有说话。'});return;}
+   const resultLine={speech,...(actionId?{actionId}:{}),...(visual?{visual}:{}),...(quiet?{quiet:true}:{})};
+   if(speech&&data.speaker==='companion'){
     voiceLine={role,session:data.session,portId:data.portId,token:ticket,words:speech};
     resultLine.voiceReceipt=ticket;
    }

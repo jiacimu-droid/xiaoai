@@ -1,3 +1,4 @@
+import {offeredCompanionVisual} from './companion-performance.mjs';
 import {mountSceneDialogue} from './scene-dialogue.mjs';
 import {makeWanderVoice} from './voice-controls.mjs';
 
@@ -59,7 +60,7 @@ export function createWanderConversationHistory(storage){
  }};
 }
 
-export function mountGameConversations(doc,{native,session,storage=localStorage,stopDrive,roleSelect,residents=[],companionVoiceLevel=null,canCompanionVoiceLevel=()=>true}){
+export function mountGameConversations(doc,{native,session,storage=localStorage,stopDrive,roleSelect,residents=[],companionVoiceLevel=null,canCompanionVoiceLevel=()=>true,companionVisuals=()=>[],playCompanionVisual=()=>false}){
  function add(tag,parent,words){
   const el=doc.createElement(tag);if(words)el.textContent=words;parent.append(el);return el;
  }
@@ -260,13 +261,16 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   if(!valid())return;
   turn.pending=true;status.textContent='等'+turn.name+'开口…';render(turn);
   try{
-   const reply=await native.call({type:'gameChat',session,speaker:'companion',
+   const visuals=companionVisuals();
+   const reply=await native.call({type:'gameChat',session,speaker:'companion',visuals,
     role:turn.role,scene:turn.scene(),recent:[],arrival:arrival.id,
     ...(arrival.meetingInvitationId?{meetingInvitationId:arrival.meetingInvitationId}:{}),
     ...(arrival.positions?{positions:arrival.positions}:{}),voiceForeground:true});
    if(!valid()){if(openChat===turn)closeChat();return;}
    const words=text(reply?.speech,500);
-   if(!words)throw Error('这次没有收到开场。你也可以先开口。');
+   const visual=offeredCompanionVisual(visuals,reply?.visual);
+   if(visual)playCompanionVisual(visual);
+   if(!words){if(!visual&&!(visuals.length&&reply?.quiet===true))throw Error('这次没有收到开场。你也可以先开口。');status.textContent='';return;}
    turn.lines=[...turn.lines,{role:'assistant',text:words}].slice(-lastLines);
    showHistoryStatus(history.save(turn.key,turn.lines));
    status.textContent='';offerCompanionSpeech(turn,reply.voiceReceipt);
@@ -288,19 +292,22 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   const recent=[...turn.openingLines,...turn.lines].slice(-lastLines);
   try{
    const choices=turn.choices?.()??[];
+   const visuals=turn.speaker==='companion'?companionVisuals():[];
    const reply=await native.call({type:'gameChat',session,speaker:turn.speaker,
-    person:turn.person,role:turn.role,persona:turn.persona,scene:turn.scene(),recent,message,options:choices.map(({id,label})=>({id,label})),voiceForeground:true});
+    person:turn.person,role:turn.role,persona:turn.persona,scene:turn.scene(),recent,message,options:choices.map(({id,label})=>({id,label})),visuals,voiceForeground:true});
    if(openChat!==turn||!chat.open||doc.hidden||!turn.current())return;
    const words=text(reply?.speech,500);
-   if(!words)throw new Error('角色这次没有给出可读的回复。');
+   const visual=offeredCompanionVisual(visuals,reply?.visual);
+   if(visual)playCompanionVisual(visual);
+   if(!words&&!visual&&!(visuals.length&&reply?.quiet===true))throw new Error('角色这次没有给出可读的回复。');
    turn.sending=null;
-   turn.lines=[...turn.lines,{role:'user',text:message},{role:'assistant',text:words}].slice(-lastLines);
+   turn.lines=[...turn.lines,{role:'user',text:message},...(words?[{role:'assistant',text:words}]:[])].slice(-lastLines);
    showHistoryStatus(history.save(turn.key,turn.lines));
    const editing=input.value.trim()!==message;
    if(!editing)input.value='';
    turn.submitted=null;
    status.textContent='';
-   const playback=turn.speaker==='companion'?offerCompanionSpeech(turn,reply.voiceReceipt):null;
+   const playback=turn.speaker==='companion'&&words?offerCompanionSpeech(turn,reply.voiceReceipt):null;
    const picked=choices.find(choice=>choice.id===reply.actionId);
    if(picked&&turn.enact&&!editing){
     status.textContent='准备'+picked.label+'。可以发消息，或点「稍等」。';

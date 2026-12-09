@@ -64,7 +64,7 @@ export function bindGreetingPose(THREE,root,arms,role){
   for(const z of backup){z.p.copy(z.bone.position);z.q.copy(z.bone.quaternion);}
   applied=true;
   const front=v(Math.sin(yaw),0,Math.cos(yaw));
-  const right=v(front.z,0,-front.x);
+  const headRight=v(front.z,0,-front.x),right=headRight.clone();
   const shoulder=pos(arms[0].joints[0]);
   if(A.clone().sub(shoulder).dot(right)<0)right.negate();
   if(kind==='wave'&&!observing){
@@ -83,7 +83,7 @@ export function bindGreetingPose(THREE,root,arms,role){
   }
   // Use neutral visual attention on the receiver, not a scripted "yes".
   const pitch=observing?-.034*phase.weight:phase.nod;
-  turn(head,ori(head).premultiply(q().setFromAxisAngle(right,pitch)));
+  turn(head,ori(head).premultiply(q().setFromAxisAngle(kind==='sad'||kind==='smile'?headRight:right,pitch)));
   root.updateMatrixWorld(true);return true;
  }
  return {apply,restore};

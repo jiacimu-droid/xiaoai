@@ -46,6 +46,29 @@ function mouthTarget(T,pos,mesh,head,points,toLocal){
  const shape=new T.BufferAttribute(out,3);shape.name='WanderCompanionSpeech';return shape;
 }
 
+// Distinct mouth corners and inner brows. Mouth opening remains the
+// independent playback track so an expression survives a spoken syllable.
+export function companionMoodDelta(kind,x,y,z){
+ const a=Math.abs(x),depth=smooth((z-.094)/.020);
+ const mouth=smooth((.037-a)/.019)*smooth((a-.004)/.014)*smooth((.015-Math.abs(y-1.398))/.010)*depth;
+ const brow=smooth((.014-Math.abs(a-.029))/.009)*smooth((.011-Math.abs(y-1.486))/.006)*depth;
+ if(kind==='smile')return .0051*mouth+.0014*brow;
+ if(kind==='sad')return -.0034*mouth+.0073*brow;
+ return 0;
+}
+function moodTargets(T,pos,mesh,head,points,toLocal){
+ const skin=mesh.geometry.attributes.skinIndex,delta=new T.Vector3();
+ return ['smile','sad'].map(kind=>{
+  const out=new Float32Array(pos.count*3);
+  for(const [i,{x,y,z}] of points.entries()){
+   if(mesh.skeleton.bones[skin.getX(i)]!==head)continue;
+   const up=companionMoodDelta(kind,x,y,z);
+   if(up)delta.set(0,up,0).applyMatrix3(toLocal).toArray(out,i*3);
+  }
+  const shape=new T.BufferAttribute(out,3);shape.name='WanderCompanion'+kind;return shape;
+ });
+}
+
 export function bindCompanionBlink(T,root,head,eyes){
  const faces=[];
  root.traverse(o=>{if(o.isSkinnedMesh&&o.material?.name===FACE&&o.geometry?.attributes?.position?.count===1674)faces.push(o);});
@@ -54,7 +77,7 @@ export function bindCompanionBlink(T,root,head,eyes){
  const shared=meshes.map(()=>0);
  root.traverse(o=>{if(o.isMesh)for(const [i,m] of meshes.entries())if(o.geometry===m.geometry)shared[i]++;});
  if(shared.some(n=>n!==1)||meshes.some(m=>Object.keys(m.geometry.morphAttributes).length||m.morphTargetInfluences?.length))return null;
- let mouth=null;
+ let mouth=null,mood=[];
  const rootInverse=new T.Matrix4().copy(root.matrixWorld).invert(),world=new T.Vector3(),delta=new T.Vector3(),morphs=[];
  for(const [n,m] of meshes.entries()){
   const pos=m.geometry.attributes.position,idx=m.geometry.attributes.skinIndex,w=m.geometry.attributes.skinWeight;
@@ -79,14 +102,18 @@ export function bindCompanionBlink(T,root,head,eyes){
   if(ends.some((v,i)=>Math.abs(v-bounds[n][i])>.0008)||n===0&&(headOnly!==1554||counts.some(v=>v<290||v>315))||
      n===1&&counts.some(v=>v!==121))return null;
   const attr=new T.BufferAttribute(changes,3);attr.name='WanderCompanionBlink';
-  morphs.push(attr);if(n===0)mouth=mouthTarget(T,pos,m,head,points,toLocal);
+  morphs.push(attr);if(n===0){mouth=mouthTarget(T,pos,m,head,points,toLocal);if(mouth)mood=moodTargets(T,pos,m,head,points,toLocal);}
  }
  // Commit only when both tracks passed. Per-frame work is just two weights.
  for(const [i,m] of meshes.entries()){
   m.geometry.morphTargetsRelative=true;
-  m.geometry.morphAttributes.position=i===0&&mouth?[morphs[i],mouth]:[morphs[i]];
+  m.geometry.morphAttributes.position=i===0&&mouth?[morphs[i],mouth,...mood]:[morphs[i]];
   m.updateMorphTargets();
  }
  return {set(weight){for(const m of meshes)m.morphTargetInfluences[0]=weight;},
-  speech:mouth?weight=>meshes[0].morphTargetInfluences[1]=weight:null};
+  speech:mouth?weight=>meshes[0].morphTargetInfluences[1]=weight:null,
+  mood:mood.length===2?(kind,weight)=>{
+   const influence=meshes[0].morphTargetInfluences;
+   influence[2]=kind==='smile'?weight:0;influence[3]=kind==='sad'?weight:0;
+  }:null};
 }

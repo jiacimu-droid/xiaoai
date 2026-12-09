@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {companionBlinkDelta} from './companion-blink.mjs';
+import {companionBlinkDelta,companionMoodDelta} from './companion-blink.mjs';
+import {companionPerformance,offeredCompanionVisual} from './companion-performance.mjs';
 import {bindFaceAttention,createBlinkClock,gazeOffset} from './face-attention.mjs';
 
 function make(role){
@@ -75,4 +76,20 @@ test('companion eyelid displacement closes the gap without moving brow, lips or 
  const hi=companionBlinkDelta(.043,1.474,.111,true),lo=companionBlinkDelta(.043,1.443,.111,true);
  assert((1.474+hi.up)-(1.443+lo.up)<.002);
  assert.equal(hi.depth,lo.depth);
+});
+
+test('expressions come from offered role choices, then ease and clear without touching the optical area',()=>{
+ const choices=['wave','sad','smile'];
+ assert.equal(offeredCompanionVisual(choices,undefined),null);
+ assert.equal(offeredCompanionVisual(['wave'],'smile'),null);
+ assert.equal(offeredCompanionVisual(choices,'sad'),'sad');
+ assert.equal(companionPerformance('sad',0).weight,0);
+ assert(companionPerformance('sad',1).nod>.15);
+ assert(companionPerformance('smile',1).nod<0);
+ assert(companionPerformance('wave',.9).weight>.99);
+ assert.equal(companionPerformance('sad',3),null);
+ assert(companionMoodDelta('smile',.018,1.398,.130)>.003);
+ assert(companionMoodDelta('sad',.018,1.398,.130)<-.002);
+ assert(companionMoodDelta('sad',.029,1.486,.115)>.006);
+ assert.equal(companionMoodDelta('sad',.043,1.459,.113),0);
 });

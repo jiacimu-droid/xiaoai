@@ -689,3 +689,22 @@ test('mouth tone reads actual audio time, emits silence without finishing, and s
  ctx.window.__wanderVoiceLeave(portId);
  assert(outputs.at(-1).cancelled);assert.equal(timers.size,0);
 });
+
+test('same role turn can choose a visible gesture without speech or a new model invocation',async()=>{
+ const chars=[{id:'one',name:'A'}];let response,choice={speech:'',visual:'wave'},calls=0,req;
+ const ctx={APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},DB:{},chars,
+  window:{PhoneNative:{postMessage(raw){response=JSON.parse(raw).result;}}},activeApi:()=>({}),
+  buildSys:r=>{assert.equal(r,chars[0]);return 'CURRENT PERSON';},
+  sendChatRaw:async(_,m)=>{calls++;req=m;return JSON.stringify(choice);},AbortController,setTimeout,clearTimeout};
+ vm.runInNewContext(code,ctx);
+ const chat={type:'gameChat',speaker:'companion',role:'one',session,portId,voiceForeground:true,scene:'河边',recent:[],message:'你好',visuals:['wave','sad']};
+ const send=async()=>{await ctx.window.__wanderRoleTurn(ticket,JSON.stringify(chat));return response;};
+ const silent=await send();
+ assert.equal(silent.visual,'wave');assert.equal(silent.speech,'');assert(!silent.voiceReceipt);
+ assert.match(req[1].content,/挥手招呼/);assert.doesNotMatch(req[1].content,/轻轻微笑/);
+ choice={speech:'嗯',visual:'smile'};const noFake=await send();assert.equal(noFake.speech,'嗯');assert.equal(noFake.visual,undefined);
+ choice={speech:'我先歇一会儿。',visual:'sad'};assert.equal((await send()).visual,'sad');
+ choice={speech:'看看河面吧。'};assert.equal((await send()).visual,undefined);
+ choice={speech:'',visual:null,actionId:null};const quiet=await send();assert.equal(quiet.quiet,true);assert(!quiet.voiceReceipt);
+ assert.equal(calls,5);
+});
