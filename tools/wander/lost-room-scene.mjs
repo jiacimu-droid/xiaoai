@@ -177,13 +177,17 @@ export function buildLoanUmbrella(T,scene){
  const handle=new T.Mesh(handleGeo,dark);handle.rotation.z=Math.PI;handle.position.set(.040,-.036,0);root.add(handle);
  const tip=new T.Mesh(pole,brass);tip.position.y=.21;tip.scale.set(.74,.063,.74);top.add(tip);
  const p=new T.Vector3(),from=new T.Vector3(),offset=new T.Vector3(0,.195,0),center=new T.Vector3();
- return {frame(player,grip,dt){
+ return {frame(player,grip,dt,shared=null){
   if(!player||!grip?.('player',p)||Math.hypot(player.x-p.x,player.z-p.z)>.76||p.y-player.y<.46||p.y-player.y>1.52){root.visible=false;return false;}
   if(root.visible&&root.position.distanceToSquared(p)<.50)root.position.lerp(p,Math.min(1,Math.max(.18,dt*19)));
   else root.position.copy(p);
   // The cap stays above the head even as the existing walking rig swings.
-  const h=player.y+2.10-root.position.y;
-  top.position.set((player.x-root.position.x)*.55,h,(player.z-root.position.z)*.55);
+  const h=(shared?.y??player.y)+2.10-root.position.y;
+  const dx=shared?shared.x-root.position.x:(player.x-root.position.x)*.55;
+  const dz=shared?shared.z-root.position.z:(player.z-root.position.z)*.55;
+  // Don't swing the shaft unrealistically far from the animated palm.
+  if(shared&&Math.hypot(dx,dz)>.96)return false;
+  top.position.set(dx,h,dz);
   center.copy(root.position).add(top.position);
   from.copy(top.position).add(offset);
   shaft.position.copy(from).multiplyScalar(.5);shaft.scale.y=from.length();shaft.quaternion.setFromUnitVectors(T.Object3D.DEFAULT_UP,from.normalize());

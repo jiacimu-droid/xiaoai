@@ -112,4 +112,13 @@ export function changeLoanUmbrella(storage,view,ready,action){
  if(action==='return'&&prior){storage.removeItem(LOAN_UMBRELLA_KEY);return {borrowed:false};}
  return null;
 }
+// A shared canopy stays within reach of the bearer and on one continuous surface.
+export function sharedUmbrellaCenter(player,companion,clear){
+ if(!player||!companion||!clear)return null;
+ if(![player.x,player.y,player.z,companion.x,companion.y,companion.z].every(Number.isFinite))return null;
+ const gap=Math.hypot(player.x-companion.x,player.z-companion.z);
+ if(gap<.63||gap>1.06||Math.abs(player.y-companion.y)>.16||!clear(player,companion))return null;
+ return {x:(player.x+companion.x)/2,y:Math.max(player.y,companion.y),z:(player.z+companion.z)/2};
+}
+export const SHARED_UMBRELLA_KEY='wander-west-shared-umbrella-v1';
 export const umbrellaClearance=(x,z,center)=>!!center&&Math.hypot(x-center.x,z-center.z)<.60;

@@ -1,4 +1,4 @@
-import {insideLost,lostAt,LOST,LOST_TITLE,LOST_SIGNS,LOST_ORDER,LOST_KEY,LOST_HELP,canAskLostHelp,stillLostHelp,readLost,saveLost,LOAN_UMBRELLA_KEY,readLoanUmbrella,changeLoanUmbrella} from './lost-room.mjs';
+import {insideLost,lostAt,LOST,LOST_TITLE,LOST_SIGNS,LOST_ORDER,LOST_KEY,LOST_HELP,canAskLostHelp,stillLostHelp,readLost,saveLost,LOAN_UMBRELLA_KEY,readLoanUmbrella,changeLoanUmbrella,SHARED_UMBRELLA_KEY} from './lost-room.mjs';
 
 export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,rolePort,storage=localStorage}){
  if(!runtime.status().lostRoom)return null;
@@ -11,13 +11,21 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  const leavePair=add('.chapterControls','lostExitPartner','请同伴也出来');
  const loan=add('.chapterControls','westLoanUmbrella','借一把公用雨伞');
  const useUmb=add('.chapterControls','westOpenUmbrella','撑开借来的伞');
+ const shareUmb=add('.chapterControls','westShareUmbrella','把伞往同伴那边偏');
  const cancel=add('.chapterControls','lostCancel','结束招领');
  const cancelHelp=add('.chapterControls','lostHelpCancel','取消请同伴帮忙');
  const keys=LOST_SIGNS.map((s,i)=>add('.chapterControls','lostSlot'+i,s+'格'));
  // From the aisle, increasing world X appears on the left of the cabinet.
  for(const b of [...keys].reverse())b.parentElement.append(b);
  const note=doc.createElement('p');note.id='lostMemo';doc.querySelector('#bookStory').prepend(note);
- let borrowed=false;
+ const rainNote=doc.createElement('p');rainNote.id='sharedUmbrellaMemo';doc.querySelector('#bookStory').prepend(rainNote);
+ let borrowed=false,sharedSaved=false,sharedWriteAttempt=false;
+ function paintRainNote(){
+  rainNote.hidden=!sharedSaved;
+  rainNote.textContent=sharedSaved?'那天街上下着细雨。西厅借来的伞偏过去一点，刚好够两个人。':'';
+ }
+ try{sharedSaved=storage.getItem(SHARED_UMBRELLA_KEY)==='1';}catch{}
+ paintRainNote();
  try{borrowed=readLoanUmbrella(storage.getItem(LOAN_UMBRELLA_KEY))===true;}catch{}
  runtime.setLoanUmbrella?.(borrowed);
  let count=null,focus=false,out=false,gate=null,goal=null,point=null,invite=null;
@@ -75,6 +83,11 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   if(!raised)notice('把伞收起来了。');
   refresh(gate);
  };
+ shareUmb.onclick=()=>{
+  if(!allowed(shareUmb)||doc.querySelector('dialog[open]'))return;
+  runtime.toggleUmbrellaShare();
+  refresh(gate);
+ };
  const go=(role,n)=>{if(walk(role,n.id)){closeRoutes();return true;}notice('门口有点挤，先在大厅让出一点位置。');return false;};
  route.onclick=()=>{
   if(!allowed(route))return;
@@ -108,7 +121,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  leavePair.onclick=()=>{if(allowed(leavePair))go('companion',LOST.points.exitCompanion);};
  function refresh(f){
   gate=f;point=goal=null;
-  for(const b of [move,exit,leavePair,cancel,cancelHelp,loan,useUmb,...keys])b.hidden=true;
+  for(const b of [move,exit,leavePair,cancel,cancelHelp,loan,useUmb,shareUmb,...keys])b.hidden=true;
   route.hidden=!(f?.chapter===4&&f.ticket);
   if(route.hidden||doc.hidden){if(focus)pause();return;}
   const v=runtime.snapshot(),s=runtime.status(),h=s.lostState;
@@ -120,7 +133,21 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
    useUmb.hidden=false;useUmb.disabled=s.recovering===true;
    useUmb.textContent=s.umbrellaIntent?'收起雨伞':'撑开借来的伞';
   }
-  doc.body.dataset.loanUmbrella=s.umbrellaOpen?'open':borrowed?'packed':'none';
+  const sharing=runtime.umbrellaShareStatus();
+  if(f.visible&&s.umbrellaOpen&&(sharing.near||sharing.offered)){
+   shareUmb.hidden=false;shareUmb.disabled=s.recovering===true;
+   shareUmb.textContent=sharing.offered?'把伞收回自己这边':'把伞往同伴那边偏';
+  }
+  doc.body.dataset.loanUmbrella=sharing.seconds>=.22?'shared':s.umbrellaOpen?'open':borrowed?'packed':'none';
+  if(sharing.seconds===0)sharedWriteAttempt=false;
+  if(f.visible&&sharing.seconds>=2.2&&!sharedSaved&&!sharedWriteAttempt){
+   sharedWriteAttempt=true;
+   try{
+    const old=storage.getItem(SHARED_UMBRELLA_KEY);
+    if(old===null)storage.setItem(SHARED_UMBRELLA_KEY,'1');
+    if(old===null||old==='1'){sharedSaved=true;paintRainNote();}
+   }catch{notice('两个人一起撑了伞，不过这次没存进纪念册。');}
+  }
   if(!focus)return;
   if(!f.visible){cancelInvite();once('cancel');return;}
   if(invite){

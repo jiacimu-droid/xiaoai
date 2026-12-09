@@ -14,7 +14,7 @@ import {createRecordAudio} from './record-audio.mjs';
 import {recordRhythm} from './record-rhythm.mjs';
 import {inRecordShop,knownRecord,recordReady} from './record-shop.mjs';
 import {buildLostRoom,buildLoanUmbrella} from './lost-room-scene.mjs';
-import {createLostRoom,insideLost} from './lost-room.mjs';
+import {createLostRoom,insideLost,sharedUmbrellaCenter} from './lost-room.mjs';
 import {buildHomeMeal} from './home-meal-scene.mjs';
 import {inShop} from './corner-shop.mjs';
 import {buildCornerShop} from './corner-shop-scene.mjs';
@@ -306,7 +306,17 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       readingRoom&&inHome(q)||bedroomScene&&(inBedroom(q)||inHomeLounge(q))||cornerShop&&inShop(q)||
       recordScene&&inRecordShop(q)||lostScene&&insideLost(q)||metroCovered(q));
   }
-  let borrowedUmbrella=false,umbrellaIntent=false,loanUmbrella=null;
+  let borrowedUmbrella=false,umbrellaIntent=false,loanUmbrella=null,sharingUmbrella=false,shareSeconds=0;
+  let umbrellaSurface;
+  const resetUmbrellaShare=()=>{sharingUmbrella=false;shareSeconds=0;};
+  function shareCenter(s){
+    if(!umbrellaIntent||!s?.companion||roofOver(s.player)||roofOver(s.companion))return null;
+    const a=s.player,b=s.companion;
+    // Avoid querying the terrain every frame when the bodies are far apart.
+    if(!a||Math.abs(a.x-b.x)>1.06||Math.abs(a.z-b.z)>1.06)return null;
+    umbrellaSurface??=createWalkSurface(manifest.layout.terrain);
+    return sharedUmbrellaCenter(a,b,umbrellaSurface.clearLine);
+  }
   function weather(){
     if(!rain){
       const floorSurvey=createWalkSurface(manifest.layout.terrain);
@@ -365,8 +375,16 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(jogMarks)jogMarks.group.visible=!!pose&&pose.x>-54&&pose.x<-39&&pose.z>12&&pose.z<35;
     const safeUmbrella=borrowedUmbrella&&umbrellaIntent&&streetMode==='drizzle'&&snapshot?.player&&!roofOver(snapshot.player)&&
       !recovering&&!contextLost&&!paused&&!skipActive&&!homeBusy&&view.handState()==='idle'&&world.teaSeatStatus().kind==='idle';
-    if(safeUmbrella){loanUmbrella??=buildLoanUmbrella(THREE,scene);loanUmbrella.frame(snapshot.player,view.parcelGrip,dt);}
-    else loanUmbrella?.hide();
+    if(safeUmbrella){
+      loanUmbrella??=buildLoanUmbrella(THREE,scene);
+      const center=sharingUmbrella?shareCenter(snapshot):null;
+      if(center&&loanUmbrella.frame(snapshot.player,view.parcelGrip,dt,center)){
+        shareSeconds=Math.min(3,shareSeconds+Math.min(.10,Math.max(0,dt)));
+      }else{
+        resetUmbrellaShare();
+        loanUmbrella.frame(snapshot.player,view.parcelGrip,dt);
+      }
+    }else{resetUmbrellaShare();loanUmbrella?.hide();}
     rain?.frame(pose,dt);
     cover=easeWeather(cover,weatherCover(streetMode),dt);
     sky.uniforms.overcast.value=cover;
@@ -780,6 +798,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     function companionStreetWeather(){
       if(!liveConversationScene())return '';
       const {companion}=world.snapshot();
+      if(companion&&shareSeconds>=.55&&sharingUmbrella&&loanUmbrella?.dry(companion))
+        return '你和同行的人正在露天雨里共撑一把从西厅借来的公用伞。';
       return companion?streetWeatherFact(streetMode,roofOver(companion)):'';
     }
     function companionHomeFacts(){
@@ -845,12 +865,18 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       return rect.width>0&&rect.height>0&&bedroomScene.pickOwnBed(camera,(x-rect.left)*2/rect.width-1,1-(y-rect.top)*2/rect.height);
     },lostAction,lostCount:n=>{lostLens=false;return lostRoom.set(n);},setLoanUmbrella(on){
       borrowedUmbrella=on===true;
-      if(!borrowedUmbrella){umbrellaIntent=false;loanUmbrella?.hide();}
+      if(!borrowedUmbrella){umbrellaIntent=false;resetUmbrellaShare();loanUmbrella?.hide();}
     },toggleLoanUmbrella(){
       if(!borrowedUmbrella||closed||paused||contextLost||recovering)return false;
       umbrellaIntent=!umbrellaIntent;
-      if(!umbrellaIntent)loanUmbrella?.hide();
+      if(!umbrellaIntent){resetUmbrellaShare();loanUmbrella?.hide();}
       return umbrellaIntent;
+    },umbrellaShareStatus(){
+      return {offered:sharingUmbrella,seconds:shareSeconds,near:loanUmbrella?.visible()===true&&!!shareCenter(world.snapshot())};
+    },toggleUmbrellaShare(){
+      if(sharingUmbrella){resetUmbrellaShare();return false;}
+      if(closed||paused||recovering||contextLost||streetMode!=='drizzle'||!loanUmbrella?.visible()||!shareCenter(world.snapshot()))return false;
+      sharingUmbrella=true;return true;
     },swatchPreview:view.swatchPreview,captureSwatch(side){return takePhoto(view.swatchFrame(side));},setUniformColor:view.setUniformColor,wardrobePreview:view.wardrobePreview,turnWardrobe:view.turnWardrobe,wardrobeDetail:view.wardrobeDetail,playerHairStyles:view.playerHairStyles,setPlayerHair:view.setPlayerHair,playerOutfits:view.playerOutfits,setPlayerOutfit:view.setPlayerOutfit,playerBrooch:view.playerBrooch,setPlayerBrooch:view.setPlayerBrooch,playerAccessories:view.playerAccessories,setPlayerAccessory:view.setPlayerAccessory,routeMeters:world.routeMeters,followingMeters:world.followingMeters,routePreview:world.routePreview,routeBlockedSeconds:world.routeBlockedSeconds,followCourseCompanion:view.followCourseCompanion,setCompanionConversation:view.setCompanionConversation,setRelayParcel,setVending:view.setVending,inspectVending:view.inspectVending,pickVending:view.pickVending,inspectDrinkTable:view.inspectDrinkTable,snapshot:world.snapshot,checkpoint:world.checkpoint,unlockArcade:world.unlockArcade,arcadeFrame:view.setArcadeFrame,firstLanterns,southLights,lookSouth:view.lookSouth,arcadeFocus:view.setArcadeFocus,arcadeFocused:view.arcadeFocused,pickArcade:view.pickArcade,beginTeaSeats:view.beginTeaSeats,beginHomeSofa(){
       return !closed&&!paused&&!contextLost&&!recovering&&!!bedroomScene&&world.teaSeatStatus().kind==='idle'&&
         !rest.busy('player')&&!rest.busy('companion')&&view.beginHomeSofa();

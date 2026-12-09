@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {LOST,LOST_ORDER,LOST_KEY,lostLayout,insideLost,lostAt,canAskLostHelp,stillLostHelp,readLost,createLostRoom,saveLost,changeLoanUmbrella,readLoanUmbrella,LOAN_UMBRELLA_KEY} from './lost-room.mjs';
+import {LOST,LOST_ORDER,LOST_KEY,lostLayout,insideLost,lostAt,canAskLostHelp,stillLostHelp,readLost,createLostRoom,saveLost,changeLoanUmbrella,readLoanUmbrella,LOAN_UMBRELLA_KEY,sharedUmbrellaCenter} from './lost-room.mjs';
 import {buildLostRoom,buildLoanUmbrella} from './lost-room-scene.mjs';
 
 const p=LOST.points,park=n=>({...n,node:n.id,target:null,moving:false});
@@ -110,4 +110,21 @@ test('the opened canopy is attached to the animated hand and covers only its loc
  assert(!loan.dry({x:2,y:.31,z:2}));
  assert(!loan.dry({x:1,y:2.6,z:2}));
  loan.hide();assert(!loan.dry(player));loan.dispose();assert.equal(scene.children.length,0);
+});
+
+test('sharing centers the physical canopy on two separate bodies only on the same walkable surface',()=>{
+ const player={x:0,y:.10,z:0},mate={x:.9,y:.13,z:0};
+ const center=sharedUmbrellaCenter(player,mate,()=>true);
+ assert.deepEqual(center,{x:.45,y:.13,z:0});
+ assert.equal(sharedUmbrellaCenter(player,{...mate,x:1.1},()=>true),null);
+ assert.equal(sharedUmbrellaCenter(player,{...mate,x:.2},()=>true),null);
+ assert.equal(sharedUmbrellaCenter(player,{...mate,y:.34},()=>true),null);
+ assert.equal(sharedUmbrellaCenter(player,mate,()=>false),null);
+ const scene=new T.Scene(),loan=buildLoanUmbrella(T,scene);
+ assert(loan.frame(player,(_r,h)=>{h.set(.24,.8,0);return true;},.03,center));
+ assert(loan.dry(player)&&loan.dry(mate));
+ assert(!loan.dry({x:1.14,y:.13,z:0}));
+ assert(loan.frame(player,(_r,h)=>{h.set(.24,.8,0);return true;},.03));
+ assert(!loan.dry(mate));
+ loan.dispose();
 });
