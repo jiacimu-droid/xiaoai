@@ -621,6 +621,15 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   let wardrobeView=false,wardrobeAngle=0,wardrobeClose=false,wardrobeCamera=null;
   const wardrobeBackdrop=new THREE.Color(0x292630);
+  let wardrobeLights=null;
+  function fittingLights(x,y,z,yaw){
+    wardrobeLights??={fill:new THREE.AmbientLight(0xfff9f3,1.0),key:new THREE.DirectionalLight(0xfffaf4,1.45)};
+    const {fill,key}=wardrobeLights;
+    key.position.set(x+Math.sin(yaw-.5)*2.4,y+3,z+Math.cos(yaw-.5)*2.4);
+    key.target.position.set(x,y+1,z);
+    return [fill,key,key.target];
+  }
+
   function wardrobePreview(on){
     if(!on){if(wardrobeView&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true;wardrobeView=false;return true;}
     if(closed||!ready||!actors.has('player')||world.teaSeatStatus?.().kind!=='idle'||
@@ -647,14 +656,17 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const range=wardrobeClose?(wide?1.17:1.78):(wide?3.14:5.75);
     wardrobeCamera.position.set(p.x+Math.sin(yaw)*range,p.y+(wardrobeClose?base*.87:1.12),p.z+Math.cos(yaw)*range);
     wardrobeCamera.lookAt(p.x,p.y+(wardrobeClose?base*.86:.86),p.z);
-    const hide=scene.children.filter(o=>o!==actor&&o.visible&&!o.isLight);
+    const hide=scene.children.filter(o=>o!==actor&&o.visible);
+    const studio=fittingLights(p.x,p.y,p.z,yaw);
     const background=scene.background;scene.background=wardrobeBackdrop;
     const shadow=renderer.shadowMap?.autoUpdate;
     if(renderer.shadowMap)renderer.shadowMap.autoUpdate=false;
     try{
       for(const o of hide)o.visible=false;
+      scene.add(...studio);
       renderer.render(scene,wardrobeCamera);return true;
     }finally{
+      scene.remove(...studio);
       for(const o of hide)o.visible=true;
       scene.background=background;
       if(renderer.shadowMap)renderer.shadowMap.autoUpdate=shadow;
