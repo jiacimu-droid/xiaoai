@@ -248,7 +248,7 @@ html[data-xa-starting] #phone{visibility:hidden}
   <div class="xjc-v on" id="xjcVList">
     <div class="hd">
       <div class="bk" onclick="home()"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></div>
-      <div class="ti">小劇場</div>
+      <div class="ti">劇場</div>
       <div class="rt" onclick="xjcQuickFromChar()" style="font-size:15px;color:var(--ink-soft)"><svg viewBox="0 0 24 24" style="width:21px;height:21px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round"><path d="M12 6v12M6 12h12"/></svg></div>
     </div>
     <div class="xjc-bd">
@@ -275,7 +275,8 @@ html[data-xa-starting] #phone{visibility:hidden}
       <input class="xjc-f" id="xjcFIntro" maxlength="60" placeholder="一句話告訴自己這場在演什麼">
       <label class="xjc-lb">開頭<u id="xjcOpenN">0 字</u><i>選「照我寫的開頭」時會變成第一句</i></label>
       <textarea class="xjc-f" id="xjcFOpen" placeholder="把你想好的開場寫在這裡，可以是 TA 說的第一句話，也可以是一段場景描述。"></textarea>
-      <label class="xjc-lb">參演角色<u id="xjcCastN">0 位</u></label>
+      <div id="xjcCardFields"></div>
+      <label class="xjc-lb">參演角色（可选已有好友）<u id="xjcCastN">0 位</u></label>
       <div id="xjcCastWrap"></div>
       <label class="xjc-lb">互動方式</label>
       <div class="xjc-seg2">
@@ -311,9 +312,13 @@ html[data-xa-starting] #phone{visibility:hidden}
       <div class="ti" id="xjcPlayTi">劇場</div>
       <div class="xjc-tx" id="xjcEndBtn" onclick="xjcEndShow()" style="color:var(--rose-deep);font-size:12.5px">結束本場</div>
     </div>
+    <div id="xjcTopComponents" class="xjc-fixed-components"></div>
     <div class="xjc-msgs" id="xjcMsgs"></div>
+    <div id="xjcBottomComponents" class="xjc-fixed-components"></div>
+    <button id="xjcResumeBtn" class="btn ghost sm" hidden onclick="xjcResume()">继续本场</button>
     <div class="xjc-bar2">
-      <textarea id="xjcInput" rows="1" placeholder="說點什麼…"></textarea>
+      <button type="button" class="xjc-html-btn" onclick="xjcPreviewInput()" title="HTML 预览">&lt;/&gt;</button><button type="button" class="xjc-html-btn" onclick="xjcRetry()" title="重新生成">↻</button>
+      <textarea id="xjcInput" rows="1" placeholder="写下动作、话语或 HTML…"></textarea>
       <div class="xjc-go" onclick="xjcSend()"><svg viewBox="0 0 24 24"><path d="M4 12h14M12 6l6 6-6 6"/></svg></div>
     </div>
   </div>
