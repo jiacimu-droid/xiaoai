@@ -2,7 +2,7 @@
 // inferred from a pose. Bodies stay on their existing navigation points.
 import {expressionKind} from './face-expression.mjs';
 
-const length={wave:2.36,nod:1.48,smile:2.60,brow:2.60};
+const length={wave:2.36,nod:1.48,smile:2.60,brow:2.60,pout:2.30,surprise:2.05};
 const validSide=side=>side==='player'||side==='companion';
 export const otherBody=side=>side==='player'?'companion':'player';
 const eased=x=>{const v=Math.max(0,Math.min(1,x));return v*v*(3-2*v);};
@@ -83,7 +83,8 @@ export function bindGreetingPose(THREE,root,arms,role){
   }
   // Use neutral visual attention on the receiver, not a scripted "yes".
   const pitch=observing?-.034*phase.weight:phase.nod;
-  turn(head,ori(head).premultiply(q().setFromAxisAngle(kind==='sad'||kind==='smile'?headRight:right,pitch)));
+  turn(head,ori(head).premultiply(q().setFromAxisAngle(kind==='sad'||kind==='smile'||kind==='curious'?headRight:right,pitch)));
+  if(kind==='curious'&&!observing)turn(head,ori(head).premultiply(q().setFromAxisAngle(front,(role==='sanemi'?-.085:.145)*phase.weight)));
   root.updateMatrixWorld(true);return true;
  }
  return {apply,restore};

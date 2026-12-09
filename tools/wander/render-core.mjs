@@ -743,7 +743,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(gap<.85||gap>3.3||Math.abs(p.y-b.y)>.18)return [];
     visualSurface??=createWalkSurface(manifest.layout.terrain);
     if(!visualSurface.clearLine(b,p))return [];
-    const list=a.face?.mood||a.sanemiFace?['smile','sad']:[];
+    const list=a.face?.mood||a.sanemiFace?['smile','sad','nod','curious']:[];
     if(gap>=1.24&&[-1,1].every(side=>visualSurface.clearLine(b,
          {x:b.x+(side*dz*.65+dx*.22)/gap,z:b.z+(-side*dx*.65+dz*.22)/gap})))list.unshift('wave');
     return list;

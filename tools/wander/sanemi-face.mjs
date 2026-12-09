@@ -33,12 +33,13 @@ export function bindSanemiFace(T,root){
  return {
   neutral(){if(active){for(const e of entries)e.b.position.copy(e.base);head.updateWorldMatrix(false,true);active=false;}},
   apply(kind,weight){
-   if(active||!(kind==='smile'||kind==='sad')||!Number.isFinite(weight)||weight<=0)return false;
+   if(active||!(kind==='smile'||kind==='sad'||kind==='curious')||!Number.isFinite(weight)||weight<=0)return false;
    weight=Math.min(1,weight);head.getWorldQuaternion(axis).multiply(baseDir);
    for(const e of entries){
     e.base.copy(e.b.position);
     e.b.getWorldPosition(p);
-    v.set(kind==='smile'?e.out*weight:0,e[kind]*weight,0).applyQuaternion(axis);
+    const offset=kind==='curious'?(e.b.name.startsWith('L_Brow')?e.sad*1.55:e.b.name.startsWith('R_Brow')?-e.sad*.24:0):e[kind];
+    v.set(kind==='smile'?e.out*weight:0,offset*weight,0).applyQuaternion(axis);
     e.b.position.copy(e.b.parent.worldToLocal(p.add(v)));
    }
    active=true;head.updateWorldMatrix(false,true);return true;

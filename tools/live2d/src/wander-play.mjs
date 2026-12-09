@@ -2162,9 +2162,9 @@ if(config)try{
   b.style.right='145px';b.style.bottom=i?'51px':'1px';
   motion.append(b);return b;
  });
- const expressionOptions=[['smile','微笑'],['brow','挑眉']].map(([id,label],i)=>{
+ const expressionOptions=[['smile','微笑'],['brow','挑眉'],['pout','抿嘴皱眉'],['surprise','惊讶']].map(([id,label],i)=>{
   const b=document.createElement('button');b.type='button';b.dataset.motion=id;b.textContent=label;b.hidden=true;
-  b.style.right='145px';b.style.bottom=i?'151px':'101px';motion.append(b);return b;
+  b.style.right=i>=2?'232px':'145px';b.style.bottom=i%2?'151px':'101px';motion.append(b);return b;
  });
  const gestures=[...motion.querySelectorAll('[data-motion]')];
  let wheelPointer=null,wheelTimer=null,held=false,choice=null;
@@ -2193,7 +2193,7 @@ if(config)try{
  function takeMotion(type){
   if(type==='rest'){
    const bed=$('#bedroomPlayer');if(bed&&!bed.hidden&&!bed.disabled)bed.click();
-  }else if(type==='wave'||type==='nod'||type==='smile'||type==='brow'){
+  }else if(type==='wave'||type==='nod'||expressionOptions.some(b=>b.dataset.motion===type)){
    if(!document.hidden&&!document.querySelector('dialog[open]')&&!isMoving()){
     if(!runtime.startGreeting(actor,type))roleNotice(type==='wave'?'靠近同伴、两人停稳后再试。挥手要给手臂留点位置。':'靠近同伴，两人停稳后再试。');
    }

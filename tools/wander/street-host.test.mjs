@@ -707,4 +707,11 @@ test('same role turn can choose a visible gesture without speech or a new model 
  choice={speech:'看看河面吧。'};assert.equal((await send()).visual,undefined);
  choice={speech:'',visual:null,actionId:null};const quiet=await send();assert.equal(quiet.quiet,true);assert(!quiet.voiceReceipt);
  assert.equal(calls,5);
+ chat.visuals=['wave','smile','sad','nod','curious'];
+ choice={speech:'',visual:'curious'};
+ assert.equal((await send()).visual,'curious');
+ assert.match(req[1].content,/扬眉、略偏头/);
+ choice={speech:'',visual:'nod'};
+ assert.equal((await send()).visual,'nod');
+ assert.equal(calls,7);
 });

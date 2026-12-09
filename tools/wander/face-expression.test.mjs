@@ -74,3 +74,17 @@ test('an explicit player expression never commands the companion and cancels wit
  assert.equal(turn.step({...s,player:{...s.player,moving:true}},true,.03),null);
  assert.equal(turn.current(),null);
 });
+
+test('pout and surprise use distinct weighted bones and restore after the player stops',()=>{
+ const {root,bones}=make(),face=bindFaceExpression(T,root,'player');
+ const pos=k=>bones[k].getWorldPosition(new T.Vector3()).y;
+ const brow=pos('eyebrow_L'),lip=pos('mouth_L'),lower=pos('mouth_b_L');
+ assert(face.apply('pout',1));assert(pos('eyebrow_L')<brow);assert(pos('mouth_L')<lip);
+ face.restore();assert.equal(pos('eyebrow_L'),brow);assert.equal(pos('mouth_L'),lip);
+ assert(face.apply('surprise',1));assert(pos('eyebrow_L')>brow);assert(pos('mouth_b_L')<lower);
+ face.restore();assert.equal(pos('mouth_b_L'),lower);
+ const turn=createGreeting(),both={player:{x:0,y:0,z:0},companion:{x:1.5,y:0,z:0}};
+ assert(!turn.begin('companion','pout',both,()=>true));
+ assert(turn.begin('player','surprise',both,()=>true));
+ assert.equal(turn.step(both,false,.06),null);
+});

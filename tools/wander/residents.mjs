@@ -270,7 +270,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   visualOptions(id,player){
    const h=nearby(player,id),s=byId.get(id);
    if(!h||!s?.sanemi||h.moving||player.moving||player.target!==null)return [];
-   const list=s.sanemi.face?['smile','sad']:[];
+   const list=s.sanemi.face?['smile','sad','nod','curious']:['nod'];
    const dx=player.x-h.p.x,dz=player.z-h.p.z,gap=Math.hypot(dx,dz);
    const walk=localSurface(s);
    if(gap>=1.24&&walk&&[-1,1].every(side=>walk.clearLine(h.p,
