@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lipApproach,makeLipMeeting} from './kiss-lips.mjs';
+import {lipApproach,lipContactOffset,makeLipMeeting} from './kiss-lips.mjs';
 class Vec{
  constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}
  copy(p){Object.assign(this,{x:p.x,y:p.y,z:p.z});return this;}
+ add(v){this.x+=v.x;this.y+=v.y;this.z+=v.z;return this;}
  subVectors(a,b){return this.copy({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});}
  multiplyScalar(k){this.x*=k;this.y*=k;this.z*=k;return this;}
  negate(){return this.multiplyScalar(-1);}
@@ -30,4 +31,15 @@ test('too far, sideways, already crossed and unresponsive skin cannot claim lip 
  const a=mesh(0,0,0,2),b=mesh(.023,0,0,2);
  assert.equal(makeLipMeeting({Vector3:Vec},a,b).apply(plan,1),null);
  assert.equal(a.surface.x,0);assert.equal(b.surface.x,.023);
+});
+
+test('contact brings a wider lip strip to the plane without crossing it',()=>{
+ for(const radius of [0,.004,.007]){
+  const depth=-.0025, offset=lipContactOffset(depth,radius,1);
+  assert(offset>.002&&depth+offset<0);
+ }
+ assert.equal(lipContactOffset(-.0025,.016,1),0);
+ assert.equal(lipContactOffset(-.006,.004,1),0);
+ assert.equal(lipContactOffset(-.0025,.004,0),0);
+ assert.equal(lipContactOffset(.001,.004,1),-.001);
 });

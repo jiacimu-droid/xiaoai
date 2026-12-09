@@ -1381,11 +1381,14 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
       if(wave.stageEye){
         residentCamera??=new THREE.PerspectiveCamera(49,1,.08,110);
-        residentCamera.aspect=camera.aspect;residentCamera.fov=camera.aspect<1.2?54:44;residentCamera.updateProjectionMatrix();
+        const kissClose=kiss?.lean??0;
+        residentCamera.aspect=camera.aspect;
+        residentCamera.fov=(camera.aspect<1.2?54:44)-4*kissClose;
+        residentCamera.updateProjectionMatrix();
         const midX=(stagedPlayer.x+stagedBuddy.x)/2,midZ=(stagedPlayer.z+stagedBuddy.z)/2,height=(a.y+b.y)/2;
-        const zoom=kiss?kiss.lean*.31:0;
+        const zoom=kissClose*.43;
         residentCamera.position.set(wave.stageEye.x+(midX-wave.stageEye.x)*zoom,height+(kiss?1.62:1.58),wave.stageEye.z+(midZ-wave.stageEye.z)*zoom);
-        residentCamera.lookAt(midX,height+(kiss?1.10+.22*kiss.lean:.91),midZ);
+        residentCamera.lookAt(midX,height+(kiss?1.10+.28*kissClose:.91),midZ);
         finalCamera=residentCamera;readingActor=null;
       }
     }

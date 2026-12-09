@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {closeKissPhase,closeKissPlacement,acceptedCloseKiss,kissClearance} from './close-kiss.mjs';
+import {closeKissEnd,closeKissPhase,closeKissPlacement,acceptedCloseKiss,kissClearance} from './close-kiss.mjs';
 import {createGreeting} from './greeting.mjs';
 import {offeredCompanionVisual} from './companion-performance.mjs';
 test('only an explicit valid invitation can signal acceptance, never a line of text or the fair-weather visual menu',()=>{
@@ -17,7 +17,8 @@ test('both actors move into verified approach space before contact and return be
  assert(!closeKissPlacement(player,companion,{...ground,heightAt:()=>.16}));
  assert(closeKissPhase(.60).walk>.5&&!closeKissPhase(.60).contact);
  assert(closeKissPhase(1.82).contact&&closeKissPhase(1.82).lean>.99);
- assert.equal(closeKissPhase(3.65),null);
+ assert(closeKissPhase(2.38).contact&&closeKissPhase(2.38).meet>.99);
+ assert.equal(closeKissPhase(closeKissEnd),null);
  const g=createGreeting();assert(g.begin('player','closeKiss',{player,companion},()=>true));
  assert.equal(g.step({player:{...player,moving:true},companion},true,.03),null);
 });

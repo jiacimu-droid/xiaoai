@@ -1,14 +1,14 @@
 // Two-body visual staging. Authoritative positions and memory are not changed.
 import {createLegPose} from './leg-pose.mjs';
-export const closeKissEnd=3.65;
+export const closeKissEnd=3.94;
 const ease=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t);};
 export function closeKissPhase(t){
  if(!Number.isFinite(t)||t<0||t>=closeKissEnd)return null;
  return {walk:ease(t/.92)*ease((closeKissEnd-t)/.84),
-  lean:ease((t-1.02)/.57)*ease((2.69-t)/.59),
-  meet:ease((t-1.52)/.09)*ease((2.20-t)/.08),
-  pucker:ease((t-1.24)/.32)*ease((2.27-t)/.24),
-  contact:t>=1.57&&t<=2.16};
+  lean:ease((t-1.02)/.57)*ease((2.98-t)/.59),
+  meet:ease((t-1.52)/.09)*ease((2.49-t)/.08),
+  pucker:ease((t-1.24)/.32)*ease((2.56-t)/.24),
+  contact:t>=1.57&&t<=2.45};
 }
 export function closeKissPlacement(a,b,ground){
  if(!ground||![a,b].every(p=>p&&[p.x,p.y,p.z].every(Number.isFinite)&&!p.moving&&!p.target))return null;
@@ -35,7 +35,7 @@ export function kissClearance(a,b){
  const forward=axial(a.lip,b.lip);
  const lips=a.lip.distanceTo(b.lip);
  return {nose,cranium,chest,forward,lips,
-  clear:nose>=.029&&cranium>=.18&&chest>=.29&&forward>=.009,
+  clear:nose>=.029&&cranium>=.18&&chest>=.29&&forward>=.006,
   near:lips<=.038};
 }
 export function makeCloseKissPose(T,rigs){
@@ -70,7 +70,7 @@ export function makeCloseKissPose(T,rigs){
     const h=Math.max(.95,before[i].y-root.position.y);
     // Stand slightly staggered instead of merging chest and shoulders. Lean
     // toward the meeting point with bent knees and both ankles still planted.
-    const slide=front.clone().multiplyScalar(signed*(gap-.016)*.5*lean).addScaledVector(axis,signed*ds*.48*lean);
+    const slide=front.clone().multiplyScalar(signed*(gap-.009)*.5*lean).addScaledVector(axis,signed*ds*.48*lean);
     const magnitude=slide.length();
     const bodyAxis=magnitude>0?up.clone().cross(slide).normalize():up;
     const bodyTurn=q().setFromAxisAngle(bodyAxis,Math.asin(Math.min(.32,magnitude/h)));
