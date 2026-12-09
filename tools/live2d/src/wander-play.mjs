@@ -2161,6 +2161,10 @@ if(config)try{
   b.style.right='145px';b.style.bottom=i?'51px':'1px';
   motion.append(b);return b;
  });
+ const expressionOptions=[['smile','微笑'],['brow','挑眉']].map(([id,label],i)=>{
+  const b=document.createElement('button');b.type='button';b.dataset.motion=id;b.textContent=label;b.hidden=true;
+  b.style.right='145px';b.style.bottom=i?'151px':'101px';motion.append(b);return b;
+ });
  const gestures=[...motion.querySelectorAll('[data-motion]')];
  let wheelPointer=null,wheelTimer=null,held=false,choice=null;
  function highlight(option){
@@ -2177,6 +2181,7 @@ if(config)try{
   if(!restOption.hidden)restOption.textContent=bed.textContent;
   const supported=runtime.canGesture(actor)&&runtime.canGesture(actor==='player'?'companion':'player');
   for(const b of socialOptions)b.hidden=!supported;
+  for(const b of expressionOptions)b.hidden=!supported||!runtime.canGesture(actor,b.dataset.motion);
   motion.hidden=false;wheel.setAttribute('aria-expanded','true');
  }
  function gait(type){
@@ -2187,9 +2192,9 @@ if(config)try{
  function takeMotion(type){
   if(type==='rest'){
    const bed=$('#bedroomPlayer');if(bed&&!bed.hidden&&!bed.disabled)bed.click();
-  }else if(type==='wave'||type==='nod'){
+  }else if(type==='wave'||type==='nod'||type==='smile'||type==='brow'){
    if(!document.hidden&&!document.querySelector('dialog[open]')&&!isMoving()){
-    if(!runtime.startGreeting(actor,type))roleNotice('靠近同伴、两人停稳后再试。挥手要给手臂留点位置。');
+    if(!runtime.startGreeting(actor,type))roleNotice(type==='wave'?'靠近同伴、两人停稳后再试。挥手要给手臂留点位置。':'靠近同伴，两人停稳后再试。');
    }
   }else gait(type);
   hideMotionChoices();

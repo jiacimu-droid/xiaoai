@@ -1,4 +1,5 @@
 import {bindFaceAttention} from './face-attention.mjs';
+import {bindFaceExpression,expressionKind} from './face-expression.mjs';
 import {bindDuetPose,createRiverDuet} from './river-duet.mjs';
 import {createWalkSurface} from './world-core.mjs';
 import {bindGreetingPose,createGreeting,gesturePhase,otherBody} from './greeting.mjs';
@@ -343,14 +344,14 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     southFocus=false;tableFocus=false;swatchPreview(null);
     return true;
   }
-  const canGesture=role=>!!actors.get(role)?.greetingPose;
+  const canGesture=(role,kind)=>expressionKind(kind)?!!actors.get(role)?.expression:!!actors.get(role)?.greetingPose;
   function stopGreeting(){
     greeting.cancel();
-    for(const a of actors.values())a.greetingPose?.restore();
+    for(const a of actors.values()){a.expression?.restore();a.greetingPose?.restore();}
   }
   function beginGreeting(role,kind,clear){
     const s=world.snapshot();
-    if(duet?.active()||!ready||closed||!canGesture(role)||!canGesture(otherBody(role))||companionConversation||
+    if(duet?.active()||!ready||closed||!canGesture(role,kind)||!canGesture(otherBody(role))||companionConversation||
        courseFollow||residentFocus(s.player)||handPhase!=='idle'||mealPlay||cupRun||wardrobeView||
        world.teaSeatStatus?.().kind!=='idle'||bedroomRest?.amount('player')||bedroomRest?.amount('companion'))return false;
     if(!greeting.begin(role,kind,s,clear))return false;
@@ -401,6 +402,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         jogRig:(role==='player'&&config.url==='models/player.glb'&&!config.customAvatar&&!!bindWalkingLegs(root,role)||
                 role==='companion'&&!!gait)&&(config.scale??1)===1,
         face:stock&&(config.scale??1)===1&&(config.yawOffset??0)===0?bindFaceAttention(THREE,root,role):null,
+        expression:stock&&(config.scale??1)===1&&(config.yawOffset??0)===0?bindFaceExpression(THREE,root,role):null,
         relaxedHands:stock?bindRelaxedHands(THREE,root,role):null,
         duetPose:stock&&hasDuet&&(config.scale??1)===1&&(config.yawOffset??0)===0?bindDuetPose(THREE,{root,arms,legs}):null,
         greetingPose:stock&&(config.scale??1)===1&&(config.yawOffset??0)===0?bindGreetingPose(THREE,root,arms,role):null,
@@ -746,7 +748,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(duetLocked)for(const role of duetActors)actors.get(role)?.duetPose?.restore();
     handPose?.clearFrame();legPose?.clearFrame();
     actors.get("player")?.hair?.clear();
-    for(const a of actors.values()){a.face?.restore();a.greetingPose?.restore();a.relaxedHands?.clear();a.standingArms?.clear();}
+    for(const a of actors.values()){a.face?.restore();a.expression?.restore();a.greetingPose?.restore();a.relaxedHands?.clear();a.standingArms?.clear();}
     const station=localWalk??stations[handMode],pair=world.pairStatus?.()??{kind:"idle"};
     if(handPhase==='positioning'){
       const state=world.handAlignmentState?.();
@@ -850,10 +852,16 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         if(!duetActors.every(role=>actors.get(role).duetPose.pose(dance.pose,duetYaw[role])))stopDuet();
       }
     }
+    const performingExpression=wave&&expressionKind(wave.kind);
     if(wave){
       const phase=gesturePhase(wave.kind,wave.elapsed),a=actors.get(wave.role),b=actors.get(otherBody(wave.role));
-      a.greetingPose.apply(phase,wave.kind,a.root.rotation.y);
-      b.greetingPose.apply(phase,wave.kind,b.root.rotation.y,true);
+      if(performingExpression){
+        if(Math.abs(Math.sin((a.root.rotation.y-dialogueFacing(snap.player,snap.companion))*.5))<.16)
+          a.expression.apply(wave.kind,phase.weight);
+      }else{
+        a.greetingPose.apply(phase,wave.kind,a.root.rotation.y);
+        b.greetingPose.apply(phase,wave.kind,b.root.rotation.y,true);
+      }
     }
     // Aim at the other real eye line, not at the camera or a dialogue label.
     // Sample both actors before moving either so a frame cannot feed itself.
@@ -1162,6 +1170,24 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       residentCamera.lookAt(...shot.aim);
       finalCamera=residentCamera;readingActor=actors.get('player')?.root;
     }
+    if(performingExpression&&!speaker){
+      const a=actors.get('player'),b=actors.get('companion');
+      if(a?.face&&b?.face){
+        // The player explicitly selected this reaction. Frame their actual face
+        // from the standing partner's side, not a synthetic portrait overlay.
+        a.face.eyesAt(eyeTargets[0]);b.face.eyesAt(eyeTargets[1]);
+        const aim=eyeTargets[0],eye=eyeTargets[1];
+        const reach=aim.distanceTo(eye),ratio=Math.min(1,.86/reach);
+        residentCamera??=new THREE.PerspectiveCamera(49,1,.08,110);
+        const fov=camera.aspect<.78?43:38;
+        if(residentCamera.aspect!==camera.aspect||residentCamera.fov!==fov){
+          residentCamera.aspect=camera.aspect;residentCamera.fov=fov;residentCamera.updateProjectionMatrix();
+        }
+        eye.lerp(aim,1-ratio);aim.y-=.077;
+        residentCamera.position.copy(eye);residentCamera.lookAt(aim);
+        finalCamera=residentCamera;readingActor=b.root;
+      }
+    }
     if(drawWardrobe(snap))return;
     const visible=readingActor?.visible;
     if(readingActor)readingActor.visible=false;
@@ -1178,8 +1204,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       if(readingActor)readingActor.visible=visible;
     }
   }
-  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){swatchPreview(null);deskFocus=null;homeTicketUntil=0;wallPhotoFocus=false;teaFocus=null;eastFocus=null;southFocus=false;tableFocus=false;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
-  function zoom(delta){if(Number.isFinite(delta)){swatchPreview(null);deskFocus=null;homeTicketUntil=0;wallPhotoFocus=false;teaFocus=null;eastFocus=null;southFocus=false;tableFocus=false;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}}
+  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){if(expressionKind(greeting.current()?.kind))stopGreeting();swatchPreview(null);deskFocus=null;homeTicketUntil=0;wallPhotoFocus=false;teaFocus=null;eastFocus=null;southFocus=false;tableFocus=false;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
+  function zoom(delta){if(Number.isFinite(delta)){if(expressionKind(greeting.current()?.kind))stopGreeting();swatchPreview(null);deskFocus=null;homeTicketUntil=0;wallPhotoFocus=false;teaFocus=null;eastFocus=null;southFocus=false;tableFocus=false;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}}
   function inspectTeaFrame(){
     tableFocus=false;
     if(teaFocus){teaFocus=null;return false;}

@@ -1,6 +1,8 @@
 // Presentation-only gestures. No route, relationship, consent, or memory is
 // inferred from a pose. Bodies stay on their existing navigation points.
-const length={wave:2.36,nod:1.48};
+import {expressionKind} from './face-expression.mjs';
+
+const length={wave:2.36,nod:1.48,smile:2.60,brow:2.60};
 const validSide=side=>side==='player'||side==='companion';
 export const otherBody=side=>side==='player'?'companion':'player';
 const eased=x=>{const v=Math.max(0,Math.min(1,x));return v*v*(3-2*v);};
@@ -11,7 +13,7 @@ export function gesturePhase(kind,t){
   nod:kind==='nod'?.29*Math.sin(Math.PI*eased((t-.27)/.93))*weight:.074*weight};
 }
 export function greetingEligible(view,role,kind,clear){
- if(!validSide(role)||!Object.hasOwn(length,kind))return false;
+ if(!validSide(role)||!Object.hasOwn(length,kind)||expressionKind(kind)&&role!=='player')return false;
  const a=view?.[role],b=view?.[otherBody(role)];
  if(![a,b].every(v=>v&&[v.x,v.y,v.z].every(Number.isFinite)&&!v.target&&!v.moving))return false;
  const gap=Math.hypot(a.x-b.x,a.z-b.z);
