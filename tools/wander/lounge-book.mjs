@@ -47,3 +47,44 @@ export function loungeBookLook(view,side){
  }
  return null;
 }
+
+// The three inlays form one river when the spring, bridge and estuary meet.
+// This is a local physical activity, independent of the role's memory.
+export const RIVER_PUZZLE_KEY='wander-lounge-river-inlay-v1';
+export const RIVER_TILES=Object.freeze([
+ Object.freeze({id:'spring',label:'山泉',inlet:0,outlet:1,color:'#d3a462'}),
+ Object.freeze({id:'bridge',label:'木桥',inlet:1,outlet:-1,color:'#839789'}),
+ Object.freeze({id:'mouth',label:'河口',inlet:-1,outlet:0,color:'#b57d71'}),
+]);
+const riverInitial=Object.freeze({version:1,slots:Object.freeze([null,null,null]),finished:false});
+const tileExists=id=>RIVER_TILES.some(tile=>tile.id===id);
+export const riverSolved=slots=>RIVER_TILES.every(({id},i)=>slots?.[i]===id);
+export function readRiverPuzzle(raw){
+ if(raw===null)return riverInitial;
+ if(typeof raw!=='string'||raw.length>160)return null;
+ try{
+  const {version,slots,finished}=JSON.parse(raw);
+  if(version!==1||!Array.isArray(slots)||slots.length!==3||typeof finished!=='boolean')return null;
+  const placed=slots.filter(id=>id!==null);
+  if(!placed.every(tileExists)||new Set(placed).size!==placed.length||finished&&!riverSolved(slots))return null;
+  return {version,slots,finished};
+ }catch{return null;}
+}
+export function changeRiverPuzzle(storage,{action,slot,tile,view,ready}){
+ if(ready!==true||!atLoungeBook(view?.player)||
+    readLoungeBook(storage.getItem(LOUNGE_BOOK_KEY))?.finished!==true)return null;
+ const old=readRiverPuzzle(storage.getItem(RIVER_PUZZLE_KEY));
+ if(!old||old.finished)return null;
+ const next={...old,slots:[...old.slots]};
+ if(action==='finish'){
+  if(!riverSolved(old.slots))return null;
+  next.finished=true;
+ }else{
+  if(!Number.isInteger(slot)||slot<0||slot>=3)return null;
+  if(action==='remove'&&next.slots[slot]!==null)next.slots[slot]=null;
+  else if(action==='place'&&tileExists(tile)&&!next.slots.includes(tile)&&next.slots[slot]===null)next.slots[slot]=tile;
+  else return null;
+ }
+ storage.setItem(RIVER_PUZZLE_KEY,JSON.stringify(next));
+ return next;
+}

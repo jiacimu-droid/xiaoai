@@ -209,3 +209,44 @@ test('a tabletop space opens the physical book, animates a page and restores its
   assert.equal(home.loungeBookObservation(),null);
  }finally{home.dispose();}
 });
+
+test('book river inlay requires the finished book, correct contiguous tiles and physical arrival',async()=>{
+ const {readRiverPuzzle,changeRiverPuzzle,RIVER_PUZZLE_KEY}=await import('./lounge-book.mjs');
+ const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ const view={player:{...BOOK_STAND,moving:false,target:null}};
+ const apply=(action,slot,tile,at=view)=>changeRiverPuzzle(storage,{action,slot,tile,view:at,ready:true});
+ assert.equal(apply('place',0,'spring'),null);
+ storage.setItem(LOUNGE_BOOK_KEY,JSON.stringify({version:1,page:2,finished:true}));
+ assert.equal(apply('place',0,'spring',{player:{...view.player,moving:true}}),null);
+ assert.equal(apply('place',0,'bad'),null);
+ apply('place',0,'bridge');apply('place',1,'spring');
+ assert.equal(apply('place',2,'spring'),null);
+ apply('place',2,'mouth');
+ assert.equal(apply('finish'),null);
+ assert.deepEqual(readRiverPuzzle(storage.getItem(RIVER_PUZZLE_KEY)).slots,['bridge','spring','mouth']);
+ apply('remove',0);apply('remove',1);apply('place',0,'spring');apply('place',1,'bridge');
+ assert.equal(apply('finish').finished,true);
+ assert.equal(apply('remove',0),null);
+ storage.setItem(RIVER_PUZZLE_KEY,'{"version":2}');
+ assert.equal(apply('place',0,'spring'),null);
+ assert.equal(storage.getItem(RIVER_PUZZLE_KEY),'{"version":2}');
+});
+
+test('lounge river inlays move in the actual tray and close back into the existing book',()=>{
+ const home=buildBedroom(T),book=home.loungeBook,find=name=>book.group.getObjectByName(name);
+ const tray=find('RiverInlayTray'),spring=find('RiverTile_spring');
+ assert.equal(tray.visible,false);
+ assert.equal(book.choose(2,0),true);
+ book.setPuzzle({slots:[null,null,null]});
+ assert.equal(tray.visible,true);
+ assert.equal(find('OpenBookPages').visible,false);
+ const before=spring.position.clone();
+ book.setPuzzle({slots:['spring',null,null]});
+ assert.notDeepEqual(spring.position,before);
+ assert.equal(book.choose(2,1),true);
+ assert.equal(tray.visible,false);
+ assert.equal(find('OpenBookPages').visible,true);
+ book.choose(null,2);
+ assert.equal(find('ClosedBookCover').visible,true);
+ book.dispose();
+});

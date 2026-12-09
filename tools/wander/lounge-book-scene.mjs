@@ -1,4 +1,4 @@
-import {BOOK_POINT,BOOK_PAGES} from './lounge-book.mjs';
+import {BOOK_POINT,BOOK_PAGES,RIVER_TILES} from './lounge-book.mjs';
 
 // Reuse the original book's place, colors and size on the low table.
 // Two hinged paper leaves, neither geometry nor shadow is part of collision.
@@ -24,10 +24,52 @@ export function buildLoungeBook(T,wood,linen,seam){
   const width=k===5?.061:.118-(k%3)*.013;
   rows.push(mesh(anchor,seam,sign*.106,.043,.055-k*.021,width,.0012,.0019));
  }
+ // Fold-out tray with independent physical pieces; safe above the existing
+ // tabletop and entirely outside the navigation/collision scene.
+ const tray=new T.Group();tray.name='RiverInlayTray';group.add(tray);tray.position.set(.035,0,-.045);tray.visible=false;
+ mesh(tray,wood,0,.017,0,.36,.034,.53);
+ mesh(tray,linen,0,.035,0,.338,.006,.507);
+ const dark=new T.MeshStandardMaterial({color:0x364250,roughness:.72});
+ const blue=new T.MeshStandardMaterial({color:0x37768d,roughness:.59});
+ const white=new T.MeshStandardMaterial({color:0xcee4dc,roughness:.78});
+ const paints=RIVER_TILES.map(tile=>new T.MeshStandardMaterial({color:tile.color,roughness:.62}));
+ const step=.150,lx=-.086,rx=.096;
+ for(let i=0;i<3;i++)mesh(tray,dark,lx,.043,(1-i)*step,.136,.008,.142);
+ const parts=RIVER_TILES.map((tile,i)=>{
+  const key=new T.Group();key.name='RiverTile_'+tile.id;tray.add(key);
+  mesh(key,paints[i],0,.013,0,.128,.026,.148);
+  // River flows from positive Z to negative Z. Ends of neighboring
+  // pieces agree only in the correct arrangement.
+  const x1=tile.inlet*.038,x2=tile.outlet*.038;
+  mesh(key,blue,x1,.029,.053,.023,.004,.040);
+  mesh(key,blue,x2,.029,-.053,.023,.004,.040);
+  const middle=mesh(key,blue,(x1+x2)/2,.029,0,.023,.004,Math.hypot(x2-x1,.107));
+  middle.rotation.y=Math.atan2(x1-x2,.107);
+  if(tile.id==='bridge'){
+   mesh(key,wood,0,.035,0,.119,.008,.027);
+   for(const z of [-.013,.013])mesh(key,linen,0,.042,z,.116,.010,.004);
+  }else if(tile.id==='spring'){
+   for(const x of [-.047,.04])mesh(key,white,x,.032,.045,.019,.010,.018).rotation.y=.45;
+  }else{
+   for(const z of [-.043,-.057])mesh(key,white,.002,.032,z,.038,.002,.003);
+  }
+  return key;
+ });
+ function setPuzzle(puzzle){
+  tray.visible=puzzle!==null;
+  if(puzzle===null)return;
+  folio.visible=false;movingLeaf.visible=false;
+  const spare=['mouth','spring','bridge'];
+  RIVER_TILES.forEach(({id},i)=>{
+   const slot=puzzle.slots.indexOf(id),z=(1-(slot<0?spare.indexOf(id):slot))*step;
+   parts[i].position.set(slot<0?rx:lx,.043,z);
+  });
+ }
  let active=null,prior=null,turnAt=0;
  function choose(page,now){
+  const wasTray=tray.visible;setPuzzle(null);
   if(page!==null&&(!Number.isInteger(page)||page<0||page>=BOOK_PAGES.length))return false;
-  if(page===active)return true;
+  if(page===active&&!wasTray)return true;
   prior=active;active=page;turnAt=Number.isFinite(now)?now:0;
   closed.visible=active===null;folio.visible=active!==null;
   for(let i=0;i<rows.length;i++)rows[i].visible=(i+active)%6!==(active+4)%6||i%3===0;
@@ -42,5 +84,5 @@ export function buildLoungeBook(T,wood,linen,seam){
   if(t===1)movingLeaf.visible=false;
  }
  folio.visible=movingLeaf.visible=false;
- return {group,choose,frame,get page(){return active;},dispose(){group.removeFromParent();cube.dispose();}};
+ return {group,choose,frame,setPuzzle,get page(){return active;},dispose(){group.removeFromParent();cube.dispose();[dark,blue,white,...paints].forEach(material=>material.dispose());}};
 }

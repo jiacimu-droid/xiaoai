@@ -836,11 +836,12 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         loungeLamp:bedroomScene?.loungeLampObservation(),loungeBook:bedroomScene?.loungeBookObservation(),
         clearRay:createHomeSight(THREE,rooms)});
     }
-    function showLoungeBook(page){
+    function showLoungeBook(page,puzzle=null){
       if(page===null){closeLoungeBook();return true;}
       if(!bedroomScene||!liveConversationScene())return false;
       const shot=loungeBookLook(world.snapshot(),bookLens?.side);
       if(!shot||!bedroomScene.loungeBook.choose(page,performance.now()))return false;
+      if(puzzle)bedroomScene.loungeBook.setPuzzle(puzzle);
       bookLens=shot;loungeLightUntil=0;return true;
     }
     return {command,captureStreetPostcard,companionHomeFacts,companionStreetWeather,showLoungeBook,residentLocations:()=>residents?.locations()??[],
