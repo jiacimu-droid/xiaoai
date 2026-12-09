@@ -15,7 +15,9 @@ test('the bodies approach before the contact window; a miss never launches a rea
   assert.equal(comicPhase(id,cue.end,cue.impact),null);
   assert.equal(offeredCompanionVisual([id],id),null);
  }
- const tap=comicPhase('comicTap',1.7,1.1);assert(tap.tip>1.2&&tap.slide>.85);
+ const knee=comicPhase('comicTap',1.31,1.1);assert(knee.body.crouch>.4&&knee.tip===0);
+ const tap=comicPhase('comicTap',2.05,1.1);assert(tap.tip>1.2&&tap.slide>.85);
+ const recover=comicPhase('comicTap',3.92,1.1);assert(recover.tip<.001&&recover.body.crouch>.25);
  assert.equal(comicPhase('comicSweep',1.7,1.1).tip,0);
 });
 test('walls, drops, an active route, or selecting the companion stop the local presentation',()=>{

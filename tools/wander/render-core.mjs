@@ -1,3 +1,4 @@
+import {bindFallMotion} from './fall-motion.mjs';
 import {comicCue,comicPhase,comicPlacement} from './comic-rehearsal.mjs';
 import {bindSanemiFace} from './sanemi-face.mjs';
 import {companionPerformance,offeredCompanionVisual} from './companion-performance.mjs';
@@ -365,7 +366,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(comicCue(kind)){
       visualSurface??=createWalkSurface(manifest.layout.terrain);
       contactPlan=comicPlacement(s.player,s.companion,kind,visualSurface,!!actors.get('companion')?.sanemiFace);
-      if(!contactPlan)return false;
+      if(!contactPlan||kind==='comicTap'&&!actors.get('companion')?.fallMotion)return false;
     }
     if(!greeting.begin(role,kind,s,clear))return false;
     if(contactPlan)greeting.current().contactPlan=contactPlan;
@@ -423,6 +424,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         greetingPose:sanemi?bindGreetingPose(THREE,root,bindHoldingArms(root,'hashira'),'sanemi'):
          stock&&(config.scale??1)===1&&(config.yawOffset??0)===0?bindGreetingPose(THREE,root,arms,role):null,
         sanemiFace:sanemi?bindSanemiFace(THREE,root):null,
+        fallMotion:role==='companion'&&(stock||sanemi)?bindFallMotion(THREE,root,sanemi?bindWalkingLegs(root,'hashira'):legs):null,
         standingArms:stock?bindStandingArms(THREE,root,arms,gltf.animations.find(c=>c.name===config.clips?.idle),role,config.yawOffset??0):null,
         grip:bindParcelGrip(THREE,root),state:null,yawOffset:config.yawOffset??0,arms,legs,handRig});
     }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
@@ -461,7 +463,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   function syncActor(role,pose,dt,facing,dropGoal=0,seat={kind:"idle",fold:0},paired=false,dialogueYaw=null,motionDt=dt,holdIdle=false){
     const a=actors.get(role);if(!a)return;
-    if(a.comicTilt){a.root.rotation.x=0;a.root.rotation.z=0;a.comicTilt=false;}
+    a.fallMotion?.restore();
     if(a.beforeBedroom!==undefined){a.root.rotation.set(0,a.beforeBedroom,0);delete a.beforeBedroom;}
     if(seat.kind==="seated"&&a.seatAtRest)return;
     a.seatOverlay?.restore();a.seatOverlay=null;
@@ -917,11 +919,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       if(wave.hitAt===undefined&&staged.impactOpen&&staged.reach>.72&&
          Number.isFinite(touch?.gap)&&touch.gap<=.046){wave.hitAt=wave.elapsed;wave.hitGap=touch.gap;}
       b.greetingPose.apply(staged.reaction,wave.kind,b.root.rotation.y,true);
-      if(staged.tip>.001){
+      if(staged.body&&b.fallMotion){
         const axis=new THREE.Vector3(plan.z,0,-plan.x);
-        b.root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis,staged.tip));
-        b.root.position.y+=.085*Math.sin(staged.tip);
-        b.root.updateMatrixWorld(true);b.comicTilt=true;
+        const floor=visualSurface.heightAt(stagedBuddy.x,stagedBuddy.z)??stagedBuddy.y;
+        b.fallMotion.apply(staged.body,axis,floor);
       }
     }else if(wave){
       const phase=gesturePhase(wave.kind,wave.elapsed),a=actors.get(wave.role),b=actors.get(otherBody(wave.role));

@@ -1,5 +1,6 @@
 // Presentation-only stage directions. No damage, collision impulse, AI
 // decision, relationship entry, or navigation waypoint is recorded here.
+import {fallMotion} from './fall-motion.mjs';
 const cues=Object.freeze({
  comicTap:{name:'拍一下·倒地',tell:.56,impact:1.06,end:4.15},
  comicSweep:{name:'扇一下·偏头',tell:.49,impact:.91,end:2.73},
@@ -31,10 +32,11 @@ export function comicPhase(kind,t,at=null){
  const reach=ease((t-m.tell)/(m.impact-m.tell))*ease((m.impact+.32-t)/.16);
  const since=Number.isFinite(at)?Math.max(0,t-at):0;
  const fall=kind==='comicTap',push=kind==='comicPush';
+ const body=fall?fallMotion(t,at,m.end):null;
  const react=at===null?0:ease(since/.15)*ease((m.end-t)/(fall?1.25:.68));
- const slide=at===null?0:ease(since/(fall?.50:.47))*ease((m.end-t)/(fall?.98:.73));
+ const slide=at===null?0:ease(fall?(since-.155)/.71:since/.47)*ease((m.end-t)/(fall?.98:.73));
  const pitch=fall?-.12:push?-.12:.12;
- return {close,impactOpen,reach,slide,tip:fall?ease(since/.45)*ease((m.end-t)/1.19)*1.51:0,
+ return {close,impactOpen,reach,slide,body,tip:body?.tilt??0,
   lead:{weight:ease(t/.4)*ease((m.end-t)/.52),beat:ease((t-m.tell)/(m.impact-m.tell)),nod:0,tilt:0},
   reaction:{weight:react,beat:1,nod:pitch*react,tilt:(fall?.11:push?-.12:.36)*react}};
 }
