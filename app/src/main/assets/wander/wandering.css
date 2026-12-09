@@ -52,6 +52,10 @@
  position:absolute;min-height:43px;padding:4px 8px;border-radius:22px;color:#ffe9f1;background:#33283eea;
  border-color:#d7aeb5;white-space:nowrap;pointer-events:auto;
 }
+#motionExpressionTray{position:absolute;right:145px;bottom:101px;display:grid;grid-template-columns:repeat(3,max-content);gap:4px;justify-content:end}
+#motionChoices #motionExpressionTray button{position:static;min-width:52px}
+@media(max-width:479px){#motionExpressionTray{grid-template-columns:repeat(2,max-content);bottom:93px;gap:3px}
+ #motionChoices #motionExpressionTray button{min-height:36px;min-width:47px;padding:3px 7px}}
 #motionChoices button[data-preview]{background:#efc0d4;color:#3b2335}
 #motionChoices [data-motion=walk]{left:0;bottom:5px}
 #motionChoices [data-motion=run]{left:20px;bottom:56px}

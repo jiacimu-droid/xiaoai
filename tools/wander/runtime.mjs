@@ -852,7 +852,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       gestureSurface??=createWalkSurface(manifest.layout.terrain);
       return view.beginGreeting(role,kind,(a,b,motion)=>{
         if(!gestureSurface.clearLine(a,b))return false;
-        if(motion!=='wave')return true;
+        if(!['wave','shrug','cheer'].includes(motion))return true;
         const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
         // Keep the swept arm inside the current walkable opening.
         return [-1,1].every(side=>gestureSurface.clearLine(a,

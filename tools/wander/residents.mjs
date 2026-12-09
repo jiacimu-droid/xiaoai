@@ -270,12 +270,12 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   visualOptions(id,player){
    const h=nearby(player,id),s=byId.get(id);
    if(!h||!s?.sanemi||h.moving||player.moving||player.target!==null)return [];
-   const list=s.sanemi.face?['smile','sad','nod','curious','surprise','happy']:['nod'];
+   const list=s.sanemi.face?['smile','sad','nod','curious','surprise','happy','shy']:['nod'];
    const dx=player.x-h.p.x,dz=player.z-h.p.z,gap=Math.hypot(dx,dz);
    const walk=localSurface(s);
    if(s.sanemi.face&&gap>=1.12)list.push('coverLaugh');
    if(gap>=1.24&&walk&&[-1,1].every(side=>walk.clearLine(h.p,
-      {x:h.p.x+(side*dz*.65+dx*.22)/gap,z:h.p.z+(-side*dx*.65+dz*.22)/gap})))list.unshift('wave');
+      {x:h.p.x+(side*dz*.65+dx*.22)/gap,z:h.p.z+(-side*dx*.65+dz*.22)/gap}))){list.unshift('wave');if(s.sanemi.face)list.push('shrug','cheer');}
    return list;
   },
   playVisual(id,kind,player){

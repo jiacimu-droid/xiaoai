@@ -2162,9 +2162,10 @@ if(config)try{
   b.style.right='145px';b.style.bottom=i?'51px':'1px';
   motion.append(b);return b;
  });
- const expressionOptions=[['smile','微笑'],['brow','挑眉'],['pout','抿嘴皱眉'],['surprise','惊讶'],['coverLaugh','捂嘴笑'],['happy','开心笑']].map(([id,label],i)=>{
+ const expressionTray=document.createElement('div');expressionTray.id='motionExpressionTray';motion.append(expressionTray);
+ const expressionOptions=[['smile','微笑'],['brow','挑眉'],['pout','抿嘴皱眉'],['surprise','惊讶'],['coverLaugh','捂嘴笑'],['happy','开心笑'],['shy','害羞'],['shrug','摊手'],['cheer','庆祝']].map(([id,label])=>{
   const b=document.createElement('button');b.type='button';b.dataset.motion=id;b.textContent=label;b.hidden=true;
-  b.style.right=i>=4?(i%2?'232px':'145px'):i>=2?'232px':'145px';b.style.bottom=i>=4?'201px':i%2?'151px':'101px';motion.append(b);return b;
+  expressionTray.append(b);return b;
  });
  const gestures=[...motion.querySelectorAll('[data-motion]')];
  let wheelPointer=null,wheelTimer=null,held=false,choice=null;

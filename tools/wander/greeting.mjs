@@ -2,14 +2,16 @@
 // inferred from a pose. Bodies stay on their existing navigation points.
 import {expressionKind} from './face-expression.mjs';
 import {solveExpressiveArm,mouthReference} from './whole-body-expression.mjs';
+import {reactionPhase,reactionArms,isWideReaction} from './reaction-poses.mjs';
 import {bindSanemiWaveHand} from './sanemi-wave-hand.mjs';
 
-const length={wave:2.36,nod:1.48,smile:2.60,brow:2.60,pout:2.30,surprise:2.05,coverLaugh:2.75,happy:2.6};
+const length={wave:2.36,nod:1.48,smile:2.60,brow:2.60,pout:2.30,surprise:2.05,coverLaugh:2.75,happy:2.6,shy:2.6,shrug:2.25,cheer:2.55};
 const validSide=side=>side==='player'||side==='companion';
 export const otherBody=side=>side==='player'?'companion':'player';
 const eased=x=>{const v=Math.max(0,Math.min(1,x));return v*v*(3-2*v);};
 export function gesturePhase(kind,t){
  if(!Object.hasOwn(length,kind)||!Number.isFinite(t))return null;
+ const performed=reactionPhase(kind,t);if(performed)return performed;
  const total=length[kind],weight=eased(t/(kind==='surprise'?.20:.45))*eased((total-t)/.36);
  return {weight,laugh:Math.sin(t*18)*weight,beat:Math.sin(Math.max(0,t-.43)*Math.PI*3.2),
   nod:kind==='nod'?.29*Math.sin(Math.PI*eased((t-.27)/.93))*weight:(kind==='surprise'?-.13:kind==='coverLaugh'||kind==='happy'?.052+Math.sin(t*18)*.041:.074)*weight};
@@ -19,7 +21,7 @@ export function greetingEligible(view,role,kind,clear){
  const a=view?.[role],b=view?.[otherBody(role)];
  if(![a,b].every(v=>v&&[v.x,v.y,v.z].every(Number.isFinite)&&!v.target&&!v.moving))return false;
  const gap=Math.hypot(a.x-b.x,a.z-b.z);
- return gap>=(kind==='wave'?1.24:kind==='coverLaugh'?1.12:.85)&&gap<=3.3&&Math.abs(a.y-b.y)<.18&&clear(a,b,kind);
+ return gap>=(kind==='wave'||isWideReaction(kind)?1.24:kind==='coverLaugh'?1.12:.85)&&gap<=3.3&&Math.abs(a.y-b.y)<.18&&clear(a,b,kind);
 }
 export function createGreeting(){
  let live=null;
@@ -108,10 +110,12 @@ export function bindGreetingPose(THREE,root,arms,role){
     solveExpressiveArm(THREE,side,w.lerp(lift,phase.weight*(light?.38:.62)),out,front,phase.weight,null);
    }
   }
+  if(!observing)hand??=reactionArms(THREE,{arms,arm,pos,front,right,head,role,phase,kind,solve:solveExpressiveArm});
   // Use neutral visual attention on the receiver, not a scripted "yes".
   const pitch=observing?-.034*phase.weight:phase.nod;
-  turn(head,ori(head).premultiply(q().setFromAxisAngle(kind==='sad'||kind==='smile'||kind==='curious'?headRight:right,pitch)));
+  turn(head,ori(head).premultiply(q().setFromAxisAngle(kind==='sad'||kind==='smile'||kind==='curious'||phase.tilt!==undefined?headRight:right,pitch)));
   if(kind==='curious'&&!observing)turn(head,ori(head).premultiply(q().setFromAxisAngle(front,(role==='sanemi'?-.085:.145)*phase.weight)));
+  if(!observing&&phase.tilt)turn(head,ori(head).premultiply(q().setFromAxisAngle(front,phase.tilt*(role==='sanemi'?.66:1))));
   root.updateMatrixWorld(true);return hand??palm??true;
  }
  return {apply,restore};

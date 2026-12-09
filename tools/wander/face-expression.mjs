@@ -9,6 +9,9 @@ const patterns={
  brow:{eyebrow_L:[0,.011,0],eyebrow_R:[0,.002,0]},
  pout:{eyebrow_L:[-.002,-.006,0],eyebrow_R:[.002,-.006,0],mouth_L:[0,-.004,.002],mouth_R:[0,-.004,.002]},
  coverLaugh:laugh,happy:laugh,
+ shy:{mouth_L:[.003,.004,0],mouth_R:[0,.001,0],eyebrow_L:[0,-.002,0],eyebrow_R:[0,-.003,0]},
+ shrug:{eyebrow_L:[0,.010,0],eyebrow_R:[0,.003,0],mouth_L:[0,-.003,0],mouth_R:[0,.001,0]},
+ cheer:{...laugh,mouth_b_L:[0,-.008,0],mouth_b_R:[0,-.008,0],mouth_t_L:[0,.003,0],mouth_t_R:[0,.003,0]},
  surprise:{eyebrow_L:[0,.013,0],eyebrow_R:[0,.013,0],mouth_t_L:[0,.002,0],mouth_t_R:[0,.002,0],mouth_b_L:[0,-.006,0],mouth_b_R:[0,-.006,0]}
 };
 export const expressionKind=kind=>Object.hasOwn(patterns,kind);
