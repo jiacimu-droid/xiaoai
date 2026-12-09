@@ -1,7 +1,9 @@
 import {RIVER_BENCH,atBenchReady,nearRiverBench} from './river-bench.mjs';
 import {RIVER_NOTE_KEY,RIVER_NOTE_TEXT,riverNoteChoices,riverNoteEnding,readRiverNote,canReadRiverNote,leaveRiverNote} from './river-note.mjs';
 
-export function mountRiverBench(doc,{runtime,walk,closeRoutes,notice,riverNoteUnlocked,storage=localStorage}){
+import {RIVER_BENCH_INVITATION,nearBenchMate,canInviteBench,resolveBenchInvite,benchInviteTravel} from './river-bench-invite.mjs';
+
+export function mountRiverBench(doc,{runtime,walk,closeRoutes,notice,rolePort,canStage,riverNoteUnlocked,storage=localStorage}){
  const make=(parent,id,label)=>{
   const button=doc.createElement('button');
   Object.assign(button,{type:'button',id,textContent:label,hidden:true});
@@ -41,8 +43,42 @@ export function mountRiverBench(doc,{runtime,walk,closeRoutes,notice,riverNoteUn
   }catch{card.close();notice('这次没存住，长椅上的纸条没有变。');}
  }));
  button('先关上',()=>card.close());
- let frame=null;
- const listed=()=>frame?.visible&&frame.chapter===4&&frame.status.riverBenchOK&&!doc.hidden;
+ let frame=null,offer=null;
+ const listed=()=>frame?.visible&&frame.chapter===4&&frame.status.riverBenchOK&&!frame.status.recovering&&!doc.hidden;
+ const target=RIVER_BENCH.ready.companion.id;
+ const canContinue=t=>offer===t&&rolePort?.role()===t.role&&listed()&&canStage?.()===true&&
+  !doc.querySelector('dialog[open]')&&atBenchReady(runtime.snapshot().player,'player');
+ function cancel(message){
+  const t=offer;offer=null;
+  if(t?.walking&&runtime.snapshot().companion.target===target)runtime.command('companion',{type:'halt'});
+  if(t&&message)notice(message);
+ }
+ function sit(){
+  const invited=!!offer;offer=null;
+  if(!runtime.beginRiverBench())notice('这次没能坐下，两个人还站在长椅旁。');
+  else if(invited)notice('同伴已经到长椅另一侧。');
+ }
+ async function invite(role,view){
+  if(offer||!rolePort.available()||!canStage?.()||!atBenchReady(view.player,'player'))return;
+  const meters=()=>atBenchReady(runtime.snapshot().companion,'companion')?0:runtime.routeMeters('companion',target);
+  if(!canInviteBench(view,meters())){notice('同伴还没站到能走到长椅的位置。');return;}
+  const current={role,origin:view,walking:false};offer=current;
+  notice('问同伴要不要在河边坐一会儿…');
+  try{
+   const reply=await rolePort.ask(role,view,RIVER_BENCH_INVITATION);
+   if(!canContinue(current))return;
+   const now=runtime.snapshot(),choice=resolveBenchInvite(view,now,reply,meters());
+   if(choice==='decline'){cancel('同伴这次没有选择坐下。');return;}
+   if(choice!=='accept'){cancel('这次没收到可以执行的入座选择。');return;}
+   if(atBenchReady(now.companion,'companion')){sit();return;}
+   if(runtime.command('companion',{type:'move',node:target,requireClear:true})){
+    current.walking=true;
+    notice('同伴答应了，正走到长椅另一侧。点「取消等候」可以先离开。');
+   }else cancel('同伴答应了，但现在走不到长椅另一侧。');
+  }catch{if(canContinue(current))cancel('没能问到这次的答复，两个人都没有坐下。');}
+  finally{if(offer===current&&!current.walking)offer=null;}
+ }
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden)cancel();});
  const noteScene=(player,status=runtime.status())=>({player,chapter:frame?.chapter,ready:!!status.riverBenchOK,foreground:!doc.hidden,
   seated:status.teaSeat?.site==='river'&&status.teaSeat.kind!=='idle'});
  readNote.onclick=()=>{
@@ -61,28 +97,39 @@ export function mountRiverBench(doc,{runtime,walk,closeRoutes,notice,riverNoteUn
  route.onclick=()=>{if(listed()&&!route.hidden)send('player');};
  action.onclick=()=>{
   if(!listed()||action.hidden||action.disabled)return;
-  const {player,companion}=runtime.snapshot();
+  if(offer){cancel('已取消这次等候，稍后还可以再问。');return;}
+  const view=runtime.snapshot(),{player,companion}=view;
   if(!nearRiverBench(player))return;
   if(!atBenchReady(player,'player'))send('player');
+  else if(rolePort?.role())void invite(rolePort.role(),view);
   else if(!atBenchReady(companion,'companion')){
-   if(companion.target!==null||companion.moving||!nearEnough(companion))return;
+   if(companion.target!==null||companion.moving||!nearBenchMate(companion))return;
    send('companion');
-  }else if(!runtime.beginRiverBench())notice('这次还不能坐下。先确认两个人都停稳。');
+  }else sit();
  };
- const nearEnough=p=>Math.abs(p.y-RIVER_BENCH.floor)<.32&&Math.hypot(p.x-RIVER_BENCH.x,p.z-RIVER_BENCH.z)<8;
  return {refresh(f){
   frame=f;
   const phase=f.status.teaSeat?.site==='river'?f.status.teaSeat.kind:'idle';
   doc.body.dataset.riverBench=phase;
   const {player,companion}=f.view,local=nearRiverBench(player);
+  if(offer){
+   if(!canContinue(offer))cancel();
+   else if(offer.walking){
+    const progress=benchInviteTravel(f.view);
+    if(progress==='arrived'){sit();action.hidden=route.hidden=readNote.hidden=true;return;}
+    if(progress==='left'||(runtime.routeBlockedSeconds?.('companion')??0)>2.5)cancel('同伴没到长椅旁，这次没有坐下。');
+   }else if(!canInviteBench(f.view,0))cancel();
+  }
   route.hidden=!listed()||phase!=='idle';
   readNote.hidden=route.hidden||!canReadRiverNote(riverNoteUnlocked?.(),noteScene(player,f.status));
   if(card.open&&!canReadRiverNote(riverNoteUnlocked?.(),noteScene(player,f.status)))card.close();
   action.hidden=route.hidden||!local;
   if(action.hidden)return;
   const you=atBenchReady(player,'player'),mate=atBenchReady(companion,'companion');
-  action.disabled=player.moving||player.target!==null||you&&(!nearEnough(companion)||companion.moving||companion.target!==null);
-  action.textContent=!you?'走到长椅旁':mate?'并排坐下':
-   nearEnough(companion)?'手动让同伴到长椅另一侧':'同伴还没走到附近';
+  const bound=!!rolePort?.role(),near=nearBenchMate(companion);
+  action.disabled=!offer&&(player.moving||player.target!==null||you&&(!near||companion.moving||companion.target!==null||
+   bound&&(!rolePort.available()||!canStage?.())));
+  action.textContent=offer?(offer.walking?'取消等候':'取消邀请'):
+   !you?'走到长椅旁':!near?'同伴还没走到附近':bound?'问同伴要不要坐一会儿':mate?'并排坐下':'手动让同伴到长椅另一侧';
  }};
 }
