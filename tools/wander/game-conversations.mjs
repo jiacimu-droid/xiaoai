@@ -59,7 +59,7 @@ export function createWanderConversationHistory(storage){
  }};
 }
 
-export function mountGameConversations(doc,{native,session,storage=localStorage,stopDrive,roleSelect,residents=[]}){
+export function mountGameConversations(doc,{native,session,storage=localStorage,stopDrive,roleSelect,residents=[],companionVoiceLevel=null,canCompanionVoiceLevel=()=>true}){
  function add(tag,parent,words){
   const el=doc.createElement(tag);if(words)el.textContent=words;parent.append(el);return el;
  }
@@ -138,7 +138,9 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   hear.hidden=!available;hear.textContent=playing?'停止语音':'听这句';
   hear.setAttribute('aria-pressed',String(playing));
   audioStatus.hidden=!status;audioStatus.textContent=status;
- });
+ },companionVoiceLevel?level=>{
+  if(level===0||openChat?.speaker==='companion'&&chat.open&&!doc.hidden&&openChat.current())companionVoiceLevel(level);
+ }:null,canCompanionVoiceLevel);
  const stay=button('稍等',dialoguePanel);stay.id='gameChatStay';stay.hidden=true;
  const drafts=createWanderDrafts();
  // A closed scene no longer accepts its in-flight result. Keep a one-time

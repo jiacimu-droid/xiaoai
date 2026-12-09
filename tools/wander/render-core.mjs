@@ -1,3 +1,4 @@
+import {createSpeechMotion} from './speech-motion.mjs';
 import {bindFaceAttention} from './face-attention.mjs';
 import {bindFaceExpression,expressionKind} from './face-expression.mjs';
 import {bindDuetPose,createRiverDuet} from './river-duet.mjs';
@@ -724,8 +725,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
   }
   let companionConversation=false;
+  const spokenPose=createSpeechMotion(()=>performance.now());
+  const canCompanionVoiceLevel=()=>!!actors.get("companion")?.face?.speech;
+  function companionVoiceLevel(level){if(companionConversation)spokenPose.receive(level);}
   function resetFace(){
-    for(const a of actors.values())a.face?.cancel();
+    spokenPose.reset();
+    for(const a of actors.values()){a.face?.cancel();a.face?.speech?.(0);}
   }
   function setCompanionConversation(value){
     const next=value===true;
@@ -874,6 +879,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       a.eyesAt(eyeTargets[0]);b.eyesAt(eyeTargets[1]);
       a.apply(eyeTargets[1],dt);b.apply(eyeTargets[0],dt);
     }else for(const a of actors.values())a.face?.cancel();
+    actors.get("companion")?.face?.speech?.(spokenPose.frame(dt,canFace&&look!==null&&playerLook!==null&&
+      !snap.player.moving&&!snap.companion.moving&&!document.hidden));
     actors.get("player")?.hair?.apply();
     const p=courseFollow?snap.companion:snap.player,h=1.23-seat.fold*.47;
     frameLighting(p,snap,dt,seconds);
@@ -1318,7 +1325,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return rec?.status==='loaded'?rec.postcards?.get(id)??null:null;
   };
   const parcelGrip=(role,target)=>actors.get(role)?.grip?.(target)===true;
-  return {start,frame,resetFace,beginDuet,stopDuet,beginGreeting,stopGreeting,canGesture,authoredPostcard,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,wardrobeDetail,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit(id){
+  return {start,frame,resetFace,companionVoiceLevel,canCompanionVoiceLevel,beginDuet,stopDuet,beginGreeting,stopGreeting,canGesture,authoredPostcard,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,wardrobeDetail,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit(id){
     const a=actors.get('player');if(a?.outfit?.(id)!==true)return false;
     a.brooch?.style(id);return true;
   },playerBrooch:()=>actors.get('player')?.brooch?.supported()===true,setPlayerBrooch:on=>actors.get('player')?.brooch?.set(on)===true,playerAccessories:()=>actors.get('player')?.accessories?.state()??{},setPlayerAccessory:(id,on)=>actors.get('player')?.accessories?.set(id,on)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,setCasualColor:id=>actors.get("player")?.casualColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,chunkLoaded,loadedChunks,viewReady:()=>ready,cupBusy:()=>!!cupRun,handState:()=>handPhase,jogRigReady,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,beginVendingSip,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};

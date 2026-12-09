@@ -659,3 +659,33 @@ test('河畔短舞只接受当前站位、明确邀请和本人的选择，不�
  reply='pending';const inflight=send({});assert(hold);ctx.window.__wanderVoiceLeave(portId);hold('riverduet');
  assert.match((await inflight).error,/取消/);assert.equal(chars[0].memories.length,0);
 });
+
+test('mouth tone reads actual audio time, emits silence without finishing, and stops on leave',async()=>{
+ const outputs=[],timers=new Map();let count=0,playing;
+ const voice=new Float32Array(3200);
+ voice.fill(.22,640,1920);
+ class Offline {async decodeAudioData(){return {length:voice.length,duration:.2,sampleRate:16000,getChannelData:()=>voice};}}
+ class Audio{constructor(){playing=this;this.paused=true;this.ended=false;this.readyState=4;this.currentTime=0;}
+  async play(){this.paused=false;}pause(){this.paused=true;}removeAttribute(){}load(){}
+ }
+ const chars=[{id:'one',name:'A',voiceId:'one-voice'}];
+ const ctx={APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  chars,activeApi:()=>({}),buildSys:()=>'role',DB:{},sendChatRaw:async()=>'{"actionId":"gate","speech":"一起去吧"}',
+  setTimeout(fn,ms){timers.set(++count,{fn,ms});return count;},clearTimeout(id){timers.delete(id);},
+  fetch:async()=>({blob:async()=>({size:120,arrayBuffer:async()=>new ArrayBuffer(120)})}),
+  AbortController,Audio,URL:{revokeObjectURL(){}},
+  window:{OfflineAudioContext:Offline,PhoneNative:{postMessage(raw){outputs.push(JSON.parse(raw).result);}},
+   XaSpeechInput:{elevenConfig:()=>({voice:'default'}),elevenSpeak:async()=>'blob:valid'}}};
+ vm.runInNewContext(code,ctx);
+ const send=(data,id=ticket)=>ctx.window.__wanderRoleTurn(id,JSON.stringify({role:'one',session,portId,voiceForeground:true,...data}));
+ await send({type:'choose',stage:2,chapter:3,options:[{id:'gate',label:'去鸟居'}]});
+ await send({type:'listen',voiceReceipt:outputs.at(-1).voiceReceipt,mouthSync:true},portId);
+ for(let i=0;i<12;i++)await Promise.resolve();
+ assert(!outputs.some(x=>x.kind==='voiceLevel'),'playing with unadvanced clock cannot animate');
+ const tick=ms=>{playing.currentTime=ms*.001;const [k,v]=[...timers.entries()].find(([,v])=>v.ms===80);timers.delete(k);v.fn();};
+ tick(70);assert(outputs.at(-1).level>.67);
+ tick(168);assert.equal(outputs.at(-1).level,0);
+ assert(!outputs.at(-1).played);
+ ctx.window.__wanderVoiceLeave(portId);
+ assert(outputs.at(-1).cancelled);assert.equal(timers.size,0);
+});

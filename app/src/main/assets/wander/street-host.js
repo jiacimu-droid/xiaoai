@@ -23,7 +23,7 @@
       typeof data.portId==='string'&&/^[a-f0-9-]{36}$/.test(data.portId);
  const finishVoice=(job,value)=>{
   if(voiceJob!==job)return;
-  voiceJob=null;clearTimeout(job.timer);
+  voiceJob=null;clearTimeout(job.timer);clearTimeout(job.frameTimer);
   if(job.audio){
    job.audio.onended=null;job.audio.onerror=null;
    try{job.audio.pause();job.audio.removeAttribute('src');job.audio.load();}catch{}
@@ -44,7 +44,38 @@
    clearVoice(port);
   }
  };
- const listen=async(line,finish)=>{
+ // Optional offline analysis of the same blob, never intercepting or delaying playback.
+ async function motionEnvelope(url){
+  const Context=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  if(!Context)return null;
+  try{
+   const blob=await (await fetch(url)).blob();
+   if(!blob.size||blob.size>8_000_000)return null;
+   const data=await new Context(1,1,16000).decodeAudioData(await blob.arrayBuffer());
+   if(!data.length||data.duration>65)return null;
+   const sample=data.getChannelData(0),period=Math.max(1,Math.floor(data.sampleRate*.04));
+   const levels=new Float32Array(Math.ceil(sample.length/period));
+   for(let i=0;i<levels.length;i++){
+    let energy=0,n=0;
+    for(let j=i*period,end=Math.min(sample.length,j+period);j<end;j+=4){energy+=sample[j]*sample[j];n++;}
+    levels[i]=Math.min(1,Math.max(0,(Math.sqrt(energy/Math.max(n,1))*32768-250)/9000));
+   }
+   return levels;
+  }catch{return null;}
+ }
+ function streamMotion(job,progress){
+  let last=-1;
+  function tick(){
+   if(job!==voiceJob||!job.audio)return;
+   const audio=job.audio,ms=Math.floor(audio.currentTime*1000);
+   if(!audio.paused&&!audio.ended&&audio.readyState>=2&&ms>0&&ms>last){
+    last=ms;progress({kind:'voiceLevel',ms,level:job.levels[Math.floor(ms/40)]??0});
+   }
+   job.frameTimer=setTimeout(tick,80);
+  }
+  tick();
+ }
+ const listen=async(line,finish,mouthSync=false)=>{
   if(voiceJob){finish({error:'正在准备或播放这句语音。'});return;}
   const voiceId=clean(line.role.voiceId,90);
   const eleven=window.XaSpeechInput?.elevenConfig();
@@ -67,6 +98,10 @@
    const audio=job.audio=new Audio(url);
    audio.onended=()=>finishVoice(job,{played:true});
    audio.onerror=()=>finishVoice(job,{error:'这句没能播出来，字幕还在。'});
+   if(mouthSync)void motionEnvelope(url).then(levels=>{
+    if(voiceJob!==job||!levels)return;
+    job.levels=levels;streamMotion(job,finish);
+   });
    await audio.play();
   }catch{finishVoice(job,{error:'这句没能播出来，字幕还在。'});}
  };
@@ -221,7 +256,7 @@
     finish({cancelled:true});return;
    }
    if(data.voiceForeground!==true){finish({error:'游戏不在前台，字幕还在。'});return;}
-   await listen(line,finish);return;
+   await listen(line,finish,data.mouthSync===true);return;
   }
   if(data.type==='remember'){
    const proof=receipt;

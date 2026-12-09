@@ -1,11 +1,11 @@
 // Text stays in the native host. User tapping this button redeems an
 // opaque receipt for that accepted role line, with no second model turn.
-export function makeWanderVoice(native,session,changed){
+export function makeWanderVoice(native,session,changed,mouth=null,motionAllowed=()=>true){
  let line=null,active=null,generation=0,enabled=true;
  const render=(status='')=>changed({available:enabled&&!!line,playing:!!active,status});
  const payload=(type,l)=>({type,role:l.role,session,voiceReceipt:l.token});
  function stop(clear=false){
-  const old=active;generation++;active=null;
+  const old=active;generation++;active=null;if(old)mouth?.(0);
   if(clear)line=null;
   if(old)native.call(payload('stopVoice',old),5000).catch(()=>{});
   render();
@@ -24,13 +24,16 @@ export function makeWanderVoice(native,session,changed){
    if(active){stop();return;}
    const turn=++generation;active=line;render('正在准备声音…');
    try{
-    const result=await native.call(payload('listen',active),60000);
+    const request=payload('listen',active);
+    const animate=!!mouth&&motionAllowed();
+    if(animate)request.mouthSync=true;
+    const result=await native.call(request,60000,animate?level=>{if(turn===generation)mouth(level);}:null);
     if(turn!==generation)return;
-    active=null;
+    active=null;mouth?.(0);
     render(result?.played?'':result?.cancelled?'':'这句没能播出来，字幕还在。');
    }catch(error){
     if(turn!==generation)return;
-    active=null;render(error?.message||'这句没能播出来，字幕还在。');
+    active=null;mouth?.(0);render(error?.message||'这句没能播出来，字幕还在。');
    }
   }
  };

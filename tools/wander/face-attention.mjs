@@ -95,5 +95,5 @@ export function bindFaceAttention(T,root,role){
   if(blinking&&blink>0)for(const lid of lids)lid.scale.z*=1-.88*blink;
   morph?.set(blink);head.updateWorldMatrix(false,true);return true;
  }
- return {restore,cancel,apply,eyesAt,blinking:blinking||!!morph};
+ return {restore,cancel,apply,eyesAt,speech:morph?.speech??null,blinking:blinking||!!morph};
 }

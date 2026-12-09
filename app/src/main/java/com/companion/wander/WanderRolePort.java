@@ -19,8 +19,10 @@ public final class WanderRolePort {
     private boolean foreground=true;
     private final String portId=UUID.randomUUID().toString();
     private static final class Pending {
-        final WanderRolePort owner; final int id; final Consumer<JSONObject> reply;
-        Pending(WanderRolePort owner,int id,Consumer<JSONObject> reply){this.owner=owner;this.id=id;this.reply=reply;}
+        final WanderRolePort owner; final int id; final Consumer<JSONObject> reply; final boolean mouthSync;
+        Pending(WanderRolePort owner,int id,Consumer<JSONObject> reply,boolean mouthSync){
+            this.owner=owner;this.id=id;this.reply=reply;this.mouthSync=mouthSync;
+        }
     }
     private final boolean hashiraAvailable;
     private final String hashiraCompanion;
@@ -40,7 +42,7 @@ public final class WanderRolePort {
     }
     public void request(JSONObject data,Consumer<JSONObject> reply){
         int id=data.optInt("id");if(id<=0||closed)return;
-        Pending pending=new Pending(this,id,reply);
+        Pending pending=new Pending(this,id,reply,"listen".equals(data.optString("type"))&&data.optBoolean("mouthSync",false));
         final WebView view=main.get();
         String type=data.optString("type");
         if(!"roster".equals(type)&&!"choose".equals(type)&&!"remember".equals(type)&&!"listen".equals(type)&&!"stopVoice".equals(type)
@@ -75,6 +77,14 @@ public final class WanderRolePort {
         JSONObject result=event.optJSONObject("result");
         String ticket=event.optString("ticket");
         if(result==null||ticket.length()!=36)return;
+        if("voiceLevel".equals(result.optString("kind"))){
+            Pending pending=active.get(ticket);
+            long ms=result.optLong("ms",-1);
+            double level=result.optDouble("level",-1);
+            if(pending!=null&&pending.mouthSync&&pending.owner.foreground&&ms>=0&&ms<=60000&&level>=0&&level<=1)
+                answer(pending,result);
+            return;
+        }
         answer(active.remove(ticket),result);
     }
     public void setForeground(boolean visible){

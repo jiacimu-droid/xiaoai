@@ -27,14 +27,20 @@ export function makeRoleRequests(transport,wait=23000){
  function receive(ev){
   let p;try{p=JSON.parse(ev.data);}catch{return;}
   const req=pending.get(p.id);if(!req)return;
+  if(p.kind==='voiceLevel'){
+   if(req.progress&&Number.isInteger(p.ms)&&p.ms>=0&&p.ms<=60000&&p.ms>req.last&&Number.isFinite(p.level)&&p.level>=0&&p.level<=1){
+    req.last=p.ms;req.progress(p.level);
+   }
+   return;
+  }
   pending.delete(p.id);clearTimeout(req.timeout);
   if(typeof p.error==='string'&&p.error)req.reject(new Error(p.error));else req.resolve(p);
  }
  if(transport)transport.onmessage=receive;
- return {call(payload,deadline=wait){return new Promise((resolve,reject)=>{
+ return {call(payload,deadline=wait,progress=null){return new Promise((resolve,reject)=>{
   if(!transport){reject(new Error('当前预览没有应用角色接口'));return;}
   const id=++serial;const timeout=setTimeout(()=>{pending.delete(id);reject(new Error(payload?.type==='listen'?'声音没能及时播放，字幕还在。':'角色本轮未回应，未让他执行动作'));},deadline);
-  pending.set(id,{resolve,reject,timeout});
+  pending.set(id,{resolve,reject,timeout,progress:payload.type==='listen'&&payload.mouthSync===true&&typeof progress==='function'?progress:null,last:-1});
   try{transport.postMessage(JSON.stringify({...payload,id}));}catch(e){pending.delete(id);clearTimeout(timeout);reject(e);}
  });},close(){for(const req of pending.values()){clearTimeout(req.timeout);req.reject(new Error('已离开街区'));}pending.clear();}};
 }

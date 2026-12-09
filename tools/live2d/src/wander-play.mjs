@@ -1727,7 +1727,7 @@ if(config)try{
   },
  });
  const outfits=mountUniformColors(document,runtime);
- const conversations=window.WanderRoleNative?mountGameConversations(document,{native,session,stopDrive,roleSelect:select,residents:config.residentPlan?.filter(p=>!p.visitor||p.id==='hashira_sanemi')}):null;
+ const conversations=window.WanderRoleNative?mountGameConversations(document,{native,session,stopDrive,roleSelect:select,companionVoiceLevel:runtime.companionVoiceLevel,canCompanionVoiceLevel:runtime.canCompanionVoiceLevel,residents:config.residentPlan?.filter(p=>!p.visitor||p.id==='hashira_sanemi')}):null;
  const talkPartner=$('#talkPartner'),messageHint=$('#messageHint');
  const bedroomStory=document.createElement('button');bedroomStory.type='button';bedroomStory.id='bedroomStory';
  bedroomStory.textContent='和同伴聊聊此刻';bedroomStory.hidden=true;$('.chapterControls').prepend(bedroomStory);

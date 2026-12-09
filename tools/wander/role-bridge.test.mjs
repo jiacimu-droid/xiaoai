@@ -141,3 +141,21 @@ test('interrupted chat warns only its original recipient and does not resend or 
   {role:'user',text:'新草稿'},{role:'assistant',text:'这一句已回复'},
  ]);
 });
+
+test('progress never resolves the current voice request or affects a non-voice request',async()=>{
+ const calls=[],levels=[];
+ const t={postMessage(s){calls.push(JSON.parse(s));}};
+ const port=makeRoleRequests(t,5000);
+ const request=port.call({type:'listen',mouthSync:true},5000,x=>levels.push(x));
+ const id=calls[0].id;
+ function sample(o){t.onmessage({data:JSON.stringify({kind:'voiceLevel',id,...o})});}
+ sample({ms:83,level:.45});sample({ms:81,level:1});sample({ms:100,level:35});sample({id:id+1,ms:110,level:1});
+ assert.deepEqual(levels,[.45]);
+ t.onmessage({data:JSON.stringify({id,played:true})});
+ assert.equal((await request).played,true);
+ sample({ms:160,level:.58});assert.deepEqual(levels,[.45]);
+ const unrelated=port.call({type:'gameChat',mouthSync:true},5000,x=>levels.push(x));
+ sample({id:calls[1].id,ms:200,level:1});assert.deepEqual(levels,[.45]);
+ t.onmessage({data:JSON.stringify({id:calls[1].id,speech:'原台词'})});
+ assert.equal((await unrelated).speech,'原台词');port.close();
+});

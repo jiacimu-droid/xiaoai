@@ -15,6 +15,37 @@ export function companionBlinkDelta(x,y,z,optical){
  return {up:.94*(center-y)*wx*wy*smooth((z-.089)/.015),depth:0};
 }
 
+// Inner and outer lip seams have nearly identical elevations when closed;
+// identify both sides by calibrated seam samples, not a simple y threshold.
+const upper=[2,3,5,237,238,104],lower=[93,94,97,98,100,102];
+const inner=[395,396,400,402,404,660,669,670,671,676,677,678,679,680,681,682,683,684,685];
+const seamMatch=(p,points)=>points.some(q=>Math.hypot(Math.abs(p.x)-Math.abs(q.x),p.y-q.y,p.z-q.z)<.000065);
+function mouthTarget(T,pos,mesh,head,points,toLocal){
+ if(points[237].distanceTo(new T.Vector3(0,1.39967,.12920))>.00035||
+    points[93].distanceTo(new T.Vector3(0,1.39976,.12884))>.00035||
+    points[238].distanceTo(new T.Vector3(.00430,1.39970,.12873))>.00035)return null;
+ const a=upper.map(i=>points[i]),b=lower.map(i=>points[i]),c=inner.map(i=>points[i]);
+ const out=new Float32Array(pos.count*3),delta=new T.Vector3(),skin=mesh.geometry.attributes.skinIndex;
+ let teeth=0;
+ for(let i=0;i<points.length;i++){
+  const p=points[i],{x,y,z}=p,bone=mesh.skeleton.bones[skin.getX(i)];
+  let up=0,depth=0;
+  if(bone?.name==='+ToothBone_D_A01'){teeth++;up=-.006;depth=-.002;}
+  else if(bone===head&&y>1.373&&y<1.411&&Math.abs(x)<.040&&z>.090){
+   const edge=1.4003-.046*Math.abs(x),side=smooth((.017-Math.abs(x))/.008);
+   const upperLip=seamMatch(p,a),lowerLip=seamMatch(p,b);
+   const lowerLine=lowerLip||seamMatch(p,c)?1:smooth((edge-y)/.002)*smooth((y-1.374)/.019);
+   const upperLine=upperLip?1:smooth((y-edge)/.002)*smooth((1.410-y)/.006);
+   up=(.00145*upperLine-.0075*lowerLine)*Math.max(side,smooth((.040-Math.abs(x))/.023)*smooth((z-.091)/.026)*.45);
+   if(upperLip)up=.00145*side;
+   if(lowerLip)up=-.0072*side;
+  }
+  if(up||depth)delta.set(0,up,depth).applyMatrix3(toLocal).toArray(out,i*3);
+ }
+ if(teeth!==60)return null;
+ const shape=new T.BufferAttribute(out,3);shape.name='WanderCompanionSpeech';return shape;
+}
+
 export function bindCompanionBlink(T,root,head,eyes){
  const faces=[];
  root.traverse(o=>{if(o.isSkinnedMesh&&o.material?.name===FACE&&o.geometry?.attributes?.position?.count===1674)faces.push(o);});
@@ -23,17 +54,18 @@ export function bindCompanionBlink(T,root,head,eyes){
  const shared=meshes.map(()=>0);
  root.traverse(o=>{if(o.isMesh)for(const [i,m] of meshes.entries())if(o.geometry===m.geometry)shared[i]++;});
  if(shared.some(n=>n!==1)||meshes.some(m=>Object.keys(m.geometry.morphAttributes).length||m.morphTargetInfluences?.length))return null;
+ let mouth=null;
  const rootInverse=new T.Matrix4().copy(root.matrixWorld).invert(),world=new T.Vector3(),delta=new T.Vector3(),morphs=[];
  for(const [n,m] of meshes.entries()){
   const pos=m.geometry.attributes.position,idx=m.geometry.attributes.skinIndex,w=m.geometry.attributes.skinWeight;
   if(!idx||!w||idx.count!==pos.count||w.count!==pos.count)return null;
   const changes=new Float32Array(pos.count*3),toLocal=new T.Matrix3().setFromMatrix4(rootInverse.clone().multiply(m.matrixWorld).invert());
-  const box=new T.Box3(),counts=[0,0];let headOnly=0;
+  const box=new T.Box3(),counts=[0,0],points=[];let headOnly=0;
   for(let i=0;i<pos.count;i++){
    m.getVertexPosition(i,world).applyMatrix4(m.matrixWorld).applyMatrix4(rootInverse);
    const {x,y,z}=world;
    if(![x,y,z].every(Number.isFinite))return null;
-   box.expandByPoint(world);
+   box.expandByPoint(world);if(n===0)points.push(world.clone());
    if(n===0){
     if(m.skeleton.bones[idx.getX(i)]!==head||w.getX(i)<.995)continue;
     headOnly++;
@@ -47,13 +79,14 @@ export function bindCompanionBlink(T,root,head,eyes){
   if(ends.some((v,i)=>Math.abs(v-bounds[n][i])>.0008)||n===0&&(headOnly!==1554||counts.some(v=>v<290||v>315))||
      n===1&&counts.some(v=>v!==121))return null;
   const attr=new T.BufferAttribute(changes,3);attr.name='WanderCompanionBlink';
-  morphs.push(attr);
+  morphs.push(attr);if(n===0)mouth=mouthTarget(T,pos,m,head,points,toLocal);
  }
  // Commit only when both tracks passed. Per-frame work is just two weights.
  for(const [i,m] of meshes.entries()){
   m.geometry.morphTargetsRelative=true;
-  m.geometry.morphAttributes.position=[morphs[i]];
+  m.geometry.morphAttributes.position=i===0&&mouth?[morphs[i],mouth]:[morphs[i]];
   m.updateMorphTargets();
  }
- return {set(weight){for(const m of meshes)m.morphTargetInfluences[0]=weight;}};
+ return {set(weight){for(const m of meshes)m.morphTargetInfluences[0]=weight;},
+  speech:mouth?weight=>meshes[0].morphTargetInfluences[1]=weight:null};
 }
