@@ -512,6 +512,8 @@ public final class MainActivity extends Activity {
                             case android.app.ApplicationExitInfo.REASON_CRASH: label="Android 应用崩溃";break;
                             case android.app.ApplicationExitInfo.REASON_CRASH_NATIVE: label="Android 原生崩溃";break;
                             case android.app.ApplicationExitInfo.REASON_ANR: label="Android 应用未响应（ANR）";break;
+                            case android.app.ApplicationExitInfo.REASON_LOW_MEMORY: label="Android 因内存不足终止进程";break;
+                            case android.app.ApplicationExitInfo.REASON_SIGNALED: label="Android 进程被信号终止";break;
                             default: continue;
                         }
                         records.put(PhoneService.json("t",info.getTimestamp(),"m",label));

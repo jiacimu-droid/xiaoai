@@ -41,6 +41,7 @@ function deskRenderSoon(){
 }
 
 function go(id){
+if(id!=='cardtheatre'&&typeof stgDeactivate==='function')stgDeactivate();
 if(id!=='chat'&&typeof stopChatVoice==='function')stopChatVoice();
 document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
 const target=document.getElementById(id);

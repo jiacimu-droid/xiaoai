@@ -146,3 +146,5 @@
 #cardtheatre .stg-fixed-components:empty{display:none}
 #cardtheatre #stgResumeBtn[hidden]{display:none}
 #cardtheatre .stg-bar2 textarea{min-width:0}
+
+#cardtheatre .stg-older{align-self:center;flex-shrink:0}#cardtheatre .stg-html-slot{width:100%;min-width:0}

@@ -5,7 +5,7 @@ function stgAll(){var a=(typeof DB!=='undefined')?DB.get(STG_KEY,[]):[];return A
 function stgPutAll(a){DB.set(STG_KEY,a)}
 function stgRecAll(){var o=(typeof DB!=='undefined')?DB.get(STG_REC,{}):{};return (o&&typeof o==='object'&&!Array.isArray(o))?o:{}}
 function stgRecsOf(id){var a=stgRecAll()[id];return Array.isArray(a)?a:[]}
-function stgShow(id){var ps=document.querySelectorAll('#cardtheatre .stg-v');for(var i=0;i<ps.length;i++){ps[i].classList.toggle('on',ps[i].id===id)}}
+function stgShow(id){if(id!=='stgVPlay')stgDeactivate();var ps=document.querySelectorAll('#cardtheatre .stg-v');for(var i=0;i<ps.length;i++){ps[i].classList.toggle('on',ps[i].id===id)}}
 function stgChar(){return null;}
 function stgCharList(){return [];}
 function stgNM(c){return c?.name||'角色';}
@@ -91,6 +91,7 @@ async function stgSaveEdit(){
   a=a.map(function(t){if(t&&t.id===stgEditId){hit=true;obj.createdAt=t.createdAt||obj.updatedAt;return obj}return t});
   if(!hit)a.unshift(obj);
  }else{obj.createdAt=Date.now();a.unshift(obj)}
+ const theme=stgCompile(card.css);if(theme.errors.length)stgTip('部分美化未应用：'+theme.errors.slice(0,2).join('；'));
  stgSaving=true;try{if(!await DB.set(STG_KEY,a,true))return stgTip('保存失败，请检查存储空间');}finally{stgSaving=false;}stgTip(stgEditId?'劇場已更新':'劇場已保存');
  var id=obj.id;stgEditId=null;
  stgOpenIntro(id);
@@ -106,7 +107,7 @@ function stgOpenIntro(id){
  stgCurT=t;
  var box=document.getElementById('stgIntroBody');if(!box)return;
  var cast=(t.cast||[]).map(stgChar).filter(Boolean);
- var cov=stgCover(t)||(cast.length?(cast[0].avatar?'<img src="'+cast[0].avatar+'" alt="">':stgEsc(String(stgNM(cast[0])).slice(0,1))):stgEsc(String(t.name||'劇').slice(0,1)));
+ var cov=stgCover(t).replace('<video ','<video controls ')||(cast.length?(cast[0].avatar?'<img src="'+cast[0].avatar+'" alt="">':stgEsc(String(stgNM(cast[0])).slice(0,1))):stgEsc(String(t.name||'劇').slice(0,1)));
  var op=String(t.opening||'').trim();
  var recs=stgRecsOf(t.id);
  var rule=stgIsRule(t),nb=stgNoBar(t),full=stgOpFull;
@@ -159,13 +160,13 @@ function stgSys(t){
 /* ---- 播放 ---- */
 function stgBegin(t,seed,ac){
  var ids=[];
- stgCurT=t;stgRO=false;
- stgSess={id:'s_'+Date.now(),tid:t.id,mode:t.mode,startedAt:Date.now(),endedAt:0,msgs:seed.slice(),cast:ids,auto:ac?1:0,mask:stgGetMask(t),card:JSON.parse(JSON.stringify(t.card||{}))};
+ stgCurT=t;stgRO=false;stgVisibleCount=24;
+ stgSess={id:'s_'+Date.now(),tid:t.id,mode:t.mode,startedAt:Date.now(),endedAt:0,msgs:seed.slice(),cast:ids,auto:ac?1:0,mask:stgGetMask(t),card:stgSnapshot(t.card)};
  var who=[];
  var pl=document.getElementById('stgVPlay');if(pl)pl.setAttribute('data-mode',t.mode==='offline'?'offline':'online');
  var ti=document.getElementById('stgPlayTi');
  if(ti)ti.textContent=(t.name||'劇場')+(who.length?(' · 演出：'+stgNM(who[0])):'');
- stgRenderPlay();stgShow('stgVPlay');stgPersistSession(stgSess);
+ stgShow('stgVPlay');stgSafeRender();stgPersistSession(stgSess);
  
  var last=seed.length?seed[seed.length-1]:null;
  if(!last||last.role!=='ai')stgAsk();
@@ -181,7 +182,7 @@ function stgStartCustom(){
 }
 function stgAsk(){
  var t=stgCurT,session=stgSess;if(!t||!session||stgBusy)return;
- stgBusy=true;stgRenderPlay();
+ stgBusy=true;stgSafeRender();
  (async function(){
   try{
    var cfg=(typeof activeApi==='function')?activeApi():null;
@@ -200,7 +201,7 @@ function stgAsk(){
   }catch(e){
    session.msgs.push({role:'sys',err:1,text:(typeof friendly==='function')?friendly(e):((e&&e.message)||'請求失敗')});stgPersistSession(session);
   }
-  stgBusy=false;if(stgSess===session)stgRenderPlay();
+  stgBusy=false;if(stgSess===session&&stgField('cardtheatre')?.classList.contains('on')&&stgField('stgVPlay')?.classList.contains('on'))stgSafeRender();
  })();
 }
 function stgSend(){
@@ -210,7 +211,7 @@ function stgSend(){
  if(!stgSess)return;
  el.value='';el.style.height='';
  stgSess.msgs.push({role:'me',text:v,ts:Date.now()});stgPersistSession(stgSess);
- stgRenderPlay();stgAsk();
+ stgSafeRender();stgAsk();
 }
 function stgSplit(t,txt){
  if(t.mode!=='online'||stgHasHTML(txt)||stgStateOf(txt))return [String(txt||'')];
@@ -232,9 +233,11 @@ function stgRenderPlay(){
  var t=Object.assign({},stgCurT,{mode:stgSess.mode||stgCurT.mode}),cast=[];
  var nb=stgNoBar(t);
  var av=(cast.length&&cast[0].avatar)?('<img src="'+cast[0].avatar+'" alt="">'):stgEsc(String(cast.length?stgNM(cast[0]):'劇').slice(0,1));
- var h='';stgPreviewQueue=[];
- var card=stgSess.card||t.card||{};
- stgSess.msgs.forEach(function(m){
+ stgDeactivate();var h='';stgPreviewQueue=[];
+ var card=Object.assign({},stgSess.card||{},t.card||{});
+ const hidden=Math.max(0,stgSess.msgs.length-stgVisibleCount);
+ if(hidden)h+='<button class="btn ghost sm stg-older" onclick="stgLoadOlder()">加载更早的 '+hidden+' 条消息</button>';
+ stgSess.msgs.slice(hidden).forEach(function(m){
   if(!m)return;
   if(m.role==='sys'){if(nb&&!m.err)return;h+='<div class="stg-sys">'+stgEsc(m.text)+'</div>';return}
   if(m.role==='me'){h+='<div class="stg-m me'+(stgHasHTML(m.text)?' stg-rich':'')+'"><div class="stg-mb">'+stgBody(m.text)+'</div></div>';return}
@@ -289,10 +292,10 @@ function stgRenderHist(){
 function stgReadHist(i){
  var t=stgCurT;if(!t)return;
  var s=stgRecsOf(t.id)[i];if(!s)return;
- stgSess=JSON.parse(JSON.stringify(s));stgRO=true;
+ stgSess=JSON.parse(JSON.stringify(s));stgVisibleCount=24;stgRO=true;
  var pl=document.getElementById('stgVPlay');if(pl)pl.setAttribute('data-mode',s.mode||t.mode);
  var ti=document.getElementById('stgPlayTi');if(ti)ti.textContent=(t.name||'劇場')+' · 回看';
- stgRenderPlay();stgShow('stgVPlay');
+ stgShow('stgVPlay');stgSafeRender();
 }
 function stgDelShow(t){
  if(!t||typeof modal!=='function')return;
@@ -320,13 +323,13 @@ function stgRenderOpenN(){
 
 
 /* Theatre card extensions. Raw HTML stays in the theatre transcript, never the host DOM. */
-let stgCardDraft={},stgSaving=false,stgPreviewQueue=[];
+let stgCardDraft={},stgSaving=false,stgPreviewQueue=[],stgVisibleCount=24,stgObserver=null;
 const STG_MASKS='stageMasksV1';
 const STG_SLOTS={global:'全局 / 正文区',header:'顶部栏',footer:'底部输入栏',ai:'角色气泡',me:'用户气泡'};
 const STG_CSS_PROPS=/^(?:color|background-color|border(?:-(?:color|style|width|radius|top|right|bottom|left)(?:-(?:color|style|width))?)?|box-shadow|text-shadow|font(?:-(?:family|size|weight|style))?|line-height|letter-spacing|text-align|padding(?:-(?:top|right|bottom|left))?|margin(?:-(?:top|right|bottom|left))?|opacity)$/;
 function stgAttr(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function stgMedia(v,video){return (video?/^data:video\/(?:mp4|webm|ogg|quicktime);base64,[A-Za-z0-9+/=\s]+$/:/^data:image\/(?:png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/=\s]+$/i).test(String(v||''));}
-function stgCover(t){const c=t.card||{};if(c.coverType==='video'&&stgMedia(c.cover,true))return '<video src="'+stgAttr(c.cover)+'" muted loop autoplay playsinline preload="metadata"></video>';if(stgMedia(c.cover,false))return '<img src="'+stgAttr(c.cover)+'" alt="">';return '';}
+function stgCover(t){const c=t.card||{};if(c.coverType==='video'&&stgMedia(c.cover,true))return '<video src="'+stgAttr(c.cover)+'" muted loop playsinline preload="none"></video>';if(stgMedia(c.cover,false))return '<img src="'+stgAttr(c.cover)+'" alt="">';return '';}
 function stgField(id){return document.getElementById(id);}
 function stgValue(id){return stgField(id)?.value||'';}
 function stgCardFields(){
@@ -335,9 +338,9 @@ function stgCardFields(){
  +'<label class="stg-lb">独立人设 / 群卡设定</label><textarea class="stg-f" id="stgPersona" placeholder="可直接填写人物姓名、性格、背景、世界观及多人设定；不需要添加小手机好友"></textarea>'
  +'<label class="stg-lb">封面（图片 / 视频）</label><div id="stgCoverPreview" class="stg-cover-preview">'+stgCover({card:c})+'</div><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,video/ogg,video/quicktime" id="stgCoverFile" onchange="stgReadMedia(this,\'cover\')"><button class="btn ghost sm" onclick="stgClearMedia(\'cover\')">清除封面</button>'
  +'<label class="stg-lb">剧场背景</label><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" onchange="stgReadMedia(this,\'background\')"><div id="stgBgStatus"></div><button class="btn ghost sm" onclick="stgClearMedia(\'background\')">清除背景</button>'
- +'<label class="stg-lb">美化工坊 · CSS 样式</label><p class="stg-help">每个区域独立填写 CSS 声明（例如 color: #eee; background-color: #191919; border-radius: 12px）。HTML 组件可使用完整的内嵌 CSS。</p>'
+ +'<label class="stg-lb">美化工坊 · CSS 样式</label><p class="stg-help">支持 CSS 声明、完整样式表、style 标签、选择器及 CSS 变量。第三方专用选择器需适配；不支持外链资源。</p>'
  +Object.keys(STG_SLOTS).map(k=>'<details><summary>'+STG_SLOTS[k]+'</summary><textarea class="stg-f stg-code" id="stgCSS_'+k+'" placeholder="color: #eee;"></textarea></details>').join('')
- +'<label class="stg-lb">自定义 HTML 美化组件</label><p class="stg-help">支持多个组件、顶部/底部/正文前后；使用 {{mood}} 等变量获取 AI 的动态状态。组件内容中的 &lt;style&gt; 可定义完整视觉样式。</p><div id="stgComponentEditor"></div><button class="btn ghost full" onclick="stgAddComponent()">＋ 新增组件</button>';
+ +'<button class="btn ghost full" onclick="stgThemePreview()">预览整套美化</button><div id="stgThemeReport" class="stg-help"></div><label class="stg-lb">自定义 HTML 美化组件</label><p class="stg-help">支持多个组件、顶部/底部/正文前后；使用 {{mood}} 等变量获取 AI 的动态状态。组件内容中的 &lt;style&gt; 可定义完整视觉样式。</p><div id="stgComponentEditor"></div><button class="btn ghost full" onclick="stgAddComponent()">＋ 新增组件</button>';
  stgField('stgCardType').value=c.type==='group'?'group':'single';stgField('stgPersona').value=c.persona||'';
  Object.keys(STG_SLOTS).forEach(k=>stgField('stgCSS_'+k).value=(c.css||{})[k]||'');
  stgField('stgBgStatus').textContent=c.background?'已设置背景':'未设置背景';stgRenderComponentEditor();
@@ -380,13 +383,38 @@ function stgPreviewDocument(raw){
  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:; base-uri \'none\'; form-action \'none\'"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html{color-scheme:light dark}body{margin:0;padding:6px;overflow-wrap:anywhere;font:15px/1.6 system-ui,sans-serif}*{box-sizing:border-box}img,svg,video{max-width:100%}pre{white-space:pre-wrap}a{color:inherit}</style></head><body>'+t.innerHTML+'</body></html>';
 }
 function stgFrame(raw,height){const wrap=document.createElement('div');wrap.className='stg-html-preview';const frame=document.createElement('iframe');frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');frame.title='剧场 HTML 预览';frame.style.height=Math.max(80,Math.min(1200,Number(height)||300))+'px';frame.srcdoc=stgPreviewDocument(raw);const tools=document.createElement('div');tools.className='stg-preview-tools';const expand=document.createElement('button');expand.type='button';expand.textContent='展开 / 收起';expand.onclick=()=>{frame.style.height=frame.style.height==='900px'?Math.max(80,Math.min(1200,Number(height)||300))+'px':'900px';};const source=document.createElement('button');source.type='button';source.textContent='源码';source.onclick=()=>{const pre=wrap.querySelector('pre');if(pre)pre.remove();else{const p=document.createElement('pre');p.textContent=raw;wrap.append(p);}};tools.append(expand,source);wrap.append(frame,tools);return wrap;}
-function stgMountPreviews(root){root?.querySelectorAll('[data-stg-preview]').forEach(e=>{const p=stgPreviewQueue[Number(e.dataset.stgPreview)];if(p)e.replaceChildren(stgFrame(p.html,p.height));});}
+function stgMountPreviews(root){
+ const data=stgPreviewQueue.slice(),slots=Array.from(root?.querySelectorAll('[data-stg-preview]')||[]);
+ function mount(e){const p=data[Number(e.dataset.stgPreview)];if(!p||e.querySelector('iframe'))return;try{e.replaceChildren(stgFrame(p.html,p.height));}catch(err){e.textContent='HTML 预览失败，原文仍保留';console.error('[剧场]',err);}}
+ if(typeof IntersectionObserver!=='function'){slots.forEach((e,i)=>{if(i>=slots.length-6)mount(e);else{const b=document.createElement('button');b.textContent='显示 HTML';b.onclick=()=>mount(e);e.append(b);}});return;}
+ stgObserver=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting)mount(x.target);else if(x.target.querySelector('iframe'))x.target.replaceChildren();}),{rootMargin:'100px'});
+ slots.forEach(e=>{const p=data[Number(e.dataset.stgPreview)];e.style.minHeight=Math.max(80,Math.min(1200,Number(p?.height)||300))+'px';stgObserver.observe(e);});
+}
 function stgComponents(c,pos,txt,values){const state=values||stgStateOf(txt)||{};return (c.components||[]).filter(x=>x.enabled!==false&&x.position===pos&&x.html).map(x=>stgQueuePreview(stgTemplate(x.html,state),x.height)).join('');}
-function stgSafeStyle(el,css){if(!el)return;const prev=el.dataset.stgStyled||'';prev.split(',').filter(Boolean).forEach(k=>el.style.removeProperty(k));const scratch=document.createElement('div');scratch.style.cssText=String(css||'');const applied=[];for(const k of Array.from(scratch.style)){const v=scratch.style.getPropertyValue(k);if(STG_CSS_PROPS.test(k)&&!/url\s*\(|image-set\s*\(|var\s*\(|@|\\|expression\s*\(/i.test(v)){el.style.setProperty(k,v);applied.push(k);}}el.dataset.stgStyled=applied.join(',');}
-function stgDecoratePlay(c,nb){const root=stgField('stgVPlay'),box=stgField('stgMsgs');if(!root||!box)return;stgSafeStyle(box,c.css?.global);box.style.backgroundImage=stgMedia(c.background,false)?'url("'+c.background+'")':'';box.style.backgroundSize='cover';box.style.backgroundPosition='center';stgSafeStyle(root.querySelector('.hd'),c.css?.header);stgSafeStyle(root.querySelector('.stg-bar2'),c.css?.footer);box.querySelectorAll('.stg-mb').forEach(e=>stgSafeStyle(e,e.closest('.me')?c.css?.me:c.css?.ai));
+function stgDecoratePlay(c,nb){const root=stgField('stgVPlay'),box=stgField('stgMsgs');if(!root||!box)return;
+ const result=stgCompile(c.css);let style=stgField('stgThemeStyle');if(!style){style=document.createElement('style');style.id='stgThemeStyle';document.head.append(style);}style.textContent=result.css;if(result.errors.length)console.warn('[剧场美化]',result.errors);
+ box.style.backgroundImage=stgMedia(c.background,false)?'url("'+c.background+'")':'';box.style.backgroundSize='cover';box.style.backgroundPosition='center';
  const values=Object.create(null);(stgSess.msgs||[]).filter(m=>m.role==='ai').forEach(m=>{const s=stgStateOf(m.text);if(s)Object.assign(values,s);});stgField('stgTopComponents').innerHTML=nb?'':stgComponents(c,'top','',values);stgField('stgBottomComponents').innerHTML=nb?'':stgComponents(c,'bottom','',values);
 }
 function stgPreviewInput(){const text=stgValue('stgInput');if(!stgHasHTML(text))return stgTip('请粘贴完整 HTML 或使用 html 围栏代码块');modal('<h3>HTML 消息预览</h3><div id="stgInputPreview"></div><button class="btn full" onclick="closeModal()">返回编辑</button>');const root=stgField('stgInputPreview');stgParts(text).forEach(p=>{if(p.html!==undefined)root.append(stgFrame(p.html,300));else{const d=document.createElement('p');d.textContent=p.text;root.append(d);}});}
 function stgPersistSession(s){if(!s||!stgFind(s.tid)||!s.msgs.some(m=>m.role!=='sys'))return;const o=Object.assign({},stgRecAll()),a=(o[s.tid]||[]).filter(x=>x.id!==s.id);a.unshift(JSON.parse(JSON.stringify(s)));o[s.tid]=a;DB.set(STG_REC,o);}
-function stgResume(){if(!stgSess||!stgRO||stgBusy)return;stgRO=false;stgSess.endedAt=0;stgRenderPlay();}
+function stgResume(){if(!stgSess||!stgRO||stgBusy)return;stgRO=false;stgSess.endedAt=0;stgSafeRender();}
 function stgRetry(){if(!stgSess||stgRO||stgBusy)return;const a=stgSess.msgs;if(a.at(-1)?.role==='sys'&&a.at(-1)?.err)a.pop();if(a.at(-1)?.role==='ai')a.pop();stgPersistSession(stgSess);stgAsk();}
+
+function stgSnapshot(c){const d=Object.assign({},c||{});delete d.cover;delete d.coverType;delete d.background;return JSON.parse(JSON.stringify(d));}
+function stgDeactivate(){if(stgObserver){stgObserver.disconnect();stgObserver=null;}stgField('stgVPlay')?.querySelectorAll('[data-stg-preview]').forEach(e=>e.replaceChildren());stgField('cardtheatre')?.querySelectorAll('video').forEach(v=>v.pause());stgPreviewQueue=[];}
+function stgSafeRender(){try{stgRenderPlay();}catch(e){console.error('[剧场渲染]',e);stgTip('剧场渲染失败，记录未删除');}}
+function stgLoadOlder(){const box=stgField('stgMsgs');if(!box)return;const old=box.scrollHeight,top=box.scrollTop;stgVisibleCount+=24;stgSafeRender();box.scrollTop=Math.max(0,box.scrollHeight-old+top);}
+const STG_ZONE={global:'',header:'.hd',footer:'.stg-bar2',ai:'.stg-m:not(.me) .stg-mb',me:'.stg-m.me .stg-mb'};
+function stgSelectors(s){let out=[],n=0,start=0,q='';for(let i=0;i<s.length;i++){const c=s[i];if(c==='\\'){i++;continue;}if(q){if(q===c)q='';continue;}if(c==='"'||c==="'"){q=c;continue;}if(c==='('||c==='[')n++;else if(c===')'||c===']')n--;else if(c===','&&n===0){out.push(s.slice(start,i));start=i+1;}}out.push(s.slice(start));return out;}
+function stgScope(s,base){s=s.trim();if(!s||/[{};<\\]/.test(s)||/:has\(|:host|::slotted|:visited/i.test(s))return '';const alias={'.chat-container':'.stg-msgs','.chat-messages':'.stg-msgs','.messages':'.stg-msgs','.message':'.stg-mb','.message-bubble':'.stg-mb','.ai-message':'.stg-m:not(.me) .stg-mb','.user-message':'.stg-m.me .stg-mb','.chat-header':'.hd','.chat-footer':'.stg-bar2','.chat-input':'.stg-bar2 textarea'};
+ s=s.replace(/(^|[^\w-])(\.[a-z][\w-]*)/gi,(m,p,k)=>p+(alias[k]||k)).replace(/^(?:html\s+body|html|body|:root)(?=$|[\s.#:[>+~])/i,'').trim();
+ if(!s)return base;if(/^[+~]/.test(s))return '';if(s.startsWith('>'))return base+' '+s;return base+' :is('+s+')';}
+function stgDecl(style,errors){let out=[];for(const k of Array.from(style)){const v=style.getPropertyValue(k).trim();if(!v)continue;const ok=STG_CSS_PROPS.test(k)||/^--[\w-]+$/.test(k)||/^(?:background(?:-image|-size|-position|-repeat)?|text-decoration(?:-line|-color|-style)?|text-transform|white-space|word-break|overflow-wrap|gap|row-gap|column-gap|outline(?:-color|-style|-width)?)$/.test(k);if(!ok||/url\s*\(|image-set\s*\(|expression\s*\(|@import|[<>\\]/i.test(v)){if(errors.length<12)errors.push('已过滤 '+k);continue;}out.push(k+':'+v+(style.getPropertyPriority(k)?' !important':'')+';');}return out.join('');}
+function stgCompile(css,scope='#cardtheatre #stgVPlay'){
+ let count=0,errors=[],out=[];
+ function rules(rs,base){const a=[];for(const r of Array.from(rs)){if(count>=400){errors.push('样式规则过多');break;}if(r.type===1){const d=stgDecl(r.style,errors),s=stgSelectors(r.selectorText).map(x=>stgScope(x,base)).filter(Boolean);if(d&&s.length){a.push(s.join(',')+'{'+d+'}');count++;}}else if(r.type===4&&r.conditionText&&!/[{}<>\\]/.test(r.conditionText)){const inner=rules(r.cssRules,base);if(inner)a.push('@media '+r.conditionText+'{'+inner+'}');}else if(errors.length<12)errors.push('不支持的 CSS 规则');}return a.join('\n');}
+ for(const k of Object.keys(STG_ZONE)){let raw=String(css?.[k]||'').replace(/\x60{3}(?:css|html)?[ \t]*\r?\n([\s\S]*?)\x60{3}/gi,'$1').replace(/<\/?style\b[^>]*>/gi,'').trim();if(!raw)continue;if(raw.length>150000){errors.push(k+' 样式过长，原文已保留');continue;}const base=scope+(STG_ZONE[k]?' '+STG_ZONE[k]:'');try{const sheet=new CSSStyleSheet();if(!raw.includes('{')){sheet.replaceSync('x{'+raw+'}');const d=sheet.cssRules[0]&&stgDecl(sheet.cssRules[0].style,errors);if(d){out.push((k==='global'?base+' .stg-msgs':base)+'{'+d+'}');count++;}else errors.push(k+' 无有效属性');}else{sheet.replaceSync(raw);const block=rules(sheet.cssRules,base);if(block)out.push(block);else errors.push(k+' 无有效样式规则');}}catch(e){errors.push(k+' CSS 解析失败');}}
+ return {css:out.join('\n'),count,errors:[...new Set(errors)].slice(0,12)};
+}
+function stgThemePreview(){const result=stgCompile(stgReadCard().css,'#stg-sample');stgField('stgThemeReport').textContent='有效规则 '+result.count+(result.errors.length?' · '+result.errors.join('；'):' · 可预览');modal('<h3>整套美化预览</h3><div id="stgThemePreview"></div><button class="btn full" onclick="closeModal()">返回编辑</button>');stgField('stgThemePreview')?.append(stgFrame('<style>.hd,.stg-bar2{padding:12px;background:#efefef;color:#333}.stg-msgs{padding:12px}.stg-mb{padding:10px;border:1px solid #ccc;border-radius:8px;margin:10px 0}'+result.css+'</style><div id="stg-sample"><div class="hd">剧场 · 示例</div><div class="stg-msgs"><div class="stg-m"><div class="stg-mb">角色：窗外下雪了。</div></div><div class="stg-m me"><div class="stg-mb">用户：一起看雪吧。</div></div></div><div class="stg-bar2">写下你的动作或话语…</div></div>',360));}
