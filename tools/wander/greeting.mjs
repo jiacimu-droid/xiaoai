@@ -22,7 +22,7 @@ export function greetingEligible(view,role,kind,clear){
  const a=view?.[role],b=view?.[otherBody(role)];
  if(![a,b].every(v=>v&&[v.x,v.y,v.z].every(Number.isFinite)&&!v.target&&!v.moving))return false;
  const gap=Math.hypot(a.x-b.x,a.z-b.z);
- return gap>=(comicCue(kind)?1.50:kind==='wave'||isWideReaction(kind)?1.24:kind==='coverLaugh'?1.12:.85)&&gap<=(comicCue(kind)?2.1:3.3)&&Math.abs(a.y-b.y)<.18&&clear(a,b,kind);
+ return gap>=(comicCue(kind)?.84:kind==='wave'||isWideReaction(kind)?1.24:kind==='coverLaugh'?1.12:.85)&&gap<=(comicCue(kind)?2.12:3.3)&&Math.abs(a.y-b.y)<.18&&clear(a,b,kind);
 }
 export function createGreeting(){
  let live=null;
@@ -64,7 +64,7 @@ export function bindGreetingPose(THREE,root,arms,role){
   if(from.lengthSq()<1e-8||to.lengthSq()<1e-8)return;
   turn(b,ori(b).premultiply(q().setFromUnitVectors(from.normalize(),to.normalize())));
  }
- function apply(phase,kind,yaw,observing=false){
+ function apply(phase,kind,yaw,observing=false,binding=null){
   if(!phase||applied||!Number.isFinite(yaw)||phase.weight<.001)return false;
   const A=pos(upper),B=pos(elbow),C=pos(wrist),l1=A.distanceTo(B),l2=B.distanceTo(C);
   if(![l1,l2].every(n=>n>.07&&n<.39))return false;
@@ -111,7 +111,7 @@ export function bindGreetingPose(THREE,root,arms,role){
     solveExpressiveArm(THREE,side,w.lerp(lift,phase.weight*(light?.38:.62)),out,front,phase.weight,null);
    }
   }
-  if(comicCue(kind))hand=comicArms(THREE,{arms,arm,pos,front,right,phase,kind,reacting:observing,solve:solveExpressiveArm});
+  if(comicCue(kind))hand=comicArms(THREE,{arms,arm,pos,front,right,phase,kind,reacting:observing,solve:solveExpressiveArm,binding});
   if(!observing&&!comicCue(kind))hand??=reactionArms(THREE,{arms,arm,pos,front,right,head,role,phase,kind,solve:solveExpressiveArm});
   // Use neutral visual attention on the receiver, not a scripted "yes".
   const pitch=observing&&!comicCue(kind)?-.034*phase.weight:phase.nod;
@@ -120,5 +120,16 @@ export function bindGreetingPose(THREE,root,arms,role){
   if((!observing||comicCue(kind))&&phase.tilt)turn(head,ori(head).premultiply(q().setFromAxisAngle(front,phase.tilt*(role==='sanemi'?.66:1))));
   root.updateMatrixWorld(true);return hand??palm??true;
  }
- return {apply,restore};
+ function comicTarget(kind){
+  const yaw=root.rotation.y,front=v(Math.sin(yaw),0,Math.cos(yaw)),side=v(front.z,0,-front.x);
+  if(kind==='comicSweep'){
+   const target=mouthReference(THREE,pos(head),front,role);
+   return target.addScaledVector(side,.071).addScaledVector(front,-.009).add(v(0,.020,0));
+  }
+  const target=pos(upper).lerp(pos(arms[0].joints[0]),kind==='comicTap'?.37:.5);
+  target.addScaledVector(front,kind==='comicTap'?.071:.102);
+  target.y-=kind==='comicTap'?.061:.127;
+  return target;
+ }
+ return {apply,restore,comicTarget};
 }

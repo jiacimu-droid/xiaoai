@@ -1,26 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {comicChoices,comicCue,comicPhase} from './comic-rehearsal.mjs';
+import {comicChoices,comicCue,comicPhase,comicPlacement} from './comic-rehearsal.mjs';
 import {createGreeting,greetingEligible} from './greeting.mjs';
 import {offeredCompanionVisual} from './companion-performance.mjs';
 const scene={player:{x:0,z:0,y:0,target:null},companion:{x:1.62,z:0,y:0,target:null}};
-test('three synced cues delay the second actor, then cleanly release the paired scene',()=>{
- assert.equal(comicChoices.length,3);
+const floor={heightAt:()=>0,clearLine:()=>true};
+test('the bodies approach before the contact window; a miss never launches a reaction',()=>{
  for(const [id] of comicChoices){
-  const cue=comicCue(id),prepare=comicPhase(id,cue.tell),reaction=comicPhase(id,cue.impact+.21);
-  assert(prepare.lead.weight>.9);assert.equal(prepare.reaction.weight,0);
-  assert(reaction.reaction.weight>.80);assert.equal(comicPhase(id,cue.end),null);
+  const cue=comicCue(id),s=comicPlacement(scene.player,scene.companion,id,floor);
+  assert(s);assert(s.advance>1.15&&s.advance<1.24);
+  assert(comicPhase(id,.67).close>.98);assert(comicPhase(id,cue.impact).impactOpen);
+  assert.equal(comicPhase(id,cue.impact+.25).reaction.weight,0);
+  assert(comicPhase(id,cue.impact+.31,cue.impact).reaction.weight>.85);
+  assert.equal(comicPhase(id,cue.end,cue.impact),null);
   assert.equal(offeredCompanionVisual([id],id),null);
-  const g=createGreeting();assert(g.begin('player',id,scene,()=>true));
-  assert(g.step(scene,true,.10));assert.equal(g.step(scene,false,.08),null);
  }
- assert(comicPhase('comicTap',1.2).reaction.nod<0);
- assert(comicPhase('comicSweep',1.2).reaction.tilt>.25);
+ const tap=comicPhase('comicTap',1.7,1.1);assert(tap.tip>1.2&&tap.slide>.85);
+ assert.equal(comicPhase('comicSweep',1.7,1.1).tip,0);
 });
-test('stopping, near distance, walls, target walks, or selecting the companion prevents a staged action',()=>{
+test('walls, drops, an active route, or selecting the companion stop the local presentation',()=>{
  for(const [id] of comicChoices){
-  assert(!greetingEligible(scene,'player',id,()=>false));
-  assert(!greetingEligible({...scene,companion:{...scene.companion,x:1.30}},'player',id,()=>true));
+  assert(!comicPlacement(scene.player,scene.companion,id,{...floor,clearLine:(_,b)=>b.x<1.63}));
+  assert(!comicPlacement(scene.player,scene.companion,id,{...floor,heightAt:()=>.20}));
+  assert(!greetingEligible({...scene,companion:{...scene.companion,x:.7}},'player',id,()=>true));
   assert(!greetingEligible({...scene,companion:{...scene.companion,x:2.18}},'player',id,()=>true));
   assert(!greetingEligible(scene,'companion',id,()=>true));
   const g=createGreeting();assert(g.begin('player',id,scene,()=>true));

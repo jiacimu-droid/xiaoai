@@ -2168,9 +2168,9 @@ if(config)try{
   const b=document.createElement('button');b.type='button';b.dataset.motion=id;b.textContent=label;b.hidden=true;
   expressionTray.append(b);return b;
  });
- const comicToggle=document.createElement('button');comicToggle.type='button';comicToggle.dataset.motion='comicMenu';comicToggle.textContent='双人试演';expressionTray.append(comicToggle);
+ const comicToggle=document.createElement('button');comicToggle.type='button';comicToggle.dataset.motion='comicMenu';comicToggle.textContent='近身互动';expressionTray.append(comicToggle);
  const comicPad=document.createElement('div');comicPad.id='motionComicPad';comicPad.hidden=true;motion.append(comicPad);
- const comicNote=document.createElement('span');comicNote.textContent='漫画试演 · 不接触';comicPad.append(comicNote);
+ const comicNote=document.createElement('span');comicNote.textContent='近身动作 · 手部对位';comicPad.append(comicNote);
  for(const [id,label] of comicChoices){
   const b=document.createElement('button');b.type='button';b.dataset.motion=id;b.textContent=label;comicPad.append(b);
  }
@@ -2206,7 +2206,7 @@ if(config)try{
   }
   if(comicCue(type)){
    if(actor==='player'&&!document.hidden&&!document.querySelector('dialog[open]')&&!isMoving()&&!runtime.startGreeting('player',type))
-    roleNotice('先和同伴面对面站稳、留点空地再试。');
+    roleNotice('靠近同伴、面对面站稳，身后要有空地。');
   }else if(type==='rest'){
    const bed=$('#bedroomPlayer');if(bed&&!bed.hidden&&!bed.disabled)bed.click();
   }else if(type==='wave'||type==='nod'||expressionOptions.some(b=>b.dataset.motion===type)){

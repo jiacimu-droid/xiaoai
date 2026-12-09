@@ -1,4 +1,4 @@
-import {comicCue,comicPhase} from './comic-rehearsal.mjs';
+import {comicCue,comicPhase,comicPlacement} from './comic-rehearsal.mjs';
 import {bindSanemiFace} from './sanemi-face.mjs';
 import {companionPerformance,offeredCompanionVisual} from './companion-performance.mjs';
 import {createSpeechMotion} from './speech-motion.mjs';
@@ -361,7 +361,14 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(duet?.active()||!ready||closed||!canGesture(role,kind)||!canGesture(otherBody(role))||companionConversation||
        courseFollow||residentFocus(s.player)||handPhase!=='idle'||mealPlay||cupRun||wardrobeView||
        world.teaSeatStatus?.().kind!=='idle'||bedroomRest?.amount('player')||bedroomRest?.amount('companion'))return false;
+    let contactPlan=null;
+    if(comicCue(kind)){
+      visualSurface??=createWalkSurface(manifest.layout.terrain);
+      contactPlan=comicPlacement(s.player,s.companion,kind,visualSurface,!!actors.get('companion')?.sanemiFace);
+      if(!contactPlan)return false;
+    }
     if(!greeting.begin(role,kind,s,clear))return false;
+    if(contactPlan)greeting.current().contactPlan=contactPlan;
     // A focused object camera would hide the gesture. Reset only those lenses.
     swatchPreview(null);deskFocus=null;wallPhotoFocus=false;homeTicketUntil=0;
     teaFocus=null;eastFocus=null;southFocus=false;tableFocus=false;
@@ -454,6 +461,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   function syncActor(role,pose,dt,facing,dropGoal=0,seat={kind:"idle",fold:0},paired=false,dialogueYaw=null,motionDt=dt,holdIdle=false){
     const a=actors.get(role);if(!a)return;
+    if(a.comicTilt){a.root.rotation.x=0;a.root.rotation.z=0;a.comicTilt=false;}
     if(a.beforeBedroom!==undefined){a.root.rotation.set(0,a.beforeBedroom,0);delete a.beforeBedroom;}
     if(seat.kind==="seated"&&a.seatAtRest)return;
     a.seatOverlay?.restore();a.seatOverlay=null;
@@ -816,10 +824,19 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const dancePlayer=dancing?duetYaw.player:undefined,danceMate=dancing?duetYaw.companion:undefined;
     const look=canFace?dialogueFacing(snap.companion,snap.player):null;
     const waveLook=wave?dialogueFacing(snap.companion,snap.player):null;
+    const plan=wave?.contactPlan,pre=plan?comicPhase(wave.kind,wave.elapsed,wave.hitAt??null):null;
+    let stagedPlayer=snap.player,stagedBuddy=snap.companion;
+    if(pre){
+      const approaching=wave.elapsed<.62||wave.elapsed>comicCue(wave.kind).end-.69;
+      const retreating=wave.hitAt!==undefined&&wave.kind==='comicPush'&&
+        (wave.elapsed-wave.hitAt<.48||wave.elapsed>comicCue(wave.kind).end-.70);
+      stagedPlayer={...snap.player,x:snap.player.x+plan.x*plan.advance*pre.close,z:snap.player.z+plan.z*plan.advance*pre.close,animation:approaching?'walk':snap.player.animation,gaitRate:.72};
+      stagedBuddy={...snap.companion,x:snap.companion.x+plan.x*plan.retreat*pre.slide,z:snap.companion.z+plan.z*plan.retreat*pre.slide,animation:retreating?'walk':snap.companion.animation,gaitRate:1.06};
+    }
     const playerLook=!activeHands&&seat.kind==="idle"&&!mealPlay&&!bedroomRest?.amount("player")?
       dialogueFacing(snap.player,residentSpeaker??(look===null?null:snap.companion)):null;
-    syncActor("player",snap.player,dt,mealPlay?.mask&1?0:activeHands?handYaw:null,sink,seat,handPhase==="walking",dancePlayer??(wave?dialogueFacing(snap.player,snap.companion):playerLook),motionDt,duetLocked);
-    const companionTurning=syncActor("companion",snap.companion,dt,mealPlay?.mask&2?0:activeHands?handYaw:null,sink,seat,handPhase==="walking",danceMate??waveLook??look,motionDt,duetLocked);
+    syncActor("player",stagedPlayer,dt,mealPlay?.mask&1?0:activeHands?handYaw:null,sink,seat,handPhase==="walking",dancePlayer??(wave?dialogueFacing(snap.player,snap.companion):playerLook),motionDt,duetLocked);
+    const companionTurning=syncActor("companion",stagedBuddy,dt,mealPlay?.mask&2?0:activeHands?handYaw:null,sink,seat,handPhase==="walking",danceMate??waveLook??look,motionDt,duetLocked);
     if(bedroomRest)for(const role of ['player','companion']){
       const amount=bedroomRest.amount(role),a=actors.get(role);
       if(amount>0&&a?.bedFit){
@@ -892,11 +909,20 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
     }
     const performingExpression=wave&&expressionKind(wave.kind);
-    const staged=wave&&comicCue(wave.kind)?comicPhase(wave.kind,wave.elapsed):null;
+    const staged=pre;
     if(staged){
       const a=actors.get('player'),b=actors.get('companion');
-      a.greetingPose.apply(staged.lead,wave.kind,a.root.rotation.y);
+      const target=b.greetingPose.comicTarget(wave.kind);
+      const touch=a.greetingPose.apply(staged.lead,wave.kind,a.root.rotation.y,false,{target,reach:staged.reach});
+      if(wave.hitAt===undefined&&staged.impactOpen&&staged.reach>.72&&
+         Number.isFinite(touch?.gap)&&touch.gap<=.046){wave.hitAt=wave.elapsed;wave.hitGap=touch.gap;}
       b.greetingPose.apply(staged.reaction,wave.kind,b.root.rotation.y,true);
+      if(staged.tip>.001){
+        const axis=new THREE.Vector3(plan.z,0,-plan.x);
+        b.root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis,staged.tip));
+        b.root.position.y+=.085*Math.sin(staged.tip);
+        b.root.updateMatrixWorld(true);b.comicTilt=true;
+      }
     }else if(wave){
       const phase=gesturePhase(wave.kind,wave.elapsed),a=actors.get(wave.role),b=actors.get(otherBody(wave.role));
       if(performingExpression){
@@ -1262,7 +1288,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         const mid={x,z};
         visualSurface??=createWalkSurface(manifest.layout.terrain);
         wave.stageEye=null;
-        for(const radius of [3.25,2.85,2.45])for(const side of [1,-1]){
+        for(const radius of [2.85,2.45,2.10])for(const side of [1,-1]){
           const e={x:x+side*dz/d*radius-dx/d*.25,z:z-side*dx/d*radius-dz/d*.25};
           if(!wave.stageEye&&visualSurface.clearLine(mid,e))wave.stageEye=e;
         }
@@ -1271,7 +1297,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         residentCamera??=new THREE.PerspectiveCamera(49,1,.08,110);
         residentCamera.aspect=camera.aspect;residentCamera.fov=camera.aspect<1.2?54:44;residentCamera.updateProjectionMatrix();
         residentCamera.position.set(wave.stageEye.x,(a.y+b.y)/2+1.58,wave.stageEye.z);
-        residentCamera.lookAt((a.x+b.x)/2,(a.y+b.y)/2+1.05,(a.z+b.z)/2);
+        residentCamera.lookAt((stagedPlayer.x+stagedBuddy.x)/2,(a.y+b.y)/2+.91,(stagedPlayer.z+stagedBuddy.z)/2);
         finalCamera=residentCamera;readingActor=null;
       }
     }
