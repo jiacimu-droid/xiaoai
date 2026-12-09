@@ -1,3 +1,6 @@
+import {closingSongAtCounter,closingSongPlayer} from './closing-song.mjs';
+import {createRecordAudio} from './record-audio.mjs';
+import {RECORD_TRACKS} from './record-shop.mjs';
 import {RECORD_BEATS,RECORD_RHYTHM_KEY,readRecordRhythm} from './record-rhythm.mjs';
 import {rehearsalDebrief,receiveRehearsalDebrief} from './street-rehearsal.mjs';
 import {mountSceneDialogue} from './scene-dialogue.mjs';
@@ -44,8 +47,23 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  const programme=programmeWalk&&cast.has('yeyan')?mountPosterProgramme(doc,{storage,go:programmeWalk,notice,openBook}):null;
  const progress=add('p',panel);progress.className='talkProgress';
  const error=add('p',panel);error.className='talkError';error.hidden=true;error.setAttribute('role','status');
+ const closingAudio=closingSong&&cast.get('ximen')?.zone==='mall'?createRecordAudio():null;
+ const atClosingCounter=()=>dialog.open&&active?.id==='ximen'&&
+  doc.querySelector('dialog[open]')===dialog&&storyAvailable()&&!online?.isOpen&&
+  !runtime.status().recovering&&closingSongAtCounter(runtime.snapshot(),active)&&nearby('ximen')?.id==='ximen';
+ const closingPlayer=closingAudio?closingSongPlayer({audio:closingAudio,here:atClosingCounter,onFinish(track){
+  try{
+   const words=closingSong.afterListen(track);
+   if(words){error.hidden=true;runtime.greetResident?.("ximen","story");render(active,words);line.focus({preventScroll:true});}
+  }catch{error.hidden=false;error.textContent='唱片听完了，但这次没存进纪念册。';}
+ }}):null;
+ if(closingPlayer){
+  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)closingPlayer.stop();});
+  doc.defaultView.addEventListener('pagehide',e=>{closingPlayer.stop();if(!e.persisted)closingAudio.dispose();});
+ }
  dialog.addEventListener('close',()=>{
   if(dialog.open)return;
+  closingPlayer?.stop();
   programme?.cancel();
   const former=active;active=null;
   if(!former||!online?.isTalkingTo(former.id))runtime.focusResident?.(null);
@@ -125,6 +143,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   record=next;renderMemo();return true;
  }
  function render(person,reply=null){
+  closingPlayer?.stop();
   if(person.visitor){
    name.textContent=person.name;line.textContent=reply??person.line;
    progress.hidden=true;actions.replaceChildren();
@@ -192,6 +211,20 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
     };
    }
    const s=closingSong.state();
+   if(s.stage==='done'&&closingPlayer&&closingSongAtCounter(runtime.snapshot(),person)){
+    const play=button('在百货听《'+RECORD_TRACKS[s.ending].name+'》',actions);
+    play.dataset.residentAction='closing-song-play';
+    play.onclick=async()=>{
+     if(!atClosingCounter())return;
+     if(closingPlayer.busy()){closingPlayer.stop();return;}
+     error.hidden=true;
+     const started=await closingPlayer.play(s.ending);
+     if(!started&&atClosingCounter()&&!closingPlayer.busy()&&play.isConnected){
+      error.hidden=false;error.textContent='唱片没播起来，可以再点一次。';
+     }
+    };
+    actions.prepend(play);
+   }
    if(s.stage==='asked'&&s.heard!==3){
     const b=button('和同伴去唱片铺试听',actions);b.dataset.residentAction='closing-song-walk';
     b.onclick=()=>{
@@ -456,6 +489,14 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    if(greet.textContent!==label)greet.textContent=label;
   }
   if(active&&dialog.open&&person?.id!==active.id)dialog.close();
+  closingPlayer?.update();
+  const play=actions.querySelector('[data-resident-action="closing-song-play"]');
+  if(play){
+   const track=RECORD_TRACKS[closingSong.state().ending];
+   const label=closingPlayer.busy()?'停止播放 · '+track.name:'在百货听《'+track.name+'》';
+   if(play.textContent!==label)play.textContent=label;
+   play.disabled=!atClosingCounter();
+  }
   doc.body.dataset.residents=(frame.status.residents??[]).join(',');
  }};
 }
