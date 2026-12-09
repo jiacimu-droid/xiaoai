@@ -113,7 +113,8 @@
   const message=clean(data.message,300),persona=clean(data.persona,900);
   const facts=clean(data.scene,420);
   const isArrival=data.arrival!=null;
-  const meetupNames={river:'河畔步道',street:'老街暖灯下',newstreet:'长街灯下',metro:'地铁西口外',teahouse:'西边茶间'};
+  const bedroomScene=data.arrival==='bedroom';
+  const meetupNames={bedroom:'河畔小屋的卧室',river:'河畔步道',street:'老街暖灯下',newstreet:'长街灯下',metro:'地铁西口外',teahouse:'西边茶间'};
   const allowed=['xiaohua','xiaoyan','ximen','yeyan'];
   const history=Array.isArray(data.recent)?data.recent:null;
   const offered=data.options??[];
@@ -121,7 +122,12 @@
    offered.every(o=>/^(?:follow|roam[0-2])$/.test(o?.id??'')&&typeof o.label==='string'&&clean(o.label,48)&&o.label.trim().length<=48)&&
    new Set(offered.map(o=>o.id)).size===offered.length;
   const boundResident=resident&&data.role!=null&&data.role!=='';
-  const validInput=isArrival?data.speaker==='companion'&&typeof data.arrival==='string'&&Object.hasOwn(meetupNames,data.arrival)&&
+  const {player:bedroomPlayer,companion:bedroomCompanion}=data.positions??{};
+  const inBedroom=p=>p&&[p.x,p.y,p.z].every(Number.isFinite)&&p.x>=-39.075&&p.x<=-32.315&&
+   p.z>=8.185&&p.z<=12.745&&Math.abs(p.y-.05)<.20;
+  const bedroomReady=!bedroomScene||!data.meetingInvitationId&&inBedroom(bedroomPlayer)&&inBedroom(bedroomCompanion)&&
+   Math.hypot(bedroomPlayer.x-bedroomCompanion.x,bedroomPlayer.z-bedroomCompanion.z)<4&&Math.abs(bedroomPlayer.y-bedroomCompanion.y)<.16;
+  const validInput=isArrival?bedroomReady&&data.speaker==='companion'&&typeof data.arrival==='string'&&Object.hasOwn(meetupNames,data.arrival)&&
     !message&&Array.isArray(offered)&&!offered.length:!!message&&data.message.trim().length<=300;
   if(data.voiceForeground!==true||!validSession(data)||!validInput||
      (visitor?!role:resident?(!allowed.includes(data.person)||!persona||boundResident&&!role):data.speaker!=='companion'||!role)||!validOptions||
@@ -138,12 +144,12 @@
   try{
    const identity=resident&&!boundResident?'虚构的东京街区居民资料：'+persona:
     rolePrompt(role);
-   const behavior=isArrival?'刚刚真实会合，请按本人的性格先开口，只说自己的一句短台词。没收到玩家新发言，不代说、不编造过去或动作。':offered.length?'只输出 JSON：{"speech":"自然发言","actionId":"给定动作或留空"}。可以只说话；只有本人确实想现在走才填给定 ID，不得声称已经走到。':
+   const behavior=bedroomScene?'这是卧室场景开场，只输出你此刻想说的自己的话，不代说、不虚构已发生的动作。':isArrival?'刚刚真实会合，请按本人的性格先开口，只说自己的一句短台词。没收到玩家新发言，不代说、不编造过去或动作。':offered.length?'只输出 JSON：{"speech":"自然发言","actionId":"给定动作或留空"}。可以只说话；只有本人确实想现在走才填给定 ID，不得声称已经走到。':
     '只输出要说的话，不补造已经发生的动作或剧情。';
    const context=offered.length?JSON.stringify({scene:facts,options:offered.map(o=>({id:o.id,label:o.label.trim()}))}):facts;
    const result=await sendChatRaw(cfg,[
     {role:'system',content:identity+'\n你在《与你漫游》的现场。'+(isArrival?'':'按本人的性格自然接一句话。')+behavior},
-    {role:'user',content:(isArrival?'游戏程序事件（不是玩家发言）：两人实际会合于'+meetupNames[data.arrival]+'。':'')+'游戏现场：'+context},
+    {role:'user',content:(bedroomScene?'游戏程序事件（不是玩家发言）：玩家与你都实际在河畔小屋的卧室，玩家打开了这里的对话，没有说新台词。':isArrival?'游戏程序事件（不是玩家发言）：两人实际会合于'+meetupNames[data.arrival]+'。':'')+'游戏现场：'+context},
     ...(isArrival?[]:[...history.map(m=>({role:m.role,content:m.text.trim()})),
       {role:'user',content:message}]),
    ],{auxiliary:true,maxTokens:300,signal:controller.signal});
@@ -274,7 +280,8 @@
   const game=arcade?data.arcade:null;
   const allowed=new Set(homeListen?['wait','homeListen']:meal?['wait','homeMeal']:roam?['wait','follow','roam0','roam1','roam2']:south?['wait','south0','south1','south2']:arcade?['wait','arc0','arc1','arc2']:handInvite?[handChoice,'wait']:tea?['wait',...(teaTaste?teaOrders:[teaChoice])]:east?['wait','eastread']:['wait','follow','west','east','gate','street','end']);
   let options=Array.isArray(data.options)?data.options.slice(0,7).filter(o=>allowed.has(o?.id)).map(o=>({id:o.id,label:clean(o.label,32)})):[];
-  if(handInvite&&(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
+  const validHandStage=walkInvite?[0,1,2].includes(data.stage)&&[-1,0,1,2,3,4].includes(data.chapter):data.stage===2&&data.chapter===4;
+  if(handInvite&&(data.voiceForeground!==true||!validSession(data)||!validHandStage||
       data.options?.length!==2||new Set(options.map(o=>o.id)).size!==2)){finish({error:'这次牵手邀请已不合适'});return;}
   if(homeListen){
    const inside=p=>typeof p?.node==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(p.node)&&
@@ -381,7 +388,7 @@
   if(!options.length){finish({error:'当前没有可用的动作'});return;}
   const loc=a=>({node:clean(a?.node,45),x:Number.isFinite(a?.x)?a.x:null,z:Number.isFinite(a?.z)?a.z:null});
   const facts={stage:[0,1,2].includes(data.stage)?data.stage:0,chapter:[0,1,2,3,4].includes(data.chapter)?data.chapter:-1,player:loc(data.player),companion:loc(data.companion),options};
-  if(handInvite)facts.interaction=walkInvite?'玩家本人邀请你牵着手沿平路慢走一小段。没有经过同意不会开始，走开或松手会停下。':'玩家本人在灯下向你邀请原地牵手，可以答应，也可以暂不牵手。';
+  if(handInvite)facts.interaction=walkInvite&&data.handLeader==='companion'?'玩家本人请你牵着玩家的手，由你领着沿眼前可走的平路走一小段。没有经过同意不会开始，玩家可随时松手。':walkInvite?'玩家本人邀请你牵着手沿平路慢走一小段，由玩家带路。没有经过同意不会开始，走开或松手会停下。':'玩家本人在灯下向你邀请原地牵手，可以答应，也可以暂不牵手。';
   if(homeListen)facts.interaction='玩家站在河畔小屋书桌旁，借来的唱机和《'+trackName+'》已经摆好；玩家此刻问你是否一起听。';
   if(meal)facts.interaction='玩家在河畔小屋实际买回并分好了'+food+'，人已站在自己的餐碟旁。另一半在木桌另一边。你可以不吃；同意也要确实走到并取食，不提前说吃过。';
   if(roam)facts.interaction='玩家邀请你自由逛一段。地点都来自当前地图可走的路线，里程是从你所在处算起的步行距离。';

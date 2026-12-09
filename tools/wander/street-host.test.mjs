@@ -86,12 +86,12 @@ test('voice uses the accepted line, selected original voice, explicit tap and le
 });
 
 test('explicit handhold is one original role choice; invalid, stale or background invitations never call the model',async()=>{
- let last,modelTurns=0,choice='wait',defer=false,release;
+ let last,modelTurns=0,choice='wait',defer=false,release,facts;
  const ctx={
   APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
   DB:{},chars:[{id:'one',name:'A'}],activeApi:()=>({}),buildSys:()=>'role',
   window:{PhoneNative:{postMessage(raw){last=JSON.parse(raw).result;}}},
-  sendChatRaw:async(cfg,turns)=>{modelTurns++;assert(turns[0].content.includes('可拒绝'));if(defer)await new Promise(r=>{release=r;});return JSON.stringify({actionId:choice,speech:'自然回应'});},
+  sendChatRaw:async(cfg,turns)=>{modelTurns++;facts=JSON.parse(turns[1].content);assert(turns[0].content.includes('可拒绝'));if(defer)await new Promise(r=>{release=r;});return JSON.stringify({actionId:choice,speech:'自然回应'});},
   AbortController,setTimeout,clearTimeout,
  };
  vm.runInNewContext(code,ctx);
@@ -118,7 +118,12 @@ test('explicit handhold is one original role choice; invalid, stale or backgroun
  assert.match((await send({interaction:'handwalk',options})).error,/牵手/);
  assert.equal(modelTurns,before);
  assert.equal((await send({interaction:'handwalk',options:strollOptions})).actionId,'walkhands');
- assert.equal(modelTurns,before+1);
+ assert.match(facts.interaction,/玩家带路/);
+ assert.equal((await send({interaction:'handwalk',options:strollOptions,stage:0,chapter:-1,
+  handLeader:'companion'})).actionId,'walkhands');
+ assert.match(facts.interaction,/由你领着/);
+ assert.match((await send({interaction:'handwalk',options:strollOptions,stage:0,chapter:-2})).error,/牵手/);
+ assert.equal(modelTurns,before+2);
 });
 
 test('station choices reuse the original actor, keep scene facts fixed, and expire on leave',async()=>{
@@ -604,3 +609,25 @@ test('native-backed cottage listening uses a fixed offer and original role, and 
  assert.match((await late).error,/取消/);assert.equal(calls,3);
 });
 
+
+test('bedroom scene opening is grounded in two in-room bodies, no invented user message',async()=>{
+ let last,turns=0,transcript;
+ const ctx={APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},
+  DB:{},chars:[{id:'one',name:'A'}],activeApi:()=>({}),buildSys:()=>'role',
+  window:{PhoneNative:{postMessage(raw){last=JSON.parse(raw).result;}}},
+  sendChatRaw:async(_cfg,messages)=>{turns++;transcript=messages;return '窗边还留着一点光。';},
+  AbortController,setTimeout,clearTimeout};
+ vm.runInNewContext(code,ctx);
+ const positions={player:{x:-37.45,y:.05,z:9.96},companion:{x:-36.31,y:.05,z:10.96}};
+ const req={type:'gameChat',speaker:'companion',arrival:'bedroom',role:'one',session,portId,voiceForeground:true,positions,recent:[],scene:'窗帘合着。'};
+ const send=async(extra)=>{await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...req,...extra}));return last;};
+ for(const invalid of [{positions:{}},{positions:{...positions,companion:{x:-40,y:.05,z:9.96}}},
+    {voiceForeground:false},{meetingInvitationId:ticket},{message:'伪造开场'}]){
+  assert.ok((await send(invalid)).error);
+ }
+ assert.equal(turns,0);
+ assert.equal((await send({})).speech,'窗边还留着一点光。');
+ assert.equal(turns,1);
+ assert.equal(transcript.length,2);
+ assert.match(transcript[1].content,/不是玩家发言.*窗帘合着/);
+});

@@ -152,3 +152,13 @@ export function createBedroomRest(){
   complete:()=> (states.player.amount===1&&states.player.intent?1:0)|(states.companion.amount===1&&states.companion.intent?2:0),
  };
 }
+
+/** Local opening uses an actual shared bedroom, not a chapter flag or a fake arrival. */
+export function canOpenBedroomScene(view,status){
+ if(status?.ready!==true||status.bedroomReady!==true||status.recovering||
+    status.decoration||status.curtain||status.restBusy?.player||status.restBusy?.companion||
+    !['idle','unreachable',undefined].includes(status.handStatus))return false;
+ const a=view?.player,b=view?.companion;
+ return [a,b].every(p=>p&&!p.moving&&p.target===null&&inBedroom(p,-.025))&&
+  Math.hypot(a.x-b.x,a.z-b.z)<4&&Math.abs(a.y-b.y)<.16;
+}

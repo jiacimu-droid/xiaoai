@@ -12,8 +12,9 @@ export function buildBedroom(T){
  group.name='RiverBedroom';roof.name='BedroomRoof';cabinet.name='MoveableBedsideCabinet';group.add(roof,cabinet);
  const box=new T.BoxGeometry(1,1,1),soft=new T.SphereGeometry(.5,16,8),mats=[];
  const mat=(color,e={})=>{const m=new T.MeshStandardMaterial({color,roughness:.82,...e});mats.push(m);return m;};
- const oak=mat(0x9a7354),walnut=mat(0x5a4135),larch=mat(0xc9a48d),white=mat(0xe4d8c6),
-  indigo=mat(0x3f6373),sage=mat(0x7e9480),thread=mat(0xd5c4a0),rust=mat(0x9d5a50),
+ const oak=mat(0xa78260,{roughness:.65}),walnut=mat(0x705744,{roughness:.73}),larch=mat(0xcda88e),
+  white=mat(0xeee5d4),linen=mat(0xf3eee5,{roughness:.97}),
+  indigo=mat(0x507587,{roughness:.96}),sage=mat(0x889e86,{roughness:.95}),thread=mat(0xd9c7a5),rust=mat(0x9d5a50),
   roofColor=mat(0x48595c),fabric=mat(0xe6d5bb,{side:T.DoubleSide,emissive:0x675039,emissiveIntensity:.10}),
   pane=mat(0xb0cdde,{transparent:true,opacity:.12,depthWrite:false,roughness:.29,side:T.DoubleSide}),
   cord=mat(0xa27854),
@@ -59,8 +60,8 @@ export function buildBedroom(T){
   const pull=part(cord,e-.185,1.49,mz,.036,.135,.034,windowGroup,soft);
   panels.push({side,geo,attr,pull});
  }
- const beam=new T.SpotLight(0xffe9c5,0,3.55,.67,.86,1.65);beam.name='BedroomWindowLight';
- beam.position.set(e-.17,1.73,mz);beam.target.position.set(e-3.25,.72,mz-.20);
+ const beam=new T.SpotLight(0xffe9c5,0,5.8,.74,.94,1.65);beam.name='BedroomWindowLight';
+ beam.position.set(e-.17,1.73,mz);beam.target.position.set(e-3.62,.94,mz-.12);
  windowGroup.add(beam,beam.target);
  let lastOpening=-1;
  function windowFrame(opening,keyI,keyColor,inside){
@@ -75,7 +76,10 @@ export function buildBedroom(T){
   }
   const lighting=windowLight(opening,keyI);
   pane.opacity=lighting.glassOpacity;
-  beam.visible=inside;beam.intensity=inside?lighting.strength:0;
+  // Closed linen still scatters exterior daylight. Keep the explicit
+  // open beam, but allow a soft reveal without falsely opening the curtains.
+  const day=Number.isFinite(keyI)?Math.min(1,Math.max(0,(keyI-.72)/1.40)):0;
+  beam.visible=inside;beam.intensity=inside?lighting.strength+day*(1-opening)*1.7:0;
   if(keyColor?.isColor){beam.color.copy(keyColor);fabric.emissive.copy(keyColor).multiplyScalar(.19);}
  }
 
@@ -91,9 +95,9 @@ export function buildBedroom(T){
   const bx=(a+b)/2,bz=(c+d)/2,color=south?indigo:sage;
   rectangle(walnut,a,b,c,d,.22,.35,bed);
   for(const x of [a+.13,b-.13])for(const z of [c+.11,d-.11])part(walnut,x,.14,z,.16,.21,.15,bed);
-  rectangle(white,a+.08,b-.07,c+.055,d-.055,.34,B.bedTop,bed);
+  rectangle(linen,a+.08,b-.07,c+.055,d-.055,.34,B.bedTop,bed);
   part(oak,b-.035,.60,bz,.14,.64,d-c+.03,bed);
-  part(white,b-.32,B.bedTop+.052,bz,.47,.14,d-c-.26,bed,soft);
+  part(linen,b-.32,B.bedTop+.052,bz,.47,.14,d-c-.26,bed,soft);
   rectangle(color,a+.11,b-.62,c+.065,d-.065,B.bedTop-.008,B.bedTop+.025,bed);
   for(const x of [a+.22,a+.29,b-.72])part(thread,x,B.bedTop+.027,bz,.014,.006,d-c-.14,bed);
   for(const z of [c+.074,d-.074])part(color,bx-.22,B.bedTop-.046,z,b-a-.56,.13,.036,bed);
@@ -149,16 +153,22 @@ export function buildBedroom(T){
   }
  }
  const ceilingPanel=addCeiling(T,group,mats,B,2.42);
+ const contact=addBedroomContact(T,group,B);
+ // One small radius, non-shadow-casting bounce for character faces and dark
+ // cloth. It is visible only inside the bedroom, not to adjacent rooms.
+ const roomBounce=new T.PointLight(0xffedd8,2.5,4.9,2);
+ roomBounce.name='BedroomDiffuseBounce';roomBounce.position.set(-36.85,2.20,mz);
+ roomBounce.visible=false;group.add(roomBounce);
  const lounge=buildHomeLounge(T);group.add(lounge.group);
- const glow=new T.PointLight(0xffcb91,.7,2.25,2);glow.position.set(-.07,.82,0);cabinet.add(glow);
+ const glow=new T.PointLight(0xffd6ab,.95,2.8,2);glow.position.set(-.07,.82,0);cabinet.add(glow);
  function setGift(record){
   const installed=record?.spot==='cabinet'&&gifts.has(record.style);
   originalLamp.visible=!installed;
   for(const [style,lamp] of gifts){
    lamp.group.visible=installed&&style===record.style;lamp.light(lamp.group.visible&&record.lit);
   }
-  glow.color.setHex(installed?GIFT_STYLES[record.style].glow:0xffcb91);
-  glow.intensity=installed?(record.lit?1.15:0):.7;
+  glow.color.setHex(installed?GIFT_STYLES[record.style].glow:0xffd6ab);
+  glow.intensity=installed?(record.lit?1.15:0):.95;
  }
  function set(slot){const c=cabinetCenter(slot);if(c)cabinet.position.set(c[0],0,c[1]);}
  set('south');
@@ -192,6 +202,8 @@ export function buildBedroom(T){
   roof.visible=!(inBedroom(player,.02)||inHome(player,.02)||inHomeLounge(player,.02));
   const inThisRoom=group.visible&&inBedroom(player,.02);
   glow.visible=inThisRoom&&glow.intensity>0;
+  roomBounce.visible=inThisRoom;
+  roomBounce.intensity=Number.isFinite(tone.keyI)?1.42+Math.min(1,Math.max(0,(tone.keyI-.72)/1.40))*.94:1.65;
   windowFrame(opening,tone.keyI,tone.key,inThisRoom);
  },lens(camera){
   const {x,z}=cabinet.position;camera.position.set(x-.90,1.08,z+.51);
@@ -199,7 +211,7 @@ export function buildBedroom(T){
  },windowLens(camera){
   camera.position.set(WINDOW.east-1.16,1.57,WINDOW.middle-.36);
   camera.lookAt(WINDOW.east,1.48,WINDOW.middle);
- },dispose(){group.removeFromParent();lounge.dispose();ceilingPanel.dispose();for(const p of panels)p.geo.dispose();gifts.forEach(g=>g.dispose());glow.dispose();beam.dispose();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
+ },dispose(){group.removeFromParent();lounge.dispose();ceilingPanel.dispose();for(const p of panels)p.geo.dispose();gifts.forEach(g=>g.dispose());glow.dispose();beam.dispose();roomBounce.dispose();contact.dispose();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
 }
 
 // Original modular scenery sharing the cabin's scale and materials. The
@@ -313,4 +325,30 @@ function addCeiling(T,group,mats,b,height){
  const panel=new T.Mesh(geometry,mat);panel.name='InteriorCeiling';
  panel.rotation.x=Math.PI/2;panel.position.set((b.east+b.west)/2,b.floor+height,(b.south+b.north)/2);
  panel.receiveShadow=true;group.add(panel);return geometry;
+}
+
+// Small baked floor mask: let the large beds and walls sit on the timber even
+// on budget phones where dynamic shadow maps are disabled. One draw, no new
+// collision, and excluded from scene picking.
+function addBedroomContact(T,group,b){
+ const width=128,height=64,w=b.east-b.west,d=b.north-b.south;
+ const pixels=new Uint8Array(width*height*4);
+ const fade=(distance,radius)=>{const t=Math.max(0,1-distance/radius);return t*t;};
+ for(let j=0;j<height;j++)for(let i=0;i<width;i++){
+  const x=b.west+(i+.5)*w/width,z=b.north-(j+.5)*d/height;
+  let shade=.24*fade(Math.min(x-b.west,b.east-x,z-b.south,b.north-z),.63);
+  for(const [a,c,l,r] of [b.footSouth,b.footNorth]){
+   const gap=Math.hypot(Math.max(0,a-x,x-c),Math.max(0,l-z,z-r));
+   shade=Math.max(shade,.37*fade(gap,.34));
+  }
+  const offset=(j*width+i)*4;
+  pixels[offset]=22;pixels[offset+1]=14;pixels[offset+2]=20;pixels[offset+3]=Math.round(shade*255);
+ }
+ const map=new T.DataTexture(pixels,width,height);
+ map.colorSpace=T.SRGBColorSpace;map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;
+ const mat=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,toneMapped:false});
+ const geometry=new T.PlaneGeometry(w,d),surface=new T.Mesh(geometry,mat);
+ surface.name='BedroomFloorContact';surface.position.set((b.west+b.east)/2,b.floor+.002,(b.south+b.north)/2);
+ surface.rotation.x=-Math.PI/2;surface.raycast=()=>{};group.add(surface);
+ return {dispose(){geometry.dispose();mat.dispose();map.dispose();}};
 }

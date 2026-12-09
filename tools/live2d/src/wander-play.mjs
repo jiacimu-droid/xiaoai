@@ -38,7 +38,7 @@ import {SHOP,shopLayout} from '../../wander/corner-shop.mjs';
 import {mountCornerShop} from '../../wander/corner-shop-ui.mjs';
 import {meetupPlaces,meetupComplete} from '../../wander/meetup.mjs';
 import {mountMeetup} from '../../wander/meetup-ui.mjs';
-import {bedroomLayout} from '../../wander/home-bedroom.mjs';
+import {bedroomLayout,canOpenBedroomScene} from '../../wander/home-bedroom.mjs';
 import {mountBedsideGift} from '../../wander/bedside-gift-ui.mjs';
 import {mountBedroom} from '../../wander/home-bedroom-ui.mjs';
 import {mountRiverTheatre} from '../../wander/river-theatre-ui.mjs';
@@ -603,8 +603,11 @@ if(config)try{
  }
  const handWalk=$('#holdWalk'),handAction=$('#holdAction'),strollWalk=$('#strollWalk'),strollAction=$('#strollAction'),
    handStatus=$('#handStatus'),consent=$('#holdConsent');
+ const leadHands=document.createElement('button');leadHands.type='button';leadHands.id='companionLeads';
+ leadHands.textContent='请同伴牵我走';leadHands.hidden=true;$('#follow').after(leadHands);
+ $('#follow').textContent='牵手，我来带路';
  const handLeadInput=createHandLeadInput();
- let handNote='',localOffer=null,pendingIntent=null,pendingLane=null,lastOutcome=null;
+ let handNote='',localOffer=null,pendingIntent=null,pendingLane=null,pendingLeader='player',lastOutcome=null;
  function hands(v,chapter,s=runtime.status(),intent='hold'){
   return handholdState(handStations[intent],v,chapter,s.loaded,intent==='walk'?s.walkRigReady:s.handRigReady);
  }
@@ -627,12 +630,12 @@ if(config)try{
  strollWalk.onclick=()=>approachHands('walk');
  function confirmHands(token,mode,role,choice,intent){
   const {view,side}=read();
-  const lane=pendingLane;
+  const lane=pendingLane,leader=pendingLeader;
   const outcome=invitation.settle(token,{mode,role,action:choice,intent,
-   ready:!document.hidden&&side?.index===4&&(lane?runtime.localHandStartMatches(lane):!!hands(view,side?.index,runtime.status(),intent)?.ready)});
+   ready:!document.hidden&&(lane?runtime.localHandStartMatches(lane):!!hands(view,side?.index,runtime.status(),intent)?.ready)});
   if(outcome!=='stale'){pendingIntent=null;pendingLane=null;}
   if(outcome==='accept'){
-   if(runtime.beginHands(intent,lane,intent==='walk'?'player':null))showHandNote(lane?'正在各自走到并肩的位置…':intent==='walk'?'先牵好，再慢慢走…':'两人正在靠近手掌…');
+   if(runtime.beginHands(intent,lane,intent==='walk'?leader:null))showHandNote(lane?'正在各自走到并肩的位置…':intent==='walk'?'先牵好，再慢慢走…':'两人正在靠近手掌…');
    else showHandNote('这次没能牵到手。');
   }else if(outcome==='decline'){
    showHandNote(mode==='role'?(intent==='walk'?'同伴这次不想牵手散步。':'同伴这次不想牵手。'):'这次先不牵手。');
@@ -647,12 +650,13 @@ if(config)try{
  $('#holdAccept').onclick=()=>finishLocal(true);
  $('#holdDecline').onclick=()=>finishLocal(false);
  consent.addEventListener('cancel',()=>{localOffer=null;pendingIntent=null;pendingLane=null;invitation.cancel();updateHUD();});
- async function inviteHands(intent,lane=null){
+ async function inviteHands(intent,lane=null,leader='player'){
   const status=runtime.status(),phase=status.handStatus;
   if(invitation.pending()||['held','positioning','aligning','walking'].includes(phase)){cancelHands(false);updateHUD();return;}
   const {view,stage,side}=read();
-  if(side?.index!==4||awaiting||!(lane?runtime.localHandStartMatches(lane):hands(view,side?.index,status,intent)?.ready))return;
-  stopDrive();showRoutes(false);invalidateCompanion();pendingIntent=intent;pendingLane=lane;
+  if(awaiting||!(lane?runtime.localHandStartMatches(lane):hands(view,side?.index,status,intent)?.ready))return;
+  if(leader==='companion'&&(!window.WanderRoleNative||!select.value))return;
+  stopDrive();showRoutes(false);invalidateCompanion();pendingIntent=intent;pendingLane=lane;pendingLeader=leader;
   const role=select.value;
   if(!window.WanderRoleNative||!role){
    localOffer=invitation.issue('local','',intent);
@@ -665,8 +669,8 @@ if(config)try{
   showHandNote('在等同伴自己决定…');updateHUD();
   const compact=p=>({node:p.node,x:Math.round(p.x*100)/100,z:Math.round(p.z*100)/100});
   try{
-   const result=await native.call({type:'choose',interaction:intent==='walk'?'handwalk':'handhold',role,session,stage,chapter:side.index,
-     player:compact(view.player),companion:compact(view.companion),options:intent==='walk'?WALK_ALTERNATIVES:HOLD_ALTERNATIVES});
+   const result=await native.call({type:'choose',interaction:intent==='walk'?'handwalk':'handhold',role,session,stage,chapter:side?.index??-1,
+     ...(intent==='walk'?{handLeader:leader}:{}),player:compact(view.player),companion:compact(view.companion),options:intent==='walk'?WALK_ALTERNATIVES:HOLD_ALTERNATIVES});
    if(revision!==requestGeneration||role!==select.value)return;
    const outcome=confirmHands(token,'role',role,result.actionId,intent);
    if(outcome!=='accept'&&outcome!=='decline')return;
@@ -1717,6 +1721,8 @@ if(config)try{
  const outfits=mountUniformColors(document,runtime);
  const conversations=window.WanderRoleNative?mountGameConversations(document,{native,session,stopDrive,roleSelect:select,residents:config.residentPlan?.filter(p=>!p.visitor||p.id==='hashira_sanemi')}):null;
  const talkPartner=$('#talkPartner'),messageHint=$('#messageHint');
+ const bedroomStory=document.createElement('button');bedroomStory.type='button';bedroomStory.id='bedroomStory';
+ bedroomStory.textContent='和同伴聊聊此刻';bedroomStory.hidden=true;$('.chapterControls').prepend(bedroomStory);
  let messageHintTimer;
  function tellWhereToMessage(words){
   clearTimeout(messageHintTimer);
@@ -1767,6 +1773,16 @@ if(config)try{
   if(opened)runtime.setCompanionConversation(true);
   return opened;
  }
+ const bedroomSceneHere=role=>canTalkToPartner(role)&&canOpenBedroomScene(runtime.snapshot(),runtime.status());
+ bedroomStory.onclick=()=>{
+  const role=select.value;
+  if(bedroomStory.hidden||bedroomStory.disabled||document.querySelector('dialog[open]'))return;
+  if(!role){conversations?.openSettings();return;}
+  if(!bedroomSceneHere(role))return;
+  const point=({x,y,z})=>({x,y,z}),snap=runtime.snapshot();
+  messageCompanion({id:'bedroom',role,positions:{player:point(snap.player),companion:point(snap.companion)},
+   current:()=>bedroomSceneHere(role)});
+ };
  talkPartner.onclick=()=>{
   if(document.querySelector('dialog[open]:not(.sceneConversation)'))return;
   messageHint.hidden=true;
@@ -2104,28 +2120,30 @@ if(config)try{
   if(b.dataset.role)b.onclick=()=>{cancelHands(true);stopDrive();if(b.dataset.role==='companion'){recordUI?.clearInvite();lostUI?.cancelInvite();if(roamTurn||meetupUI?.active())invalidateCompanion();}actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
   if(b.dataset.node)b.onclick=()=>{stopMetroGlance();metroIntent=false;stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
  }
- $('#follow').onclick=()=>{
+ function startHandWalk(leader){
   const lane=handStations.walk,{view,side}=read(),status=runtime.status();
-  if(side?.index!==4){roleNotice('先完成开场街灯故事，再邀请同伴牵手散步。');return;}
   if(['held','positioning','aligning','walking'].includes(status.handStatus)||invitation.pending()){
    cancelHands(false);showRoutes(false);updateHUD();return;
   }
   if(!status.walkRigReady){roleNotice('目前的这套人物模型还不支持牵手动作，换回默认人物就可以试。');return;}
   const local=runtime.nearbyHandWalk();
-  if(local){inviteHands('walk',local);return;}
-  if(!lane||!hands(view,side.index,status,'walk')?.nearby){
+  if(local){inviteHands('walk',local,leader);return;}
+  if(!lane||!hands(view,side?.index,status,'walk')?.nearby){
    const far=Math.hypot(view.player.x-view.companion.x,view.player.z-view.companion.z)>3.05;
    roleNotice(far?'先走到同伴身边，停稳了再试。':'先让两个人都停稳。附近如果有台阶或挡路的物件，换一段平路再试。');return;
   }
-  const spots=hands(view,side.index,status,'walk');
-  if(spots?.ready){inviteHands('walk');return;}
+  const spots=hands(view,side?.index,status,'walk');
+  if(spots?.ready){inviteHands('walk',null,leader);return;}
+  if(leader==='companion'){roleNotice('这里站不开。和同伴走到近处的平路，再请他牵你走。');return;}
   if(!spots?.player){
    if(!guideTo({...lane.player,name:'灯下牵手散步起点'}))roleNotice('灯下起点现在走不到。也可以和同伴靠近，在另一段平路上发出邀请。');
    return;
   }
   if(!spots.companion){approachHands('walk');return;}
   roleNotice('两人已经到起点，等人物和路面加载好再邀请。');
- };
+ }
+ $('#follow').onclick=()=>startHandWalk('player');
+ leadHands.onclick=()=>{if(!leadHands.hidden&&!leadHands.disabled)startHandWalk('companion');};
  const wheel=$('#sprint'),motion=$('#motionChoices');
  const restOption=document.createElement('button');
  restOption.type='button';restOption.dataset.motion='rest';restOption.hidden=true;motion.append(restOption);
@@ -2296,6 +2314,8 @@ if(config)try{
   if(invitation.pending()&&!(pendingLane?runtime.localHandStartMatches(pendingLane):(pendingIntent==='walk'?ws:hs)?.ready))cancelHands(true);
   const busyHands=invitation.pending()||['held','positioning','aligning','walking'].includes(phase);
   const focus=invitation.pending()?pendingIntent:status.handMode;
+  leadHands.hidden=!select.value||!window.WanderRoleNative||!status.walkRigReady||!!busyHands;
+  leadHands.disabled=!!awaiting||actor!=='player';
   handWalk.hidden=!hs?.nearby||!status.handRigReady||!!busyHands||(hs.player&&hs.companion)||!!ws?.ready;
   hudText(handWalk,hs?.player?'让同伴站到旁边':'到灯下并肩位');
   strollWalk.hidden=!ws?.nearby||!status.walkRigReady||!!busyHands||(ws.player&&ws.companion)||!!hs?.ready;
@@ -2315,9 +2335,9 @@ if(config)try{
   else if(phase==='held')showHandNote('你们正在牵手。');
   else if(phase==='walking')showHandNote(status.playerLeadsHands
    ?status.handPathBlocked?'这里并肩过不去。还牵着手，换个方向试试。':'牵着手呢。推摇杆带路，停下来也不会松手。'
-   :'你们正在牵手散步。');
+   :'同伴正牵着你往前走。推摇杆或点「松手停下」可结束。');
   else if(phase==='unreachable'&&!status.walkOutcome)showHandNote('这次站姿没有牵到，可以重新站好。');
-  else if(phase==='idle'&&['你们正在牵手。','两人正在靠近手掌…','先牵好，再慢慢走…','你们正在牵手散步。','牵着手呢。推摇杆带路，停下来也不会松手。','这里并肩过不去。还牵着手，换个方向试试。'].includes(handNote))showHandNote('');
+  else if(phase==='idle'&&['你们正在牵手。','两人正在靠近手掌…','先牵好，再慢慢走…','同伴正牵着你往前走。推摇杆或点「松手停下」可结束。','牵着手呢。推摇杆带路，停下来也不会松手。','这里并肩过不去。还牵着手，换个方向试试。'].includes(handNote))showHandNote('');
   handStatus.hidden=!handNote||(!hs?.nearby&&!ws?.nearby&&!busyHands&&!lastOutcome);
   document.body.dataset.hands=phase??'idle';
   document.body.dataset.walkOutcome=status.walkOutcome??'';
@@ -2575,6 +2595,10 @@ if(config)try{
   residentUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet});
   streetUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet});
   bedroomUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen&&!theatreUI.active()});
+  bedroomStory.hidden=!ordinaryStreet||!!conversations?.isOpen||theatreUI.active()||
+   !conversations||!canOpenBedroomScene(snap,status)||actor!=='player';
+  hudText(bedroomStory,select.value?'和同伴聊聊此刻':'绑定角色，开启剧情');
+  bedroomStory.disabled=!!awaiting||!!document.querySelector('dialog[open]');
   rehearsalUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen&&
    !theatreUI.active(),blocked:!!document.querySelector('dialog[open]')});
   recordUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen,

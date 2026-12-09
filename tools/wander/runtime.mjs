@@ -910,7 +910,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     },inspectDesk:(slot,id)=>
       !closed&&!paused&&!contextLost&&!recovering&&view.inspectDesk(slot,id),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),prepareWallPhoto:(record,site='study')=>photoProp(site)?.prepare(record)??Promise.resolve(null),clearWallPhoto:(site='study')=>{view.showWallPhoto(false);photoProp(site)?.clear();},showWallPhoto:view.showWallPhoto,selectLight,selectWeather,weatherStatus:()=>({...rain?.status(),mode:streetMode,count:rain?.status().count??0,inside:rain?.status().inside??false,cover}),nearbyHandWalk(){
       if(closed||paused||recovering||contextLost||world.teaSeatStatus().kind!=='idle'||rest.busy('player')||rest.busy('companion'))return null;
-      return view.nearbyHandWalk();
+      const p=world.snapshot().player;
+      // Furnished cottage rooms are drawn directly, not through outdoor GLB chunks.
+      const indoor=!!(readingRoom&&inHome(p)||bedroomScene&&(inBedroom(p)||inHomeLounge(p)));
+      return view.nearbyHandWalk(indoor);
     },localHandStartMatches:world.localHandStartMatches,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }

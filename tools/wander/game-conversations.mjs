@@ -260,7 +260,8 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   try{
    const reply=await native.call({type:'gameChat',session,speaker:'companion',
     role:turn.role,scene:turn.scene(),recent:[],arrival:arrival.id,
-    ...(arrival.meetingInvitationId?{meetingInvitationId:arrival.meetingInvitationId}:{}),voiceForeground:true});
+    ...(arrival.meetingInvitationId?{meetingInvitationId:arrival.meetingInvitationId}:{}),
+    ...(arrival.positions?{positions:arrival.positions}:{}),voiceForeground:true});
    if(!valid()){if(openChat===turn)closeChat();return;}
    const words=text(reply?.speech,500);
    if(!words)throw Error('这次没有收到开场。你也可以先开口。');

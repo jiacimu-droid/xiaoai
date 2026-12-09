@@ -130,10 +130,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   const canWalk=()=>Boolean(legPose&&canPose()&&actors.get("player")?.handRig?.legs&&actors.get("companion")?.handRig?.legs);
   const participants=(snap,mode=handMode)=>handholdState(stations[mode],snap,4,
     records.get(stations[mode]?.chunk)?.status==="loaded"?[stations[mode].chunk]:[],mode==="walk"?canWalk():canPose());
-  function nearbyHandWalk(){
+  function nearbyHandWalk(indoorReady=false){
     if(closed||!canWalk()||!['idle','unreachable'].includes(handPhase))return null;
     const p=world.snapshot().player;
-    if(![...records.values()].some(r=>r.status==='loaded'&&r.chunk&&p.x>=r.chunk.minX&&p.x<=r.chunk.maxX&&p.z>=r.chunk.minZ&&p.z<=r.chunk.maxZ))return null;
+    if(!indoorReady&&![...records.values()].some(r=>r.status==='loaded'&&r.chunk&&p.x>=r.chunk.minX&&p.x<=r.chunk.maxX&&p.z>=r.chunk.minZ&&p.z<=r.chunk.maxZ))return null;
     return world.localHandWalk?.();
   }
   function beginHands(intent="hold",lane=null,leader=null){
