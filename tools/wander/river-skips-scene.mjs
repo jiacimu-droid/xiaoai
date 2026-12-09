@@ -1,4 +1,4 @@
-import {SKIP_WATER,SKIP_TARGETS} from './river-skips.mjs';
+import {SKIP_WATER,skipTarget,skipShot} from './river-skips.mjs';
 
 // Transient 3D effects on the existing river plane; no extra landmark assets.
 export function makeSkipsScene(T){
@@ -15,17 +15,17 @@ export function makeSkipsScene(T){
  }
  const guide=ring(0xffdf91),splashes=Array.from({length:3},()=>ring(0xdbf6ff));
  const segments=[.30,.28,.24];
- let role=null,shot=null,elapsed=0,visible=false,receipt=null;
- function arm(who){
-  if(!Object.hasOwn(SKIP_TARGETS,who))return false;
-  role=who;shot=null;elapsed=0;visible=false;receipt=null;group.visible=true;pebble.visible=false;
+ let role=null,round=null,shot=null,elapsed=0,visible=false,receipt=null;
+ function arm(who,stage=null){
+  const p=skipTarget(who,stage);if(!p)return false;
+  role=who;round=stage;shot=null;elapsed=0;visible=false;receipt=null;group.visible=true;pebble.visible=false;
   splashes.forEach(r=>{r.visible=false;});
-  const p=SKIP_TARGETS[role];guide.position.set(p.x,SKIP_WATER+.016,p.z);
-  guide.scale.setScalar(1.12);guide.material.opacity=.9;guide.visible=true;
+  guide.position.set(p.x,SKIP_WATER+.016,p.z);
+  guide.scale.setScalar(p.radius);guide.material.opacity=.9;guide.visible=true;
   return true;
  }
  function throwStone(next){
-  if(!next||next.role!==role||shot)return false;
+  if(!next||next.role!==role||next.round!==round||shot)return false;
   shot=next;elapsed=0;visible=false;receipt=null;return true;
  }
  function frame(dt){
@@ -49,7 +49,7 @@ export function makeSkipsScene(T){
    }
    tStart+=duration;
   }
-  if(elapsed>1.42&&visible)receipt={role:shot.role,hit:shot.hit,drawn:true};
+  if(elapsed>1.42&&visible)receipt={role:shot.role,hit:shot.hit,drawn:true,...(round===null?{}:{round})};
  }
  // Invoked after view.frame, so a suspended screen supplies no receipt.
  function drew(){
@@ -59,7 +59,7 @@ export function makeSkipsScene(T){
  function reset(){
   role=shot=receipt=null;visible=false;group.visible=false;
  }
- return {group,arm,throwStone,frame,drew,reset,result:()=>receipt,
+ return {group,arm,throwStone,shoot:(who,power)=>throwStone(skipShot(who,power,round)),frame,drew,reset,result:()=>receipt,
   dispose(){group.removeFromParent();geometry.dispose();pebbleShape.dispose();pebbleMat.dispose();
    for(const x of [guide,...splashes])x.material.dispose();}};
 }

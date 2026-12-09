@@ -41,7 +41,7 @@ import {photoCrop,samePhotoPositions} from "./photo-readback.mjs";
 import {teaRoomPlan,insideTeaRoom} from './tea-room.mjs';
 import {createStreetSky} from './street-sky.mjs';
 import {riverStarWindow,riverStarPick,STAR_AIM} from './river-stars.mjs';
-import {skipPair,skipShot} from './river-skips.mjs';
+import {skipPair} from './river-skips.mjs';
 import {makeSkipsScene} from './river-skips-scene.mjs';
 import {createStreetWeather,readWeather,validWeather,weatherCover,easeWeather,streetWeatherFact,rainGround,cottageRainView} from './street-weather.mjs';
 import {buildRiverWalk,riverLamps} from './river-walk.mjs';
@@ -135,10 +135,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   function stopRiverSkips(){
     skipActive=false;skipping?.reset();
   }
-  function armRiverSkip(role){
+  function armRiverSkip(role,round=null){
     if(!canSkip())return false;
     if(!skipping){skipping=makeSkipsScene(THREE);scene.add(skipping.group);}
-    skipActive=skipping.arm(role);return skipActive;
+    skipActive=skipping.arm(role,round);return skipActive;
   }
 
   if(promenade){
@@ -893,7 +893,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       jogPending=true;return true;
     },stopRiverJog,riverJogState:()=>({active:jogPending,receipt:jogReceipt}),clearRiverJogReceipt(){jogReceipt=null;},
     armRiverSkip,stopRiverSkips,riverSkipsActive:()=>skipActive,
-    throwRiverSkip:(role,power)=>skipActive&&canSkip()&&skipping.throwStone(skipShot(role,power)),
+    throwRiverSkip:(role,power)=>skipActive&&canSkip()&&skipping.shoot(role,power),
     riverSkipResult:()=>skipActive?skipping.result():null,
     canWatchStars,beginRiverStars,stopRiverStars,pickRiverStar,riverStarsActive:()=>starOn,
     setRiverStarStep(step){if(starOn&&Number.isInteger(step)&&step>=0&&step<=3)sky.uniforms.watchProgress.value=step;},

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {makeSkipsScene} from './river-skips-scene.mjs';
-import {SKIP_PADS,SKIP_TARGETS,SKIP_KEY,skipLayout,skipPair,skipCharge,skipShot,saveSkips,readSkips} from './river-skips.mjs';
+import {SKIP_PADS,SKIP_TARGETS,SKIP_KEY,skipLayout,skipPair,skipCharge,skipShot,saveSkips,readSkips,skipTarget,saveSkipChallenge,readSkipChallenge,SKIP_CHALLENGE_KEY} from './river-skips.mjs';
 
 const pose=p=>({...p,target:null,moving:false});
 test('both surveyed pads are separate, reachable and fail closed over a wall',()=>{
@@ -42,4 +42,26 @@ test('water contact effects must draw before a round can complete or store',()=>
  assert.equal(saveSkips(st,[previous,scene.result()]).best,2);assert.equal(readSkips(raw).plays,1);
  scene.reset();assert.equal(scene.result(),null);
  scene.dispose();
+});
+
+test('six-shot relay moves and tightens physical rings, and only a full ordered series gets a separate record',()=>{
+ const stage=makeSkipsScene(T),proof=[];
+ for(let round=0;round<3;round++)for(const who of ['player','companion']){
+  const target=skipTarget(who,round);
+  assert(stage.arm(who,round));
+  assert.notEqual(target.x,SKIP_TARGETS[who].x);
+  assert(!stage.throwStone(skipShot(who,target.power)));
+  assert(stage.shoot(who,target.power));
+  for(let t=0;t<35;t++){stage.frame(.06);stage.drew();}
+  proof.push(stage.result());
+ }
+ assert(skipTarget('player',0).radius>skipTarget('player',2).radius);
+ const m=new Map([[SKIP_KEY,'{"version":1,"plays":1,"best":2,"last":2}']]);
+ const store={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};
+ assert.equal(saveSkipChallenge(store,proof.slice(0,5)),null);
+ assert.equal(saveSkipChallenge(store,[...proof.slice(0,5),{...proof[5],round:1}]),null);
+ assert.deepEqual(saveSkipChallenge(store,proof),{version:1,plays:1,best:6,last:6});
+ assert.equal(readSkipChallenge(m.get(SKIP_CHALLENGE_KEY)).best,6);
+ assert.equal(readSkips(m.get(SKIP_KEY)).plays,1);
+ stage.dispose();
 });

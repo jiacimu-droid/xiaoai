@@ -30,10 +30,23 @@ export function skipCharge(ms){
  const phase=Math.max(0,Number.isFinite(ms)?ms:0)%2200/1100;
  return phase<=1?phase:2-phase;
 }
-export function skipShot(role,power){
+// Three progressively smaller pairs of targets. The two lanes stay clear
+// and the original untimed two-shot practice and record remain independent.
+const stages=[[.40,.74,1.0],[.72,.45,.86],[.54,.88,.74]];
+export const SKIP_CHALLENGE_KEY='wander-river-six-skips-v1';
+export const SKIP_CHALLENGE_ROUNDS=stages.length;
+export function skipTarget(role,round=null){
+ if(!Object.hasOwn(SKIP_TARGETS,role))return null;
+ if(round===null)return {...SKIP_TARGETS[role],radius:1.12};
+ if(!Number.isInteger(round)||!stages[round])return null;
+ const p=stages[round][role==='player'?0:1];
+ return {power:p,x:-38.84+p*11.28,z:SKIP_TARGETS[role].z,radius:stages[round][2]};
+}
+export function skipShot(role,power,round=null){
  if(!Object.hasOwn(SKIP_TARGETS,role)||!Number.isFinite(power)||power<0||power>1)return null;
- const q=SKIP_TARGETS[role],first=-38.84,last=first+Math.max(.12,power*11.28);
- return {role,hit:Math.abs(last-q.x)<=1.12,z:q.z,
+ const q=skipTarget(role,round);if(!q)return null;
+ const first=-38.84,last=first+Math.max(.12,power*11.28);
+ return {role,round,hit:Math.abs(last-q.x)<=q.radius,z:q.z,
   points:[[-41.96,1.24],[first,SKIP_WATER],
    [first+(last-first)*.62,SKIP_WATER],[last,SKIP_WATER]]};
 }
@@ -51,11 +64,31 @@ export function readSkips(raw){
 }
 export function saveSkips(storage,proof){
  if(!Array.isArray(proof)||proof.length!==2||
-    proof.some((e,i)=>e?.role!==(i===0?'player':'companion')||e.drawn!==true||typeof e.hit!=='boolean'))
+    proof.some((e,i)=>e?.role!==(i===0?'player':'companion')||e.drawn!==true||e.round!==undefined||typeof e.hit!=='boolean'))
   return null;
  const prior=readSkips(storage.getItem(SKIP_KEY));
  if(!prior||prior.plays>=1000000)return null;
  const last=proof.filter(e=>e.hit).length;
  const next={version:1,plays:prior.plays+1,best:Math.max(prior.best,last),last};
  storage.setItem(SKIP_KEY,JSON.stringify(next));return next;
+}
+
+export function readSkipChallenge(raw){
+ if(raw===null||raw===undefined)return {version:1,plays:0,best:0,last:0};
+ if(typeof raw!=='string'||raw.length>100)return null;
+ try{
+  const v=JSON.parse(raw);
+  if(v?.version===1&&Number.isInteger(v.plays)&&v.plays>=1&&v.plays<=1000000&&
+     [v.best,v.last].every(n=>Number.isInteger(n)&&n>=0&&n<=SKIP_CHALLENGE_ROUNDS*2)&&v.best>=v.last)
+   return {version:1,plays:v.plays,best:v.best,last:v.last};
+ }catch{}
+ return null;
+}
+export function saveSkipChallenge(storage,proof){
+ if(!Array.isArray(proof)||proof.length!==SKIP_CHALLENGE_ROUNDS*2||proof.some((r,i)=>
+    r?.role!==(i%2?'companion':'player')||r.round!==Math.floor(i/2)||r.drawn!==true||typeof r.hit!=='boolean'))return null;
+ const prior=readSkipChallenge(storage.getItem(SKIP_CHALLENGE_KEY));
+ if(!prior||prior.plays>=1000000)return null;
+ const last=proof.filter(r=>r.hit).length,next={version:1,plays:prior.plays+1,best:Math.max(prior.best,last),last};
+ storage.setItem(SKIP_CHALLENGE_KEY,JSON.stringify(next));return next;
 }
