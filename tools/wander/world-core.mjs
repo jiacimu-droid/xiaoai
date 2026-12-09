@@ -485,7 +485,13 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   function planRoute(role,dest,requireClear=false){
     const a=planningActor(role),target=nodes.get(dest);
     if(!a||!target)return null;
-    // A player partway along a surveyed edge can turn along that same edge.
+    // Manual companion moves within the home need the same real escape paths
+    // as the player; otherwise a cabinet corner can strand the companion.
+    const [west,east,south,north]=layout.bedroomRecoveryBounds??[];
+    const bedroomDetour=role==='companion'&&requireClear&&layout.bedroom&&
+      a.x>=west&&a.x<=east&&a.z>=south&&a.z<=north&&
+      /^(?:bedroom_|river_hut_|river_lounge_)/.test(dest);
+    // An actor partway along a surveyed edge can turn along that same edge.
     const mid=(a.route.length||!walkable.length)&&distance(a,get(a.node))>0.00001;
     const other=planningActor(role==='player'?'companion':'player'),avoid=keepClear(other);
     // A following companion already yields to the player in tick(). Do not
@@ -496,7 +502,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     // Try visible road entries in distance order, not just the nearest node.
     const offGraph=walkable.length&&(a.offPath||typeof a.route[0]==="object");
     const previous=get(a.node), next=!offGraph&&mid?get(a.route[0]??a.node):previous;
-    const twoEnds=role==="player"&&walkable.length&&!offGraph&&mid&&previous.neighbors.some(([id])=>id===next.id)&&
+    const twoEnds=(role==="player"||bedroomDetour)&&walkable.length&&!offGraph&&mid&&previous.neighbors.some(([id])=>id===next.id)&&
       Math.abs(distance(a,previous)+distance(a,next)-distance(previous,next))<.00001;
     const entries=offGraph?reachableEntries(a):twoEnds?[next,previous]:[next];
     function find(avoidActor){
@@ -524,7 +530,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
         if(cost<bestCost-.00001){best=steps;bestCost=cost;}
       }
       if(best)return best;
-      if(offGraph&&role==="player"){
+      if(offGraph&&(role==="player"||bedroomDetour)){
         const joined=aroundCorner(a,entries.filter(n=>seen.has(n.id)),avoidActor?avoid:null);
         if(joined){
           const p=path(joined.entry.id,dest,avoidActor?avoid:null);

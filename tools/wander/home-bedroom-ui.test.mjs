@@ -113,3 +113,21 @@ test('bed picking uses real room surfaces and cannot see through an obstruction'
  block.visible=false;assert(aim(-37,.49,9.15),'hidden meshes do not intercept');
  material.dispose();shape.dispose();room.dispose();
 });
+
+test('explicitly clearing the bedroom aisle works from either side and never moves the player',()=>{
+ const b=make();
+ b.data.player=standing({id:'hall',x:-40.6,y:B.floor,z:10.23});
+ b.data.companion=standing(B.points.companion);
+ b.refresh();
+ const control=b.knobs.get('bedroomClearAisle');
+ assert.equal(control.hidden,false);
+ b.press('bedroomClearAisle');
+ assert.equal(b.calls.at(-1),'walk:companion:bedroom_pullout_south');
+ b.refresh();
+ assert.equal(control.textContent,'停止让路');
+ b.press('bedroomClearAisle');
+ assert.equal(b.calls.at(-1),'halt:companion');
+ assert.equal(b.data.player.node,'hall');
+ b.doc.hidden=true;b.refresh();const calls=b.calls.length;
+ b.press('bedroomClearAisle');assert.equal(b.calls.length,calls);
+});

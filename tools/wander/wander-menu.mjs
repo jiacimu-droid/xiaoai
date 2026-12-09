@@ -39,6 +39,9 @@ export function mountWanderMenu(doc,{runtime,voice,prefs,prepare,closeMenu,clean
  }
  const controls=addGroup('操作','左手摇杆移动，右手拖动转镜头，双指可缩放。');
  controls.append(q('routes').querySelector('[data-role="player"]').parentElement,q('follow'),q('zoomIn'),q('zoomOut'));
+ // The modal intercepts the joystick. Selecting a body also returns to play.
+ for(const control of controls.querySelectorAll('[data-role]'))
+  control.addEventListener('click',()=>{if(shell.open)shell.close();},{capture:true});
  q('follow').addEventListener('click',()=>shell.close(),{capture:true});
  const hide=btn(controls,'隐藏界面');hide.onclick=()=>{shell.close();clean();};
  const feedback=make('p',shell);feedback.setAttribute('role','status');feedback.hidden=true;

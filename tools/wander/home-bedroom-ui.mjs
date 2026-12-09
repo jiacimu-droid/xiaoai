@@ -10,7 +10,8 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
  };
  const enter=make('bedroomEnter','从客厅走进卧室'),rest=make('bedroomPlayer','躺下休息'),
   other=make('bedroomCompanion','让同伴躺下'),
-  cabinet=make('bedroomFurniture','到床头柜边'),ornament=make('bedroomOrnament','去床头柜摆花瓶'),shade=make('bedroomCurtain','到窗边'),back=make('bedroomBack','回客厅');
+  cabinet=make('bedroomFurniture','到床头柜边'),ornament=make('bedroomOrnament','去床头柜摆花瓶'),shade=make('bedroomCurtain','到窗边'),back=make('bedroomBack','回客厅'),
+  clear=make('bedroomClearAisle','让同伴让开过道');
  ornament.onclick=()=>{
   if(ornament.hidden||ornament.disabled||doc.hidden||!frame?.visible)return;
   const v=runtime.snapshot(),spot=decorSpot(record.cabinet);
@@ -24,6 +25,7 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
   }else if(!runtime.beginCurtain())notice('等手头这件事做完再拉窗帘。');
  };
  const memory=doc.createElement('p');doc.querySelector('#bookStory').prepend(memory);
+ let retreat=null;
  let frame=null,record=readBedroom(null),pending=0,denied=0,goal=null,marker=null,queued=null;
  try{record=readBedroom(storage.getItem(BEDROOM_KEY));}catch{}
  runtime.setBedroom(record);
@@ -71,6 +73,17 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
  rest.onclick=tapOwnBed;
  other.onclick=()=>{if(!other.hidden&&!other.disabled)act('companion');};
  back.onclick=()=>{if(!back.hidden&&frame?.visible&&!doc.hidden&&!walk('player',HOME.points.player.id))notice('现在还过不去，过道让一让。');};
+ clear.onclick=()=>{
+  if(clear.hidden||clear.disabled||doc.hidden||!frame?.visible)return;
+  const v=runtime.snapshot(),body=v.companion;
+  if(retreat&&body.target===retreat){runtime.command('companion',{type:'halt'});retreat=null;return;}
+  const points=[B.points.pulloutSouth,B.points.pulloutNorth,HOME.points.player]
+   .filter(p=>Math.hypot(v.player.x-p.x,v.player.z-p.z)>.97);
+  if(points.some(p=>atBedroom(body,p,.25))){notice('同伴已经在过道外了。');return;}
+  const next=points.find(p=>walk('companion',p.id));
+  if(next){retreat=next.id;return;}
+  notice('同伴暂时绕不开。你先往后退一点，再让他让路。');
+ };
  cabinet.onclick=()=>{
   if(cabinet.hidden||cabinet.disabled||doc.hidden||!frame?.visible)return;
   const v=runtime.snapshot();
@@ -91,6 +104,9 @@ export function mountBedroom(doc,{runtime,walk,notice,storage=localStorage}){
   doc.body.dataset.bedroomRest=String(s.resting);
   enter.hidden=!active||inside||!lounge||!!s.deskFocus;
   enter.disabled=!!v.player.target||v.player.moving;
+  clear.hidden=!active||(!inside&&!lounge)||!inBedroom(v.companion,-.025);
+  if(retreat&&v.companion.target!==retreat)retreat=null;
+  clear.textContent=retreat?'停止让路':'让同伴让开过道';
   rest.hidden=other.hidden=back.hidden=!active||!inside;
   cabinet.hidden=ornament.hidden=shade.hidden=!active||!inside;
   if(!active||!inside){queued=null;pending=0;if(s.decoration)runtime.cancelDecor();if(s.curtain)runtime.cancelCurtain();return;}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {createWalkSurface} from './world-core.mjs';
+import {createWalkSurface,createWanderWorld} from './world-core.mjs';
 import {HOME,homeLayout} from './home-room.mjs';
 import {BEDROOM as B,bedroomLayout,cabinFurnitureBlocks,changeBedroom,createBedroomRest,readBedroom} from './home-bedroom.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
@@ -65,4 +65,50 @@ test('an appropriately sized avatar fits above the mattress and is not eligible 
  const q=new T.Box3().setFromObject(root,true);
  assert(q.min.y>B.bedTop);assert(q.min.x>B.footSouth[0]);assert(q.max.x<B.footSouth[1]);
  root.scale.setScalar(4);assert.equal(fitBedroomAvatar(T,root,0,'player'),null);
+});
+
+test('two avatars can clear the bedside bottleneck, and either cabinet placement keeps a real route',()=>{
+ for(const slot of ['north','south']){
+  const layout=bedroomLayout(floorplan()),surface=createWalkSurface(layout.terrain,(x,z)=>!cabinFurnitureBlocks(slot,x,z));
+  // Along the bed edges, both widened lanes are physical wood, not wall/bed holes.
+  for(const z of [9.83,11.05])assert(surface.clearLine({x:-38.65,z},{x:-36.1,z}));
+  assert(!surface.allowed(-37,9.16));
+  assert(!surface.allowed(-37,11.95));
+  assert(surface.clearLine({x:-39.6,z:9.80},{x:-38.68,z:9.80}));
+  const world=createWanderWorld({...layout,spawn:{player:B.points.mid.id,companion:B.points.companion.id}},
+   {extraPermit:(x,z)=>!cabinFurnitureBlocks(slot,x,z)});
+  assert(world.command('companion',{type:'wait'}));
+  assert(world.command('companion',{type:'move',node:B.points.pulloutNorth.id,requireClear:true}));
+  for(let i=0;i<80;i++){
+   world.tick(.05);
+   const {player,companion}=world.snapshot();
+   assert(surface.allowed(companion.x,companion.z),'path stays on actual free floor');
+   assert(Math.hypot(player.x-companion.x,player.z-companion.z)>=.7999,'does not phase through the other body');
+  }
+  assert.equal(world.snapshot().companion.node,B.points.pulloutNorth.id);
+  assert(world.command('player',{type:'move',node:B.points.window.id,requireClear:true}));
+  for(let i=0;i<100;i++)world.tick(.05);
+  assert.equal(world.snapshot().player.node,B.points.window.id);
+ }
+});
+
+test('companion can rejoin the authored route around a corner after taking the joystick',()=>{
+ const layout=bedroomLayout(floorplan()),permit=(x,z)=>!cabinFurnitureBlocks('south',x,z);
+ const surface=createWalkSurface(layout.terrain,permit);
+ const world=createWanderWorld({...layout,spawn:{player:B.points.entryFar.id,companion:B.points.hall.id}},{extraPermit:permit});
+ const player=world.snapshot().player;
+ assert(world.command('companion',{type:'drive',x:0,z:1}));
+ for(let i=0;i<8;i++)world.tick(.05);
+ world.command('companion',{type:'drive',x:0,z:0});
+ world.tick(.05);
+ assert(world.snapshot().companion.z>B.points.hall.z+.5);
+ assert(world.command('companion',{type:'move',node:B.points.pulloutNorth.id,requireClear:true}));
+ for(let i=0;i<150;i++){
+  world.tick(.05);
+  const {companion}=world.snapshot();
+  assert(surface.allowed(companion.x,companion.z));
+  assert(Math.hypot(player.x-companion.x,player.z-companion.z)>=.7999);
+ }
+ assert.equal(world.snapshot().companion.node,B.points.pulloutNorth.id);
+ assert.deepEqual(world.snapshot().player,player);
 });

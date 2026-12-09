@@ -4,9 +4,9 @@ import {createWalkSurface} from './world-core.mjs';
 const node=(id,x,z)=>Object.freeze({id:'bedroom_'+id,x,y:HOME.floor,z});
 export const BEDROOM=Object.freeze({
  west:HOME.east,east:-32.34,south:8.21,north:12.72,
- doorSouth:9.68,doorNorth:11.13,wall:.16,floor:HOME.floor,
- footSouth:Object.freeze([-38.24,-35.54,8.52,9.63]),
- footNorth:Object.freeze([-38.24,-35.54,11.25,12.36]),
+ doorSouth:9.47,doorNorth:11.27,wall:.16,floor:HOME.floor,
+ footSouth:Object.freeze([-38.24,-35.54,8.40,9.51]),
+ footNorth:Object.freeze([-38.24,-35.54,11.37,12.48]),
  bedTop:.465,
  points:Object.freeze({
   hall:node('hall',-40.69,10.24),door:node('door',-39.05,10.42),
@@ -15,6 +15,7 @@ export const BEDROOM=Object.freeze({
   companion:node('partner',-36.31,10.96),north:node('north',-37.80,10.96),
   furnish:node('furnish',-36.37,9.99),
   cross:node('cross',-34.34,10.42),bedAisle:node('bed_aisle',-36.01,10.42),window:node('window',-33.16,10.42),
+  pulloutSouth:node('pullout_south',-34.28,9.12),pulloutNorth:node('pullout_north',-34.28,11.74),
  }),
  slots:Object.freeze({
   south:Object.freeze([-35.65,-35.08,9.60,10.06]),
@@ -107,6 +108,7 @@ export function bedroomLayout(layout){
   [q.north.id,q.companion.id],[q.player.id,q.furnish.id],[q.furnish.id,q.companion.id],
   [q.mid.id,q.cross.id],[q.cross.id,q.bedAisle.id],[q.bedAisle.id,q.player.id],[q.bedAisle.id,q.companion.id],
   [q.cross.id,q.window.id],[q.cross.id,j.door.id],
+  [q.cross.id,q.pulloutSouth.id],[q.cross.id,q.pulloutNorth.id],
   [j.door.id,j.entry.id],[j.entry.id,j.rug.id],[j.rug.id,j.player.id],
   [j.rug.id,j.aisle.id],[j.aisle.id,j.companion.id]];
  const added=[...Object.values(q),...Object.values(j)],nodes=[...layout.nodes,...added],by=new Map(nodes.map(n=>[n.id,n]));
@@ -117,7 +119,7 @@ export function bedroomLayout(layout){
   if(added.some(n=>!g.allowed(n.x,n.z)||Math.abs(g.heightAt(n.x,n.z)-b.floor)>.012)||
    links.some(([a,c])=>!by.get(a)||!by.get(c)||!g.clearLine(by.get(a),by.get(c))||!g.clearLine(by.get(c),by.get(a))))return layout;
  }
- return {...layout,terrain,bedroom:true,riverHomeLounge:true,nodes,edges:[...layout.edges,...links],
+ return {...layout,terrain,bedroom:true,riverHomeLounge:true,bedroomRecoveryBounds:[h.west,b.east,b.south,l.north],nodes,edges:[...layout.edges,...links],
   destinations:[...(layout.destinations??[]),{id:j.rug.id,label:'河畔小屋 · 临水客厅'}]};
 }
 
