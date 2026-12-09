@@ -1,6 +1,7 @@
 import {HOME_VINYL_KEY,homeVinylAction,readHomeVinyl} from './home-vinyl.mjs';
 import {RECORD,RECORD_KEY,RECORD_TRACKS,atRecordDeck,atRecordGuest,inRecordShop,readRecord,recordBit,recordExitStep,saveRecord} from './record-shop.mjs';
 import {readRecordRhythm,RECORD_BEATS,RECORD_RHYTHM_KEY,saveRecordRhythm} from './record-rhythm.mjs';
+import {BLIND_KEY,BLIND_LENGTH,readBlind,recordBlind} from './record-blind.mjs';
 import {RECORD_INVITATION,canInviteRecord,currentRecordInvitation,recordInvitationProgress} from './record-invite.mjs';
 
 export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice=()=>{},rolePort,closingSong,returnForClosingSong,storage=localStorage,now=()=>performance.now()}){
@@ -17,6 +18,11 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   stop=make(deck,'recordStop','抬起唱针'),borrow=make(deck,'recordLoan','借回小屋听'),
   borrowOther=make(deck,'recordLoanOther','借另一张唱片'),giveBack=make(deck,'recordLoanReturn','归还唱片和唱机'),
   leave=make(deck,'recordLeave','走回河畔步道'),closingReturn=make(deck,'closingSongReturn','回去告诉西门');
+ const blindStart=make(deck,'recordBlind','蒙住标签猜唱片'),
+  blindCancel=make(deck,'recordBlindStop','结束盲听'),
+  guesses=Object.entries(RECORD_TRACKS).map(([id,t])=>[id,make(deck,'recordGuess'+id,'《'+t.name+'》')]);
+ let blind=null,blindBest=null;
+ try{blindBest=readBlind(storage.getItem(BLIND_KEY));}catch{}
  // Keep the input off the wrapping action row. Hiding the playback choices
  // must not slide a stop button underneath a finger aimed at the beat pad.
  if(tap.style)Object.assign(tap.style,{position:'absolute',right:'calc(var(--right) + 70px)',
@@ -33,6 +39,12 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
  let atCounter=false;
  let view=null,record=readRecord(null),focus=false,goal=null,marker=null,exitPlan=null,invite=null,routeCache=null;
  try{record=readRecord(storage.getItem(RECORD_KEY));best=readRecordRhythm(storage.getItem(RECORD_RHYTHM_KEY));loan=readHomeVinyl(storage.getItem(HOME_VINYL_KEY));}catch{}
+ const blindMemo=doc.createElement('p');blindMemo.id='recordBlindMemo';doc.querySelector('#bookStory').prepend(blindMemo);
+ function syncBlindMemo(){
+  blindMemo.hidden=!blindBest?.plays;
+  blindMemo.textContent=blindBest?.plays?'唱片盲听 · 最好猜中 '+blindBest.best+'/'+BLIND_LENGTH+' 段。':'';
+ }
+ syncBlindMemo();
  function syncLoan(){
   loanNote.hidden=!loan.track;
   loanNote.textContent=loan.track?'唱片借用 · 《'+RECORD_TRACKS[loan.track].name+'》'+
@@ -156,7 +168,7 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
  };
  leave.onclick=()=>{
   if(!allowed(leave))return;
-  clearInvite();stopPlayback();focus=false;
+  endBlind();clearInvite();stopPlayback();focus=false;
   const current=runtime.snapshot();
   if(rolePort?.role()||!inRecordShop(current.companion)){go('player',q.porch);return;}
   // Do not send two bodies into the narrow door simultaneously. The player
@@ -189,7 +201,37 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   round=null;
   if(!doc.hidden&&!runtime.status().recovering)notice('唱片没有开始播放。两人都站好后，点一下唱片再试。');
  };
- function pause(){focus=false;exitPlan=routeCache=null;clearInvite();stopPlayback();}
+ function endBlind(){
+  if(!blind)return;
+  blind=null;runtime.stopRecord();
+ }
+ function canBlind(){
+  const s=runtime.snapshot(),role=rolePort?.role()||null;
+  return foreground()&&!doc.querySelector('dialog[open]')&&record.heard===3&&
+   atRecordDeck(s)&&atRecordGuest(s)&&(!role||invite?.phase==='accepted')&&(!blind||blind.role===role);
+ }
+ blindStart.onclick=async()=>{
+  if(!allowed(blindStart)||!canBlind()||round||runtime.status().recordSound?.busy)return;
+  blind??={role:rolePort?.role()||null,game:recordBlind()};
+  const turn=blind,part=turn.game.begin();
+  if(!part)return;
+  blindStart.hidden=true;clearNotice();
+  const ok=await runtime.startRecord(part.track,'blind',part.offset);
+  if(blind!==turn)return;
+  if(!ok){endBlind();notice('这段没有播放，盲听还没开始。');}
+ };
+ blindCancel.onclick=()=>{if(blind&&allowed(blindCancel)){endBlind();notice('唱针抬起来了，没完成的盲听不记成绩。');}};
+ for(const [id,b] of guesses)b.onclick=()=>{
+  if(!allowed(b)||!blind||!canBlind())return;
+  const result=blind.game.guess(id);if(!result)return;
+  if(result.part===BLIND_LENGTH){
+   let saved=null;try{saved=blind.game.save(storage);}catch{}
+   if(saved){blindBest=saved;syncBlindMemo();}
+   endBlind();
+   notice('这段是《'+result.track+'》。四段猜中 '+result.score+' 段。'+(saved?'':'这次没有保存成绩。'));
+  }else notice((result.correct?'猜中了。':'这段其实是')+'《'+result.track+'》。');
+ };
+ function pause(){focus=false;exitPlan=routeCache=null;endBlind();clearInvite();stopPlayback();}
  return {pause,clearInvite,done:()=>record.heard!==0,goal:()=>goal,marker:()=>marker,refresh(f){
   view=f;goal=marker=null;
   const here=f.visible&&!f.blocked&&!doc.hidden&&!f.status.recovering&&atRecordDeck(f.view);
@@ -200,6 +242,8 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   const {player,companion}=f.view,inside=inRecordShop(player),active=f.visible&&f.chapter===4&&f.status.recordShopReady;
   doc.body.dataset.recordShop=inside?'inside':'outside';doc.body.dataset.recordHeard=String(record.heard);
   route.hidden=!active;
+  blindStart.hidden=blindCancel.hidden=true;for(const [,b] of guesses)b.hidden=true;
+  if(blind&&!canBlind())endBlind();
   approach.hidden=guest.hidden=cancel.hidden=glow.hidden=train.hidden=stop.hidden=leave.hidden=toggle.hidden=borrow.hidden=borrowOther.hidden=giveBack.hidden=closingReturn.hidden=true;
   if(f.blocked||doc.hidden||f.status.recovering){exitPlan=null;clearInvite();stopPlayback();return;}
   if(!active||!inside){
@@ -236,7 +280,24 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   const invited=!role||invite?.phase==='accepted';
   const waiting=invite?.phase==='asking'||invite?.phase==='walking';
   cancel.hidden=!waiting;
-  if(s?.receipt&&invited){
+  if(blind){
+   if(s?.receipt){
+    if(!blind.game.heard(s.receipt)){endBlind();return;}
+    runtime.stopRecord();
+   }
+   const q=blind.game.status();
+   if(q.phase==='playing'&&!s?.busy&&!s?.receipt){
+    endBlind();notice('播放中断了，这一轮没记成绩。');return;
+   }
+   blindCancel.hidden=false;
+   blindStart.hidden=q.phase!=='next';
+   blindStart.textContent='听第 '+(q.part+1)+' 段';
+   for(const [,b] of guesses)b.hidden=q.phase!=='guess';
+   goal=q.phase==='playing'?'盲听 '+(q.part+1)+'/'+BLIND_LENGTH+' · 先听旋律。':
+    q.phase==='guess'?'这段是哪一张唱片？':'下一段准备好了。';
+   return;
+  }
+  if(s?.receipt&&s.receipt.blind!==true&&invited){
    try{
     const next=saveRecord(storage,s.receipt,f.view,!doc.hidden&&active);
     if(next){record=next;sync();}
@@ -291,6 +352,7 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
     '给同伴留了另一块试听位。两人到齐再开唱机。';
   }else{
    glow.hidden=train.hidden=toggle.hidden=!!exitPlan;
+   blindStart.hidden=!!exitPlan||!canBlind();blindStart.textContent='蒙住标签猜唱片';
    goal=rhythmMode?'选一张唱片。唱片每次亮起时敲一下，一共八拍。':(closingSong?.guidance()||'唱机旁的纸条画了八个拍点。可以普通试听，也可以跟着亮光试试。');
   }
  }};

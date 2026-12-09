@@ -209,24 +209,24 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(!starts||!allowed()||!(homeClock=homeAudio.clock())){stopHomeRecord();return false;}
     return true;
   }
-  let recordStarting=false,recordVersion=0,recordFrame=null,recordReceipt=null,recordLast=null,recordLens=false,recordBeat=null;
+  let recordStarting=false,recordVersion=0,recordFrame=null,recordReceipt=null,recordLast=null,recordLens=false,recordBeat=null,recordBlind=false;
   function stopRecord(){
     if(!recordStarting&&!recordFrame&&!recordReceipt)return;
-    recordVersion++;recordStarting=false;recordFrame=null;recordReceipt=null;recordLens=false;recordBeat=null;recordAudio?.stop();
+    recordVersion++;recordStarting=false;recordFrame=null;recordReceipt=null;recordLens=false;recordBeat=null;recordBlind=false;recordAudio?.stop();
   }
   function canPlayRecord(snapshot=world.snapshot()){
     return !closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&recordReady(snapshot)&&
       !renderer.getContext().isContextLost();
   }
-  async function startRecord(track,mode='listen'){
+  async function startRecord(track,mode='listen',offset=0){
     if(!recordAudio||!knownRecord(track)||recordStarting||recordFrame||recordReceipt||!canPlayRecord())return false;
-    if(mode!=='listen'&&mode!=='rhythm')return false;
+    if(!['listen','rhythm','blind'].includes(mode)||mode==='blind'&&![0,8].includes(offset))return false;
     const rev=++recordVersion;recordStarting=true;
-    const started=await recordAudio.start(track,()=>rev===recordVersion&&canPlayRecord());
+    const started=await recordAudio.start(track,()=>rev===recordVersion&&canPlayRecord(),mode==='blind'?offset:null);
     if(rev!==recordVersion)return false;
     recordStarting=false;
     if(!started||!canPlayRecord()){recordAudio.stop();return false;}
-    recordFrame=recordAudio.clock();recordLens=!!recordFrame;
+    recordFrame=recordAudio.clock();recordLens=!!recordFrame;recordBlind=!!recordFrame&&mode==='blind';
     recordBeat=recordFrame&&mode==='rhythm'?recordRhythm(track):null;
     return !!recordFrame;
   }
@@ -427,7 +427,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         const frame=recordAudio.clock();
         if(frame)recordFrame=frame;else stopRecord();
       }
-      recordScene.frame(snapshot?.player??pose,recordFrame,recordLast,!!recordBeat&&!!recordFrame&&recordBeat.inspect(recordFrame.elapsed).open);
+      recordScene.frame(snapshot?.player??pose,recordBlind&&recordFrame?{...recordFrame,track:'blind'}:recordFrame,recordLast,!!recordBeat&&!!recordFrame&&recordBeat.inspect(recordFrame.elapsed).open);
     }
     if(bedroomScene){
       decor.step(bedroom,snapshot,inBedroom(pose)&&!rest.busy('player'),dt);
@@ -657,7 +657,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       }
       if(rehearsalFrame!==null&&rehearsalLive())rehearsal.draw(rehearsalFrame);
       if(recordFrame?.finished&&!recordReceipt&&canPlayRecord()){
-        recordReceipt={track:recordFrame.track,...(recordBeat?{hits:recordBeat.finish()}: {})};recordAudio.stop();
+        recordReceipt={track:recordFrame.track,...(recordBlind?{blind:true}:{}),...(recordBeat?{hits:recordBeat.finish()}: {})};recordAudio.stop();
       }
       if(recovering&&!renderer.getContext().isContextLost()&&view.viewReady()){
         recovering=false;

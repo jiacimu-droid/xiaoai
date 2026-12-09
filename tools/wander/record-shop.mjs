@@ -55,7 +55,7 @@ export const readRecord=raw=>parse(raw)??empty();
 // A receipt only exists after the audio end AND a still-valid rendered frame.
 // It is consumed by the view once, not recreated by searching local history.
 export function saveRecord(storage,receipt,current,active){
- if(!active||!knownRecord(receipt?.track)||!recordReady(current))return null;
+ if(!active||receipt?.blind===true||!knownRecord(receipt?.track)||!recordReady(current))return null;
  const prev=parse(storage.getItem(RECORD_KEY));
  if(!prev)return null;
  const next={version:1,heard:prev.heard|recordBit(receipt.track),last:receipt.track};
