@@ -38,7 +38,7 @@ import {SHOP,shopLayout} from '../../wander/corner-shop.mjs';
 import {mountCornerShop} from '../../wander/corner-shop-ui.mjs';
 import {meetupPlaces,meetupComplete} from '../../wander/meetup.mjs';
 import {mountMeetup} from '../../wander/meetup-ui.mjs';
-import {bedroomLayout,canOpenBedroomScene} from '../../wander/home-bedroom.mjs';
+import {bedroomLayout,canOpenBedroomScene,inBedroom,inHomeLounge} from '../../wander/home-bedroom.mjs';
 import {mountBedsideGift} from '../../wander/bedside-gift-ui.mjs';
 import {mountBedroom} from '../../wander/home-bedroom-ui.mjs';
 import {mountRiverTheatre} from '../../wander/river-theatre-ui.mjs';
@@ -49,7 +49,7 @@ import {withResidents} from '../../wander/residents.mjs';
 import {withStreetErrand} from '../../wander/street-errand.mjs';
 import {mountStreetErrand} from '../../wander/street-errand-ui.mjs';
 import {mountResidents} from '../../wander/residents-ui.mjs';
-import {HOME,homeLayout} from '../../wander/home-room.mjs';
+import {HOME,homeLayout,inHome} from '../../wander/home-room.mjs';
 import {mountHomeRoom} from '../../wander/home-room-ui.mjs';
 import {tofuPlan} from '../../wander/tofu-postcard.mjs';
 import {mountTofuPostcard} from '../../wander/tofu-postcard-ui.mjs';
@@ -2293,7 +2293,9 @@ if(config)try{
   if(stage!==lastStage){lastStage=stage;runtime.firstLanterns(stage);try{localStorage.setItem(key,String(stage));}catch{}}
   const part=story.inspect(snap,stage);
   runtime.setOpeningLetter?.(stage,part?.index);
-  hud.opening(stage===0&&status.loaded.length>0);
+  const inActualHome=(status.homeReady&&inHome(snap.player))||
+   (status.bedroomReady&&(inBedroom(snap.player,-.025)||inHomeLounge(snap.player,-.025)));
+  hud.opening(stage===0&&status.loaded.length>0&&!inActualHome);
   hud.storyNotes(openingNotes(part?.index));
   guideState=firstStep({view:snap,stage,side:part});
   const atMall=status.mallReady&&inMall(snap.player);

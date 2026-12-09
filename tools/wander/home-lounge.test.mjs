@@ -4,6 +4,8 @@ import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {HOME,homeLayout} from './home-room.mjs';
 import {BEDROOM,HOME_LOUNGE as L,bedroomLayout,readBedroom,cabinFurnitureBlocks,inHomeLounge} from './home-bedroom.mjs';
 import {WINDOW} from './bedroom-window.mjs';
+import {LOUNGE_LIGHT_KEY as key,LOUNGE_SWITCH,readLoungeLight,changeLoungeLight} from './lounge-light.mjs';
+import {createHomeSight,homeSceneFacts} from './home-scene-facts.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
 
@@ -86,4 +88,70 @@ test('real batched lounge meshes and cutaway are mounted, lit only inside, and d
  const disposed=new Set();
  for(const b of batches)b.geometry.addEventListener('dispose',()=>disposed.add(b.geometry));
  house.dispose();assert.equal(root.children.length,0);assert.equal(disposed.size,3);
+});
+
+const still=p=>({...p,target:null,moving:false});
+function store(values={}){
+ const m=new Map(Object.entries(values));
+ return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};
+}
+
+test('old homes keep warm light; only the real switch updates independently of other rooms',()=>{
+ const room='wander-river-reading-room-v1',s=store({[room]:'valid unrelated old value'});
+ assert.equal(readLoungeLight(s.getItem(key)).mode,'ambient');
+ const companion=still(BEDROOM.points.companion);
+ for(const player of [still(BEDROOM.points.cross),still(L.points.rug),
+  {...still(LOUNGE_SWITCH),moving:true},{...still(LOUNGE_SWITCH),target:L.points.rug.id}]){
+  assert.equal(changeLoungeLight(s,{mode:'reading',view:{player,companion},ready:true}),null);
+ }
+ const player=still(LOUNGE_SWITCH),view={player,companion};
+ assert.equal(changeLoungeLight(s,{mode:'reading',view,ready:false}),null);
+ assert.equal(changeLoungeLight(s,{mode:'constructor',view,ready:true}),null);
+ assert.equal(changeLoungeLight(s,{mode:'ambient',view,ready:true}),null);
+ assert.equal(s.getItem(key),null);
+ const solo=changeLoungeLight(s,{mode:'reading',view,ready:true});
+ assert.deepEqual(solo,{version:1,mode:'reading',shared:false});
+ assert.deepEqual(readLoungeLight(s.getItem(key)),solo);
+ assert.equal(s.getItem(room),'valid unrelated old value');
+});
+
+test('a real shared lighting change is remembered, not a click, dimming to off, or a companion still en route',()=>{
+ const s=store(),player=still(LOUNGE_SWITCH);
+ const companion=still(L.points.companion),view={player,companion};
+ assert.equal(changeLoungeLight(s,{mode:'off',view,ready:true}).shared,false);
+ const moving={player,companion:{...companion,moving:true}};
+ assert.equal(changeLoungeLight(s,{mode:'reading',view:moving,ready:true}).shared,false);
+ assert.deepEqual(changeLoungeLight(s,{mode:'ambient',view,ready:true}),{version:1,mode:'ambient',shared:true});
+ assert.deepEqual(changeLoungeLight(s,{mode:'off',view,ready:true}),{version:1,mode:'off',shared:true});
+ assert.deepEqual(readLoungeLight(s.getItem(key)),{version:1,mode:'off',shared:true});
+ s.setItem(key,'{"version":2,"mode":"unknown","shared":false}');
+ assert.equal(changeLoungeLight(s,{mode:'reading',view,ready:true}),null);
+ assert.match(s.getItem(key),/"version":2/);
+});
+
+test('existing real pendant emits three distinct levels and a model cannot observe it through another room',()=>{
+ const house=buildBedroom(T),lounge=house.group.getObjectByName('RiverHomeLounge');
+ const pendant=lounge.getObjectByName('LoungePendant');
+ const bulb=pendant.children.find(x=>x.isPointLight);
+ const ready={bedroom:true,lounge:true};
+ const player=still(LOUNGE_SWITCH),companion=still(L.points.companion),view={player,companion};
+ const facts=v=>homeSceneFacts({view:v,ready,loungeLamp:house.loungeLampObservation(),
+  clearRay:createHomeSight(T,[house.group])});
+ try{
+  house.frame(player);
+  assert.equal(bulb.intensity,.9);
+  assert.equal(bulb.visible,true);
+  assert.match(facts(view),/柔和的暖光/);
+  house.setLoungeLight('reading');
+  assert.equal(bulb.intensity,2.2);
+  assert.match(facts(view),/明亮的阅读档/);
+  house.setLoungeLight('off');
+  assert.equal(bulb.visible,false);
+  assert.equal(bulb.intensity,0);
+  assert.match(facts(view),/客厅吊灯关着/);
+  assert.doesNotMatch(facts({player,companion:still(BEDROOM.points.companion)}),/客厅吊灯/);
+  house.setLoungeLight('reading');house.frame(BEDROOM.points.player);
+  assert.equal(bulb.visible,false,'no lamp lighting leaking into the bedroom');
+  assert.equal(bulb.castShadow,false);
+ }finally{house.dispose();}
 });

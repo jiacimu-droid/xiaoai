@@ -5,6 +5,7 @@ import {cabinetCenter,drawerPose} from './bedroom-decor.mjs';
 import {GIFT_STYLES,giftStyles} from './bedside-gift.mjs';
 import {buildGiftLamp} from './bedside-gift-scene.mjs';
 import {WINDOW,curtainShape,windowLight} from './bedroom-window.mjs';
+import {LOUNGE_LIGHTS,isLoungeLightMode} from './lounge-light.mjs';
 
 export function buildBedroom(T){
  const group=new T.Group(),roof=new T.Group(),cabinet=new T.Group(),yourBed=new T.Group(),mateBed=new T.Group();
@@ -190,7 +191,7 @@ export function buildBedroom(T){
   }
   return false;
  }
- return {group,loungePhoto:lounge.photo,pickOwnBed,windowObservation(){
+ return {group,loungePhoto:lounge.photo,setLoungeLight:lounge.setLight,loungeLampObservation:lounge.lampObservation,pickOwnBed,windowObservation(){
   if(!group.visible||!Number.isFinite(lastOpening)||lastOpening<0)return null;
   return {point:[WINDOW.east-.30,1.50,WINDOW.middle],
    curtain:lastOpening<.04?'closed':lastOpening>=.96?'open':'partial'};
@@ -288,6 +289,15 @@ export function buildHomeLounge(T){
  p(dark,mx,2.37,15.52,.026,.39,.026,fixture,cyl);
  p(paper,mx,2.12,15.52,.41,.27,.41,fixture,cyl);
  const light=new T.PointLight(0xffd09a,.9,5.5,2);light.position.set(mx,1.99,15.52);light.visible=false;fixture.add(light);
+ let mode='ambient',within=false;
+ function setLight(next){
+  if(!isLoungeLightMode(next)||next===mode)return;
+  mode=next;
+  const state=LOUNGE_LIGHTS[mode];
+  paper.emissiveIntensity=state.shade;
+  light.intensity=state.strength;
+  light.visible=within&&state.strength>0;
+ }
  const temp=new T.Object3D(),instances=[];
  for(const {parent,g,mat,v} of batches.values()){
   const out=new T.InstancedMesh(g,mat,v.length);
@@ -311,11 +321,12 @@ export function buildHomeLounge(T){
   clear(){standard.clear();photoGroup.visible=false;},
  };
  const ceilingPanel=addCeiling(T,group,mats,L,2.38);
- return {group,photo,surfaces:{floor:boards,wall:[cream]},frame(q){
+ return {group,photo,setLight,lampObservation:()=>group.visible?{point:[mx,1.98,15.52],mode}:null,
+  surfaces:{floor:boards,wall:[cream]},frame(q){
   group.visible=!!q&&q.x>w-14&&q.x<e+9&&q.z>s-15&&q.z<n+13;
   const inside=inHomeLounge(q,.02);
   roof.visible=!inside;upper.visible=!inside;
-  light.visible=group.visible&&inside;
+  within=group.visible&&inside;light.visible=within&&light.intensity>0;
  },dispose(){standard.dispose();photoBack.dispose();group.removeFromParent();instances.forEach(x=>x.dispose());box.dispose();round.dispose();cyl.dispose();ceilingPanel.dispose();mats.forEach(x=>x.dispose());light.dispose();}};
 }
 
