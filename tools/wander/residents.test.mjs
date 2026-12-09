@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as three from '../live2d/node_modules/three/build/three.module.js';
-import {withResidents,nearbyResident,stageResidents,conversationLens,residentLanding} from './residents.mjs';
+import {withResidents,nearbyResident,residentDrawSelection,stageResidents,conversationLens,residentLanding} from './residents.mjs';
 import {withHashiraResidents} from './hashira-residents.mjs';
 import {residentPatrol} from './resident-follow.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
@@ -63,6 +63,14 @@ test('resident models lazy load, animate and release on leaving; a late load can
  level.update(ground,[],.10);assert.equal(requests.length,0);
  level.update(ground,['center'],.1);assert.equal(requests.length,1);assert.deepEqual(level.loaded(),[]);
  requests[0].resolve(make());await new Promise(setImmediate);
+ assert.deepEqual(level.loaded(),['xiaohua']);
+ const group=scene.getObjectByName('TownResidents'),body=group.children[0];
+ level.update({x:100,z:0,y:0},[],.1);
+ assert.equal(group.children.length,0,'offscreen rig is not walked by Three');
+ assert.equal(disposals.length,0,'detach is not disposal');
+ level.update(ground,['center'],.1);
+ assert.equal(group.children[0],body,'quick return reuses the same model');
+ assert.equal(requests.length,1);
  assert.deepEqual(level.loaded(),['xiaohua']);
  for(let i=0;i<80;i++)level.update({x:100,z:0,y:0},[],.1);
  assert.deepEqual(level.loaded(),[]);assert.equal(disposals.length,1);
@@ -265,4 +273,33 @@ test('Xiaohua leads along actual segments, waits for the player behind and can b
  for(let i=0;i<300;i++)pass.step(me(12),null,.1);
  assert.equal(pass.read().atLookout,false);
  assert.equal(residentPatrol({...site,id:'yeyan'},route,{clearLine:()=>true}).startGuide(),false);
+});
+
+test('resident selection rechecks movement, asset changes and follow without altering stable tie or retain rules',()=>{
+ const plan=[
+  {p:{x:5,z:0},chunk:'a'},
+  {p:{x:-5,z:0},chunk:'a'},
+  {p:{x:21,z:0},zone:'mall'},
+  {p:{x:-20,z:0},zone:'food'},
+  {p:{x:0,z:10},visitor:true}
+ ];
+ const slots=plan.map(r=>({r,desired:false})),select=residentDrawSelection(slots);
+ const old=slots.map(s=>({...s})),loaded=['a'],steps=[
+  [0,0,loaded,-1],[0,0,['a'],-1],[10,0,['a'],-1],[0,0,['a'],-1],
+  [-6,1,['new_street_surface'],-1],[0,0,['a'],3],[0,0,['a'],3],[0,0,['a'],-1],
+  [0,0,[],-1],[0,0,loaded,-1],[0,0,loaded,2],[0,0,loaded,-1]
+ ];
+ for(const [x,z,assets,idx] of steps){
+  const dist=s=>Math.hypot(x-s.r.p.x,z-s.r.p.z),out=old[idx];
+  const wanted=old.filter(s=>s!==out&&((s.r.visitor||s.r.zone==='mall')?assets.length>0:
+    s.r.zone==='food'?assets.includes('new_street_surface')||assets.includes('new_street_facades'):
+    assets.includes(s.r.chunk))&&dist(s)<(s.desired?23:18))
+    .sort((a,b)=>dist(a)-dist(b)).slice(0,out?1:2);
+  for(const s of old)s.desired=s===out||wanted.includes(s);
+  select({x,z},assets,slots[idx]);
+  assert.deepEqual(slots.map(s=>s.desired),old.map(s=>s.desired));
+ }
+ const cached=residentDrawSelection(slots),here={x:0,z:0};
+ cached(here,loaded);assert.deepEqual(slots.map(s=>s.desired),[true,true,false,false,false]);
+ loaded[0]='other';cached(here,loaded);assert.deepEqual(slots.map(s=>s.desired),[false,false,false,false,true]);
 });

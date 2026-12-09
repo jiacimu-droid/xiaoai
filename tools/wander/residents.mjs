@@ -187,12 +187,38 @@ function disposeModel(root){
  for(const t of textures){t.dispose();t.source?.data?.close?.();}
  for(const m of materials)m.dispose();
 }
+// Selection uses authored anchors, not animated poses. At a fixed location
+// and chunk set the chosen slots are already a fixed point of the 18/23m
+// retain rule; animation, guiding, loads and expiry still tick independently.
+export function residentDrawSelection(all){
+ let x,z,previousOut,chunks=[],first=null,second=null,ready=false;
+ return (player,loaded,outing)=>{
+  const sameChunks=chunks.length===loaded.length&&chunks.every((id,i)=>id===loaded[i]);
+  if(ready&&player.x===x&&player.z===z&&previousOut===outing&&sameChunks)return;
+  ready=true;x=player.x;z=player.z;previousOut=outing;
+  if(!sameChunks)chunks=loaded.slice();
+  first=second=null;
+  let near=Infinity,next=Infinity;
+  for(const s of all){
+   const r=s.r;
+   if(s===outing||!((r.visitor||r.zone==='mall')?loaded.length>0:r.zone==='food'?
+      loaded.includes('new_street_surface')||loaded.includes('new_street_facades'):loaded.includes(r.chunk)))continue;
+   const d=distance(player,r.p);
+   if(!(d<(s.desired?23:18)))continue;
+   if(d<near){second=first;next=near;first=s;near=d;}
+   else if(d<next){second=s;next=d;}
+  }
+  for(const s of all)s.desired=s===outing||s===first||!outing&&s===second;
+ };
+}
+
 export function stageResidents({THREE,scene,loader,plan,terrain}){
  if(!plan?.length)return null;
  const surface=terrain?createWalkSurface(terrain):null;
  let time=0,closed=false,inFlight=0,outing=null;
  const all=plan.map(r=>({r,root:null,mixer:null,gaze:null,pending:false,desired:false,seen:0,retryAt:0}));
  const group=new THREE.Group();group.name='TownResidents';scene.add(group);
+ const selectDraw=residentDrawSelection(all);
  function drop(slot){
   if(!slot.root)return;
   slot.gaze?.stop();slot.gaze=null;slot.mixer.stopAllAction();slot.mixer.uncacheRoot(slot.root);disposeModel(slot.root);
@@ -320,15 +346,15 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
     const pose=outing.walk.read();
     if(!pose.mode){outing.root.position.set(pose.position.x,pose.position.y,pose.position.z);outing.walk=null;outing=null;}
    }
-   const wanted=new Set(all.filter(s=>s!==outing&&((s.r.visitor||s.r.zone==='mall')?loaded.length>0:s.r.zone==='food'?loaded.includes('new_street_surface')||loaded.includes('new_street_facades'):loaded.includes(s.r.chunk))&&distance(player,s.r.p)<(s.desired?23:18))
-    .sort((a,b)=>distance(player,a.r.p)-distance(player,b.r.p)).slice(0,outing?1:2));
-   if(outing)wanted.add(outing);
+   selectDraw(player,loaded,outing);
    for(const s of all){
-    s.desired=wanted.has(s);
-    if(!s.desired&&s.patrol?.read().guiding)s.patrol.stopGuide();
-    if(s.desired)s.seen=time;
+    const here=s.desired;
+    if(!here&&s.patrol?.read().guiding)s.patrol.stopGuide();
+    if(here)s.seen=time;
     if(s.root){
-     s.root.visible=s.desired;
+     // Hidden rigs stay cached for the original grace period, but Three
+     // must not visit their bones each frame merely because they are cached.
+     if(here&&!s.root.parent){s.root.visible=true;group.add(s.root);}
      if(s.desired){
       s.sanemi?.face?.neutral();s.sanemi?.pose?.restore();
       s.stride?.clear();s.gaze?.beforeIdle();s.mixer.update(elapsed);
@@ -359,7 +385,10 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
        s.gazeFrame.position=pose.position;s.gazeFrame.yaw=s.root.rotation.y;s.gazeFrame.talking=talk!==null;
        s.gaze.afterIdle(pose.moved>0||s.walk&&pose.mode!=='follow'?null:player,elapsed,s.gazeFrame);
       }
-     }else{s.gaze?.stop();s.sanemi?.pose?.restore();s.sanemi?.face?.neutral();s.performance=null;}
+     }else if(s.root.parent===group){
+      s.gaze?.stop();s.sanemi?.pose?.restore();s.sanemi?.face?.neutral();s.performance=null;
+      s.root.visible=false;group.remove(s.root);
+     }
      if(!s.desired&&time-s.seen>7)drop(s);
     }else if(s.desired&&!s.pending&&time>=s.retryAt&&inFlight<1)load(s);
    }
