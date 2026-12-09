@@ -65,6 +65,14 @@ export function boardActivities(state){
  if(state.mall)items.push({route:'mall',group:'散步',title:'雾汀百货',hint:'进河畔的玻璃门，看看衣饰、饰品和家居。',go:'mall',button:'前往百货'});
  if(state.chapter!==4&&state.home)items.push({route:'homeVisit',group:'散步',title:'河畔小屋',
   hint:'不必先做故事，沿河进屋，可以去卧室休息。',go:'homeVisit',button:'看回家的路线'});
+ const shopWork=state.pendingShopWork;
+ if(state.chapter===4&&state.available?.cornerShopRoute&&shopWork?.id&&shopWork?.node){
+  const order=shopWork.kind==='order';
+  items.unshift({route:'cornerShopWork',group:'打工',title:order?'暖灯便利店 · 未交的饭团订单':'暖灯便利店 · 未完成的补货',
+   hint:(order?'这单还留在店里。':'货架的进度还留在店里。')+'已核对 '+shopWork.done+' / 2 格，回柜台接着做。',
+   status:shopWork.done===2?'等交单领券':'暂停也会保留进度',reward:'交单后获得 1 张店内体验券',
+   go:'cornerShopWork',button:'回柜台继续',ongoing:true,walkNode:shopWork.node,workId:shopWork.id});
+ }
  for(const item of activityChoices(state)){
   const key=outings.find(row=>row[0]===item.route)[4];
   if(key==='cornerShop'&&state.pendingShopCheckout){
@@ -147,10 +155,10 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
   if(!chosen?.go)return;
   const all=boardActivities(read());
   const fresh=(active===nearby?rankNearbyOutings(all,distanceFor):visibleActivities(all,active)).find(item=>item.route===chosen.route);
-  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId||fresh.carryId!==chosen.carryId||fresh.checkoutId!==chosen.checkoutId){render();return;}
+  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId||fresh.carryId!==chosen.carryId||fresh.checkoutId!==chosen.checkoutId||fresh.workId!==chosen.workId){render();return;}
   const id=fresh.go;
   dialog.close();
-  if(id==='main')pickMain();else goTo(id,fresh.jobId);
+  if(id==='main')pickMain();else goTo(id,fresh.jobId??fresh.workId);
  });
  const distance=make('small',null,detail);
  const hint=make('p',null,detail),status=make('small',null,detail),reward=make('small',null,detail);

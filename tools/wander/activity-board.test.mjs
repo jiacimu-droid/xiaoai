@@ -174,6 +174,17 @@ test('board suggests a first outing, honours a chosen tab, and rejects stale lau
   assert.ok(current('带三文鱼饭团回家'));
   current('继续带回家').onclick();
   assert.deepEqual(launched.at(-1),['cornerShopRoute',undefined]);
+  state={...state,carrySnack:null,pendingShopWork:{id:'order:2026-12-09:1:0',kind:'order',done:1,node:'corner_shop_till'}};
+  returning.open();assert.equal(current('进行中').attrs['aria-pressed'],'true');
+  assert.ok(current('暖灯便利店 · 未交的饭团订单'));
+  state={...state,pendingShopWork:{...state.pendingShopWork,id:'order:2026-12-09:1:2',done:2}};
+  current('回柜台继续').onclick();
+  assert.equal(returning.dialog.open,true,'a stale progress snapshot cannot be resumed');
+  assert.ok(current('等交单领券'));
+  current('回柜台继续').onclick();
+  assert.deepEqual(launched.at(-1),['cornerShopWork','order:2026-12-09:1:2']);
+  state={...state,pendingShopWork:null};returning.open();
+  assert.equal(current('进行中').hidden,true);
  }finally{
   if(previous===undefined)delete globalThis.ResizeObserver;else globalThis.ResizeObserver=previous;
   if(previousFrame===undefined)delete globalThis.requestAnimationFrame;else globalThis.requestAnimationFrame=previousFrame;

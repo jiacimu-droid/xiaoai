@@ -26,7 +26,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  const quantities=[1,2,3].map(n=>button('.chapterControls','cornerDailyOrderQty'+n,n+' 份'));
  const journal=doc.createElement('p'),pay=doc.createElement('p'),orderJournal=doc.createElement('p');
  doc.querySelector('#bookStory').prepend(orderJournal,pay,journal);
- let order=readCornerOrder(null),orderFocus=false;
+ let order=readCornerOrder(null),orderFocus=false,resumingWork=null;
  try{order=readCornerOrder(storage.getItem(ORDER_KEY));}catch{order=null;}
  function paintOrder(){
   runtime.setCornerOrder(order);
@@ -68,6 +68,28 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    if(n.stage==='home'){focus=false;notice('把'+SHOP_ITEMS[n.choice]+'放上家里的书桌了。');}
    return true;
   }catch{notice('这次没存住，饭团和体验券还在原来的状态。');return false;}
+ }
+ function pendingWork(){
+  if(record.stage==='selected')return null;
+  if(order?.work&&shift?.stage==='done'){
+   const {day,kelp,salmon}=order.work;
+   return {id:'order:'+day+':'+kelp+':'+salmon,kind:'order',done:Number(!!kelp)+Number(!!salmon),node:SHOP.points.till.id};
+  }
+  if(shift?.stage==='sorting')
+   return {id:'shift:'+shift.stock,kind:'shift',done:Number(!!(shift.stock&1))+Number(!!(shift.stock&2)),node:SHOP.points.till.id};
+  return null;
+ }
+ function workFocus(kind){
+  resumingWork=null;focus=false;orderFocus=kind==='order';shiftFocus=kind==='shift';
+ }
+ function resumeWork(id){
+  const work=pendingWork(),s=runtime.status();
+  if(!work||work.id!==id||frame?.chapter!==4||!s.cornerShopReady||s.recovering||doc.hidden)return false;
+  dropCheckout();pauseOthers();focus=shiftFocus=orderFocus=false;resumingWork=null;
+  if(shopScope(runtime.snapshot()).till){workFocus(work.kind);return true;}
+  if(!go('player',SHOP.points.till))return false;
+  resumingWork=work;
+  return true;
  }
  function allowed(b){return !b.hidden&&!b.disabled&&frame?.visible&&!doc.hidden;}
  function shiftAct(action,role,choice){
@@ -139,7 +161,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  shiftB.onclick=()=>sortStock(shiftB,'salmon');
  route.onclick=()=>{
   if(!allowed(route))return;
-  dropCheckout();pauseOthers();orderFocus=shiftFocus=false;focus=true;
+  dropCheckout();pauseOthers();resumingWork=null;orderFocus=shiftFocus=false;focus=true;
   if(record.stage==='selected'){
    if(shopScope(runtime.snapshot()).till)p.focus();
    else go('player',SHOP.points.till);
@@ -203,7 +225,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   const offer=arcadeOffer?.();
   if(offer){focus=false;offer.go();}
  };
- exit.onclick=()=>{if(allowed(exit)){dropCheckout();focus=shiftFocus=orderFocus=false;go('player',SHOP.points.porch);}};
+ exit.onclick=()=>{if(allowed(exit)){dropCheckout();resumingWork=null;focus=shiftFocus=orderFocus=false;go('player',SHOP.points.porch);}};
  p.onclick=()=>{
   if(!allowed(p))return;
   const v=runtime.snapshot(),s=shopScope(v);
@@ -235,6 +257,13 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    }
   }
   doc.body.dataset.cornerShop=s.inside?'inside':'outside';doc.body.dataset.shopSnack=record.stage;
+  if(resumingWork){
+   const resume=resumingWork;
+   if(!active||f.status.recovering||pendingWork()?.id!==resume.id)resumingWork=null;
+   else if(s.till)workFocus(resume.kind);
+   else if(v.player.target===resume.node){goal='回暖灯便利店柜台，继续刚才那单。';guide=SHOP.points.till;return;}
+   else if(!v.player.moving)resumingWork=null;
+  }
   if(!active)return;
   if(!s.inside&&record.stage!=='bag'&&focus&&!v.player.target&&Math.hypot(v.player.x-58,v.player.z-17.25)>9)focus=false;
   if(!s.inside)shiftFocus=orderFocus=false;
@@ -340,5 +369,5 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   return record.stage==='selected'?{id:record.choice+':'+shopMealId(record),name:SHOP_ITEMS[record.choice],node:SHOP.points.till.id}:null;
  },pendingCarry(){
   return record.stage==='bag'?{id:shopMealId(record),name:SHOP_ITEMS[record.choice],node:SHOP.points.home.id}:null;
- },sync(next){dropCheckout();record=next;paint();},pause(){dropCheckout();focus=shiftFocus=orderFocus=false;},working:()=>shiftFocus||orderFocus,done:()=>shopHistory(record).brought>0,goal:()=>goal,marker:()=>guide};
+ },pendingWork,resumeWork,sync(next){dropCheckout();record=next;paint();},pause(){dropCheckout();resumingWork=null;focus=shiftFocus=orderFocus=false;},working:()=>!!resumingWork||shiftFocus||orderFocus,done:()=>shopHistory(record).brought>0,goal:()=>goal,marker:()=>guide};
 }
