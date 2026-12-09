@@ -1668,14 +1668,15 @@ if(config)try{
    role:()=>select.value,
    available:()=>!awaiting&&!roamTurn&&!arrival&&!arcadeGame&&!seatTravel&&!meetupUI?.active()&&
      actor==='player'&&!document.hidden&&viewState==='ready',
-   async ask(role,world,options){
+   async ask(role,world,options,activity){
     const {stage,side}=read();
     if(awaiting||roamTurn||arrival||arcadeGame||seatTravel||meetupUI?.active()||document.querySelector('dialog[open]')||
        actor!=='player'||document.hidden||viewState!=='ready'||stage!==2||side?.index!==4||select.value!==role)
      throw Error('等两人停好再问同伴。');
-    const at=({node,x,z})=>({node,x,z});
+    const listen=activity?.interaction==='homeListen';
+    const at=({node,x,y,z})=>listen?{node,x,y,z}:{node,x,z};
     awaiting=true;
-    try{return await native.call({type:'choose',interaction:'roam',role,session,stage,chapter:side.index,
+    try{return await native.call({type:'choose',interaction:listen?'homeListen':'roam',...(listen?{track:activity.track}:{}),role,session,stage,chapter:side.index,
      player:at(world.player),companion:at(world.companion),voiceForeground:true,options});}
     finally{awaiting=false;}
    },

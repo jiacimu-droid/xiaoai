@@ -74,7 +74,7 @@ test('shared listening requires two genuine study positions and a matching compl
  const view={player:home,companion:pose(HOME_LISTEN_PAD)};
  const st=memory({[RECORD_KEY]:heard});
  assert(homeListenInvitation(view)&&homeListenReady(view)&&homeListenSame(view,view));
- assert.deepEqual(homeListenOptions('train').map(x=>x.id),['wait','roam0']);
+ assert.deepEqual(homeListenOptions('train').map(x=>x.id),['wait','homeListen']);
  assert(!homeListenInvitation({...view,companion:shop}));
  assert(!homeListenSame(view,{...view,companion:{...view.companion,x:view.companion.x+.19}}));
  assert(!homeListenReady({...view,companion:{...view.companion,moving:true}}));

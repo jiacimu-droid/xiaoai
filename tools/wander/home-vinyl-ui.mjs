@@ -83,13 +83,13 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
   if(!role){arrive(turn,view);show();return;}
   notice('问问同伴想不想一起听。');show();
   try{
-   const answer=await rolePort.ask(role,view,homeListenOptions(turn.track));
+   const answer=await rolePort.ask(role,view,homeListenOptions(turn.track),{interaction:'homeListen',track:turn.track});
    if(!pairValid(turn))return;
    const now=runtime.snapshot();
    if(!homeListenSame(view,now)){clearPair('位置变了，这次邀请没继续。');return;}
    const line=typeof answer?.speech==='string'?answer.speech.trim().slice(0,100):'';
    if(answer?.actionId==='wait'){clearPair(line||'同伴想先不听，唱片还在桌上。');return;}
-   if(answer?.actionId!=='roam0'){clearPair('没有选出可执行的行动。');return;}
+   if(answer?.actionId!=='homeListen'){clearPair('没有选出可执行的行动。');return;}
    if(arrive(turn,now)&&line)notice(line);
   }catch{if(pairValid(turn))clearPair('这次没有连上同伴，唱片还在桌上。');}
   finally{show();}

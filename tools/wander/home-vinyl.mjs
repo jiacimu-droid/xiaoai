@@ -67,7 +67,7 @@ export function homeListenSame(before,now){
 }
 export const homeListenOptions=track=>knownRecord(track)?[
  {id:'wait',label:'这次先不听，留在原地'},
- {id:'roam0',label:'走到河畔小屋书桌另一侧，和玩家一起听《'+RECORD_TRACKS[track].name+'》'},
+ {id:'homeListen',label:'走到河畔小屋书桌另一侧，和玩家一起听《'+RECORD_TRACKS[track].name+'》'},
 ]:[];
 function parseListen(raw){
  if(raw===null)return {version:1,heard:0,last:null};

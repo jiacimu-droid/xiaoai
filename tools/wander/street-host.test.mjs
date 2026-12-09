@@ -571,3 +571,36 @@ test('leaving the same game window aborts outstanding text without affecting a d
  assert.match(results.at(-1).result.error,/超时/);
  assert.equal(timeouts.size,0);
 });
+
+test('native-backed cottage listening uses a fixed offer and original role, and rejects stale foreground replies',async()=>{
+ const chars=[{id:'cook',name:'Partner',memories:[]}];
+ let result,answer={actionId:'homeListen',speech:'这张我也想听。'},resolve,hold=false,calls=0,last;
+ const ctx={APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},DB:{},chars,
+  window:{PhoneNative:{postMessage(raw){result=JSON.parse(raw).result;}}},
+  buildSys:r=>{assert.equal(r,chars[0]);return 'CURRENT PERSON';},activeApi:()=>({}),
+  sendChatRaw:async(_cfg,msgs)=>{calls++;last=msgs;
+   if(hold)await new Promise(r=>{resolve=r;});
+   return JSON.stringify(answer);},
+  AbortController,setTimeout,clearTimeout};
+ vm.runInNewContext(code,ctx);
+ const req={type:'choose',interaction:'homeListen',role:'cook',session,portId,voiceForeground:true,
+  stage:2,chapter:4,track:'train',player:{node:'river_hut_switch',x:-41.44,y:.05,z:11.49},
+  companion:{node:'river_hut_guest',x:-40.44,y:.05,z:10.39},
+  options:[{id:'wait',label:'untrusted label'},{id:'homeListen',label:'untrusted label'}]};
+ const send=async patch=>{await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...req,...patch}));return result;};
+ for(const invalid of [
+  {track:'invalid'},{voiceForeground:false},{chapter:3},{role:'missing'},
+  {player:{node:'other',x:-41.44,y:1.0,z:11.49}},
+  {companion:{node:'far',x:71,z:71}}, {interaction:'roam'}, {options:[{id:'wait'},{id:'follow'}]}, {companion:{node:'bedroom_door',x:-38.95,y:.05,z:10.40}}
+ ])assert.ok((await send(invalid)).error,JSON.stringify(invalid));
+ assert.equal(calls,0);
+ assert.equal((await send({})).actionId,'homeListen');
+ assert.match(last[0].content,/CURRENT PERSON/);assert.match(last[1].content,/末班之前/);
+ assert.doesNotMatch(last[1].content,/untrusted label/);assert.equal(chars[0].memories.length,0);
+ answer={actionId:'wait',speech:'这次先不听。'};
+ assert.equal((await send({})).actionId,'wait');
+ hold=true;const late=send({});assert.equal(typeof resolve,'function');
+ ctx.window.__wanderVoiceLeave(portId);resolve();
+ assert.match((await late).error,/取消/);assert.equal(calls,3);
+});
+
