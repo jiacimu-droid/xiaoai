@@ -135,6 +135,7 @@ if(config)try{
  const course=orienteerPlan(config);
  let duetUI=null;
  let kissOffer=null;
+ const kissWaiting='等同伴自己回答…';
  let requestGeneration=0, awaiting=false, arrival=null, stationPending=null,teaPending=null,teaManualFallback=false;
  let roamTurn=null,meetupUI=null,mealUI=null,recordUI=null,lostUI=null,chatMeetingInvite=null;
  let viewState='ready',handleViewState=null;
@@ -149,7 +150,7 @@ if(config)try{
  const session=String(Date.now())+'-'+Math.random().toString(36).slice(2,9);
  const memory=createWanderMemory(session);
  function invalidateCompanion(){
-  kissOffer=null;
+  cancelCloseKissOffer();
   duetUI?.cancel();
   clearRoam();meetupUI?.cancel();mealUI?.cancel();recordUI?.clearInvite();lostUI?.cancelInvite();southUI?.interrupt();parcelUI?.interrupt();requestGeneration++;teaPending=null;stationPending=null;clearSeatPrep();cupInvite=null;cupPlay=null;runtime.cancelTeaCups();
   eastPending=null;runtime.inspectEast();dropArcade();
@@ -164,6 +165,12 @@ if(config)try{
   voiceStatus.hidden=!status;voiceStatus.textContent=status;
  });
  function roleNotice(message){speech.hidden=false;speech.textContent=message;}
+ function cancelCloseKissOffer(){
+  if(!kissOffer)return;
+  kissOffer=null;
+  // We only own the pending prompt, not any later status or other dialogue.
+  if(speech.textContent===kissWaiting){speech.hidden=true;speech.textContent='';}
+ }
  const checkpointKey='wander-standing-checkpoint-v1';
  let savedCheckpoint=null,lastCheckpoint='',lastCheckpointProbe=0;
  try{lastCheckpoint=localStorage.getItem(checkpointKey)||'';savedCheckpoint=JSON.parse(lastCheckpoint||'null');}catch{}
@@ -1378,7 +1385,7 @@ if(config)try{
    if(active||manual)runtime.command('player',{type:'drive',...cameraDrive(x,z,cameraYaw)});
    manual=active;return;
   }
-  if(active&&!manual){kissOffer=null;duetUI?.cancel();stopGuidance();recordUI?.clearInvite();lostUI?.cancelInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
+  if(active&&!manual){cancelCloseKissOffer();duetUI?.cancel();stopGuidance();recordUI?.clearInvite();lostUI?.cancelInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
  }
@@ -2124,12 +2131,14 @@ if(config)try{
  const speechObserver=new MutationObserver(syncSpeech);
  speechObserver.observe(speechDock,{subtree:true,attributes:true,attributeFilter:['hidden']});
  $('#dismissSpeech').onclick=()=>{
+  cancelCloseKissOffer();
+  if(runtime.status().greeting==='closeKiss')runtime.stopGreeting();
   for(const el of speechDock.querySelectorAll('p,span'))el.hidden=true;
   voice.clear();
  };
  syncSpeech();
  for(const b of controls){
-  if(b.dataset.role)b.onclick=()=>{duetUI?.cancel();runtime.stopGreeting();cancelHands(true);stopDrive();if(b.dataset.role==='companion'){recordUI?.clearInvite();lostUI?.cancelInvite();if(roamTurn||meetupUI?.active())invalidateCompanion();}actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
+  if(b.dataset.role)b.onclick=()=>{cancelCloseKissOffer();duetUI?.cancel();runtime.stopGreeting();cancelHands(true);stopDrive();if(b.dataset.role==='companion'){recordUI?.clearInvite();lostUI?.cancelInvite();if(roamTurn||meetupUI?.active())invalidateCompanion();}actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
   if(b.dataset.node)b.onclick=()=>{duetUI?.cancel();stopMetroGlance();metroIntent=false;stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
  }
  function startHandWalk(leader){
@@ -2180,7 +2189,7 @@ if(config)try{
   if(!role||!window.WanderRoleNative){roleNotice('先绑定同伴角色，再邀请他亲亲。');return;}
   if(runtime.status().greeting||!runtime.closeKissReady()){roleNotice('在平坦的地方面对面站稳、靠近一点再邀请。');return;}
   const offer={role,position:kissPosition()};kissOffer=offer;awaiting=true;
-  roleNotice('等同伴自己回答…');
+  roleNotice(kissWaiting);
   const current=()=>kissOffer===offer&&select.value===role&&!document.hidden&&!isMoving()&&!document.querySelector('dialog[open]')&&
    offer.position===kissPosition()&&!runtime.status().greeting&&runtime.closeKissReady();
   try{
@@ -2198,7 +2207,7 @@ if(config)try{
     if(words)voice.offer(role,reply.voiceReceipt);
    }
   }catch(e){if(current())roleNotice(e.message);}
-  finally{if(kissOffer===offer)kissOffer=null;awaiting=false;}
+  finally{if(kissOffer===offer)cancelCloseKissOffer();awaiting=false;}
  }
  const expressionOptions=[['blowKiss','飞吻'],['smile','微笑'],['brow','挑眉'],['pout','抿嘴皱眉'],['surprise','惊讶'],['coverLaugh','捂嘴笑'],['happy','开心笑'],['sad','失落'],['shy','害羞'],['shrug','摊手'],['cheer','庆祝']].map(([id,label])=>{
   const b=document.createElement('button');b.type='button';b.dataset.motion=id;b.textContent=label;b.hidden=true;
@@ -2307,7 +2316,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!e.repeat&&!document.querySelector('dialog[open]')&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!placement.open&&!residentUI?.dialog.open&&!conversations?.isOpen&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){kissOffer=null;duetUI?.cancel();portraitEpoch++;stopGuidance();recordUI?.pause();mealUI?.cancel();meetupUI?.cancel();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();conversations?.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelCloseKissOffer();duetUI?.cancel();portraitEpoch++;stopGuidance();recordUI?.pause();mealUI?.cancel();meetupUI?.cancel();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();conversations?.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;
   // Android can kill a background WebView before pagehide; save only the
   // safe standing checkpoint after the existing interruption has stopped motion.
   saveStandingCheckpoint(runtime.status(),true);
@@ -2357,6 +2366,8 @@ if(config)try{
   syncLight();
   const snap=runtime.snapshot(),status=runtime.status(),stage=puzzle.step(snap);
   const dialogOpen=document.querySelector('dialog[open]');
+  if(kissOffer&&(dialogOpen||select.value!==kissOffer.role||snap.player.moving||snap.companion.moving||
+    snap.player.target||snap.companion.target||kissOffer.position!==kissPosition()))cancelCloseKissOffer();
   const gestureCovered=status.greeting&&dialogOpen;
   if(status.comicMiss>seenComicMiss){
    seenComicMiss=status.comicMiss;
