@@ -1,3 +1,4 @@
+import {bindKissLips,makeLipMeeting} from './kiss-lips.mjs';
 import {closeKissPhase,closeKissPlacement,makeCloseKissPose} from './close-kiss.mjs';
 import {bindFallMotion} from './fall-motion.mjs';
 import {comicCue,comicPhase,comicPlacement} from './comic-rehearsal.mjs';
@@ -353,7 +354,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     southFocus=false;tableFocus=false;swatchPreview(null);
     return true;
   }
-  let closeKissRig=null;
+  let closeKissRig=null,lipMeeting=null;
   function prepareCloseKiss(s){
     if(!canGesture('player','closeKiss'))return null;
     visualSurface??=createWalkSurface(manifest.layout.terrain);
@@ -363,7 +364,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(kind==='blowKiss')return !!actors.get(role)?.expression&&!!actors.get(role)?.greetingPose?.blownKissReady;
     if(kind==='closeKiss'){
       const a=actors.get('player'),b=actors.get('companion');
-      return role==='player'&&!!a?.greetingPose&&!!b?.greetingPose&&!!a?.expression&&!!b?.kissLegs&&!!a?.legs&&!!(b.face?.mood||b.sanemiFace);
+      return role==='player'&&!!a?.greetingPose&&!!b?.greetingPose&&!!a.kissLips&&!!b.kissLips&&!!a?.expression&&!!b?.kissLegs&&!!a?.legs&&!!(b.face?.mood||b.sanemiFace);
     }
     if(comicCue(kind)){
       const companion=actors.get('companion');
@@ -373,7 +374,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return expressionKind(kind)?!!actors.get(role)?.expression:!!actors.get(role)?.greetingPose;
   };
   function stopGreeting(){
-    greeting.cancel();closeKissRig?.restore();closeKissRig=null;
+    greeting.cancel();lipMeeting?.restore();lipMeeting=null;closeKissRig?.restore();closeKissRig=null;
     for(const a of actors.values()){a.fallMotion?.restore();a.expression?.restore();a.greetingPose?.restore();}
   }
   function beginGreeting(role,kind,clear){
@@ -395,7 +396,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         const a=actors.get(id);
         return {root:a.root,legs:id==='player'?a.legs:a.kissLegs,landmarks:a.greetingPose.kissLandmarks,head:a.greetingPose.head,arms:a.greetingPose.arms};
       }));
-      if(!closeKissRig){stopGreeting();return false;}
+      lipMeeting=makeLipMeeting(THREE,actors.get('player').kissLips,actors.get('companion').kissLips);
+      if(!closeKissRig||!lipMeeting){stopGreeting();return false;}
       greeting.current().kissPlan=kissPlan;
     }
     if(contactPlan)greeting.current().contactPlan=contactPlan;
@@ -452,6 +454,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         duetPose:stock&&hasDuet&&(config.scale??1)===1&&(config.yawOffset??0)===0?bindDuetPose(THREE,{root,arms,legs}):null,
         greetingPose:sanemi?bindGreetingPose(THREE,root,bindHoldingArms(root,'hashira'),'sanemi'):
          stock&&(config.scale??1)===1&&(config.yawOffset??0)===0?bindGreetingPose(THREE,root,arms,role):null,
+        kissLips:sanemi?bindKissLips(THREE,root,'sanemi'):stock&&(config.scale??1)===1&&(config.yawOffset??0)===0?bindKissLips(THREE,root,role):null,
         sanemiFace:sanemi?bindSanemiFace(THREE,root):null,
         kissLegs:sanemi?bindWalkingLegs(root,'hashira'):legs,
         fallMotion:role==='companion'&&(stock||sanemi)?bindFallMotion(THREE,root,sanemi?bindWalkingLegs(root,'hashira'):legs):null,
@@ -821,7 +824,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(!world.tickRoamFrame)world.tick(dt);
     const snap=world.snapshot();bedroomRest?.step(snap,dt);
     if(duetLocked)for(const role of duetActors)actors.get(role)?.duetPose?.restore();
-    closeKissRig?.restore();handPose?.clearFrame();legPose?.clearFrame();
+    lipMeeting?.restore();closeKissRig?.restore();handPose?.clearFrame();legPose?.clearFrame();
     actors.get("player")?.hair?.clear();
     for(const a of actors.values()){a.face?.restore();a.expression?.restore();a.greetingPose?.restore();a.relaxedHands?.clear();a.standingArms?.clear();}
     const station=localWalk??stations[handMode],pair=world.pairStatus?.()??{kind:"idle"};
@@ -984,10 +987,11 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       });
       const pose=ready?closeKissRig?.apply(kiss,kissPlan):null;
       if(pose){
-        if(kiss.contact&&pose.contact&&wave.hitAt===undefined)wave.hitAt=wave.elapsed;
         actors.get('player').expression.apply('blowKiss',kiss.pucker);
         liveVisual?.face?.mood?.('blowKiss',kiss.pucker);
         liveVisual?.sanemiFace?.apply('blowKiss',kiss.pucker);
+        const lip=pose.near&&kiss.meet>0?lipMeeting?.apply(kissPlan,kiss.meet):null;
+        if(kiss.contact&&lip?.touched&&wave.hitAt===undefined)wave.hitAt=wave.elapsed;
       }
     }
     if(staged?.reaction.weight>.001){
@@ -1497,7 +1501,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   function dispose(){
     cancelTeaCups();teaCups=null;
-    if(closed)return;stopDuet();releaseHands(true);cancelHomeMeal();closed=true;ready=false;
+    if(closed)return;stopGreeting();stopDuet();releaseHands(true);cancelHomeMeal();closed=true;ready=false;
     for(const rec of records.values()){rec.swatch?.dispose();removeChunkRoot(rec);}
     closeMapImages(retainedDonor);retainedDonor=null;
     records.clear();arcadeDisplay?.dispose();liveContact?.dispose();photoContact?.dispose();photoContact=null;

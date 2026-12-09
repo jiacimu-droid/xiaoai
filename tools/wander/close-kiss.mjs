@@ -6,6 +6,7 @@ export function closeKissPhase(t){
  if(!Number.isFinite(t)||t<0||t>=closeKissEnd)return null;
  return {walk:ease(t/.92)*ease((closeKissEnd-t)/.84),
   lean:ease((t-1.02)/.57)*ease((2.69-t)/.59),
+  meet:ease((t-1.52)/.09)*ease((2.20-t)/.08),
   pucker:ease((t-1.24)/.32)*ease((2.27-t)/.24),
   contact:t>=1.57&&t<=2.16};
 }
@@ -35,7 +36,7 @@ export function kissClearance(a,b){
  const lips=a.lip.distanceTo(b.lip);
  return {nose,cranium,chest,forward,lips,
   clear:nose>=.029&&cranium>=.18&&chest>=.29&&forward>=.009,
-  contact:lips<=.038};
+  near:lips<=.038};
 }
 export function makeCloseKissPose(T,rigs){
  if(rigs.length!==2||!rigs.every(q=>q?.root&&q?.legs?.length===2&&q?.landmarks?.length===3&&q?.head&&q?.arms?.length===2))return null;

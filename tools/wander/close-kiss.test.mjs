@@ -27,12 +27,12 @@ test('a near lip anchor cannot certify a kiss if noses, heads, or bodies interpe
   distanceTo:o=>Math.hypot(x-o.x,y-o.y,z-o.z),x,y,z});
  const a={lip:v(0,1.46,0),nose:v(.02,1.51,.03),skull:v(-.09,1.55,.03),shoulder:v(-.18,1.18,0),forward:v(1,0,0)};
  const b={lip:v(.028,1.46,0),nose:v(.022,1.51,-.024),skull:v(.13,1.55,-.03),shoulder:v(.16,1.22,0)};
- assert(kissClearance(a,b).clear);assert(kissClearance(a,b).contact);
+ assert(kissClearance(a,b).clear);assert(kissClearance(a,b).near);
  for(const [key,bad] of [['nose',a.nose],['skull',a.skull],['shoulder',v(.05,1.22,0)],['lip',v(-.02,1.46,0)]]){
   const result=kissClearance(a,{...b,[key]:bad});
-  assert(result.contact,key);assert.equal(result.clear,false,key);
+  assert(result.near,key);assert.equal(result.clear,false,key);
  }
- assert.equal(kissClearance(a,{...b,lip:v(.12,1.46,0)}).contact,false);
+ assert.equal(kissClearance(a,{...b,lip:v(.12,1.46,0)}).near,false);
 });
 
 test('both staggered approach paths must have a walkable surface and room from the walls',()=>{
