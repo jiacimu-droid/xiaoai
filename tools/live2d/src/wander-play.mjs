@@ -1714,7 +1714,7 @@ if(config)try{
   },
  }):null;
  const bedroomUI=mountBedroom(document,{
-  runtime,notice:roleNotice,
+  runtime,notice:roleNotice,flowers:{place:()=>neighborhood.flowerPlace(),move:p=>neighborhood.moveFlowers(p)},
   walk(role,id){
    stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);metroIntent=false;
    if(role==='companion')invalidateCompanion();

@@ -1,6 +1,7 @@
 import {atLoungeDisplay,loungeItem} from './lounge-display.mjs';
 import {MALL_GOODS,MALL_ATELIER,inMallAtelier,inMall,mallCounter} from './mall.mjs';
-import {inHomeLounge} from './home-bedroom.mjs';
+import {BEDROOM_KEY,atBedroom,inHomeLounge,readBedroom} from './home-bedroom.mjs';
+import {decorSpot} from './bedroom-decor.mjs';
 import {atDisplayDesk} from './desk-look.mjs';
 
 export const BOTTLE_NOTE_LIMIT=12;
@@ -57,7 +58,9 @@ function validPlant(s){
  return s&&Number.isSafeInteger(s.lastDay)&&s.lastDay>=0&&Number.isInteger(s.care)&&s.care>=1&&s.care<=3;
 }
 const onDesk=(s,id)=>s.display===id||s.displayRight===id;
-const validCut=c=>c&&Number.isSafeInteger(c.day)&&c.day>=0&&typeof c.display==='boolean';
+const validCut=c=>c&&Number.isSafeInteger(c.day)&&c.day>=0&&typeof c.display==='boolean'&&
+ (!Object.hasOwn(c,'place')||['carried','bedroom'].includes(c.place));
+export const gardenFlowerPlace=state=>state?.flowerCut?.display?(state.flowerCut.place??'vase'):null;
 export const gardenCanClip=(s,today)=>s?.plantCare?.care===3&&
  onDesk(s,'windowPlant')&&onDesk(s,'vase')&&(!s.flowerCut||
   (!s.flowerCut.display&&s.plantCare.lastDay>s.flowerCut.day))&&
@@ -95,9 +98,11 @@ export function readEconomy(storage){
  if(Object.hasOwn(d,'displayLounge')&&(!loungeItem(d.displayLounge)||!d.owned.includes(d.displayLounge)||
     d.display===d.displayLounge||d.displayRight===d.displayLounge))delete d.displayLounge;
  if(d.displayLounge!=='teaTray')delete d.loungeTea;
+ // Old builds may clear the bouquet without knowing about its location.
+ if(d.flowerCut?.display===false)delete d.flowerCut.place;
  return d;
 }
-export function economyAction(storage,{action,id,person,player,mallReady,homeReady,loungeReady=false,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,bottleReady=false,today=plantDay()}){
+export function economyAction(storage,{action,id,person,player,mallReady,homeReady,loungeReady=false,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,bottleReady=false,bedroomReady=false,bouquetReady=false,today=plantDay()}){
  const state=readEconomy(storage);
  const job=known(JOBS,id)?JOBS[id]:null,good=known(MALL_GOODS,id)?MALL_GOODS[id]:null;
  const desk=()=>homeReady&&atDisplayDesk(player);
@@ -161,10 +166,23 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    state.flowerCut={day:today,display:true};
    break;
   case 'storeGardenFlowers':
-   if(!state.flowerCut?.display||!(desk()&&onDesk(state,'vase')||
+   if(gardenFlowerPlace(state)!=='vase'||!(desk()&&onDesk(state,'vase')||
       loungeReady&&atLoungeDisplay(player)&&state.displayLounge==='vase'))return null;
    state.flowerCut={...state.flowerCut,display:false};
    break;
+  case 'moveGardenFlowers': {
+   if(!bouquetReady)return null;
+   const current=gardenFlowerPlace(state);
+   const atVase=desk()&&onDesk(state,'vase')||loungeReady&&atLoungeDisplay(player)&&state.displayLounge==='vase';
+   const bedroom=bedroomReady?readBedroom(storage.getItem(BEDROOM_KEY)):null;
+   const atCabinet=bedroom?.ornament===true&&atBedroom(player,decorSpot(bedroom.cabinet),.30);
+   const allowed=current==='vase'&&id==='carried'&&atVase||
+    current==='bedroom'&&id==='carried'&&atCabinet||
+    current==='carried'&&(id==='bedroom'&&atCabinet||id==='vase'&&atVase);
+   if(!allowed)return null;
+   state.flowerCut={day:state.flowerCut.day,display:true,...(id==='vase'?{}:{place:id})};
+   break;
+  }
   case 'lanternPower':
    if(!desk()||(state.display!=='lantern'&&state.displayRight!=='lantern'))return null;
    if(state.lanternOff)delete state.lanternOff;

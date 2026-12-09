@@ -31,14 +31,25 @@ export function buildWindowPlant(T,body,spots){
  const group=new T.Group(),owned=new Set(),meshes=[];
  group.name='OriginalTokyoDeskPlant';group.visible=false;body.add(group);
  const bouquet=new T.Group();bouquet.name='OriginalTokyoVaseClippings';bouquet.visible=false;bouquet.rotation.x=.51;body.add(bouquet);
- let tried=false,ready=false,closed=false,slots=null,blooms=null;
+ let tried=false,ready=false,closed=false,slots=null,blooms=null,bedroomVase=null;
  const own=o=>{owned.add(o);return o;};
  function apply(){
   const slot=slots?.left===plantId?'left':slots?.right===plantId?'right':slots?.lounge===plantId&&spots.lounge?'lounge':null;
   group.visible=ready&&slot!==null;
   const vase=['left','right','lounge'].find(s=>slots?.[s]==='vase'&&spots[s]);
-  bouquet.visible=ready&&!!vase&&slots?.flowerCut?.display===true;
-  if(bouquet.visible){const p=spots[vase];bouquet.position.set(p.x,p.y+.300,p.z-.052);}
+  const cutPlace=slots?.flowerCut?.place??'vase';
+  const bedroom=cutPlace==='bedroom'&&bedroomVase;
+  bouquet.visible=ready&&slots?.flowerCut?.display===true&&!!(bedroom||cutPlace==='vase'&&vase);
+  if(bedroom){
+   if(bouquet.parent!==bedroom)bedroom.add(bouquet);
+   // Use the actual celadon vessel's opening. The same flower mesh is
+   // reparented, so there cannot be a second copy left on the desk.
+   bouquet.scale.setScalar(.60);bouquet.position.set(0,.099,-.025);
+  }else{
+   if(bouquet.parent!==body)body.add(bouquet);
+   bouquet.scale.setScalar(1);
+   if(bouquet.visible){const p=spots[vase];bouquet.position.set(p.x,p.y+.300,p.z-.052);}
+  }
   if(!group.visible)return;
   const p=spots[slot];group.position.set(p.x,p.y+.001,p.z-.072);
   const care=slots?.plantCare?.care??0,cut=slots?.flowerCut;
@@ -97,6 +108,8 @@ export function buildWindowPlant(T,body,spots){
    ready=true;apply();return true;
   },
   ready:()=>ready,
+  bouquetReady:()=>ready&&bouquet.children.length>0,
+  setBedroomVase(anchor){bedroomVase=anchor;apply();},
   set(next){slots=next;apply();},
   shows:slot=>group.visible&&slots?.[slot]===plantId,
   dispose(){closed=true;group.removeFromParent();bouquet.removeFromParent();for(const mesh of meshes)mesh.removeFromParent();for(const r of owned)r.dispose();owned.clear();},

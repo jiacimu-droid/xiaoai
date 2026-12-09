@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {economyAction,readEconomy,ECONOMY_KEY,plantDay} from './neighborhood-economy.mjs';
 import {HOME} from './home-room.mjs';
+import {BEDROOM_KEY,BEDROOM} from "./home-bedroom.mjs";
 import {MALL} from './mall.mjs';
 import {stageFlowerIndices} from './home-plant.mjs';
 
@@ -67,4 +68,42 @@ test('a mature displayed plant is clipped only beside its actual vase, and water
  assert.equal(op('clipGardenFlowers',{today:20601}),null);
  assert.equal(op('waterPlant',{today:20601}).flowerCut.display,false);
  assert.deepEqual(op('clipGardenFlowers',{today:20601}).flowerCut,{day:20601,display:true});
+});
+
+test('the same mature bouquet can move from a real vase to the bedroom and back without minting a second cut',()=>{
+ const m=new Map(),storage={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};
+ const stand=p=>({...p,moving:false,target:null});
+ const desk=stand(HOME.points.lamp),cabinet=stand(BEDROOM.points.furnish);
+ storage.setItem(ECONOMY_KEY,JSON.stringify({version:1,coins:23,job:null,deliveries:2,
+  owned:['windowPlant','vase'],display:'vase',displayRight:'windowPlant',
+  plantCare:{care:3,lastDay:20600},flowerCut:{day:20600,display:true}}));
+ const bedroom=ornament=>storage.setItem(BEDROOM_KEY,JSON.stringify({version:1,cabinet:'south',rested:0,ornament}));
+ const run=(id,player,extra)=>economyAction(storage,{action:'moveGardenFlowers',id,player,
+  homeReady:true,bedroomReady:true,bouquetReady:true,...extra});
+ bedroom(false);
+ assert.equal(run('carried',cabinet),null,'cannot reach across rooms');
+ assert.equal(run('carried',desk,{bouquetReady:false}),null);
+ assert.equal(run('bedroom',desk),null);
+ assert.equal(run('carried',desk).flowerCut.place,'carried');
+ assert.equal(run('carried',desk),null,'nothing is left on the desk');
+ assert.equal(run('bedroom',cabinet),null,'put the physical vase out first');
+ bedroom(true);
+ assert.equal(run('bedroom',stand(BEDROOM.points.door)),null);
+ assert.equal(run('bedroom',{...cabinet,moving:true}),null);
+ const raw=storage.getItem(ECONOMY_KEY);
+ const bad={...storage,setItem(){throw Error('quota');}};
+ assert.throws(()=>economyAction(bad,{action:'moveGardenFlowers',id:'bedroom',player:cabinet,
+  homeReady:true,bedroomReady:true,bouquetReady:true}),/quota/);
+ assert.equal(storage.getItem(ECONOMY_KEY),raw);
+ const placed=run('bedroom',cabinet);
+ assert.deepEqual(placed.flowerCut,{day:20600,display:true,place:'bedroom'});
+ assert.deepEqual(readEconomy(storage).flowerCut,placed.flowerCut);
+ assert.equal(economyAction(storage,{action:'storeGardenFlowers',player:desk,homeReady:true}),null);
+ assert.equal(economyAction(storage,{action:'clipGardenFlowers',player:desk,homeReady:true,
+  plantReady:true,today:20601}),null,'one bouquet even after watering days');
+ assert.equal(run('carried',cabinet).flowerCut.place,'carried');
+ assert.deepEqual(run('vase',desk).flowerCut,{day:20600,display:true});
+ assert.equal(readEconomy(storage).coins,23);
+ storage.setItem(ECONOMY_KEY,JSON.stringify({...placed,flowerCut:{...placed.flowerCut,display:false}}));
+ assert.deepEqual(readEconomy(storage).flowerCut,{day:20600,display:false});
 });

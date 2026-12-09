@@ -1,6 +1,6 @@
 import {atLoungeDisplay,loungeItem} from './lounge-display.mjs';
 import {HOME_LOUNGE,inHomeLounge} from './home-bedroom.mjs';
-import {ECONOMY_KEY,JOBS,LOUNGE_TEAS,DESK_RECIPES,BOTTLE_NOTE_LIMIT,BOTTLE_NOTE_CHARS,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,plantDay,gardenCanClip,atAtelierRack,atAtelierTable,atAtelierLamp,atelierPairReady,atelierLightLabel,readEconomy,economyAction} from './neighborhood-economy.mjs';
+import {ECONOMY_KEY,JOBS,LOUNGE_TEAS,DESK_RECIPES,BOTTLE_NOTE_LIMIT,BOTTLE_NOTE_CHARS,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,plantDay,gardenCanClip,gardenFlowerPlace,atAtelierRack,atAtelierTable,atAtelierLamp,atelierPairReady,atelierLightLabel,readEconomy,economyAction} from './neighborhood-economy.mjs';
 import {MALL,MALL_ATELIER,MALL_GOODS,MALL_NAME,inMall,inMallAtelier,mallCounter} from './mall.mjs';
 import {HOME,inHome} from './home-room.mjs';
 
@@ -79,9 +79,9 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   const status=runtime.status(),{player,companion}=runtime.snapshot();
   if(doc.hidden)return null;
   const atMerchant=person==='ximen'&&!!atelierClerk()&&runtime.nearbyResident(player,person)?.id===person;
-  const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,loungeReady:!!status.bedroomReady,atMerchant,companion,comparedLights:compared,plantReady:status.plantReady,bottleReady:status.bottleReady});
+  const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,loungeReady:!!status.bedroomReady,atMerchant,companion,comparedLights:compared,plantReady:status.plantReady,bottleReady:status.bottleReady,bedroomReady:!!status.bedroomReady&&!status.decoration&&!status.curtain&&!status.restBusy?.player,bouquetReady:status.bouquetReady});
   if(next&&action.startsWith('atelier'))runtime.setAtelierOrder?.(next.atelierOrder);
-  if(next){record=next;if(['display','loungeDisplay','lanternPower','teaTray','loungeTea','recipePage','waterPlant','clipGardenFlowers','storeGardenFlowers','bottleTurn'].includes(action))arrange();}
+  if(next){record=next;if(['display','loungeDisplay','lanternPower','teaTray','loungeTea','recipePage','waterPlant','clipGardenFlowers','storeGardenFlowers','moveGardenFlowers','bottleTurn'].includes(action))arrange();}
   return next;
  }
  function row(name,detail,label,click){
@@ -92,6 +92,19 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  function go(id,name){
   if(walk({id,name}))dialog.close();
   else error.textContent='现在走不到，先挪到宽一点的地方。';
+ }
+ function flowerControls(parent,here){
+  const place=gardenFlowerPlace(record),status=runtime.status();
+  if(!status.bouquetReady||!status.bedroomReady||!['vase','carried'].includes(place))return;
+  const into=place==='vase'?'carried':'vase';
+  const move=button(parent,into==='carried'?'带这束花去卧室':'把小花插回铃兰瓶',()=>{
+   if(!dialog.open||doc.hidden||mode!==here)return;
+   try{
+    if(!apply('moveGardenFlowers',into)){error.textContent='站到花瓶旁再试。';return;}
+    render();if(into==='carried')error.textContent='小花已经带上了。进卧室，到摆好的青瓷花瓶旁。';
+   }catch{error.textContent='这次没存住，小花仍留在原处。';}
+  });
+  move.id='moveGardenFlowers-'+here;
  }
  function render(){
   list.replaceChildren();error.textContent='';
@@ -269,7 +282,8 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
       button(placed.parentElement,'斟一杯'+value.label,()=>applyHere('loungeTea',key)).id='loungeTea-'+key;
      }
     }
-    if(id==='vase'&&record.flowerCut?.display){
+    if(id==='vase')flowerControls(placed.parentElement,'lounge');
+    if(id==='vase'&&gardenFlowerPlace(record)==='vase'){
      add('p',placed.parentElement,'花瓶里插着你从书桌花盆剪来的小花。');
      button(placed.parentElement,'取下这束花',()=>applyHere('storeGardenFlowers','vase')).id='clearLoungeBouquet';
     }
@@ -357,7 +371,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
       });water.id='waterWindowPlant';water.disabled=watered;
       if(cared===3){
        const cut=record.flowerCut;
-       add('p',main.parentElement,cut?.display?'已经有一小束插在花瓶里。':
+       add('p',main.parentElement,cut?.display?(gardenFlowerPlace(record)==='bedroom'?'小花在卧室青瓷瓶里。':gardenFlowerPlace(record)==='carried'?'你正带着这束小花。':'已经有一小束插在铃兰花瓶里。'):
         cut&&record.plantCare.lastDay<=cut.day?'等下一次浇水长出新花，再剪下一束。':'把铃兰花瓶也摆到书桌上，可以剪一小束。');
        if(gardenCanClip(record,plantDay()))button(main.parentElement,'剪一小束插进花瓶',()=>{
         if(!dialog.open||mode!=='home'||doc.hidden)return;
@@ -367,7 +381,8 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
       }
      }
     }
-    if(id==='vase'&&placed&&record.flowerCut?.display){
+    if(id==='vase'&&placed)flowerControls(main.parentElement,'home');
+    if(id==='vase'&&placed&&gardenFlowerPlace(record)==='vase'){
      add('p',main.parentElement,'从书桌花盆剪来的小花，会跟着这个花瓶一起搬。');
      button(main.parentElement,'取下这束花',()=>{
       if(!dialog.open||mode!=='home'||doc.hidden)return;
@@ -456,7 +471,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   resetAtelierPreview();
   if(dialog.open)render();
  });
- return {
+ return {flowerPlace:()=>gardenFlowerPlace(record),moveFlowers:place=>apply('moveGardenFlowers',place),
   openJobs:()=>open('jobs'),
   currentCommission,
   continueCommission(id){

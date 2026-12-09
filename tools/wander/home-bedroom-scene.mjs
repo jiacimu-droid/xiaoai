@@ -121,6 +121,7 @@ export function buildBedroom(T){
  for(const z of [-.16,.16])part(larch,-.082,.376,z,.335,.057,.016,drawer);
  part(larch,.078,.376,0,.017,.057,.34,drawer);
  const vase=new T.Group();vase.name='CeladonKeepsake';cabinet.add(vase);
+ const vaseMouth=new T.Object3D();vaseMouth.position.y=.108;vase.add(vaseMouth);
  const ceramic=mat(0x7da190,{roughness:.31,metalness:.04}),lip=mat(0xd6c39e,{roughness:.44});
  const pot=new T.LatheGeometry([[.027,0],[.036,.012],[.045,.042],[.043,.068],[.033,.084],
   [.021,.095],[.023,.106],[.015,.108],[.014,.098],[.022,.088],[.030,.068],[.028,.036],[0,.020]]
@@ -193,14 +194,14 @@ export function buildBedroom(T){
   }
   return false;
  }
- return {group,loungePhoto:lounge.photo,setLoungeLight:lounge.setLight,loungeLampObservation:lounge.lampObservation,
+ return {group,vaseMouth,loungePhoto:lounge.photo,setLoungeLight:lounge.setLight,loungeLampObservation:lounge.lampObservation,
  loungeBook:lounge.book,loungeBookObservation:lounge.bookObservation,pickOwnBed,windowObservation(){
   if(!group.visible||!Number.isFinite(lastOpening)||lastOpening<0)return null;
   return {point:[WINDOW.east-.30,1.50,WINDOW.middle],
    curtain:lastOpening<.04?'closed':lastOpening>=.96?'open':'partial'};
  },surfaces:{floor:[...paints,...lounge.surfaces.floor],wall:[white,...lounge.surfaces.wall]},set,setGift,frame(player,ornament=false,run=null,opening=0,tone={}){
   const p=drawerPose(ornament,run);
-  drawer.position.x=-p.pull;vase.position.set(p.x,p.y,p.z);
+  drawer.position.x=-p.pull;vase.position.set(p.x,p.y,p.z);vaseMouth.visible=ornament&&!run;
   group.visible=player.x>-57&&player.x<-27&&player.z>-1&&player.z<29;
   lounge.frame(player);
   roof.visible=!(inBedroom(player,.02)||inHome(player,.02)||inHomeLounge(player,.02));
@@ -212,6 +213,8 @@ export function buildBedroom(T){
  },lens(camera){
   const {x,z}=cabinet.position;camera.position.set(x-.90,1.08,z+.51);
   camera.lookAt(x-.096,.57,z+.053);
+ },bouquetLens(camera){
+  const {x,z}=cabinet.position;camera.position.set(x-.70,1.12,z+.58);camera.lookAt(x,.80,z+.12);
  },windowLens(camera){
   camera.position.set(WINDOW.east-1.16,1.57,WINDOW.middle-.36);
   camera.lookAt(WINDOW.east,1.48,WINDOW.middle);
