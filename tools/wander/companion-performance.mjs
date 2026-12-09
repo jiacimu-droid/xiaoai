@@ -1,7 +1,7 @@
 // Visible capabilities only. The role can omit its choice. No text to mood
 // inference, no invocation, no externally recorded emotional state.
 import {reactionPhase} from './reaction-poses.mjs';
-const durations={wave:2.36,smile:2.50,sad:2.75,nod:1.20,curious:2.05,surprise:1.65,coverLaugh:2.75,happy:2.6,shy:2.6,shrug:2.25,cheer:2.55};
+const durations={blowKiss:2.25,wave:2.36,smile:2.50,sad:2.75,nod:1.20,curious:2.05,surprise:1.65,coverLaugh:2.75,happy:2.6,shy:2.6,shrug:2.25,cheer:2.55};
 export const companionVisualKinds=Object.freeze(Object.keys(durations));
 const ease=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t);};
 export function companionPerformance(kind,elapsed){

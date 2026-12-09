@@ -64,12 +64,15 @@ export function companionMoodDelta(kind,x,y,z){
 }
 function moodTargets(T,pos,mesh,head,points,toLocal){
  const skin=mesh.geometry.attributes.skinIndex,delta=new T.Vector3();
- return ['smile','sad','curious','surprise','coverLaugh','happy','shy','shrug','cheer'].map(kind=>{
+ return ['smile','sad','curious','surprise','coverLaugh','happy','shy','shrug','cheer','blowKiss'].map(kind=>{
   const out=new Float32Array(pos.count*3);
   for(const [i,{x,y,z}] of points.entries()){
    if(mesh.skeleton.bones[skin.getX(i)]!==head)continue;
    const up=companionMoodDelta(kind,x,y,z);
-   if(up)delta.set(0,up,0).applyMatrix3(toLocal).toArray(out,i*3);
+   if(kind==='blowKiss'){
+    const lips=smooth((.035-Math.abs(x))/.018)*smooth((.010-Math.abs(y-1.398))/.007)*smooth((z-.111)/.016);
+    if(lips)delta.set(-.13*x*lips,0,.0035*lips).applyMatrix3(toLocal).toArray(out,i*3);
+   }else if(up)delta.set(0,up,0).applyMatrix3(toLocal).toArray(out,i*3);
   }
   const shape=new T.BufferAttribute(out,3);shape.name='WanderCompanion'+kind;return shape;
  });
@@ -118,10 +121,10 @@ export function bindCompanionBlink(T,root,head,eyes){
  }
  return {set(weight){for(const m of meshes)m.morphTargetInfluences[0]=weight;},
   speech:mouth?weight=>meshes[0].morphTargetInfluences[1]=weight:null,
-  mood:mood.length===9?(kind,weight)=>{
+  mood:mood.length===10?(kind,weight)=>{
    const influence=meshes[0].morphTargetInfluences;
    influence[2]=kind==='smile'?weight:0;influence[3]=kind==='sad'?weight:0;influence[4]=kind==='curious'?weight:0;
    influence[5]=kind==='surprise'?weight:0;influence[6]=kind==='coverLaugh'?weight:0;influence[7]=kind==='happy'?weight:0;
-   influence[8]=kind==='shy'?weight:0;influence[9]=kind==='shrug'?weight:0;influence[10]=kind==='cheer'?weight:0;
+   influence[8]=kind==='shy'?weight:0;influence[9]=kind==='shrug'?weight:0;influence[10]=kind==='cheer'?weight:0;influence[11]=kind==='blowKiss'?weight:0;
   }:null};
 }

@@ -1,12 +1,13 @@
 // Presentation-only gestures. No route, relationship, consent, or memory is
 // inferred from a pose. Bodies stay on their existing navigation points.
+import {closeKissEnd} from './close-kiss.mjs';
 import {comicArms,comicCue} from './comic-rehearsal.mjs';
 import {expressionKind} from './face-expression.mjs';
 import {solveExpressiveArm,mouthReference} from './whole-body-expression.mjs';
 import {reactionPhase,reactionArms,isWideReaction} from './reaction-poses.mjs';
 import {bindSanemiWaveHand} from './sanemi-wave-hand.mjs';
 
-const length={wave:2.36,nod:1.48,smile:2.60,sad:2.75,brow:2.60,pout:2.30,surprise:2.05,coverLaugh:2.75,happy:2.6,shy:2.6,shrug:2.25,cheer:2.55};
+const length={closeKiss:closeKissEnd,blowKiss:2.25,wave:2.36,nod:1.48,smile:2.60,sad:2.75,brow:2.60,pout:2.30,surprise:2.05,coverLaugh:2.75,happy:2.6,shy:2.6,shrug:2.25,cheer:2.55};
 const validSide=side=>side==='player'||side==='companion';
 export const otherBody=side=>side==='player'?'companion':'player';
 const eased=x=>{const v=Math.max(0,Math.min(1,x));return v*v*(3-2*v);};
@@ -18,7 +19,7 @@ export function gesturePhase(kind,t){
   nod:kind==='nod'?.29*Math.sin(Math.PI*eased((t-.27)/.93))*weight:(kind==='surprise'?-.13:kind==='coverLaugh'||kind==='happy'?.052+Math.sin(t*18)*.041:.074)*weight};
 }
 export function greetingEligible(view,role,kind,clear){
- if(!validSide(role)||!Object.hasOwn(length,kind)&&!comicCue(kind)||(expressionKind(kind)||comicCue(kind))&&role!=='player')return false;
+ if(!validSide(role)||!Object.hasOwn(length,kind)&&!comicCue(kind)||(kind==='closeKiss'||expressionKind(kind)||comicCue(kind))&&role!=='player')return false;
  const a=view?.[role],b=view?.[otherBody(role)];
  if(![a,b].every(v=>v&&[v.x,v.y,v.z].every(Number.isFinite)&&!v.target&&!v.moving))return false;
  const gap=Math.hypot(a.x-b.x,a.z-b.z);
@@ -37,7 +38,7 @@ export function createGreeting(){
   live.elapsed+=Number.isFinite(dt)?Math.min(.10,Math.max(0,dt)):0;
   const cue=comicCue(live.kind);
   if(live.elapsed>=(cue?.end??length[live.kind])){
-   if(cue&&!Number.isFinite(live.hitAt))missSerial++;
+   if((cue||live.kind==='closeKiss')&&!Number.isFinite(live.hitAt))missSerial++;
    cancel();return null;
   }
   return live;
@@ -135,5 +136,5 @@ export function bindGreetingPose(THREE,root,arms,role){
   target.y-=kind==='comicTap'?.061:.127;
   return target;
  }
- return {apply,restore,comicTarget};
+ return {apply,restore,comicTarget,lips:front=>mouthReference(THREE,pos(head),front,role)};
 }

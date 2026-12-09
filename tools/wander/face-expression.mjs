@@ -5,6 +5,7 @@ const measured={
 };
 const laugh={eyebrow_L:[0,.001,0],eyebrow_R:[0,.001,0],mouth_L:[.005,.008,0],mouth_R:[-.005,.008,0],mouth_cheek_L:[.003,.005,0],mouth_cheek_R:[-.003,.005,0]};
 const patterns={
+ blowKiss:{mouth_L:[-.003,.001,.002],mouth_R:[.003,.001,.002],mouth_t_L:[-.001,.001,.004],mouth_t_R:[.001,.001,.004],mouth_b_L:[-.001,-.001,.004],mouth_b_R:[.001,-.001,.004]},
  sad:{eyebrow_L:[.001,.003,0],eyebrow_R:[-.001,.003,0],mouth_L:[.001,-.005,0],mouth_R:[-.001,-.005,0],mouth_cheek_L:[0,-.002,0],mouth_cheek_R:[0,-.002,0]},
  smile:{mouth_L:[.005,.006,0],mouth_R:[-.005,.006,0],mouth_t_L:[.002,.003,0],mouth_t_R:[-.002,.003,0],mouth_b_L:[.002,.003,0],mouth_b_R:[-.002,.003,0],mouth_cheek_L:[.002,.003,0],mouth_cheek_R:[-.002,.003,0]},
  brow:{eyebrow_L:[0,.011,0],eyebrow_R:[0,.002,0]},

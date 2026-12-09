@@ -42,3 +42,18 @@ test('sad lowers the gaze before the hands, and fully releases without requiring
  assert.equal(reactionPhase('sad',2.75).settled,0);
  assert.equal(offeredCompanionVisual(['smile'],'sad'),null);
 });
+
+test('a blown kiss holds near the mouth before extending and cannot be an unoffered response',()=>{
+ const close=reactionPhase('blowKiss',.68),send=reactionPhase('blowKiss',1.32);
+ assert(close.pucker>.9&&close.send===0&&close.weight===1);
+ assert.equal(send.pucker,0);assert.equal(send.send,1);
+ assert(reactionPhase('blowKiss',2.22).weight<.01);
+ assert.deepEqual(gesturePhase('blowKiss',1.32),companionPerformance('blowKiss',1.32));
+ assert.equal(companionPerformance('blowKiss',2.25),null);
+ assert.equal(offeredCompanionVisual(['smile'],'blowKiss'),null);
+ assert.equal(offeredCompanionVisual(['blowKiss'],'blowKiss'),'blowKiss');
+ const p={player:{x:0,y:0,z:0},companion:{x:1.6,y:0,z:0}};
+ assert(!greetingEligible(p,'player','blowKiss',()=>false));
+ assert(!greetingEligible(p,'companion','blowKiss',()=>true));
+ assert(greetingEligible(p,'player','blowKiss',()=>true));
+});

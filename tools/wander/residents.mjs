@@ -275,7 +275,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
    const walk=localSurface(s);
    if(s.sanemi.face&&gap>=1.12)list.push('coverLaugh');
    if(gap>=1.24&&walk&&[-1,1].every(side=>walk.clearLine(h.p,
-      {x:h.p.x+(side*dz*.65+dx*.22)/gap,z:h.p.z+(-side*dx*.65+dz*.22)/gap}))){list.unshift('wave');if(s.sanemi.face)list.push('shrug','cheer');}
+      {x:h.p.x+(side*dz*.65+dx*.22)/gap,z:h.p.z+(-side*dx*.65+dz*.22)/gap}))){list.unshift('wave');if(s.sanemi.face)list.push('shrug','cheer','blowKiss');}
    return list;
   },
   playVisual(id,kind,player){
@@ -349,7 +349,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
        else if(Math.abs(Math.sin((talk-s.root.rotation.y)*.5))<.15){
         const cue=s.performance,k=companionPerformance(cue.kind,cue.time+=elapsed);
         if(!k)s.performance=null;
-        else{s.sanemi.pose.apply(k,cue.kind,s.root.rotation.y);s.sanemi.face?.apply(cue.kind,k.weight);}
+        else{s.sanemi.pose.apply(k,cue.kind,s.root.rotation.y);s.sanemi.face?.apply(cue.kind,cue.kind==='blowKiss'?k.pucker:k.weight);}
        }
       }
       // The actual current pose matters for residents who patrol or rotate

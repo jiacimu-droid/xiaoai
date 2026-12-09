@@ -1,3 +1,4 @@
+import {acceptedCloseKiss} from '../../wander/close-kiss.mjs';
 import {comicChoices,comicCue} from '../../wander/comic-rehearsal.mjs';
 import {mountRiverDuet} from '../../wander/river-duet-ui.mjs';
 import {createCottageSpeechBarrier} from '../../wander/home-scene-facts.mjs';
@@ -133,6 +134,7 @@ if(config)try{
  const storefront=tofuPlan(config),parcelPlan=relayPlan(config);
  const course=orienteerPlan(config);
  let duetUI=null;
+ let kissOffer=null;
  let requestGeneration=0, awaiting=false, arrival=null, stationPending=null,teaPending=null,teaManualFallback=false;
  let roamTurn=null,meetupUI=null,mealUI=null,recordUI=null,lostUI=null,chatMeetingInvite=null;
  let viewState='ready',handleViewState=null;
@@ -147,6 +149,7 @@ if(config)try{
  const session=String(Date.now())+'-'+Math.random().toString(36).slice(2,9);
  const memory=createWanderMemory(session);
  function invalidateCompanion(){
+  kissOffer=null;
   duetUI?.cancel();
   clearRoam();meetupUI?.cancel();mealUI?.cancel();recordUI?.clearInvite();lostUI?.cancelInvite();southUI?.interrupt();parcelUI?.interrupt();requestGeneration++;teaPending=null;stationPending=null;clearSeatPrep();cupInvite=null;cupPlay=null;runtime.cancelTeaCups();
   eastPending=null;runtime.inspectEast();dropArcade();
@@ -1375,7 +1378,7 @@ if(config)try{
    if(active||manual)runtime.command('player',{type:'drive',...cameraDrive(x,z,cameraYaw)});
    manual=active;return;
   }
-  if(active&&!manual){duetUI?.cancel();stopGuidance();recordUI?.clearInvite();lostUI?.cancelInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
+  if(active&&!manual){kissOffer=null;duetUI?.cancel();stopGuidance();recordUI?.clearInvite();lostUI?.cancelInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
  }
@@ -2164,7 +2167,40 @@ if(config)try{
   motion.append(b);return b;
  });
  const expressionTray=document.createElement('div');expressionTray.id='motionExpressionTray';motion.append(expressionTray);
- const expressionOptions=[['smile','微笑'],['brow','挑眉'],['pout','抿嘴皱眉'],['surprise','惊讶'],['coverLaugh','捂嘴笑'],['happy','开心笑'],['sad','失落'],['shy','害羞'],['shrug','摊手'],['cheer','庆祝']].map(([id,label])=>{
+ const kissInviteOption=document.createElement('button');
+ kissInviteOption.type='button';kissInviteOption.dataset.motion='closeKiss';kissInviteOption.textContent='邀请亲亲';
+ expressionTray.append(kissInviteOption);
+ const kissPosition=()=>{
+  const {player,companion}=runtime.snapshot();
+  return [player,companion].map(a=>[a.x,a.y,a.z,a.node]).flat().join('|');
+ };
+ async function inviteCloseKiss(){
+  if(actor!=='player'||kissOffer||awaiting||document.hidden||isMoving()||document.querySelector('dialog[open]'))return;
+  const role=select.value;
+  if(!role||!window.WanderRoleNative){roleNotice('先绑定同伴角色，再邀请他亲亲。');return;}
+  if(runtime.status().greeting||!runtime.closeKissReady()){roleNotice('在平坦的地方面对面站稳、靠近一点再邀请。');return;}
+  const offer={role,position:kissPosition()};kissOffer=offer;awaiting=true;
+  roleNotice('等同伴自己回答…');
+  const current=()=>kissOffer===offer&&select.value===role&&!document.hidden&&!isMoving()&&!document.querySelector('dialog[open]')&&
+   offer.position===kissPosition()&&!runtime.status().greeting&&runtime.closeKissReady();
+  try{
+   const reply=await native.call({type:'gameChat',session,speaker:'companion',role,voiceForeground:true,
+    message:'可以亲一下吗？',recent:[],options:[],visuals:['closeKiss'],
+    scene:'你和玩家站在街区面对面。玩家发出亲吻邀请；还没有发生任何接触。'});
+   if(!current())return;
+   const words=typeof reply?.speech==='string'?reply.speech.trim().slice(0,160):'';
+   if(acceptedCloseKiss(reply)){
+    if(!runtime.startGreeting('player','closeKiss')){roleNotice('这个位置对不上，先不亲。');return;}
+    if(words){roleNotice(words);voice.offer(role,reply.voiceReceipt);}
+    else{speech.hidden=true;speech.textContent='';}
+   }else{
+    roleNotice(words||'同伴这次没有答应。');
+    if(words)voice.offer(role,reply.voiceReceipt);
+   }
+  }catch(e){if(current())roleNotice(e.message);}
+  finally{if(kissOffer===offer)kissOffer=null;awaiting=false;}
+ }
+ const expressionOptions=[['blowKiss','飞吻'],['smile','微笑'],['brow','挑眉'],['pout','抿嘴皱眉'],['surprise','惊讶'],['coverLaugh','捂嘴笑'],['happy','开心笑'],['sad','失落'],['shy','害羞'],['shrug','摊手'],['cheer','庆祝']].map(([id,label])=>{
   const b=document.createElement('button');b.type='button';b.dataset.motion=id;b.textContent=label;b.hidden=true;
   expressionTray.append(b);return b;
  });
@@ -2192,6 +2228,7 @@ if(config)try{
   for(const b of socialOptions)b.hidden=!supported;
   for(const b of expressionOptions)b.hidden=!supported||!runtime.canGesture(actor,b.dataset.motion);
   for(const option of comicPad.querySelectorAll('button'))option.hidden=!runtime.canGesture(actor,option.dataset.motion);
+  kissInviteOption.hidden=!runtime.canGesture(actor,'closeKiss');
   comicToggle.hidden=!comicPad.querySelector('button:not([hidden])');
   motion.hidden=false;wheel.setAttribute('aria-expanded','true');
  }
@@ -2201,6 +2238,7 @@ if(config)try{
   for(const role of ['player','companion'])runtime.command(role,{type});
  }
  function takeMotion(type){
+  if(type==='closeKiss'){hideMotionChoices();void inviteCloseKiss();return;}
   if(type==='comicMenu'){
    if(actor!=='player')return;
    highlight(null);expressionTray.hidden=true;comicPad.hidden=false;comicPad.querySelector('button:not([hidden])')?.focus();return;
@@ -2269,7 +2307,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!e.repeat&&!document.querySelector('dialog[open]')&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!placement.open&&!residentUI?.dialog.open&&!conversations?.isOpen&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){duetUI?.cancel();portraitEpoch++;stopGuidance();recordUI?.pause();mealUI?.cancel();meetupUI?.cancel();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();conversations?.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){kissOffer=null;duetUI?.cancel();portraitEpoch++;stopGuidance();recordUI?.pause();mealUI?.cancel();meetupUI?.cancel();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();conversations?.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;
   // Android can kill a background WebView before pagehide; save only the
   // safe standing checkpoint after the existing interruption has stopped motion.
   saveStandingCheckpoint(runtime.status(),true);
