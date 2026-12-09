@@ -1,4 +1,4 @@
-import {RECORD as R,inRecordShop} from './record-shop.mjs';
+import {RECORD as R,inRecordShop,recordShopShelter} from './record-shop.mjs';
 import {buildRecordDeck} from './record-deck-scene.mjs';
 
 export function buildRecordShop(T){
@@ -98,8 +98,9 @@ export function buildRecordShop(T){
  }
  return {group:g,frame(p,clock,last,beatCue=false){
   g.visible=p.x>-74&&p.x<-23&&p.z>10&&p.z<60;
-  lamp.visible=inRecordShop(p);roof.visible=!inRecordShop(p,-.065);
-  deck.frame(clock,last,beatCue);lamp.intensity=clock?14:11;
+  const door=recordShopShelter(p);
+  lamp.visible=g.visible&&door>0;roof.visible=!inRecordShop(p,-.065);
+  deck.frame(clock,last,beatCue);lamp.intensity=(clock?14:11)*door;
  },dispose(){
    g.removeFromParent();instances.forEach(o=>o.dispose());deck.dispose();[box,disk].forEach(o=>o.dispose());
    textures.forEach(t=>t.dispose());materials.forEach(a=>a.dispose());

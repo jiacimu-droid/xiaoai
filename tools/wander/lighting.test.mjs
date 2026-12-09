@@ -78,3 +78,27 @@ test('actual desk and shelf fixtures use aperture without touching selection or 
  assert(!reading.visible&&!shelf.visible&&room.showsKeepsake('left','lantern'));
  room.dispose();
 });
+
+import {MALL,inMall,mallShelter} from './mall.mjs';
+import {SHOP,inShop,cornerShopShelter} from './corner-shop.mjs';
+import {RECORD,inRecordShop,recordShopShelter} from './record-shop.mjs';
+test('real shop doors ramp light without leaking across the wall or to other floors',()=>{
+ const locations=[
+  [mallShelter,inMall,(depth,side=0,y=.05)=>({x:MALL.east-depth,z:23+side,y}),MALL.doorNorth-23],
+  [cornerShopShelter,inShop,(depth,side=0,y=SHOP.floor)=>({x:(SHOP.doorWest+SHOP.doorEast)/2+side,z:SHOP.south+depth,y}),(SHOP.doorEast-SHOP.doorWest)/2],
+  [recordShopShelter,inRecordShop,(depth,side=0,y=RECORD.floor)=>({x:(RECORD.doorWest+RECORD.doorEast)/2+side,z:RECORD.south+depth,y}),(RECORD.doorEast-RECORD.doorWest)/2],
+ ];
+ for(const [shelter,inside,at,width] of locations){
+  const points=Array.from({length:101},(_,i)=>at(i*.02-1));
+  const baseline=points.map(p=>Number(Boolean(inside(p)))),actual=points.map(p=>shelter(p));
+  assert(baseline.some((v,i)=>i&&v-baseline[i-1]===1),'old indoor flag had a full jump');
+  assert.equal(actual[0],0);assert.equal(actual.at(-1),1);
+  assert(actual.every((v,i)=>!i||v>=actual[i-1]&&v-actual[i-1]<.019));
+  assert(shelter(at(0))>.40&&shelter(at(0))<.52);
+  assert.equal(shelter(at(-.10,width+.13)),0); // same facade, solid timber or glass
+  assert.equal(shelter(at(0,0,2)),0);
+  assert(shelter(at(-.10,width-.10))<shelter(at(-.10)));
+  const retraced=[...points].reverse().map(p=>shelter(p));
+  assert.deepEqual(retraced,[...actual].reverse(),'exit sees the same light at each point');
+ }
+});

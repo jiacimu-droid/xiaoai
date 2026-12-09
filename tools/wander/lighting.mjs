@@ -29,6 +29,15 @@ export function advanceLight(elapsed,dt){
  const base=Number.isFinite(elapsed)?Math.max(0,Math.min(1,elapsed)):0;
  return Math.min(1,base+(Number.isFinite(dt)?Math.max(0,Math.min(.10,dt)):0)/2.15);
 }
+// Blend local lighting through the real opening only. This is a visual
+// envelope, not a collision test, weather mask, or gameplay boundary.
+export function doorShelter(inside,inward,along,lo,hi,y,floor){
+ const base=inside?1:0;
+ if(!Number.isFinite(y)||Math.abs(y-floor)>=.20||
+    !Number.isFinite(inward)||inward<=-.8||inward>=.9||!(along>lo&&along<hi))return base;
+ const jamb=lightBlend(Math.min(along-lo,hi-along)/.26);
+ return base+(lightBlend((inward+.8)/1.7)-base)*jamb;
+}
 export const nextLight=k=>lightNames[(lightNames.indexOf(savedLight(k))+1)%lightNames.length];
 export function lightBlend(t){const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);}
 

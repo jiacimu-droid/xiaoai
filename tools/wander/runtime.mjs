@@ -6,7 +6,7 @@ import {memoirFrameGate} from './memoir-frame.mjs';
 import {bindFrameBuffer,frameBudget} from './frame-budget.mjs';
 import {buildMall} from './mall-scene.mjs';
 import {atelierPairReady} from './neighborhood-economy.mjs';
-import {inMall} from './mall.mjs';
+import {inMall,mallShelter} from './mall.mjs';
 import {REHEARSAL,createRehearsal,inRehearsal,rehearsalMode,rehearsalReady} from './street-rehearsal.mjs';
 import {buildRehearsal} from './street-rehearsal-scene.mjs';
 import {lockSceneryMatrices} from './static-scenery.mjs';
@@ -17,7 +17,7 @@ import {inRecordShop,knownRecord,recordReady} from './record-shop.mjs';
 import {buildLostRoom,buildLoanUmbrella} from './lost-room-scene.mjs';
 import {createLostRoom,insideLost,sharedUmbrellaCenter} from './lost-room.mjs';
 import {buildHomeMeal} from './home-meal-scene.mjs';
-import {inShop} from './corner-shop.mjs';
+import {inShop,cornerShopShelter} from './corner-shop.mjs';
 import {buildCornerShop} from './corner-shop-scene.mjs';
 import {RIVER_JOG,atJogPad,buildJogMarks} from './river-jog.mjs';
 import {BEDROOM,HOME_LOUNGE,BEDROOM_KEY,atBedroom,cabinFurnitureBlocks,createBedroomRest,inBedroom,inHomeLounge,readBedroom} from './home-bedroom.mjs';
@@ -454,10 +454,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     }
     if(parcel)parcel.update(snapshot,view.parcelGrip,dt);
     const inGames=inArcade(arcade,pose);
-    const insideOther=mall&&inMall(pose)||tea&&insideTeaRoom(tea.interior,pose)||cornerShop&&inShop(pose);
+    const shopShelter=Math.max(mall?mallShelter(pose):0,cornerShop?cornerShopShelter(pose):0);
+    const insideTea=tea&&insideTeaRoom(tea.interior,pose);
     const insideCottage=readingRoom&&inHome(pose)||bedroomScene&&(inBedroom(pose)||inHomeLounge(pose));
-    const shelter=insideOther?1:cottageShelter(pose,readingRoom&&HOME,bedroomScene&&BEDROOM,bedroomScene&&HOME_LOUNGE,insideCottage);
-    const exteriorCloud=inGames||roofOver(pose)?0:cover*(1-shelter);
+    const shelter=insideTea?1:Math.max(shopShelter,
+      cottageShelter(pose,readingRoom&&HOME,bedroomScene&&BEDROOM,bedroomScene&&HOME_LOUNGE,insideCottage));
+    // Retain the binary shelter check for rain/gameplay. Overcast *light*
+    // fades through shop doors alongside key light, not at the roof flag.
+    const exteriorCloud=inGames||shopShelter===0&&roofOver(pose)?0:cover*(1-shelter);
     hemi.intensity=activeTone.hemi*(inGames?.77:1-.16*shelter)*(1-.10*exteriorCloud);
     sun.intensity=activeTone.keyI*(inGames?.15:1-.78*shelter)*(1-.41*exteriorCloud);
     rim.intensity=activeTone.rimI*(inGames?.30:1-.55*shelter)*(1-.20*exteriorCloud);

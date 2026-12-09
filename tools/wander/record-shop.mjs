@@ -1,3 +1,4 @@
+import {doorShelter} from './lighting.mjs';
 import {createWalkSurface} from './world-core.mjs';
 import {roomBoom} from './room-camera.mjs';
 
@@ -29,6 +30,9 @@ export const recordBit=k=>k==='glow'?1:k==='train'?2:0;
 export function inRecordShop(p,margin=.02){
  const s=RECORD;
  return !!p&&p.x>s.west+margin&&p.x<s.east-margin&&p.z>s.south+margin&&p.z<s.north-margin&&Math.abs(p.y-s.floor)<.22;
+}
+export function recordShopShelter(p,inside=inRecordShop(p)){
+ return !p?0:doorShelter(inside,p.z-RECORD.south,p.x,RECORD.doorWest,RECORD.doorEast,p.y,RECORD.floor);
 }
 const at=(p,n)=>inRecordShop(p)&&p.target===null&&!p.moving&&Math.hypot(p.x-n.x,p.z-n.z)<.44;
 export const atRecordDeck=v=>at(v?.player,pts.deck);

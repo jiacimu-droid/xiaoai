@@ -1,5 +1,6 @@
 import {ARCADE_KEY,readArcade} from './arcade.mjs';
 import {HOME} from './home-room.mjs';
+import {doorShelter} from './lighting.mjs';
 import {createWalkSurface} from './world-core.mjs';
 
 const point=(suffix,x,z,y=.1696)=>Object.freeze({id:'corner_shop_'+suffix,x,y,z});
@@ -125,6 +126,9 @@ const at=(p,n)=>(p?.target===null&&!p.moving&&Math.hypot(p.x-n.x,p.z-n.z)<.47&&M
 export function inShop(p,margin=.05){
  const s=SHOP;
  return p&&p.x>s.west+margin&&p.x<s.east-margin&&p.z>s.south+margin&&p.z<s.north-margin&&Math.abs(p.y-s.floor)<.21;
+}
+export function cornerShopShelter(p,inside=inShop(p)){
+ return !p?0:doorShelter(inside,p.z-SHOP.south,p.x,SHOP.doorWest,SHOP.doorEast,p.y,SHOP.floor);
 }
 const readyStages=['home','plated','eaten'];
 const purchased=['bag',...readyStages];

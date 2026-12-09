@@ -1,4 +1,4 @@
-import {MALL,MALL_ATELIER,MALL_NAME,inMall,inMallAtelier} from './mall.mjs';
+import {MALL,MALL_ATELIER,MALL_NAME,inMall,inMallAtelier,mallShelter} from './mall.mjs';
 
 export function buildMall(T){
  const m=MALL,a=MALL_ATELIER,group=new T.Group(),roof=new T.Group(),geometry=new T.BoxGeometry(),materials=[],textures=[];
@@ -186,7 +186,9 @@ export function buildMall(T){
  },frame(player){
   group.visible=player.x<-35&&player.z>2&&player.z<53;
   const inside=inMall(player),atelier=inMallAtelier(player);
-  roof.visible=!inside;lamp.visible=group.visible&&inside&&!atelier;fill.visible=group.visible&&atelier;
+  const door=mallShelter(player,inside);
+  roof.visible=!inside;lamp.visible=group.visible&&door>0&&!atelier;lamp.intensity=45*door;
+  fill.visible=group.visible&&atelier;
   annex.visible=group.visible&&player.x<-63&&player.z>20&&player.z<38;
  },dispose(){
   group.removeFromParent();annex.traverse(o=>{if(o.isInstancedMesh)o.dispose();});geometry.dispose();

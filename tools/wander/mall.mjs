@@ -1,3 +1,4 @@
+import {doorShelter} from './lighting.mjs';
 import {createWalkSurface} from './world-core.mjs';
 
 export const MALL_NAME='雾汀百货';
@@ -82,6 +83,9 @@ export function mallRoomAt(p){
 }
 export function inMallAtelier(p){return mallRoomAt(p)===MALL_ATELIER;}
 export function inMall(p){return mallRoomAt(p)!==null;}
+export function mallShelter(p,inside=inMall(p)){
+ return !p?0:doorShelter(inside,MALL.east-p.x,p.z,MALL.doorSouth,MALL.doorNorth,p.y,.05);
+}
 export function mallCounter(p){
  if(!inMall(p)||p.moving||p.target)return null;
  return MALL.counters.find(({id})=>Math.hypot(p.x-MALL[id].x,p.z-MALL[id].z)<1.35)?.id??null;
