@@ -780,6 +780,14 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     for(let i=0;i<steps;i++)tick(elapsed/steps);
     return elapsed;
   }
+  // On-screen navigation must leave the covered-scene cap as soon as a
+  // command is queued, before the first movement frame has been rendered.
+  function activeMovement(){
+    return !!(seated&&(seated.phase<1||seated.direction<0)||alignmentState==='moving'||
+      pair.active()||ledPair.active()||jog.active()||roles.some(role=>{
+        const a=actors[role];return a.moving||a.drive||a.route.length||a.yieldTarget;
+      }));
+  }
   let checkpointStamp=null,checkpointMemo=null;
   function checkpoint(){
     if(seated||pair.active()||ledPair.active()||jog.active()||roles.some(role=>{const a=actors[role];return a.moving||a.drive||a.route.length||a.yieldTarget;}))return null;
@@ -831,5 +839,5 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   return {setHandFloor:fn=>{handFloorAt=typeof fn==='function'?fn:null;},
     localHandWalk:options=>Object.values(actors).every(parked)?localHandLane(handSurface,snapshot(),options):null,
     localHandStartMatches:lane=>Object.values(actors).every(parked)&&localHandStartMatches(lane,snapshot()),
-    stageHandWalk,stopHandAlignment,handAlignmentState:()=>alignmentState,unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,followingMeters,routePreview,routeBlockedSeconds,queuedMove,tick,tickRoamFrame,snapshot,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
+    stageHandWalk,stopHandAlignment,handAlignmentState:()=>alignmentState,unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,followingMeters,routePreview,routeBlockedSeconds,queuedMove,tick,tickRoamFrame,snapshot,activeMovement,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
 }

@@ -1,3 +1,10 @@
+// Only the covered, idle atlas joins the existing memoir frame cap.
+// The live navigator and movement retain the normal display cadence.
+export function coveredStreetScene(book,atlas,atlasIdle){
+ if(book?.open===true&&book.classList.contains('winterMemoir'))return true;
+ return atlas?.open===true&&atlasIdle()===true;
+}
+
 // A near-opaque memoir does not need sixty background WebGL draws.
 // Keep the simulation clock and current quality; do not count intentional
 // reader throttling as evidence of a weak device.

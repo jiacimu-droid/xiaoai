@@ -2,7 +2,7 @@ import {comicCue} from './comic-rehearsal.mjs';
 import {postcardAt,postcardPlan} from './postcards.mjs';
 import {canStartHomeVinyl,homeListenReady,HOME_VINYL_DESK} from './home-vinyl.mjs';
 import {buildRecordDeck} from './record-deck-scene.mjs';
-import {memoirFrameGate} from './memoir-frame.mjs';
+import {coveredStreetScene,memoirFrameGate} from './memoir-frame.mjs';
 import {bindFrameBuffer,frameBudget} from './frame-budget.mjs';
 import {buildMall} from './mall-scene.mjs';
 import {atelierPairReady} from './neighborhood-economy.mjs';
@@ -645,7 +645,11 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     return world.command(role,cmd);
   }
   let closed=false,paused=false,raf=0,last=0,contextLost=false,recovering=false;
-  const reader=memoirFrameGate(),book=document.getElementById('book');
+  const reader=memoirFrameGate(),book=document.getElementById('book'),atlas=document.getElementById('routeAtlas');
+  const atlasIdle=()=>!recovering&&view.viewReady()&&!world.activeMovement()&&
+    !view.cupBusy()&&!['aligning','releasing'].includes(view.handState())&&
+    !recordStarting&&!recordFrame&&!homeBusy&&!skipActive&&rehearsalFrame===null&&
+    decorFrame===null&&curtainFrame===null&&!afterCup;
   let photoTask=null,fastPhoto=true;
   const buffer=bindFrameBuffer(renderer,camera);
   function resize(){
@@ -657,7 +661,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     // Do not queue new GPU draws in front of the photograph's readback.
     // DOM/UI still paints, and we do not fast-forward physics afterwards.
     if(photoTask?.pendingGPU){cadence.reset();last=t;raf=requestAnimationFrame(loop);return;}
-    const overlay=reader.frame(t,book?.open===true&&book.classList.contains('winterMemoir'));
+    const overlay=reader.frame(t,coveredStreetScene(book,atlas,atlasIdle));
     if(overlay.changed)cadence.reset();
     const decision=overlay.reading?overlay:cadence.frame(t);
     if(decision.changed&&!overlay.reading)buffer.scale(decision.scale);
