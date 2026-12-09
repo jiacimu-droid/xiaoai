@@ -4,11 +4,14 @@ import {MALL_GOODS} from './mall.mjs';
 import {createFittingSession} from './fitting-session.mjs';
 import {economyAction,readEconomy} from './neighborhood-economy.mjs';
 import {LOOK_NAMES,wardrobeLooks} from './wardrobe-looks.mjs';
+import {CASUAL_COLOR_KEY,CASUAL_COLORS,isCasualColor} from './casual-colors.mjs';
 
 const swatches=[
  {id:'original',label:'原版校服',tint:null},
  {id:'navy',label:'藏蓝配色',tint:0x8fa9e7},
  {id:'tea',label:'茶棕配色',tint:0xe0b892},
+ {id:'sage',label:'松雾绿',tint:0x9dbda2},
+ {id:'lilac',label:'烟紫灰',tint:0xbfa9ce},
 ];
 const mallSwatches=Object.entries(MALL_GOODS).filter(([,good])=>good.uniform)
  .map(([id,good])=>({id,label:good.name,tint:good.uniform}));
@@ -151,17 +154,21 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  function owned(){
   try{return readEconomy(storage).owned;}catch{return [];}
  }
- function options(id){
-  const ownedColors=owned();
-  const closet=[...swatches,...mallSwatches.filter(option=>ownedColors.includes(option.id))];
+ const uniformCloset=()=>{const have=owned();return [...swatches,...mallSwatches.filter(option=>have.includes(option.id))];};
+ const hex=n=>'#'+n.toString(16).padStart(6,'0');
+ function options(){
+  const casual=style==='casual',id=casual?casualCurrent:current;
+  const closet=casual?(supportsCasual?CASUAL_COLORS:[]):uniformCloset();
+  label.textContent=casual?'便装配色':'校服配色';
+  choices.setAttribute('aria-label',label.textContent);
   choices.replaceChildren();
   for(const option of closet){
-   const el=add('button',choices);el.type='button';el.dataset.uniform=option.id;
+   const el=add('button',choices);el.type='button';if(casual)el.dataset.casualColor=option.id;else el.dataset.uniform=option.id;
    el.setAttribute('aria-pressed',String(option.id===id));
    const chip=add('span',el);chip.className='uniformChip';chip.setAttribute('aria-hidden','true');
-   chip.style.setProperty('--outfit-tint','#'+(option.tint??0xf3e5d7).toString(16).padStart(6,'0'));el.append(option.label);
+   chip.style.setProperty('--outfit-tint',casual?'linear-gradient(135deg,'+hex(option.shirt)+' 50%,'+hex(option.pants)+' 50%)':hex(option.tint??0xf3e5d7));el.append(option.label);
   }
-  return closet.some(option=>option.id===id)?id:'original';
+  return id;
  }
  let style='uniform';
  try{if(supportedCut&&storage.getItem(PLAYER_OUTFIT_KEY)==='casual'&&runtime.setPlayerOutfit('casual'))style='casual';}catch{}
@@ -193,31 +200,38 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  };
  function updateStyle(){
   for(const button of cuts.children)button.setAttribute('aria-pressed',String(button.dataset.outfit===style));
-  label.hidden=choices.hidden=!supported||style!=='uniform';syncBrooch();
+  label.hidden=choices.hidden=!supported||style==='casual'&&!supportsCasual;options();syncBrooch();
  }
  let stored;
  try{stored=storage.getItem(key);}catch{}
- let current=options(stored);
- const supported=runtime.setUniformColor(current);
+ let current=uniformCloset().some(o=>o.id===stored)?stored:'original';
+ const supported=runtime.setUniformColor(current),supportsCasual=supportedCut&&runtime.setCasualColor?.('original')===true;
+ let casualCurrent='original';
+ try{
+  const tone=storage.getItem(CASUAL_COLOR_KEY);
+  if(supportsCasual&&isCasualColor(tone)&&runtime.setCasualColor(tone))casualCurrent=tone;
+ }catch{}
  hair.hidden=cut.hidden=!supported;updateStyle();
  if(!supported){details.textContent='当前主角模型不支持校服配色；原有选择没有被改动。';details.hidden=false;}
  const looks=wardrobeLooks(storage);
  let resumed=false;
- const currentLook=()=>({style,hair:chosenHair,color:current,accessories:{...equipped}});
+ const currentLook=()=>({style,hair:chosenHair,color:current,accessories:{...equipped},
+  ...(casualCurrent!=='original'?{casualColor:casualCurrent}:{})});
  const availableColor=id=>allSwatches.some(o=>o.id===id)&&
   (!mallSwatches.some(o=>o.id===id)||owned().includes(id));
- const availableLook=v=>supported&&supportedCut&&availableColor(v.color)&&(hasHair||v.hair==='original')&&
+ const availableLook=v=>supported&&supportedCut&&availableColor(v.color)&&(!v.casualColor||supportsCasual)&&(hasHair||v.hair==='original')&&
   Object.keys(v.accessories).every(id=>supportedIds.includes(id));
  function paintLook(v){
   // Model capabilities are verified before selection, but a transition may
   // still fail. Callers restore the previous complete appearance in that case.
   return runtime.setPlayerOutfit(v.style)&&runtime.setUniformColor(v.color)&&
+   (!supportsCasual||runtime.setCasualColor(v.casualColor??'original'))&&
    (!hasHair||runtime.setPlayerHair(v.hair))&&
    Object.entries(v.accessories).every(([id,on])=>runtime.setPlayerAccessory(id,on));
  }
  function adoptLook(v){
-  style=v.style;current=v.color;chosenHair=v.hair;Object.assign(equipped,v.accessories);
-  options(current);updateStyle();
+  style=v.style;current=v.color;casualCurrent=v.casualColor??'original';chosenHair=v.hair;Object.assign(equipped,v.accessories);
+  updateStyle();
   for(const b of hairChoices.children)b.setAttribute('aria-pressed',String(b.dataset.hairstyle===chosenHair));
   for(const b of accessoryChoices.children)b.setAttribute('aria-pressed',String(equipped[b.dataset.accessory]));
  }
@@ -299,10 +313,17 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
   style=id;updateStyle();feedback.textContent='当前穿着：'+styles[id];feedback.hidden=false;
  });
  choices.addEventListener('click',e=>{
-  const chosen=e.target.closest('button')?.dataset.uniform;if(!chosen)return;
-  if(wear(chosen)){feedback.textContent='当前穿着：'+allSwatches.find(s=>s.id===current).label;}
-  else{options(current);feedback.textContent='这款配色没能保存，已保留上一款。';}
-  feedback.hidden=false;
+  const button=e.target.closest('button'),tone=button?.dataset.casualColor;
+  if(tone&&style==='casual'&&supportsCasual&&isCasualColor(tone)){
+   if(tone===casualCurrent)return;
+   if(!runtime.setCasualColor(tone))return;
+   try{commitSingle(CASUAL_COLOR_KEY,tone,{...currentLook(),casualColor:tone});}
+   catch{runtime.setCasualColor(casualCurrent);feedbackText('便装配色没存住，保留上一款。');return;}
+   casualCurrent=tone;options();feedbackText('便装配色：'+CASUAL_COLORS.find(s=>s.id===tone).label);return;
+  }
+  const chosen=button?.dataset.uniform;if(!chosen||style!=='uniform')return;
+  if(wear(chosen))feedbackText('校服配色：'+allSwatches.find(s=>s.id===current).label);
+  else{options();feedbackText('这款配色没能保存，已保留上一款。');}
  });
  function repaintFitting(){
   if(!fitting)return;
@@ -354,11 +375,11 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  return {
   fit,canFit:()=>supported,
   guardFitting(valid){if(fitting&&dialog.open&&!valid()){closeFitting(false);dialog.close();}},
-  wear,setBrooch,brooch:syncBrooch,refresh(){syncBrooch();return options(current);},
-  label:()=>style==='casual'?styles.casual:supported?allSwatches.find(s=>s.id===current)?.label??'':'',
+  wear,setBrooch,brooch:syncBrooch,refresh(){syncBrooch();return options();},
+  label:()=>style==='casual'?styles.casual+(casualCurrent==='original'?'':'（'+CASUAL_COLORS.find(o=>o.id===casualCurrent)?.label+'）'):supported?allSwatches.find(s=>s.id===current)?.label??'':'',
   open(prepare){
    if(dialog.open||doc.querySelector('dialog[open]'))return false;
-   prepare?.();options(current);updateStyle();refreshLooks();feedback.hidden=true;dialog.showModal();
+   prepare?.();updateStyle();refreshLooks();feedback.hidden=true;dialog.showModal();
    const preview=runtime.wardrobePreview?.(true)===true;
    turn.hidden=!preview;detailsCam.hidden=!preview||typeof runtime.wardrobeDetail!=='function';
    detailsCam.textContent='看细节';detailsCam.setAttribute('aria-pressed','false');

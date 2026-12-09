@@ -86,3 +86,63 @@ test('wardrobe rejects incompatible, malformed, partially rendered and quota-fai
  assert.equal(looks.read().active,null);
  assert.deepEqual(looks.read().slots,[lookA,null]);
 });
+
+import {createCasualColors,CASUAL_COLOR_KEY,CASUAL_COLORS} from './casual-colors.mjs';
+test('all casual colorways change just the two skinned garment materials and preserve the authored colors',()=>{
+ const part=(name,color)=>({isSkinnedMesh:true,userData:{wanderOutfit:'casual'},material:{name,color:new Color(color)}});
+ const a=part('Wardrobe_shirt',0xf4ece4), b=part('Wardrobe_pants',0x305b81),skin=part('Mobile_M_Body',0xf0c1a2);
+ const root={getObjectByName:n=>({Wardrobe_Shirt:a,Wardrobe_Trousers:b,Wardrobe_Body:skin})[n]};
+ assert.equal(createCasualColors(root,{url:'models/player.glb',customAvatar:true}),null);
+ const out=createCasualColors(root,{url:'models/player.glb'});
+ for(const tone of CASUAL_COLORS.filter(x=>x.id!=='original')){
+  assert(out(tone.id));
+  assert.equal(a.material.color.getHex(),tone.shirt);
+  assert.equal(b.material.color.getHex(),tone.pants);
+  assert.equal(skin.material.color.getHex(),0xf0c1a2);
+ }
+ assert(!out('navy'));assert(out('original'));
+ assert.equal(a.material.color.getHex(),0xf4ece4);
+ assert.equal(b.material.color.getHex(),0x305b81);
+ b.isSkinnedMesh=false;
+ assert.equal(createCasualColors(root,{url:'models/player.glb'}),null);
+});
+test('casual choices persist independently, survive named outfit restore, and roll back a failed write',()=>{
+ class Node {
+  constructor(){this.children=[];this.dataset={};this.attrs={};this.listeners={};this.style={setProperty(){}};this.open=false;}
+  append(n){this.children.push(n);}
+  replaceChildren(){this.children=[];}
+  setAttribute(k,v){this.attrs[k]=v;}
+  addEventListener(k,v){this.listeners[k]=v;}
+  showModal(){this.open=true;}
+  walk(){return [this,...this.children.filter(n=>n instanceof Node).flatMap(n=>n.walk())];}
+ }
+ const makeDoc=()=>({body:new Node(),head:new Node(),createElement:()=>new Node(),querySelector:()=>null});
+ const storage=fakeStorage();
+ storage.setItem('wander-player-outfit-v1','casual');
+ storage.setItem('wander-uniform-color-v1','tea');
+ const shown={style:'uniform',casual:'original',uniform:'original'};
+ const runtime={playerOutfits:()=>true,setPlayerOutfit:id=>{shown.style=id;return true;},
+  setCasualColor:id=>{shown.casual=id;return true;},setUniformColor:id=>{shown.uniform=id;return true;}};
+ function mount(){const d=makeDoc(),ui=mountUniformColors(d,runtime,storage);ui.open();
+  return id=>d.body.walk().find(n=>n.id===id);}
+ let locate=mount();
+ let row=locate('wanderUniformChoices');
+ const chooseCasual=id=>row.listeners.click({target:{closest:()=>row.children.find(b=>b.dataset.casualColor===id)}});
+ assert.equal(row.attrs['aria-label'],'便装配色');
+ chooseCasual('rose');
+ assert.deepEqual(shown,{style:'casual',casual:'rose',uniform:'tea'});
+ assert.equal(storage.getItem(CASUAL_COLOR_KEY),'rose');
+ locate('wanderLookSave0').onclick();
+ assert.equal(wardrobeLooks(storage).read().slots[0].casualColor,'rose');
+ locate=mount();row=locate('wanderUniformChoices');
+ const styles=locate('wanderOutfitChoices');
+ const switchTo=id=>styles.listeners.click({target:{closest:()=>({dataset:{outfit:id}})}});
+ switchTo('uniform');
+ assert.equal(row.attrs['aria-label'],'校服配色');
+ assert(row.children.find(b=>b.dataset.uniform==='tea'&&b.attrs['aria-pressed']==='true'));
+ switchTo('casual');assert(row.children.find(b=>b.dataset.casualColor==='rose'&&b.attrs['aria-pressed']==='true'));
+ chooseCasual('moss');locate('wanderLookWear0').onclick();
+ assert.equal(shown.casual,'rose');
+ storage.fail();chooseCasual('ink');assert.equal(shown.casual,'rose');
+ assert.equal(wardrobeLooks(storage).read().active.casualColor,'rose');
+});

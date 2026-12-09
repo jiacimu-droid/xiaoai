@@ -1,4 +1,5 @@
 import {PLAYER_ACCESSORIES} from './player-outfit.mjs';
+import {isCasualColor} from './casual-colors.mjs';
 
 export const LOOKS_KEY='wander-wardrobe-looks-v1';
 export const LOOK_NAMES=Object.freeze(['搭配一','搭配二']);
@@ -7,12 +8,14 @@ function readLook(value){
  if(!value||!['uniform','casual'].includes(value.style)||!['original','swept'].includes(value.hair)||
   typeof value.color!=='string'||!/^[a-z][a-z0-9_-]{0,45}$/.test(value.color)||
   !value.accessories||typeof value.accessories!=='object'||Array.isArray(value.accessories))return null;
+ if(Object.hasOwn(value,'casualColor')&&!isCasualColor(value.casualColor))return null;
  const accessories={};
  for(const key of Object.keys(value.accessories)){
   if(!Object.hasOwn(PLAYER_ACCESSORIES,key)||typeof value.accessories[key]!=='boolean')return null;
   accessories[key]=value.accessories[key];
  }
- return {style:value.style,hair:value.hair,color:value.color,accessories};
+ return {style:value.style,hair:value.hair,color:value.color,accessories,
+  ...(value.casualColor&&value.casualColor!=='original'?{casualColor:value.casualColor}:{})};
 }
 export function parseLooks(raw){
  if(raw==null)return empty();
