@@ -5,6 +5,43 @@ import {atJogPad,RIVER_JOG} from './river-jog.mjs';
 // planted stance. The pair can use this clip without locomotion or root drift.
 const counts = [[0,.16],[1,.16],[1,0],[0,0],[1,-.16],[0,-.16],[0,0],[1,0]];
 const beat=.64,lead=.38,tail=.40;
+const touch=.84;
+export const duetFootfalls=Object.freeze(counts.map((_,i)=>lead+beat*(i+touch)));
+export const duetTimingTolerance=.185;
+export function riverDuetBeat(elapsed){
+ if(!Number.isFinite(elapsed)||elapsed<0)return null;
+ const index=duetFootfalls.findIndex(t=>elapsed<=t+duetTimingTolerance);
+ if(index<0)return null;
+ const remaining=duetFootfalls[index]-elapsed;
+ return {index,remaining,window:Math.abs(remaining)<=duetTimingTolerance};
+}
+export function makeRiverDuetRhythm(storage){
+ const key='wander-river-rhythm-best-v1',max=duetFootfalls.length;
+ const marked=new Map();let tried=false,finished=false;
+ function best(){
+  try{const value=Number(storage.getItem(key));return Number.isInteger(value)&&value>=0&&value<=max?value:0;}catch{return 0;}
+ }
+ return {
+  reset(){marked.clear();tried=finished=false;},
+  markAt(index){return marked.get(index)??'';},
+  tap(elapsed){
+   if(finished||!Number.isFinite(elapsed)||elapsed<0||elapsed>=duetDuration)return null;
+   tried=true;
+   const step=riverDuetBeat(elapsed);
+   if(!step?.window)return 'outside';
+   if(marked.has(step.index))return 'used';
+   const mark=Math.abs(step.remaining)<=.075?'clean':'near';
+   marked.set(step.index,mark);return mark;
+  },
+  finish(completed){
+   if(finished)return null;finished=true;
+   if(!completed||!tried)return null;
+   const hits=marked.size,prior=best();
+   if(hits>prior)try{storage.setItem(key,String(hits));}catch{}
+   return {hits,max,best:Math.max(hits,prior)};
+  },
+ };
+}
 export const duetDuration=lead+counts.length*beat+tail;
 const clamp=v=>Math.max(0,Math.min(1,v));
 const sm=v=>{const p=clamp(v);return p*p*(3-2*p);};
@@ -15,7 +52,7 @@ export function duetFrame(t){
  const i=Math.min(counts.length-1,Math.floor(p)),f=p-i;
  const [moving,end]=counts[i],foot=[0,0];
  for(let j=0;j<i;j++){const [s,x]=counts[j];foot[s]=x;}
- const slide=sm((f-.11)/.73),lift=[0,0];
+ const slide=sm((f-.11)/(touch-.11)),lift=[0,0];
  lift[moving]=slide===0||slide===1?0:.071*Math.sin(Math.PI*slide)**2;
  const center=(foot[0]+foot[1])*.5;
  // Shift towards the stationary foot before the moving foot lifts;
@@ -55,7 +92,7 @@ export function createRiverDuet(walk){
    elapsed=Math.min(duetDuration,elapsed+Math.min(.10,dt));
    const pose=duetFrame(elapsed),finished=elapsed===duetDuration;
    if(finished)elapsed=null;
-   return {pose,finished};
+   return {pose,finished,elapsed:finished?duetDuration:elapsed};
   }
  };
 }

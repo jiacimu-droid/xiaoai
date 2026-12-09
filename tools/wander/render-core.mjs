@@ -326,7 +326,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   const duetActors=['player','companion'];
   const duetYaw={player:Math.PI/2,companion:-Math.PI/2};
   let duetLocked=false;
+  const duetClock={serial:0,phase:"idle",elapsed:0};
   function stopDuet(){
+    if(duetClock.phase==="active")duetClock.phase="cancelled";
     if(!duet?.active()&&!duetLocked)return;
     duet?.cancel();duetLocked=false;
     for(const role of duetActors)actors.get(role)?.duetPose?.reset();
@@ -341,6 +343,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(!duetPossible(s))return false;
     duet??=createRiverDuet(createWalkSurface(manifest.layout.terrain));
     if(!duet.begin(s))return false;
+    duetClock.serial++;duetClock.phase="active";duetClock.elapsed=0;
     stopGreeting();deskFocus=null;wallPhotoFocus=false;teaFocus=null;homeTicketUntil=0;eastFocus=null;
     southFocus=false;tableFocus=false;swatchPreview(null);
     return true;
@@ -848,13 +851,17 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(dancing){
       const aligned=duetActors.every(role=>Math.abs(Math.sin((actors.get(role).root.rotation.y-duetYaw[role])*.5))<.014);
       const dance=duet.step(aligned?dt:0,snap,true);
-      if(!dance||dance.finished){stopDuet();}
+      if(!dance){stopDuet();}
+      else if(dance.finished){
+        duetClock.elapsed=dance.elapsed;duetClock.phase="finished";stopDuet();
+      }
       else if(aligned){
         // Both idle mixes are saved before the scripted motion layer starts.
         // The anchor and facing stay fixed for all eight counts.
         duetLocked=true;
         for(const role of duetActors)actors.get(role).root.rotation.y=duetYaw[role];
         if(!duetActors.every(role=>actors.get(role).duetPose.pose(dance.pose,duetYaw[role])))stopDuet();
+        else duetClock.elapsed=dance.elapsed;
       }
     }
     const performingExpression=wave&&expressionKind(wave.kind);
@@ -1325,7 +1332,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return rec?.status==='loaded'?rec.postcards?.get(id)??null:null;
   };
   const parcelGrip=(role,target)=>actors.get(role)?.grip?.(target)===true;
-  return {start,frame,resetFace,companionVoiceLevel,canCompanionVoiceLevel,beginDuet,stopDuet,beginGreeting,stopGreeting,canGesture,authoredPostcard,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,wardrobeDetail,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit(id){
+  return {start,frame,resetFace,companionVoiceLevel,canCompanionVoiceLevel,beginDuet,stopDuet,duetTimeline:()=>duetClock,beginGreeting,stopGreeting,canGesture,authoredPostcard,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,wardrobeDetail,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit(id){
     const a=actors.get('player');if(a?.outfit?.(id)!==true)return false;
     a.brooch?.style(id);return true;
   },playerBrooch:()=>actors.get('player')?.brooch?.supported()===true,setPlayerBrooch:on=>actors.get('player')?.brooch?.set(on)===true,playerAccessories:()=>actors.get('player')?.accessories?.state()??{},setPlayerAccessory:(id,on)=>actors.get('player')?.accessories?.set(id,on)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,setCasualColor:id=>actors.get("player")?.casualColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,parcelGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,chunkLoaded,loadedChunks,viewReady:()=>ready,cupBusy:()=>!!cupRun,handState:()=>handPhase,jogRigReady,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,beginVendingSip,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};

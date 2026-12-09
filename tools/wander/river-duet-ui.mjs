@@ -1,3 +1,4 @@
+import {mountRiverRhythm} from './river-rhythm.mjs';
 import {atJogPad,RIVER_JOG} from './river-jog.mjs';
 
 const c=RIVER_JOG.tracks.companion.finish;
@@ -24,10 +25,11 @@ export function mountRiverDuet(doc,{runtime,rolePort,notice,cancelGuidance,canAs
  const button=make('.chapterControls','riverDuetAction','邀请同伴跳舞');
  let op=null,activeRole=null,frame=null;
  const open=()=>frame?.visible&&!doc.hidden&&!doc.querySelector('dialog[open]');
+ const rhythm=mountRiverRhythm(doc,{clock:runtime.duetTimeline,open,notice});
  function cancel(){
   const owned=op;
   const wasActive=activeRole!==null;
-  op=null;activeRole=null;
+  op=null;activeRole=null;rhythm.cancel();
   if(wasActive)runtime.stopRiverDuet();
   if(owned?.walking&&runtime.snapshot().companion.target===c.id)runtime.command('companion',{type:'halt'});
  }
@@ -80,6 +82,7 @@ export function mountRiverDuet(doc,{runtime,rolePort,notice,cancelGuidance,canAs
     if(runtime.startRiverDuet()){
      activeRole=role;if(reply.speech?.trim())notice(reply.speech.trim());
      rolePort.offerVoice?.(role,reply.voiceReceipt);
+     rhythm.start();
     }else notice('这里没能腾出短舞需要的位置，这次没有开始。');
    }else if(view.companion.target!==c.id){
     cancel();notice('同伴没能走到对面的站位，这次没有开始。');

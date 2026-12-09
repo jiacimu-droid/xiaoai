@@ -865,7 +865,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         view.arcadeFocused()||view.status().vendingFocus||loanUmbrella?.visible())return false;
       return view.beginDuet();
     }
-    return {command,startRiverDuet,stopRiverDuet:view.stopDuet,startGreeting,canGesture:view.canGesture,stopGreeting:view.stopGreeting,captureStreetPostcard,companionHomeFacts,companionStreetWeather,showLoungeBook,residentLocations:()=>residents?.locations()??[],
+    return {command,startRiverDuet,stopRiverDuet:view.stopDuet,duetTimeline:view.duetTimeline,startGreeting,canGesture:view.canGesture,stopGreeting:view.stopGreeting,captureStreetPostcard,companionHomeFacts,companionStreetWeather,showLoungeBook,residentLocations:()=>residents?.locations()??[],
      startXiaohuaGuide:()=>!closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&residents?.startXiaohuaGuide(world.snapshot().player)===true,
      stopXiaohuaGuide:()=>residents?.stopXiaohuaGuide(),
     residentRoute:id=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden?
