@@ -84,3 +84,23 @@ test('the actual local story cue varies by resident and no motion survives a clo
  }
  assert(new Set(peaks).size>=3);
 });
+
+test('each installed pillar can give a distinct immediate local greeting on its own rig',()=>{
+ const profiles=['sanemi','obanai','tengen','giyu','gyomei','muichiro','kyojuro','mitsuri','shinobu'];
+ const poses=new Set();
+ for(const key of profiles){
+  const id='hashira_'+key,{body,head}=bodyOf(id);
+  const start=head.quaternion.clone();
+  const target=point(0,1.4);
+  const look=makeResidentGaze({THREE:T,body,site:{...site,id}});
+  const frame={position:site.p,yaw:0,talking:true};
+  assert(look.greet(target,frame));
+  for(let i=0;i<7;i++){look.beforeIdle();look.afterIdle(target,1/60,frame);}
+  assert(head.quaternion.angleTo(start)>.06,id+' acknowledges within 117ms (simulation time)');
+  poses.add(head.quaternion.toArray().map(v=>v.toFixed(3)).join(','));
+  look.beforeIdle();
+  look.afterIdle(target,1/60,{...frame,talking:false});
+  assert(head.quaternion.angleTo(start)<.10,id+' drops its local acknowledgment after leaving dialogue');
+ }
+ assert.equal(poses.size,profiles.length);
+});

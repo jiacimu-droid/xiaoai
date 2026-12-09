@@ -387,6 +387,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   const here=nearby(),person=dialog.open?active:nearbyAllowed?here:null;
   if(!person||here?.id!==person.id)return false;
   if(person.visitor){
+   const greeted=dialog.open;
    if(!online){if(!dialog.open)open(person);return true;}
    const bound=person.id==='hashira_sanemi'?online.boundRole(person.id):null;
    pauseMovement();closeRoutes();
@@ -399,7 +400,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
     performVisual:kind=>runtime.playResidentVisual?.(person.id,kind),
     onClose:()=>runtime.focusResident?.(null),
    });
-   if(opened){runtime.greetResident?.(person.id);runtime.focusResident?.(person.id);}
+   if(opened){runtime.focusResident?.(person.id);if(!greeted)runtime.greetResident?.(person.id);}
    return opened;
   }
   if(!online)return false;
@@ -429,8 +430,8 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   const intro=here?.atLookout&&!refreshScoutMemo()?'就这里。别拍脸，我想先知道衣服在镜头里是什么样。你想拍袖口，还是跟着走动的衣摆？':
    person.visitor?person.line:residentConversation(record,person.id,storyAvailable()).intro;
   if(!person.visitor)try{save(person,'hello');}catch{}
-  render(person,intro);runtime.greetResident?.(person.id);actions.scrollTop=0;show();
-  runtime.focusResident?.(person.id);line.focus({preventScroll:true});
+  render(person,intro);actions.scrollTop=0;show();
+  runtime.focusResident?.(person.id);runtime.greetResident?.(person.id);line.focus({preventScroll:true});
   return true;
  }
  greet.onclick=()=>{const person=nearby();if(person)open(person);};

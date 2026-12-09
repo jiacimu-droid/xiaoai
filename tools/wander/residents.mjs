@@ -370,8 +370,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
    if(slot.sanemi&&cue==='hello'){
     const available=this.visualOptions(id,player);
     if(available.includes('wave'))return this.playVisual(id,'wave',player);
-    // Short acknowledgment only for this game's existing authored greeting.
-    slot.performance={kind:'nod',time:0};return true;
+    // A small head cue starts immediately in tight spaces; no hand swing.
    }
    return slot.gaze?.greet(player,{position:here.p,yaw:slot.root.rotation.y,talking:true},cue)??false;
   },

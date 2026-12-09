@@ -4,6 +4,32 @@ const rigs=Object.freeze({
  ximen:Object.freeze({head:'Bip01_Head',neck:'Bip01_Neck',yaw:.32,eye:1.60}),
  yeyan:Object.freeze({head:'Bip01_Head',neck:'Bip01_Neck',yaw:.30,eye:1.61}),
 });
+// Exact head joint pairs checked against the corresponding local GLBs.
+const pillarRig=(yaw,eye,head='C_Head_1',neck='C_Neck_1')=>Object.freeze({head,neck,yaw,eye});
+const pillarRigs=Object.freeze({
+ hashira_sanemi:pillarRig(.30,1.64),
+ hashira_obanai:pillarRig(.25,1.50),
+ hashira_tengen:pillarRig(.34,1.81),
+ hashira_giyu:pillarRig(.29,1.66),
+ hashira_gyomei:pillarRig(.23,1.90),
+ hashira_muichiro:pillarRig(.29,1.46),
+ hashira_kyojuro:pillarRig(.31,1.65,'C_Neck_1','C_Spine_3'),
+ hashira_mitsuri:pillarRig(.32,1.55),
+ hashira_shinobu:pillarRig(.28,1.42,'head_neck_upper','head_neck_lower'),
+});
+// Duration, pitch, roll; pair the existing local line with its own small
+// gesture. No generated reply, relationship change, or outgoing message.
+const pillarGreetings=Object.freeze({
+ hashira_sanemi:[.40,.20,0],           // brief, blunt acknowledgment
+ hashira_obanai:[.44,.095,-.075],      // sidelong acknowledgment
+ hashira_tengen:[.72,-.15,.135],      // showy lifted chin
+ hashira_giyu:[.46,.18,0],            // short, quiet nod
+ hashira_gyomei:[.78,.26,0],          // unhurried bow
+ hashira_muichiro:[.63,-.065,-.125],  // looks up from his thoughts
+ hashira_kyojuro:[.57,.27,.022],      // brisk, emphatic nod
+ hashira_mitsuri:[.66,.16,.19],       // bright head cant
+ hashira_shinobu:[.69,.13,-.145],     // unhurried polite tilt
+});
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const arrival=(v)=>v&&Number.isFinite(v.x)&&Number.isFinite(v.y)&&Number.isFinite(v.z);
 // Short, distinct gestures for authored resident lines only. The host
@@ -14,7 +40,7 @@ const greetings=Object.freeze({
 const listening=Object.freeze({
  xiaohua:[.84,-.035,-.12],xiaoyan:[.87,.115,.065],ximen:[.63,.095,0],yeyan:[.92,-.085,.105],
 });
-export const residentRig=id=>typeof id==='string'&&Object.hasOwn(rigs,id)?rigs[id]:null;
+export const residentRig=id=>typeof id==='string'?(Object.hasOwn(rigs,id)?rigs[id]:Object.hasOwn(pillarRigs,id)?pillarRigs[id]:null):null;
 // Look at the actual nearby player only. Check the same walk surface from
 // just outside the resident's own collider, not from inside their body.
 export function gazeTarget(site,player,surface,conversation=false){
@@ -64,7 +90,9 @@ export function makeResidentGaze({THREE:T,body,site,surface}){
   const ease=1-Math.exp(-(target?8:6)*dt);
   yaw+=((target?.yaw??0)-yaw)*ease;pitch+=((target?.pitch??0)-pitch)*ease;
   if(gesture){age+=dt;if(!target||requiresTalk&&frame?.talking!==true||age>=gesture[0])gesture=null;}
-  const weight=gesture?Math.sin(Math.PI*age/gesture[0])**2:0;
+  const rise=gesture&&Object.hasOwn(pillarGreetings,site.id)?Math.min(.14,gesture[0]*.32):null;
+  const weight=!gesture?0:rise===null?Math.sin(Math.PI*age/gesture[0])**2:
+   age<rise?Math.sin(Math.PI*.5*age/rise)**2:Math.cos(Math.PI*.5*(age-rise)/(gesture[0]-rise))**2;
   const dip=(gesture?.[1]??0)*weight,lean=(gesture?.[2]??0)*weight;
   if(Math.abs(yaw)<.0009&&Math.abs(pitch)<.0009&&Math.abs(dip)<.0009&&Math.abs(lean)<.0009)return;
   native.copy(head.quaternion);head.parent.getWorldQuaternion(parent);inverse.copy(parent).invert();
@@ -76,7 +104,7 @@ export function makeResidentGaze({THREE:T,body,site,surface}){
   layer=true;
  }
  return {beforeIdle,afterIdle,greet(player,frame,cue='hello'){
-   const preset=cue==='hello'?greetings[site.id]:cue==='story'?listening[site.id]:null;
+   const preset=cue==='hello'?(greetings[site.id]??pillarGreetings[site.id]):cue==='story'?listening[site.id]:null;
    if(!preset||gesture||!targetFor(player,frame))return false;
    gesture=preset;age=0;requiresTalk=frame?.talking===true;return true;
   },stop(){beforeIdle();yaw=pitch=0;gesture=null;sample.x=undefined;last=null;}};
