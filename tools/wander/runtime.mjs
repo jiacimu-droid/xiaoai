@@ -716,11 +716,18 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       marker.visible=false;
       try{
         return view.capturePhoto(frame,(source,stats)=>{
-          const crop=photoCrop(source.width,source.height);
+          const full=frame.liveView===true;
+          const crop=full&&source.width>=2&&source.height>=2?
+            {x:0,y:0,w:source.width,h:source.height}:photoCrop(source.width,source.height);
           if(!crop)return null;
           const output=document.createElement('canvas');
-          output.width=Math.min(880,crop.w);
-          output.height=Math.max(1,Math.round(output.width*9/16));
+          if(full){
+            const scale=Math.min(1,720/Math.max(crop.w,crop.h));
+            output.width=Math.round(crop.w*scale);output.height=Math.round(crop.h*scale);
+          }else{
+            output.width=Math.min(880,crop.w);
+            output.height=Math.max(1,Math.round(output.width*9/16));
+          }
           const ctx=output.getContext('2d',{alpha:false});
           if(!ctx)return null;
           const encode=(mode,submitMs)=>new Promise(resolve=>{
@@ -973,6 +980,9 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       // Furnished cottage rooms are drawn directly, not through outdoor GLB chunks.
       const indoor=!!(readingRoom&&inHome(p)||bedroomScene&&(inBedroom(p)||inHomeLounge(p)));
       return view.nearbyHandWalk(indoor,options);
+    },captureLivePhoto(){
+      if(document.hidden||!view.viewReady())return null;
+      return takePhoto({liveView:true},{direct:true});
     },localHandStartMatches:world.localHandStartMatches,beginHands:view.beginHands,releaseHands:view.releaseHands,takePhoto,mark(point){marker.visible=Boolean(point);if(point)marker.position.set(point.x,point.y+.10,point.z);},setPaused,dispose};
   }catch(error){dispose();throw error;}
 }

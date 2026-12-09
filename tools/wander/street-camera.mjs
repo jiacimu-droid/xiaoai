@@ -1,0 +1,111 @@
+import {parsePhoto,photoRecord} from './street-photo.mjs';
+
+export const STREET_CAMERA_KEY='wander-street-camera-v1';
+export const STREET_CAMERA_LIMIT=3;
+
+export function readStreetCamera(raw){
+ if(raw===null)return [];
+ if(typeof raw!=='string'||raw.length>901000)return null;
+ try{
+  const value=JSON.parse(raw);
+  if(value?.version!==1||!Array.isArray(value.photos)||value.photos.length>STREET_CAMERA_LIMIT)return null;
+  const photos=value.photos.map(p=>parsePhoto(JSON.stringify(p)));
+  return photos.every(Boolean)?photos:null;
+ }catch{return null;}
+}
+
+export function storeStreetFrame(storage,url){
+ const photo=photoRecord(url),current=readStreetCamera(storage.getItem(STREET_CAMERA_KEY));
+ if(!photo||!current||current.length===STREET_CAMERA_LIMIT)return null;
+ const photos=[photo,...current];
+ storage.setItem(STREET_CAMERA_KEY,JSON.stringify({version:1,photos}));
+ return photos;
+}
+
+export function removeStreetFrame(storage,shown,index){
+ const current=readStreetCamera(storage.getItem(STREET_CAMERA_KEY));
+ if(!current||!Array.isArray(shown)||shown.length!==current.length||
+    !current.every((p,i)=>p.jpeg===shown[i]?.jpeg)||!Number.isInteger(index)||!current[index])return null;
+ const photos=current.filter((_,i)=>i!==index);
+ storage.setItem(STREET_CAMERA_KEY,JSON.stringify({version:1,photos}));
+ return photos;
+}
+
+export function mountStreetCamera(doc,{runtime,prepare,restore,isAllowed,storage=localStorage}){
+ const el=(tag,parent,text)=>{const e=doc.createElement(tag);if(text)e.textContent=text;parent.append(e);return e;};
+ const button=(parent,id,label)=>{const e=el('button',parent,label);e.id=id;e.type='button';return e;};
+ const entry=button(doc.getElementById('potionMenu'),'streetCameraOpen','随手拍');entry.className='potionButton';
+ const controls=el('section',doc.getElementById('chrome'));controls.id='streetCameraControls';controls.hidden=true;
+ controls.setAttribute('aria-label','随手拍控制');
+ const shutter=button(controls,'streetCameraShutter','拍下这一幕'),done=button(controls,'streetCameraDone','退出取景');
+ const result=el('span',controls);result.setAttribute('role','status');
+ const book=doc.getElementById('book');
+ const album=el('details',doc.getElementById('bookStory'));album.id='streetCameraAlbum';
+ const count=el('summary',album,'街景随拍');
+ const image=el('img',album);image.hidden=true;image.alt='取自当时游戏画面的街景照片';image.style.cssText='display:block;max-width:100%;max-height:54dvh;margin:auto;object-fit:contain';
+ const actions=el('div',album);
+ const previous=button(actions,'streetCameraPrevious','上一张'),next=button(actions,'streetCameraNext','下一张');
+ const erase=button(actions,'streetCameraDelete','删除这张');
+ const albumNote=el('p',album);albumNote.setAttribute('role','status');
+ const css=el('style',doc.head);
+ css.textContent='#streetCameraControls{position:absolute;z-index:4;inset:auto max(10px,var(--right)) max(10px,var(--bottom)) auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center;max-width:94vw;pointer-events:none}#streetCameraControls button{pointer-events:auto;min-height:44px;background:#282333eb;color:#fff8f0;border:1px solid #e6cfcf70}#streetCameraControls span:not(:empty){padding:6px 9px;background:#211d2ced;border-radius:6px;color:white}#streetCameraControls[hidden],#streetCameraAlbum img[hidden]{display:none}#streetCameraAlbum>div{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px;margin:6px 0}#streetCameraAlbum summary{cursor:pointer}';
+ let photos=[],index=0,confirm=false,active=false,epoch=0,busy=false,url=null;
+ function clearImage(){image.hidden=true;image.removeAttribute('src');if(url!==null){URL.revokeObjectURL(url);url=null;}}
+ function refreshAlbum(){
+  try{photos=readStreetCamera(storage.getItem(STREET_CAMERA_KEY));}catch{photos=null;}
+  index=Math.min(index,Math.max(0,(photos?.length??1)-1));
+  count.textContent='街景随拍 · '+(photos?.length??'—')+'/'+STREET_CAMERA_LIMIT;
+  clearImage();
+  const current=album.open&&photos?.[index];
+  previous.hidden=next.hidden=erase.hidden=!current;
+  previous.disabled=index===0;next.disabled=index>=(photos?.length??0)-1;
+  erase.textContent=confirm?'确认删除这张':'删除这张';
+  if(!current){albumNote.textContent=photos?'从漫游菜单打开「随手拍」。':'相册暂时无法读取，原照片未改动。';return;}
+  try{
+   url=URL.createObjectURL(new Blob([Uint8Array.from(atob(current.jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
+   image.src=url;image.hidden=false;albumNote.textContent=(index+1)+' / '+photos.length+' · 仅保存在当前游戏';
+  }catch{albumNote.textContent='这张暂时打不开，原照片未改动。';}
+ }
+ function step(by){confirm=false;index+=by;refreshAlbum();}
+ previous.onclick=()=>step(-1);next.onclick=()=>step(1);
+ erase.onclick=()=>{
+  if(!album.open||!book.open||doc.hidden||!photos?.[index])return;
+  if(!confirm){confirm=true;erase.textContent='确认删除这张';return;}
+  confirm=false;
+  try{if(!removeStreetFrame(storage,photos,index))throw Error('stale album');refreshAlbum();}
+  catch{refreshAlbum();albumNote.textContent='没能删除，请重新确认；原照片未改动。';}
+ };
+ album.addEventListener('toggle',()=>{confirm=false;refreshAlbum();});
+ book.addEventListener('close',()=>{album.open=false;confirm=false;clearImage();});
+ function exit(){
+  if(!active)return;
+  epoch++;active=false;controls.hidden=true;restore();
+ }
+ done.onclick=exit;
+ entry.onclick=()=>{
+  if(active||busy||!isAllowed())return;
+  prepare();active=true;controls.hidden=false;result.textContent='拖动镜头，取景后再拍';
+  shutter.focus({preventScroll:true});
+ };
+ shutter.onclick=async()=>{
+  if(!active||busy||!isAllowed())return;
+  try{
+   const current=readStreetCamera(storage.getItem(STREET_CAMERA_KEY));
+   if(!current){result.textContent='相册暂时无法读取，未改动照片';return;}
+   if(current.length===STREET_CAMERA_LIMIT){result.textContent='相册已满，到纪念册删一张再拍';return;}
+  }catch{result.textContent='相册暂时无法读取，未改动照片';return;}
+  const own=epoch;busy=true;shutter.disabled=true;result.textContent='正在冲印…';
+  try{
+   const shot=await runtime.captureLivePhoto();
+   if(own!==epoch||!active||!isAllowed())return;
+   if(!storeStreetFrame(storage,shot?.url))throw Error('capture not saved');
+   result.textContent='已存到纪念册 · 街景随拍';index=0;refreshAlbum();
+  }catch{if(own===epoch&&active)result.textContent='这张没有存下来，原照片未改动';}
+  finally{busy=false;shutter.disabled=false;}
+ };
+ doc.addEventListener('keydown',e=>{if(active&&e.key==='Escape'){e.preventDefault();exit();}});
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden)exit();});
+ doc.defaultView.addEventListener('pagehide',()=>{exit();clearImage();});
+ refreshAlbum();
+ return {exit,refresh(allowed){entry.disabled=!allowed;if(!allowed&&active)exit();}};
+}

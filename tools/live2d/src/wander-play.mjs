@@ -1,3 +1,4 @@
+import {mountStreetCamera} from '../../wander/street-camera.mjs';
 import {acceptedCloseKiss} from '../../wander/close-kiss.mjs';
 import {comicChoices,comicCue} from '../../wander/comic-rehearsal.mjs';
 import {mountRiverDuet} from '../../wander/river-duet-ui.mjs';
@@ -2126,7 +2127,14 @@ if(config)try{
  lightButton.after(clockButton);
  gameMenu=mountWanderMenu(document,{runtime,voice:{setEnabled(on){voice.setEnabled(on);conversations?.setVoiceEnabled(on);},setAutoplay(on){conversations?.setAutoplay(on);}},outfits,prefs:wanderPrefs,prepare(){closeStreetDialogue();stopDrive();showRoutes(false);},
   closeMenu:()=>showPotions(false),clean:cleanScreen});
- 
+
+ const streetCameraAllowed=(status=runtime.status())=>viewState==='ready'&&!document.hidden&&!document.querySelector('dialog[open]')&&
+   !runtime.arcadeFocused()&&status.ready&&!status.vendingFocus&&!riverSkips?.active()&&!riverStars.active();
+ const streetCamera=mountStreetCamera(document,{runtime,isAllowed:streetCameraAllowed,
+  prepare(){cleanScreen();$('#restore').hidden=true;},
+  restore(){$('#chrome').classList.remove('clean');$('#restore').hidden=true;jarHeld=false;jar.focus();},
+ });
+
  $('#dismissResident').onclick=()=>{runtime.dismissResident();$('#dismissResident').hidden=true;};
  const speechDock=$('#speechDock');
  function syncSpeech(){
@@ -2753,6 +2761,7 @@ if(config)try{
   hudText($('#status'),statusText);
   document.body.dataset.ready=String(status.ready&&status.loaded.length>0);
   southUI?.refresh({view:snap,stage,side:part});
+  streetCamera.refresh(streetCameraAllowed(status));
   saveStandingCheckpoint(status);
  }
  function saveStandingCheckpoint(status=runtime.status(),force=false){
@@ -2784,7 +2793,7 @@ if(config)try{
  }
  handleViewState=state=>{
   if(state==='lost'){
-   document.body.dataset.ready='false';
+   streetCamera.exit();document.body.dataset.ready='false';
    stopGuidance();invalidateCompanion();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();
    orienteerUI?.pause();lostUI?.pause();swatchUI?.pause();recordUI?.pause();rehearsalUI?.pause();conversations?.close();
    stopMetroGlance();focusPickup(false);stopDrive();
