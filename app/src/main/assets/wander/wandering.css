@@ -56,6 +56,10 @@
 #motionChoices #motionExpressionTray button{position:static;min-width:52px}
 @media(max-width:479px){#motionExpressionTray{grid-template-columns:repeat(2,max-content);bottom:93px;gap:3px}
  #motionChoices #motionExpressionTray button{min-height:36px;min-width:47px;padding:3px 7px}}
+#motionComicPad{position:absolute;right:145px;bottom:98px;display:grid;gap:5px;justify-items:stretch;background:#2b2236ed;border:1px solid #a77e99;border-radius:13px;padding:8px}
+#motionComicPad span{color:#ffe8f3;font-size:12px;white-space:nowrap}
+#motionChoices #motionComicPad button{position:static;text-align:left;min-height:35px}
+#motionChoices #motionComicPad[hidden],#motionChoices #motionExpressionTray[hidden]{display:none}
 #motionChoices button[data-preview]{background:#efc0d4;color:#3b2335}
 #motionChoices [data-motion=walk]{left:0;bottom:5px}
 #motionChoices [data-motion=run]{left:20px;bottom:56px}

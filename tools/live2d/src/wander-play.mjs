@@ -1,3 +1,4 @@
+import {comicChoices,comicCue} from '../../wander/comic-rehearsal.mjs';
 import {mountRiverDuet} from '../../wander/river-duet-ui.mjs';
 import {createCottageSpeechBarrier} from '../../wander/home-scene-facts.mjs';
 import {homeSofaLayout,mountHomeSofa} from '../../wander/home-sofa.mjs';
@@ -2167,6 +2168,12 @@ if(config)try{
   const b=document.createElement('button');b.type='button';b.dataset.motion=id;b.textContent=label;b.hidden=true;
   expressionTray.append(b);return b;
  });
+ const comicToggle=document.createElement('button');comicToggle.type='button';comicToggle.dataset.motion='comicMenu';comicToggle.textContent='双人试演';expressionTray.append(comicToggle);
+ const comicPad=document.createElement('div');comicPad.id='motionComicPad';comicPad.hidden=true;motion.append(comicPad);
+ const comicNote=document.createElement('span');comicNote.textContent='漫画试演 · 不接触';comicPad.append(comicNote);
+ for(const [id,label] of comicChoices){
+  const b=document.createElement('button');b.type='button';b.dataset.motion=id;b.textContent=label;comicPad.append(b);
+ }
  const gestures=[...motion.querySelectorAll('[data-motion]')];
  let wheelPointer=null,wheelTimer=null,held=false,choice=null;
  function highlight(option){
@@ -2174,7 +2181,7 @@ if(config)try{
   gestures.forEach(button=>button.toggleAttribute('data-preview',button===option));
  }
  function hideMotionChoices(){
-  highlight(null);motion.hidden=true;
+  highlight(null);motion.hidden=true;comicPad.hidden=true;expressionTray.hidden=false;
   wheel.setAttribute('aria-expanded','false');
  }
  function showMotionChoices(){
@@ -2184,6 +2191,7 @@ if(config)try{
   const supported=runtime.canGesture(actor)&&runtime.canGesture(actor==='player'?'companion':'player');
   for(const b of socialOptions)b.hidden=!supported;
   for(const b of expressionOptions)b.hidden=!supported||!runtime.canGesture(actor,b.dataset.motion);
+  comicToggle.hidden=!supported||actor!=='player';
   motion.hidden=false;wheel.setAttribute('aria-expanded','true');
  }
  function gait(type){
@@ -2192,7 +2200,14 @@ if(config)try{
   for(const role of ['player','companion'])runtime.command(role,{type});
  }
  function takeMotion(type){
-  if(type==='rest'){
+  if(type==='comicMenu'){
+   if(actor!=='player')return;
+   highlight(null);expressionTray.hidden=true;comicPad.hidden=false;comicPad.querySelector('button')?.focus();return;
+  }
+  if(comicCue(type)){
+   if(actor==='player'&&!document.hidden&&!document.querySelector('dialog[open]')&&!isMoving()&&!runtime.startGreeting('player',type))
+    roleNotice('先和同伴面对面站稳、留点空地再试。');
+  }else if(type==='rest'){
    const bed=$('#bedroomPlayer');if(bed&&!bed.hidden&&!bed.disabled)bed.click();
   }else if(type==='wave'||type==='nod'||expressionOptions.some(b=>b.dataset.motion===type)){
    if(!document.hidden&&!document.querySelector('dialog[open]')&&!isMoving()){
@@ -2216,7 +2231,7 @@ if(config)try{
   if(!held){clearTimeout(wheelTimer);showMotionChoices();held=true;}
   let closest=null,gap=49;
   for(const option of gestures){
-   if(option.hidden)continue;
+   if(option.hidden||option.closest('[hidden]'))continue;
    const {x,y,width,height}=option.getBoundingClientRect();
    const near=Math.hypot(e.clientX-x-width/2,e.clientY-y-height/2);
    if(near<gap){closest=option;gap=near;}

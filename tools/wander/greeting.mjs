@@ -1,5 +1,6 @@
 // Presentation-only gestures. No route, relationship, consent, or memory is
 // inferred from a pose. Bodies stay on their existing navigation points.
+import {comicArms,comicCue} from './comic-rehearsal.mjs';
 import {expressionKind} from './face-expression.mjs';
 import {solveExpressiveArm,mouthReference} from './whole-body-expression.mjs';
 import {reactionPhase,reactionArms,isWideReaction} from './reaction-poses.mjs';
@@ -17,11 +18,11 @@ export function gesturePhase(kind,t){
   nod:kind==='nod'?.29*Math.sin(Math.PI*eased((t-.27)/.93))*weight:(kind==='surprise'?-.13:kind==='coverLaugh'||kind==='happy'?.052+Math.sin(t*18)*.041:.074)*weight};
 }
 export function greetingEligible(view,role,kind,clear){
- if(!validSide(role)||!Object.hasOwn(length,kind)||expressionKind(kind)&&role!=='player')return false;
+ if(!validSide(role)||!Object.hasOwn(length,kind)&&!comicCue(kind)||(expressionKind(kind)||comicCue(kind))&&role!=='player')return false;
  const a=view?.[role],b=view?.[otherBody(role)];
  if(![a,b].every(v=>v&&[v.x,v.y,v.z].every(Number.isFinite)&&!v.target&&!v.moving))return false;
  const gap=Math.hypot(a.x-b.x,a.z-b.z);
- return gap>=(kind==='wave'||isWideReaction(kind)?1.24:kind==='coverLaugh'?1.12:.85)&&gap<=3.3&&Math.abs(a.y-b.y)<.18&&clear(a,b,kind);
+ return gap>=(comicCue(kind)?1.50:kind==='wave'||isWideReaction(kind)?1.24:kind==='coverLaugh'?1.12:.85)&&gap<=(comicCue(kind)?2.1:3.3)&&Math.abs(a.y-b.y)<.18&&clear(a,b,kind);
 }
 export function createGreeting(){
  let live=null;
@@ -34,7 +35,7 @@ export function createGreeting(){
   if(!live)return null;
   if(!open||!greetingEligible(view,live.role,live.kind,()=>true)){cancel();return null;}
   live.elapsed+=Number.isFinite(dt)?Math.min(.10,Math.max(0,dt)):0;
-  if(live.elapsed>=length[live.kind]){cancel();return null;}
+  if(live.elapsed>=(comicCue(live.kind)?.end??length[live.kind])){cancel();return null;}
   return live;
  }};
 }
@@ -110,12 +111,13 @@ export function bindGreetingPose(THREE,root,arms,role){
     solveExpressiveArm(THREE,side,w.lerp(lift,phase.weight*(light?.38:.62)),out,front,phase.weight,null);
    }
   }
-  if(!observing)hand??=reactionArms(THREE,{arms,arm,pos,front,right,head,role,phase,kind,solve:solveExpressiveArm});
+  if(comicCue(kind))hand=comicArms(THREE,{arms,arm,pos,front,right,phase,kind,reacting:observing,solve:solveExpressiveArm});
+  if(!observing&&!comicCue(kind))hand??=reactionArms(THREE,{arms,arm,pos,front,right,head,role,phase,kind,solve:solveExpressiveArm});
   // Use neutral visual attention on the receiver, not a scripted "yes".
-  const pitch=observing?-.034*phase.weight:phase.nod;
+  const pitch=observing&&!comicCue(kind)?-.034*phase.weight:phase.nod;
   turn(head,ori(head).premultiply(q().setFromAxisAngle(kind==='sad'||kind==='smile'||kind==='curious'||phase.tilt!==undefined?headRight:right,pitch)));
   if(kind==='curious'&&!observing)turn(head,ori(head).premultiply(q().setFromAxisAngle(front,(role==='sanemi'?-.085:.145)*phase.weight)));
-  if(!observing&&phase.tilt)turn(head,ori(head).premultiply(q().setFromAxisAngle(front,phase.tilt*(role==='sanemi'?.66:1))));
+  if((!observing||comicCue(kind))&&phase.tilt)turn(head,ori(head).premultiply(q().setFromAxisAngle(front,phase.tilt*(role==='sanemi'?.66:1))));
   root.updateMatrixWorld(true);return hand??palm??true;
  }
  return {apply,restore};

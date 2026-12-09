@@ -1,3 +1,4 @@
+import {comicCue,comicPhase} from './comic-rehearsal.mjs';
 import {bindSanemiFace} from './sanemi-face.mjs';
 import {companionPerformance,offeredCompanionVisual} from './companion-performance.mjs';
 import {createSpeechMotion} from './speech-motion.mjs';
@@ -891,7 +892,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
     }
     const performingExpression=wave&&expressionKind(wave.kind);
-    if(wave){
+    const staged=wave&&comicCue(wave.kind)?comicPhase(wave.kind,wave.elapsed):null;
+    if(staged){
+      const a=actors.get('player'),b=actors.get('companion');
+      a.greetingPose.apply(staged.lead,wave.kind,a.root.rotation.y);
+      b.greetingPose.apply(staged.reaction,wave.kind,b.root.rotation.y,true);
+    }else if(wave){
       const phase=gesturePhase(wave.kind,wave.elapsed),a=actors.get(wave.role),b=actors.get(otherBody(wave.role));
       if(performingExpression){
         if(Math.abs(Math.sin((a.root.rotation.y-dialogueFacing(snap.player,snap.companion))*.5))<.16)
@@ -903,6 +909,10 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     const liveVisual=actors.get('companion');
     liveVisual?.face?.mood?.(null,0);liveVisual?.sanemiFace?.neutral();
+    if(staged?.reaction.weight>.001){
+      liveVisual?.face?.mood?.('surprise',staged.reaction.weight);
+      liveVisual?.sanemiFace?.apply('surprise',staged.reaction.weight);
+    }
     if(visual){
       if(!canFace||look===null||document.hidden||snap.player.moving||snap.companion.moving||
          snap.player.target||snap.companion.target)visual=null;
@@ -1241,6 +1251,28 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         eye.lerp(aim,1-ratio);aim.y-=.077;
         residentCamera.position.copy(eye);residentCamera.lookAt(aim);
         finalCamera=residentCamera;readingActor=b.root;
+      }
+    }
+    if(staged&&!speaker){
+      // Select a clear side once. Keep both bodies in shot until the rehearsal
+      // finishes instead of changing the regular chase camera.
+      const a=snap.player,b=snap.companion;
+      if(wave.stageEye===undefined){
+        const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz),x=(a.x+b.x)/2,z=(a.z+b.z)/2;
+        const mid={x,z};
+        visualSurface??=createWalkSurface(manifest.layout.terrain);
+        wave.stageEye=null;
+        for(const radius of [3.25,2.85,2.45])for(const side of [1,-1]){
+          const e={x:x+side*dz/d*radius-dx/d*.25,z:z-side*dx/d*radius-dz/d*.25};
+          if(!wave.stageEye&&visualSurface.clearLine(mid,e))wave.stageEye=e;
+        }
+      }
+      if(wave.stageEye){
+        residentCamera??=new THREE.PerspectiveCamera(49,1,.08,110);
+        residentCamera.aspect=camera.aspect;residentCamera.fov=camera.aspect<1.2?54:44;residentCamera.updateProjectionMatrix();
+        residentCamera.position.set(wave.stageEye.x,(a.y+b.y)/2+1.58,wave.stageEye.z);
+        residentCamera.lookAt((a.x+b.x)/2,(a.y+b.y)/2+1.05,(a.z+b.z)/2);
+        finalCamera=residentCamera;readingActor=null;
       }
     }
     if(drawWardrobe(snap))return;
