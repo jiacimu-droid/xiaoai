@@ -2,6 +2,7 @@
 // inferred from a pose. Bodies stay on their existing navigation points.
 import {expressionKind} from './face-expression.mjs';
 import {solveExpressiveArm,mouthReference} from './whole-body-expression.mjs';
+import {bindSanemiWaveHand} from './sanemi-wave-hand.mjs';
 
 const length={wave:2.36,nod:1.48,smile:2.60,brow:2.60,pout:2.30,surprise:2.05,coverLaugh:2.75,happy:2.6};
 const validSide=side=>side==='player'||side==='companion';
@@ -47,9 +48,11 @@ export function bindGreetingPose(THREE,root,arms,role){
  const v=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),q=()=>new THREE.Quaternion();
  const pos=b=>b.getWorldPosition(v()),ori=b=>b.getWorldQuaternion(q());
  const [upper,elbow,wrist]=arm.joints;
+ const waveHand=role==='sanemi'?bindSanemiWaveHand(THREE,root,wrist):null;
  let applied=false;
  function restore(){
   if(!applied)return;
+  waveHand?.restore();
   for(const z of backup){z.bone.position.copy(z.p);z.bone.quaternion.copy(z.q);}
   root.updateMatrixWorld(true);applied=false;
  }
@@ -68,6 +71,7 @@ export function bindGreetingPose(THREE,root,arms,role){
   const headRight=v(front.z,0,-front.x),right=headRight.clone();
   const shoulder=pos(arms[0].joints[0]);
   if(A.clone().sub(shoulder).dot(right)<0)right.negate();
+  let palm=null;
   if(kind==='wave'&&!observing){
    const high=phase.weight,swing=phase.beat;
    const eDir=B.clone().sub(A).normalize().lerp(right.clone().multiplyScalar(.80).add(v(0,-.22,0)).addScaledVector(front,.33).normalize(),high).normalize();
@@ -81,6 +85,7 @@ export function bindGreetingPose(THREE,root,arms,role){
     steer(upper,B.clone().sub(A),eDir);steer(elbow,pos(wrist).sub(pos(elbow)),wDir);
    }
    turn(wrist,ori(wrist).premultiply(q().setFromAxisAngle(front,.14*swing*high)));
+   palm=waveHand?.apply(phase,front,right)??null;
   }
   let hand=null;
   if(!observing&&(kind==='coverLaugh'||kind==='surprise'||kind==='happy')){
@@ -107,7 +112,7 @@ export function bindGreetingPose(THREE,root,arms,role){
   const pitch=observing?-.034*phase.weight:phase.nod;
   turn(head,ori(head).premultiply(q().setFromAxisAngle(kind==='sad'||kind==='smile'||kind==='curious'?headRight:right,pitch)));
   if(kind==='curious'&&!observing)turn(head,ori(head).premultiply(q().setFromAxisAngle(front,(role==='sanemi'?-.085:.145)*phase.weight)));
-  root.updateMatrixWorld(true);return hand??true;
+  root.updateMatrixWorld(true);return hand??palm??true;
  }
  return {apply,restore};
 }
