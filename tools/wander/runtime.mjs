@@ -886,6 +886,11 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     inviteResident:id=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden&&
       (residents?.lead(id,world.snapshot().player)??false),
     dismissResident:()=>residents?.dismiss(),
+    residentVisuals:id=>residents?.visualOptions(id,world.snapshot().player)??[],
+    playResidentVisual(id,kind){
+      return !paused&&!closed&&!recovering&&!contextLost&&!document.hidden&&residentConversationId===id&&
+       (residents?.playVisual(id,kind,world.snapshot().player)??false);
+    },
     greetResident(id,cue='hello'){
       return !closed&&!paused&&!recovering&&!contextLost&&!document.hidden&&
         (residents?.greet(id,world.snapshot().player,cue)??false);

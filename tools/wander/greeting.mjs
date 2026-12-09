@@ -37,7 +37,7 @@ export function createGreeting(){
 
 export function bindGreetingPose(THREE,root,arms,role){
  if(!arms)return null;
- const name=role==='player'?'head':'bip001head';
+ const name=role==='player'?'head':role==='sanemi'?'chead1':'bip001head';
  const heads=[];
  root.traverse(o=>{if(o.isBone&&o.name.toLowerCase().replace(/[^a-z0-9]/g,'')===name)heads.push(o);});
  if(heads.length!==1)return null;

@@ -1,3 +1,7 @@
+import {bindSanemiFace} from './sanemi-face.mjs';
+import {bindHoldingArms} from './hand-pose.mjs';
+import {bindGreetingPose} from './greeting.mjs';
+import {companionPerformance,offeredCompanionVisual} from './companion-performance.mjs';
 import {WALKING_RESIDENTS,residentWalk,residentPatrol,bindResidentStride} from './resident-follow.mjs';
 import {makeResidentGaze} from './resident-gaze.mjs';
 import {createWalkSurface} from './world-core.mjs';
@@ -192,7 +196,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
  function drop(slot){
   if(!slot.root)return;
   slot.gaze?.stop();slot.gaze=null;slot.mixer.stopAllAction();slot.mixer.uncacheRoot(slot.root);disposeModel(slot.root);
-  slot.root=null;slot.mixer=null;slot.stride=null;
+  slot.root=null;slot.mixer=null;slot.stride=null;slot.sanemi=null;slot.performance=null;
  }
  function localSurface(slot){
   if(!terrain)return null;
@@ -240,6 +244,11 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
     const pose=slot.patrol.read();body.position.set(pose.position.x,pose.position.y,pose.position.z);body.rotation.y=pose.yaw;
    }
    slot.gaze=makeResidentGaze({THREE,body,site:slot.r,surface:localSurface(slot)});
+   if(slot.r.id==='hashira_sanemi'&&slot.r.url==='avatars/sanemi.glb'){
+    const arms=bindHoldingArms(body,'hashira');
+    const pose=bindGreetingPose(THREE,body,arms,'sanemi'),face=bindSanemiFace(THREE,body);
+    if(pose)slot.sanemi={pose,face};
+   }
   }).catch(()=>{slot.retryAt=time+18;}).finally(()=>{slot.pending=false;inFlight--;});
  }
  const visible=()=>all.filter(s=>s.desired&&s.root?.visible).map(s=>s.r.id);
@@ -258,6 +267,20 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
  }
  return {
   locations,nearby,
+  visualOptions(id,player){
+   const h=nearby(player,id),s=byId.get(id);
+   if(!h||!s?.sanemi||h.moving||player.moving||player.target!==null)return [];
+   const list=s.sanemi.face?['smile','sad']:[];
+   const dx=player.x-h.p.x,dz=player.z-h.p.z,gap=Math.hypot(dx,dz);
+   const walk=localSurface(s);
+   if(gap>=1.24&&walk&&[-1,1].every(side=>walk.clearLine(h.p,
+      {x:h.p.x+(side*dz*.65+dx*.22)/gap,z:h.p.z+(-side*dx*.65+dz*.22)/gap})))list.unshift('wave');
+   return list;
+  },
+  playVisual(id,kind,player){
+   if(!offeredCompanionVisual(this.visualOptions(id,player),kind))return false;
+   const s=byId.get(id);s.performance={kind,time:0};return true;
+  },
   guide(id,nodes,preview){
    const slot=byId.get(id);
    if(closed||!slot?.desired||!slot.root?.visible||!slot.patrol||slot.walk)return null;
@@ -306,6 +329,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
     if(s.root){
      s.root.visible=s.desired;
      if(s.desired){
+      s.sanemi?.face?.neutral();s.sanemi?.pose?.restore();
       s.stride?.clear();s.gaze?.beforeIdle();s.mixer.update(elapsed);
       const motion=s.walk??s.patrol;
       if(!s.walk)s.patrol?.step(player,companion,s.r.id===speaker?0:elapsed);
@@ -319,6 +343,14 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
        s.turning=talk!==null||Math.abs(error)>.012;
       }else s.root.rotation.y=pose.yaw;
       if(motion)s.stride?.draw(pose.moved,pose.yaw);
+      if(s.performance){
+       if(talk===null||!s.sanemi)s.performance=null;
+       else if(Math.abs(Math.sin((talk-s.root.rotation.y)*.5))<.15){
+        const cue=s.performance,k=companionPerformance(cue.kind,cue.time+=elapsed);
+        if(!k)s.performance=null;
+        else{s.sanemi.pose.apply(k,cue.kind,s.root.rotation.y);s.sanemi.face?.apply(cue.kind,k.weight);}
+       }
+      }
       // The actual current pose matters for residents who patrol or rotate
       // toward the camera. Speaking is not a reason to suppress their face.
       if(s.gaze){
@@ -326,7 +358,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
        s.gazeFrame.position=pose.position;s.gazeFrame.yaw=s.root.rotation.y;s.gazeFrame.talking=talk!==null;
        s.gaze.afterIdle(pose.moved>0||s.walk&&pose.mode!=='follow'?null:player,elapsed,s.gazeFrame);
       }
-     }else s.gaze?.stop();
+     }else{s.gaze?.stop();s.sanemi?.pose?.restore();s.sanemi?.face?.neutral();s.performance=null;}
      if(!s.desired&&time-s.seen>7)drop(s);
     }else if(s.desired&&!s.pending&&time>=s.retryAt&&inFlight<1)load(s);
    }
@@ -335,9 +367,15 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   greet(id,player,cue='hello'){
    const here=nearby(player,id),slot=byId.get(id);
    if(here?.id!==id||here.moving||!slot?.root||player.moving||player.target!==null)return false;
+   if(slot.sanemi&&cue==='hello'){
+    const available=this.visualOptions(id,player);
+    if(available.includes('wave'))return this.playVisual(id,'wave',player);
+    // Short acknowledgment only for this game's existing authored greeting.
+    slot.performance={kind:'nod',time:0};return true;
+   }
    return slot.gaze?.greet(player,{position:here.p,yaw:slot.root.rotation.y,talking:true},cue)??false;
   },
-  stopAttention(){for(const s of all)s.gaze?.stop();},
+  stopAttention(){for(const s of all){s.gaze?.stop();s.sanemi?.pose?.restore();s.sanemi?.face?.neutral();s.performance=null;}},
   dispose(){closed=true;for(const s of all)drop(s);group.removeFromParent();},
  };
 }

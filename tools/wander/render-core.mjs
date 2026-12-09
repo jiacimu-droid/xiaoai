@@ -1,3 +1,4 @@
+import {bindSanemiFace} from './sanemi-face.mjs';
 import {companionPerformance,offeredCompanionVisual} from './companion-performance.mjs';
 import {createSpeechMotion} from './speech-motion.mjs';
 import {bindFaceAttention} from './face-attention.mjs';
@@ -402,6 +403,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
           actions.set("pairWalk",mixer.clipAction(idle.clone()));
         }
       }
+      const sanemi=role==='companion'&&config.customAvatar&&config.url==='avatars/sanemi.glb'&&(config.scale??1)===1&&(config.yawOffset??0)===0;
       const height=new THREE.Box3().setFromObject(root).max.y;
       actors.set(role,{root,role,mixer,actions,height,hair:role==='player'?bindPlayerHair(THREE,root,config):null,outfit:role==='player'?bindPlayerOutfit(root,config):null,accessories:role==='player'?bindPlayerAccessories(root,config):null,brooch:role==='player'?bindMoonBrooch(THREE,root,config):null,uniformColor:role==='player'?createUniformColors(root,config):null,casualColor:role==='player'?createCasualColors(root,config):null,calibratedGait:!!gait,
         jogRig:(role==='player'&&config.url==='models/player.glb'&&!config.customAvatar&&!!bindWalkingLegs(root,role)||
@@ -410,7 +412,9 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         expression:stock&&(config.scale??1)===1&&(config.yawOffset??0)===0?bindFaceExpression(THREE,root,role):null,
         relaxedHands:stock?bindRelaxedHands(THREE,root,role):null,
         duetPose:stock&&hasDuet&&(config.scale??1)===1&&(config.yawOffset??0)===0?bindDuetPose(THREE,{root,arms,legs}):null,
-        greetingPose:stock&&(config.scale??1)===1&&(config.yawOffset??0)===0?bindGreetingPose(THREE,root,arms,role):null,
+        greetingPose:sanemi?bindGreetingPose(THREE,root,bindHoldingArms(root,'hashira'),'sanemi'):
+         stock&&(config.scale??1)===1&&(config.yawOffset??0)===0?bindGreetingPose(THREE,root,arms,role):null,
+        sanemiFace:sanemi?bindSanemiFace(THREE,root):null,
         standingArms:stock?bindStandingArms(THREE,root,arms,gltf.animations.find(c=>c.name===config.clips?.idle),role,config.yawOffset??0):null,
         grip:bindParcelGrip(THREE,root),state:null,yawOffset:config.yawOffset??0,arms,legs,handRig});
     }catch(e){mixer.stopAllAction();mixer.uncacheRoot(root);disposeTree(root);throw e;}
@@ -739,7 +743,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(gap<.85||gap>3.3||Math.abs(p.y-b.y)>.18)return [];
     visualSurface??=createWalkSurface(manifest.layout.terrain);
     if(!visualSurface.clearLine(b,p))return [];
-    const list=a.face?.mood?['smile','sad']:[];
+    const list=a.face?.mood||a.sanemiFace?['smile','sad']:[];
     if(gap>=1.24&&[-1,1].every(side=>visualSurface.clearLine(b,
          {x:b.x+(side*dz*.65+dx*.22)/gap,z:b.z+(-side*dx*.65+dz*.22)/gap})))list.unshift('wave');
     return list;
@@ -754,7 +758,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   function resetFace(){
     if(visual)actors.get('companion')?.greetingPose?.restore();
     visual=null;spokenPose.reset();
-    for(const a of actors.values()){a.face?.cancel();a.face?.speech?.(0);a.face?.mood?.(null,0);}
+    for(const a of actors.values()){a.face?.cancel();a.face?.speech?.(0);a.face?.mood?.(null,0);a.sanemiFace?.neutral();}
   }
   function setCompanionConversation(value){
     const next=value===true;
@@ -897,7 +901,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       }
     }
     const liveVisual=actors.get('companion');
-    liveVisual?.face?.mood?.(null,0);
+    liveVisual?.face?.mood?.(null,0);liveVisual?.sanemiFace?.neutral();
     if(visual){
       if(!canFace||look===null||document.hidden||snap.player.moving||snap.companion.moving||
          snap.player.target||snap.companion.target)visual=null;
@@ -907,6 +911,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         else{
           liveVisual.greetingPose.apply(pose,visual.id,liveVisual.root.rotation.y);
           liveVisual.face?.mood?.(visual.id,pose.weight);
+          liveVisual.sanemiFace?.apply(visual.id,pose.weight);
         }
       }
     }

@@ -395,6 +395,8 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
     name:person.name,seed:[{reply:person.line}],
     current:()=>nearby(person.id)?.id===person.id,
     scene:()=>person.area+'。你与玩家正在这里面对面聊天。',
+    visuals:()=>person.id==='hashira_sanemi'?runtime.residentVisuals?.(person.id)??[]:[],
+    performVisual:kind=>runtime.playResidentVisual?.(person.id,kind),
     onClose:()=>runtime.focusResident?.(null),
    });
    if(opened){runtime.greetResident?.(person.id);runtime.focusResident?.(person.id);}

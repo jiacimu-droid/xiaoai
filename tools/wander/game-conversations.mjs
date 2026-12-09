@@ -292,13 +292,13 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   const recent=[...turn.openingLines,...turn.lines].slice(-lastLines);
   try{
    const choices=turn.choices?.()??[];
-   const visuals=turn.speaker==='companion'?companionVisuals():[];
+   const visuals=turn.speaker==='companion'?companionVisuals():turn.visuals?.()??[];
    const reply=await native.call({type:'gameChat',session,speaker:turn.speaker,
     person:turn.person,role:turn.role,persona:turn.persona,scene:turn.scene(),recent,message,options:choices.map(({id,label})=>({id,label})),visuals,voiceForeground:true});
    if(openChat!==turn||!chat.open||doc.hidden||!turn.current())return;
    const words=text(reply?.speech,500);
    const visual=offeredCompanionVisual(visuals,reply?.visual);
-   if(visual)playCompanionVisual(visual);
+   if(visual)(turn.speaker==='companion'?playCompanionVisual:turn.performVisual)?.(visual);
    if(!words&&!visual&&!(visuals.length&&reply?.quiet===true))throw new Error('角色这次没有给出可读的回复。');
    turn.sending=null;
    turn.lines=[...turn.lines,{role:'user',text:message},...(words?[{role:'assistant',text:words}]:[])].slice(-lastLines);
@@ -336,7 +336,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
   }
  };
  return {
-  open({speaker,person,role,name,persona='',seed=[],scene,current,choices,enact,onClose,arrival,localAction}){
+  open({speaker,person,role,name,persona='',seed=[],scene,current,choices,enact,onClose,arrival,localAction,visuals,performVisual}){
    if(chat.open||!current()||doc.hidden||arrival&&(speaker!=='companion'||!arrival.current()))return false;
    stopDrive();
    const key='wander-game-chat-v1:'+speaker+':'+(speaker==='companion'?role:person+(role?':'+role:''));
@@ -344,7 +344,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
     ...(index>0?[{role:'user',text:line.ask}]:[]),{role:'assistant',text:line.reply}]);
    const {lines,saved}=history.open(key);
    showHistoryStatus(saved);
-   openChat={speaker,person,role,name,persona,seed,scene,current,key,openingLines,lines,pending:false,choices,enact,onClose,localAction};
+   openChat={speaker,person,role,name,persona,seed,scene,current,key,openingLines,lines,pending:false,choices,enact,onClose,localAction,visuals,performVisual};
    chat.toggleAttribute('data-companion-chat',speaker==='companion');
    names.textContent=name;input.value=drafts.take(key);
    const wasInterrupted=!arrival&&interrupted.delete(key);
