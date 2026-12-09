@@ -1,4 +1,4 @@
-import {insideLost,lostAt,LOST,LOST_TITLE,LOST_SIGNS,LOST_ORDER,LOST_KEY,LOST_HELP,canAskLostHelp,stillLostHelp,readLost,saveLost} from './lost-room.mjs';
+import {insideLost,lostAt,LOST,LOST_TITLE,LOST_SIGNS,LOST_ORDER,LOST_KEY,LOST_HELP,canAskLostHelp,stillLostHelp,readLost,saveLost,LOAN_UMBRELLA_KEY,readLoanUmbrella,changeLoanUmbrella} from './lost-room.mjs';
 
 export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,rolePort,storage=localStorage}){
  if(!runtime.status().lostRoom)return null;
@@ -9,12 +9,17 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  const move=add('.chapterControls','lostStep','走进招领角');
  const exit=add('.chapterControls','lostExit','走回大厅');
  const leavePair=add('.chapterControls','lostExitPartner','请同伴也出来');
+ const loan=add('.chapterControls','westLoanUmbrella','借一把公用雨伞');
+ const useUmb=add('.chapterControls','westOpenUmbrella','撑开借来的伞');
  const cancel=add('.chapterControls','lostCancel','结束招领');
  const cancelHelp=add('.chapterControls','lostHelpCancel','取消请同伴帮忙');
  const keys=LOST_SIGNS.map((s,i)=>add('.chapterControls','lostSlot'+i,s+'格'));
  // From the aisle, increasing world X appears on the left of the cabinet.
  for(const b of [...keys].reverse())b.parentElement.append(b);
  const note=doc.createElement('p');note.id='lostMemo';doc.querySelector('#bookStory').prepend(note);
+ let borrowed=false;
+ try{borrowed=readLoanUmbrella(storage.getItem(LOAN_UMBRELLA_KEY))===true;}catch{}
+ runtime.setLoanUmbrella?.(borrowed);
  let count=null,focus=false,out=false,gate=null,goal=null,point=null,invite=null;
  try{count=readLost(storage.getItem(LOST_KEY));}catch{}
  function paint(){
@@ -54,6 +59,22 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  }
  cancelHelp.onclick=()=>{if(!cancelHelp.hidden&&!doc.hidden){cancelInvite('这次先不请同伴，随时可以再问。');refresh(gate);}};
  const allowed=b=>!doc.hidden&&gate?.visible&&gate?.ticket&&!b.hidden&&!b.disabled;
+ loan.onclick=()=>{
+  if(!allowed(loan)||doc.querySelector('dialog[open]'))return;
+  try{
+   const next=changeLoanUmbrella(storage,runtime.snapshot(),runtime.status().lostReady,borrowed?'return':'borrow');
+   if(!next)return;
+   borrowed=next.borrowed;runtime.setLoanUmbrella(borrowed);
+   notice(borrowed?'从招领角借了一把公用伞。走到露天的地方，下雨时就能撑开。':'公用伞还回招领角了，之前找回来的三把伞还在原格。');
+   refresh(gate);
+  }catch{notice('没有存住，雨伞保持原来的状态。');}
+ };
+ useUmb.onclick=()=>{
+  if(!allowed(useUmb)||doc.querySelector('dialog[open]')||!borrowed||runtime.weatherStatus().mode!=='drizzle')return;
+  const raised=runtime.toggleLoanUmbrella();
+  if(!raised)notice('把伞收起来了。');
+  refresh(gate);
+ };
  const go=(role,n)=>{if(walk(role,n.id)){closeRoutes();return true;}notice('门口有点挤，先在大厅让出一点位置。');return false;};
  route.onclick=()=>{
   if(!allowed(route))return;
@@ -87,11 +108,20 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  leavePair.onclick=()=>{if(allowed(leavePair))go('companion',LOST.points.exitCompanion);};
  function refresh(f){
   gate=f;point=goal=null;
-  for(const b of [move,exit,leavePair,cancel,cancelHelp,...keys])b.hidden=true;
+  for(const b of [move,exit,leavePair,cancel,cancelHelp,loan,useUmb,...keys])b.hidden=true;
   route.hidden=!(f?.chapter===4&&f.ticket);
   if(route.hidden||doc.hidden){if(focus)pause();return;}
-  if(!focus)return;
   const v=runtime.snapshot(),s=runtime.status(),h=s.lostState;
+  if(f.visible&&count===3&&s.lostReady&&(lostAt(v)&1)){
+   loan.hidden=false;loan.disabled=s.recovering===true;
+   loan.textContent=borrowed?'归还公用雨伞':'借一把公用雨伞';
+  }
+  if(f.visible&&borrowed&&runtime.weatherStatus().mode==='drizzle'&&s.umbrellaOutside){
+   useUmb.hidden=false;useUmb.disabled=s.recovering===true;
+   useUmb.textContent=s.umbrellaIntent?'收起雨伞':'撑开借来的伞';
+  }
+  doc.body.dataset.loanUmbrella=s.umbrellaOpen?'open':borrowed?'packed':'none';
+  if(!focus)return;
   if(!f.visible){cancelInvite();once('cancel');return;}
   if(invite){
    if(!roleCurrent(invite)||!(lostAt(v)&1)||
@@ -153,6 +183,11 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   for(const b of keys){b.hidden=false;b.disabled=false;}
   goal=clue+'对照柜门，选相同的格子。';
  }
+ doc.defaultView?.addEventListener('storage',e=>{
+  if(e.storageArea===storage&&e.key===LOAN_UMBRELLA_KEY){
+   borrowed=readLoanUmbrella(e.newValue)===true;runtime.setLoanUmbrella?.(borrowed);if(gate)refresh(gate);
+  }
+ });
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)pause();});
  return {pause,cancelInvite,refresh,goal:()=>goal,marker:()=>point,done:()=>count===3};
 }

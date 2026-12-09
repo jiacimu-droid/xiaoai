@@ -98,3 +98,18 @@ export function saveLost(storage,receipt,view,ready){
  storage.setItem(LOST_KEY,JSON.stringify({version:1,returned:n+1}));
  return n+1;
 }
+
+export const LOAN_UMBRELLA_KEY='wander-west-loaner-umbrella-v1';
+export function readLoanUmbrella(raw){
+ if(raw===null)return false;
+ return raw==='{"version":1,"borrowed":true}'?true:null;
+}
+export function changeLoanUmbrella(storage,view,ready,action){
+ if(ready!==true||!(lostAt(view)&1)||readLost(storage.getItem(LOST_KEY))!==3)return null;
+ const prior=readLoanUmbrella(storage.getItem(LOAN_UMBRELLA_KEY));
+ if(prior===null)return null;
+ if(action==='borrow'&&!prior){storage.setItem(LOAN_UMBRELLA_KEY,'{"version":1,"borrowed":true}');return {borrowed:true};}
+ if(action==='return'&&prior){storage.removeItem(LOAN_UMBRELLA_KEY);return {borrowed:false};}
+ return null;
+}
+export const umbrellaClearance=(x,z,center)=>!!center&&Math.hypot(x-center.x,z-center.z)<.60;

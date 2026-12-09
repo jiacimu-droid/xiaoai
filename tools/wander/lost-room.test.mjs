@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {LOST,LOST_ORDER,LOST_KEY,lostLayout,insideLost,lostAt,canAskLostHelp,stillLostHelp,readLost,createLostRoom,saveLost} from './lost-room.mjs';
-import {buildLostRoom} from './lost-room-scene.mjs';
+import {LOST,LOST_ORDER,LOST_KEY,lostLayout,insideLost,lostAt,canAskLostHelp,stillLostHelp,readLost,createLostRoom,saveLost,changeLoanUmbrella,readLoanUmbrella,LOAN_UMBRELLA_KEY} from './lost-room.mjs';
+import {buildLostRoom,buildLoanUmbrella} from './lost-room-scene.mjs';
 
 const p=LOST.points,park=n=>({...n,node:n.id,target:null,moving:false});
 const pair={player:park(p.player),companion:park(p.companion)};
@@ -84,4 +84,30 @@ test('the role can only be invited while both bodies are near the scene and the 
  assert(!canAskLostHelp({...alone,companion:{...alone.companion,x:180}}));
  assert(!stillLostHelp(alone,{...alone,companion:{...alone.companion,x:142.52+.2}}));
  assert(!stillLostHelp(alone,{...alone,companion:{...alone.companion,target:p.companion.id}}));
+});
+
+test('the station spare is lent only at the cleared real rack; returning leaves the three originals alone',()=>{
+ const base=store(), storage={...base,removeItem:k=>base.setItem(k,null)};
+ storage.setItem(LOST_KEY,'{"version":1,"returned":2}');
+ assert.equal(changeLoanUmbrella(storage,pair,true,'borrow'),null);
+ storage.setItem(LOST_KEY,'{"version":1,"returned":3}');
+ assert.equal(changeLoanUmbrella(storage,{...pair,player:pair.companion},true,'borrow'),null);
+ assert.equal(changeLoanUmbrella(storage,pair,false,'borrow'),null);
+ assert.deepEqual(changeLoanUmbrella(storage,pair,true,'borrow'),{borrowed:true});
+ assert.equal(readLoanUmbrella(storage.getItem(LOAN_UMBRELLA_KEY)),true);
+ assert.equal(changeLoanUmbrella(storage,pair,true,'borrow'),null);
+ assert.deepEqual(changeLoanUmbrella(storage,pair,true,'return'),{borrowed:false});
+ assert.equal(readLoanUmbrella(storage.getItem(LOAN_UMBRELLA_KEY)),false);
+ assert.equal(readLost(storage.getItem(LOST_KEY)),3);
+});
+test('the opened canopy is attached to the animated hand and covers only its local footprint',()=>{
+ const scene=new T.Scene(),loan=buildLoanUmbrella(T,scene),player={x:1,y:.31,z:2};
+ assert(!loan.frame(player,()=>false,.02));
+ const hand=(_role,p)=>{p.set(1.32,1.05,2);return true;};
+ assert(loan.frame(player,hand,.02));
+ assert(loan.visible());
+ assert(loan.dry({x:1,y:.31,z:2}));
+ assert(!loan.dry({x:2,y:.31,z:2}));
+ assert(!loan.dry({x:1,y:2.6,z:2}));
+ loan.hide();assert(!loan.dry(player));loan.dispose();assert.equal(scene.children.length,0);
 });

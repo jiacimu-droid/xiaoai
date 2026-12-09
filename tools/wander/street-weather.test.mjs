@@ -131,3 +131,13 @@ test('tailor rain story needs two actually observed positions and preserves sing
  assert.equal(createRainStory(storage).talk('xiaohua','rain-start'),null);
  assert.equal(saves.get(RAIN_STORY_KEY),'corrupt');
 });
+
+test('an umbrella footprint keeps near-ground streaks out without turning off the rainy street',()=>{
+ const radius=.8, w=createStreetWeather(T,{floorAt:()=>0,covered:()=>false,localCover:p=>Math.hypot(p.x,p.z)<radius});
+ w.select('drizzle');w.frame(p,.016);
+ assert.equal(w.status().inside,false);
+ assert(w.status().count>70&&w.mesh.visible);
+ const pts=w.mesh.geometry.getAttribute('position').array;
+ for(let i=0;i<w.mesh.geometry.drawRange.count*3;i+=6)assert(Math.hypot(pts[i],pts[i+2])>=radius);
+ w.dispose();
+});

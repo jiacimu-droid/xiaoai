@@ -1,3 +1,4 @@
+import {umbrellaClearance} from './lost-room.mjs';
 import {insideLost,LOST,LOST_ORDER} from './lost-room.mjs';
 import {roomBoom} from './room-camera.mjs';
 
@@ -143,4 +144,52 @@ export function buildLostRoom(T,scene){
   }
   return true;
  },dispose(){room.removeFromParent();for(const b of batches)b.dispose();for(const g of owned)g.dispose();for(const m of materials)m.dispose();}};
+}
+
+// The loan counter shares the west-hall umbrellas' moss fabric, brass pole
+// and dark bent grip. Only a distinct spare is borrowed; lost property stays.
+export function buildLoanUmbrella(T,scene){
+ const root=new T.Group(),top=new T.Group(),materials=[],geometries=[];
+ root.name='WestHallLoanUmbrella';root.add(top);scene.add(root);root.visible=false;
+ const mat=(color,extra={})=>{const m=new T.MeshStandardMaterial({color,roughness:.74,...extra});materials.push(m);return m;};
+ const dark=mat(0x28232b),brass=mat(0xc19257,{metalness:.24}),fabric=[mat(0x49604d,{side:T.DoubleSide}),mat(0x536a56,{side:T.DoubleSide})];
+ const radii=[.001,.15,.34,.54,.68],heights=[.195,.182,.145,.080,0],vertices=[],normals=[],indices=[];
+ for(let r=0;r<radii.length;r++)for(let i=0;i<64;i++){
+  const a=i*Math.PI/32,heavy=i%8===0;
+  const rr=radii[r]*(heavy?1:.985),y=heights[r]+(heavy?0:.006)*r/4;
+  vertices.push(Math.cos(a)*rr,y,Math.sin(a)*rr);
+ }
+ const g=new T.BufferGeometry();geometries.push(g);
+ g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+ for(let panel=0;panel<8;panel++){
+  const start=indices.length;
+  for(let r=0;r<radii.length-1;r++)for(let i=panel*8;i<(panel+1)*8;i++){
+   const j=(i+1)%64,a=r*64+i,b=r*64+j,c=a+64,d=b+64;
+   indices.push(a,b,c,b,d,c);
+  }
+  g.addGroup(start,indices.length-start,panel%2);
+ }
+ g.setIndex(indices);g.computeVertexNormals();
+ const canopy=new T.Mesh(g,fabric);top.add(canopy);
+ const pole=new T.CylinderGeometry(.012,.010,1,12);geometries.push(pole);
+ const shaft=new T.Mesh(pole,brass);root.add(shaft);
+ const handleGeo=new T.TorusGeometry(.043,.011,8,18,Math.PI*1.15);geometries.push(handleGeo);
+ const handle=new T.Mesh(handleGeo,dark);handle.rotation.z=Math.PI;handle.position.set(.040,-.036,0);root.add(handle);
+ const tip=new T.Mesh(pole,brass);tip.position.y=.21;tip.scale.set(.74,.063,.74);top.add(tip);
+ const p=new T.Vector3(),from=new T.Vector3(),offset=new T.Vector3(0,.195,0),center=new T.Vector3();
+ return {frame(player,grip,dt){
+  if(!player||!grip?.('player',p)||Math.hypot(player.x-p.x,player.z-p.z)>.76||p.y-player.y<.46||p.y-player.y>1.52){root.visible=false;return false;}
+  if(root.visible&&root.position.distanceToSquared(p)<.50)root.position.lerp(p,Math.min(1,Math.max(.18,dt*19)));
+  else root.position.copy(p);
+  // The cap stays above the head even as the existing walking rig swings.
+  const h=player.y+2.10-root.position.y;
+  top.position.set((player.x-root.position.x)*.55,h,(player.z-root.position.z)*.55);
+  center.copy(root.position).add(top.position);
+  from.copy(top.position).add(offset);
+  shaft.position.copy(from).multiplyScalar(.5);shaft.scale.y=from.length();shaft.quaternion.setFromUnitVectors(T.Object3D.DEFAULT_UP,from.normalize());
+  root.visible=true;return true;
+ },hide(){root.visible=false;},visible:()=>root.visible,
+  dry(q){return root.visible&&q&&q.y<root.position.y+top.position.y&&q.y>root.position.y-1.50&&
+   umbrellaClearance(q.x,q.z,center);},
+  dispose(){root.removeFromParent();geometries.forEach(o=>o.dispose());materials.forEach(o=>o.dispose());}};
 }

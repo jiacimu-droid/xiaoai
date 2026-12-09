@@ -35,7 +35,7 @@ export function cottageRainView(p,home){
  return !!p&&!!home&&Math.abs(p.y-home.floor)<.16&&
   p.x>=home.west-.06&&p.x<=home.west+1.7&&p.z>=home.doorSouth-.24&&p.z<=home.doorNorth+.24;
 }
-export function createStreetWeather(T,{lowMemory=false,floorAt,covered,viewOutside=()=>false}){
+export function createStreetWeather(T,{lowMemory=false,floorAt,covered,viewOutside=()=>false,localCover=()=>false}){
  const limit=lowMemory?112:176,span=10,height=5.5;
  const geometry=new T.BufferGeometry(),points=new Float32Array(limit*6);
  const position=new T.BufferAttribute(points,3).setUsage(T.DynamicDrawUsage);
@@ -69,7 +69,7 @@ export function createStreetWeather(T,{lowMemory=false,floorAt,covered,viewOutsi
     const x=p.x+wrap(slot.x-p.x+span/2+time*.63)-span/2;
     const z=p.z+wrap(slot.z-p.z+span/2-time*.19)-span/2;
     const y=floorAt(x,z);
-    if(!Number.isFinite(y)||Math.abs(y-p.y)>1.8||covered({x,y,z}))continue;
+    if(!Number.isFinite(y)||Math.abs(y-p.y)>1.8||covered({x,y,z})||localCover({x,y,z}))continue;
     const tail=y+((slot.phase-time*slot.speed)%height+height)%height;
     if(tail-y<.08)continue;
     const length=Math.min(.30+(slot.speed-5.8)*.065,tail-y);
