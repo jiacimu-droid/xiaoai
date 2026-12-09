@@ -326,7 +326,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   const greeting=createGreeting();
   const hasDuet=manifest.layout.riverJog===true;
   let duet=null;
-  const eyeTargets=[new THREE.Vector3(),new THREE.Vector3()];
+  const eyeTargets=[new THREE.Vector3(),new THREE.Vector3()],lowerGazeTarget=new THREE.Vector3();
   const duetActors=['player','companion'];
   const duetYaw={player:Math.PI/2,companion:-Math.PI/2};
   let duetLocked=false;
@@ -919,6 +919,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     const performingExpression=wave&&expressionKind(wave.kind);
     const staged=pre;
+    let playerGazeLower=0,companionGazeLower=0;
     if(staged){
       const a=actors.get('player'),b=actors.get('companion');
       const target=b.greetingPose.comicTarget(wave.kind);
@@ -935,7 +936,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       const phase=gesturePhase(wave.kind,wave.elapsed),a=actors.get(wave.role),b=actors.get(otherBody(wave.role));
       if(performingExpression){
         if(Math.abs(Math.sin((a.root.rotation.y-dialogueFacing(snap.player,snap.companion))*.5))<.16)
-          {a.expression.apply(wave.kind,phase.weight);if(wave.kind==='coverLaugh'||wave.kind==='surprise'||wave.kind==='happy'||wave.kind==='shy'||wave.kind==='shrug'||wave.kind==='cheer')a.greetingPose.apply(phase,wave.kind,a.root.rotation.y);}
+          {a.expression.apply(wave.kind,phase.weight);if(wave.kind==='sad')playerGazeLower=phase.gaze;if(wave.kind==='sad'||wave.kind==='coverLaugh'||wave.kind==='surprise'||wave.kind==='happy'||wave.kind==='shy'||wave.kind==='shrug'||wave.kind==='cheer')a.greetingPose.apply(phase,wave.kind,a.root.rotation.y);}
       }else{
         a.greetingPose.apply(phase,wave.kind,a.root.rotation.y);
         b.greetingPose.apply(phase,wave.kind,b.root.rotation.y,true);
@@ -954,6 +955,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         const pose=companionPerformance(visual.id,visual.elapsed+=dt);
         if(!pose)visual=null;
         else{
+          if(visual.id==='sad')companionGazeLower=pose.gaze;
           liveVisual.greetingPose.apply(pose,visual.id,liveVisual.root.rotation.y);
           liveVisual.face?.mood?.(visual.id,pose.weight);
           liveVisual.sanemiFace?.apply(visual.id,pose.weight);
@@ -969,7 +971,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(faces){
       const a=actors.get('player').face,b=actors.get('companion').face;
       a.eyesAt(eyeTargets[0]);b.eyesAt(eyeTargets[1]);
-      a.apply(eyeTargets[1],dt);b.apply(eyeTargets[0],dt);
+      const lowered=(target,amount)=>{
+        if(!amount)return target;
+        lowerGazeTarget.copy(target);lowerGazeTarget.y-=.36*amount;return lowerGazeTarget;
+      };
+      a.apply(lowered(eyeTargets[1],playerGazeLower),dt);
+      b.apply(lowered(eyeTargets[0],companionGazeLower),dt);
     }else for(const a of actors.values())a.face?.cancel();
     actors.get("companion")?.face?.speech?.(spokenPose.frame(dt,canFace&&look!==null&&playerLook!==null&&
       !snap.player.moving&&!snap.companion.moving&&!document.hidden));

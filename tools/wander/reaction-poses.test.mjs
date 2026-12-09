@@ -32,3 +32,13 @@ test('large gestures require space and own optional choice; nearby subtle gestur
  assert.equal(offeredCompanionVisual(['cheer'],'shy'),null);
  assert.equal(offeredCompanionVisual(['cheer'],'cheer'),'cheer');
 });
+
+test('sad lowers the gaze before the hands, and fully releases without requiring a reply',()=>{
+ const first=reactionPhase('sad',.18),settled=reactionPhase('sad',1);
+ assert(first.gaze>.5 && first.settled===0);
+ assert(settled.nod>.15&&settled.settled>.95&&settled.gaze>.95);
+ for(const role of [gesturePhase,companionPerformance]) assert.deepEqual(role('sad',1),settled);
+ assert.equal(reactionPhase('sad',2.75).gaze,0);
+ assert.equal(reactionPhase('sad',2.75).settled,0);
+ assert.equal(offeredCompanionVisual(['smile'],'sad'),null);
+});

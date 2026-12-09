@@ -19,12 +19,17 @@ export function expressionElbow(T,shoulder,wrist,a,b,pole){
  return {wrist:shoulder.clone().addScaledVector(direction,d),elbow:shoulder.clone().addScaledVector(direction,along)
   .addScaledVector(bend.normalize(),Math.sqrt(Math.max(0,a*a-along*along)))};
 }
-export function solveExpressiveArm(T,arm,target,side,forward,weight,fingers){
+export function solveExpressiveArm(T,arm,target,side,forward,weight,fingers,keepElbowSide=false){
  const [u,e,w]=arm.joints,knuckle=arm.knuckle;
  const pos=o=>o.getWorldPosition(new T.Vector3()),ori=o=>o.getWorldQuaternion(new T.Quaternion());
  const A=pos(u),B=pos(e),C=pos(w);
- const result=expressionElbow(T,A,target,A.distanceTo(B),B.distanceTo(C),
-    side.clone().multiplyScalar(.80).addScaledVector(forward,.41).add(new T.Vector3(0,-.83,0)));
+ let pole=side.clone().multiplyScalar(.80).addScaledVector(forward,.41).add(new T.Vector3(0,-.83,0));
+ if(keepElbowSide){
+  const rest=C.clone().sub(A).normalize(),elbow=B.clone().sub(A);
+  elbow.addScaledVector(rest,-elbow.dot(rest));
+  if(elbow.lengthSq()>1e-5) pole=elbow.normalize();
+ }
+ const result=expressionElbow(T,A,target,A.distanceTo(B),B.distanceTo(C),pole);
  if(!result)return false;
  function assign(node,world){node.quaternion.copy(ori(node.parent).invert().multiply(world));node.updateWorldMatrix(false,true);}
  function aim(node,from,next){

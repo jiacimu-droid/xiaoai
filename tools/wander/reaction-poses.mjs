@@ -1,6 +1,7 @@
 // Rendered movements only; these IDs do not infer mood, record an event,
 // request a model, or move either actor's navigation position.
 const timings={
+ sad:{length:2.75,enter:.57,exit:.65,pitch:.215,tilt:-.048},
  shy:{length:2.6,enter:.55,exit:.52,pitch:.15,tilt:-.095},
  shrug:{length:2.25,enter:.32,exit:.51,pitch:-.024,tilt:.17},
  cheer:{length:2.55,enter:.29,exit:.61,pitch:-.105,tilt:-.045},
@@ -13,6 +14,12 @@ export function reactionPhase(kind,t){
  const weight=ease(t/enter)*ease((length-t)/exit);
  // One lift, then two small settling pulses rather than a snap back to idle.
  const pulse=kind==='cheer'&&t<1.38?Math.sin(Math.max(0,t-enter)*14)*weight*ease((1.38-t)/.46):0;
+ if(kind==='sad'){
+  // Eyes drop first, the hands settle a little later, then the gaze returns.
+  const gaze=ease(t/.30)*ease((length-t)/.54);
+  const settled=ease((t-.20)/.52)*ease((length-t)/.69);
+  return {weight,pulse,nod:pitch*weight,tilt:tilt*weight,gaze,settled};
+ }
  return {weight,pulse,nod:pitch*weight,tilt:tilt*weight};
 }
 export function reactionArms(T,{arms,arm,pos,front,right,head,role,phase,kind,solve}){
@@ -24,7 +31,14 @@ export function reactionArms(T,{arms,arm,pos,front,right,head,role,phase,kind,so
   const A=pos(side.joints[0]),w=pos(side.joints[2]),out=right.clone().multiplyScalar(side===arm?1:-1);
   const goal=A.clone();
   let fingers=null;
-  if(kind==='shy'){
+  if(kind==='sad'){
+   // Use each rig's resting position: lower and ease both hands toward
+   // its own silhouette rather than moving a wrist across the body.
+   const heavier=side===arm,strength=role==='sanemi'?.78:1;
+   goal.copy(w).addScaledVector(out,-(heavier?.046:.027)*strength);
+   goal.y-=(heavier?.038:.024)*strength;
+   goal.addScaledVector(front,.038*strength);
+  }else if(kind==='shy'){
    goal.copy(headPoint).addScaledVector(out,.069).addScaledVector(front,.137);
    goal.y-=role==='sanemi'?.238:.207;
    fingers=goal.clone().add(new T.Vector3(0,.065,0)).addScaledVector(out,-.052).addScaledVector(front,.009);
@@ -36,9 +50,10 @@ export function reactionArms(T,{arms,arm,pos,front,right,head,role,phase,kind,so
    goal.y-=.135;
    fingers=goal.clone().addScaledVector(out,.087).add(new T.Vector3(0,.018,0));
   }
-  const weight=phase.weight*(kind==='shy'?.90:1);
-  const target=w.lerp(goal,weight).addScaledVector(front,.052*Math.sin(Math.PI*weight));
-  if(solve(T,side,target,out,front,weight,fingers)){
+  const weight=kind==='sad'?phase.settled:phase.weight*(kind==='shy'?.90:1);
+  if(weight<.001)continue;
+  const target=w.lerp(goal,weight).addScaledVector(front,(kind==='sad'?0:.052)*Math.sin(Math.PI*weight));
+  if(solve(T,side,target,out,front,weight,fingers,kind==='sad')){
    hands++;
    endpoints.push(pos(side.joints[2]));
   }

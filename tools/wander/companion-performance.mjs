@@ -10,7 +10,7 @@ export function companionPerformance(kind,elapsed){
  const performed=reactionPhase(kind,elapsed);if(performed)return performed;
  const weight=ease(elapsed/(kind==='surprise'?.20:.45))*ease((length-elapsed)/.40);
  return {weight,laugh:Math.sin(elapsed*18)*weight,beat:Math.sin(Math.max(0,elapsed-.43)*Math.PI*3.2),
-  nod:(kind==='sad'?.19:kind==='smile'?-.060:kind==='nod'?.25*Math.sin(Math.PI*ease((elapsed-.12)/.82)):kind==='curious'?-.09:kind==='surprise'?-.135:kind==='coverLaugh'||kind==='happy'?.06+Math.sin(elapsed*18)*.042:.074)*weight};
+  nod:(kind==='smile'?-.060:kind==='nod'?.25*Math.sin(Math.PI*ease((elapsed-.12)/.82)):kind==='curious'?-.09:kind==='surprise'?-.135:kind==='coverLaugh'||kind==='happy'?.06+Math.sin(elapsed*18)*.042:.074)*weight};
 }
 export function offeredCompanionVisual(offers,id){
  return typeof id==='string'&&companionVisualKinds.includes(id)&&offers.includes(id)?id:null;

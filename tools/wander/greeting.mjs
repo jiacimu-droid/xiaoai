@@ -6,7 +6,7 @@ import {solveExpressiveArm,mouthReference} from './whole-body-expression.mjs';
 import {reactionPhase,reactionArms,isWideReaction} from './reaction-poses.mjs';
 import {bindSanemiWaveHand} from './sanemi-wave-hand.mjs';
 
-const length={wave:2.36,nod:1.48,smile:2.60,brow:2.60,pout:2.30,surprise:2.05,coverLaugh:2.75,happy:2.6,shy:2.6,shrug:2.25,cheer:2.55};
+const length={wave:2.36,nod:1.48,smile:2.60,sad:2.75,brow:2.60,pout:2.30,surprise:2.05,coverLaugh:2.75,happy:2.6,shy:2.6,shrug:2.25,cheer:2.55};
 const validSide=side=>side==='player'||side==='companion';
 export const otherBody=side=>side==='player'?'companion':'player';
 const eased=x=>{const v=Math.max(0,Math.min(1,x));return v*v*(3-2*v);};

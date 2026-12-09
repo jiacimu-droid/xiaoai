@@ -2164,7 +2164,7 @@ if(config)try{
   motion.append(b);return b;
  });
  const expressionTray=document.createElement('div');expressionTray.id='motionExpressionTray';motion.append(expressionTray);
- const expressionOptions=[['smile','微笑'],['brow','挑眉'],['pout','抿嘴皱眉'],['surprise','惊讶'],['coverLaugh','捂嘴笑'],['happy','开心笑'],['shy','害羞'],['shrug','摊手'],['cheer','庆祝']].map(([id,label])=>{
+ const expressionOptions=[['smile','微笑'],['brow','挑眉'],['pout','抿嘴皱眉'],['surprise','惊讶'],['coverLaugh','捂嘴笑'],['happy','开心笑'],['sad','失落'],['shy','害羞'],['shrug','摊手'],['cheer','庆祝']].map(([id,label])=>{
   const b=document.createElement('button');b.type='button';b.dataset.motion=id;b.textContent=label;b.hidden=true;
   expressionTray.append(b);return b;
  });
