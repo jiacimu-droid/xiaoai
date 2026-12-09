@@ -64,6 +64,7 @@ if(id==='aigu'&&typeof aiguMount==='function')aiguMount();
  if(id==='mail'&&typeof mailInit==='function')mailInit();
  if(id==='benti'&&typeof CXCore!=='undefined')CXCore.boot();
  if(id==='xiaojuchang'&&typeof xjcBoot==='function')xjcBoot();
+ if(id==='cardtheatre'&&typeof stgBoot==='function')stgBoot();
  if(id==='ayi'&&typeof ayiBoot==='function')ayiBoot();
  if(id==='live'&&typeof lvBoot==='function')lvBoot();
   if(id!=='live'&&typeof lvSleep==='function')lvSleep();

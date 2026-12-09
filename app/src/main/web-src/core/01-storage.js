@@ -125,6 +125,7 @@ if(!desktopItems.some(x=>x.type==='app'&&x.key==='ayi')){
  DB.set('desktopItems',desktopItems);
 }
 if(!desktopItems.some(x=>x.type==='app'&&x.key==='xiaojuchang')){desktopItems.push({type:'app',key:'xiaojuchang',span:1});DB.set('desktopItems',desktopItems);}
+if(!desktopItems.some(x=>x.type==='app'&&x.key==='cardtheatre')){desktopItems.push({type:'app',key:'cardtheatre',span:1});DB.set('desktopItems',desktopItems);}
 if(!desktopItems.some(x=>x.type==='app'&&x.key==='live')){desktopItems.push({type:'app',key:'live',span:1});DB.set('desktopItems',desktopItems);}
 try{const _tlg=DB.get('togetherListen',{});if(_tlg.on&&!desktopItems.some(x=>x.type==='widget_together')){desktopItems.splice(Math.min(1,desktopItems.length),0,{type:'widget_together',span:4,sz:'4x2'});DB.set('desktopItems',desktopItems);}}catch(e){}
 let customAppIcons=DB.get('customAppIcons',{});

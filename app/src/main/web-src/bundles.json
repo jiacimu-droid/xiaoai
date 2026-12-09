@@ -63,7 +63,8 @@
     "core/54-patches-1214.js",
     "core/55-phone-tasks.js",
     "core/56-sleep-plan.js",
-    "core/57-reply-resilience.js"
+    "core/57-reply-resilience.js",
+    "core/58-card-theatre.js"
   ],
   "js/ayi2.js": [
     "ayi2/01-asset-header.js",
