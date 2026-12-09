@@ -2011,6 +2011,7 @@ if(config)try{
  }):null;
  const riverBenchUI=config.layout.riverBenchSeats?mountRiverBench(document,{
   runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
+  riverNoteUnlocked:()=>shopUI?.hasOrderLetter('river-crew')===true,
   walk(role,id){
    if(actor!=='player')document.querySelector('[data-role="player"]').click();
    stopDrive();stopMetroGlance();cancelHands(true);

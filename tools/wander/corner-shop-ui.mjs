@@ -390,7 +390,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    goal=s.home?'把买来的小食放到桌上吧。':'把背包里的饭团带回小屋。';
    guide=s.home?null:SHOP.points.home;
   }else if(s.inside)goal='小屋还留着上次的饭团。吃完桌上那份，再来挑新的。';
- },pendingCheckout(){
+ },hasOrderLetter:id=>!!order?.letters?.includes(id),pendingCheckout(){
   return record.stage==='selected'?{id:record.choice+':'+shopMealId(record),name:SHOP_ITEMS[record.choice],node:SHOP.points.till.id}:null;
  },pendingCarry(){
   return record.stage==='bag'?{id:shopMealId(record),name:SHOP_ITEMS[record.choice],node:SHOP.points.home.id}:null;
