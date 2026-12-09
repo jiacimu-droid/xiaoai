@@ -2,6 +2,7 @@ import {atLoungeDisplay,loungeItem} from './lounge-display.mjs';
 import {MALL_GOODS,MALL_ATELIER,inMallAtelier,inMall,mallCounter} from './mall.mjs';
 import {BEDROOM_KEY,atBedroom,inHomeLounge,readBedroom} from './home-bedroom.mjs';
 import {decorSpot} from './bedroom-decor.mjs';
+import {ORDER_KEY,readCornerOrder,shopScope} from './corner-shop.mjs';
 import {atDisplayDesk} from './desk-look.mjs';
 
 export const BOTTLE_NOTE_LIMIT=12;
@@ -14,6 +15,7 @@ export const LOUNGE_TEAS=Object.freeze({
 const liveTea=id=>typeof id==='string'&&Object.hasOwn(LOUNGE_TEAS,id);
 const validLoungeTea=tea=>tea&&liveTea(tea.kind)&&(tea.cups===1||tea.cups===2);
 export const ECONOMY_KEY='wander-neighborhood-economy-v1';
+export const CORNER_ORDER_PAY=12;
 export const JOBS={
  swatches:{title:'送一叠色卡',from:'xiaohua',to:'xiaoyan',pay:24,
   offer:'把这叠布料色卡带给岑灯吧。她在街角食品饮品店，等着定镜头里的颜色。'},
@@ -73,6 +75,7 @@ export function readEconomy(storage){
  if(raw===null)return blank();
  const d=JSON.parse(raw);
  if(d?.version!==1||!count(d.coins)||!count(d.deliveries)||(d.job!==null&&!known(JOBS,d.job))||
+    (Object.hasOwn(d,'cornerOrdersPaid')&&(!count(d.cornerOrdersPaid)||d.cornerOrdersPaid>1000000))||
     !Array.isArray(d.owned)||d.owned.some(id=>!known(MALL_GOODS,id))||
     new Set(d.owned).size!==d.owned.length||(d.display!==null&&!d.owned.includes(d.display))||
     (Object.hasOwn(d,'lanternOff')&&(d.lanternOff!==true||!d.owned.includes('lantern')))||
@@ -101,6 +104,26 @@ export function readEconomy(storage){
  // Old builds may clear the bouquet without knowing about its location.
  if(d.flowerCut?.display===false)delete d.flowerCut.place;
  return d;
+}
+export function cornerWagesDue(storage){
+ const economy=readEconomy(storage),order=readCornerOrder(storage.getItem(ORDER_KEY));
+ return order?Math.max(0,order.total-(economy.cornerOrdersPaid??0))*CORNER_ORDER_PAY:0;
+}
+
+// An order receipt is committed by the shop first. Payment is a single
+// ledger write of both credited coins and the claimed receipt watermark.
+// An interrupted write leaves the exact same completed order claimable.
+export function claimCornerWages(storage,{view,chapter,ready,loaded}){
+ if(!ready||chapter!==4||!view?.player||
+    !loaded?.some(id=>id==='new_street_surface'||id==='new_street_facades')||
+    !shopScope(view).till)return null;
+ const economy=readEconomy(storage),order=readCornerOrder(storage.getItem(ORDER_KEY));
+ const countPaid=economy.cornerOrdersPaid??0;
+ if(!order||order.total<=countPaid)return null;
+ const paid=(order.total-countPaid)*CORNER_ORDER_PAY,coins=economy.coins+paid;
+ if(!count(coins))return null;
+ storage.setItem(ECONOMY_KEY,JSON.stringify({...economy,coins,cornerOrdersPaid:order.total}));
+ return {paid,coins};
 }
 export function economyAction(storage,{action,id,person,player,mallReady,homeReady,loungeReady=false,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,bottleReady=false,bedroomReady=false,bouquetReady=false,today=plantDay()}){
  const state=readEconomy(storage);

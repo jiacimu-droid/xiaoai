@@ -471,7 +471,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   resetAtelierPreview();
   if(dialog.open)render();
  });
- return {flowerPlace:()=>gardenFlowerPlace(record),moveFlowers:place=>apply('moveGardenFlowers',place),
+ return {refreshWallet(){record=load();if(dialog.open)render();},flowerPlace:()=>gardenFlowerPlace(record),moveFlowers:place=>apply('moveGardenFlowers',place),
   openJobs:()=>open('jobs'),
   currentCommission,
   continueCommission(id){

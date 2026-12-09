@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {SHOP,SHIFT_KEY,SHOP_KEY,ORDER_KEY,shopBalance,cornerOrderMenu,cornerOrderStories,readCornerOrder,changeCornerOrder} from './corner-shop.mjs';
 import {buildCornerShop} from './corner-shop-scene.mjs';
+import {ECONOMY_KEY,readEconomy,cornerWagesDue,claimCornerWages,economyAction} from "./neighborhood-economy.mjs";
+import {HOME} from "./home-room.mjs";
+import {MALL} from "./mall.mjs";
 
 const p=SHOP.points,day='2026-12-08',tomorrow='2026-12-09';
 const idle=v=>({...v,target:null,moving:false}),where=(player,companion=p.guest)=>({player:idle(player),companion:idle(companion)});
@@ -97,4 +100,32 @@ test('customer letters are durable, unlocked atomically by handoff and never pai
  assert.deepEqual(cornerOrderStories(row),[m,cornerOrderMenu('2026-12-13')]);
  assert.equal(readCornerOrder(JSON.stringify({...row,letters:[m.id,m.id]})),null);
  assert.equal(readCornerOrder(JSON.stringify({...row,letters:['untrusted-id']})),null);
+});
+
+test('one genuinely handed-off order pays the shared wallet once and buys and places a home furnishing',()=>{
+ const {records,storage,act}=fixture(),m=cornerOrderMenu(day);
+ const pay=(extra={},s=storage)=>claimCornerWages(s,{view:where(p.till),loaded:['new_street_facades'],
+  chapter:4,ready:true,...extra});
+ const action=(args)=>economyAction(storage,args);
+ act('start',p.till);act('kelp',p.aisle,{quantity:m.kelp});
+ assert.equal(cornerWagesDue(storage),0);assert.equal(pay(),null);
+ act('salmon',p.aisle,{quantity:m.salmon});
+ assert.equal(act('finish',p.till).total,1);
+ const order=records.get(ORDER_KEY),balance=shopBalance(storage);
+ assert.equal(cornerWagesDue(storage),12);
+ assert.equal(pay({view:where(p.aisle)}),null);
+ assert.equal(pay({view:{...where(p.till),player:{...idle(p.till),moving:true}}}),null);
+ assert.equal(pay({chapter:3}),null);assert.equal(pay({loaded:[]}),null);
+ assert.throws(()=>pay({}, {...storage,setItem(){throw Error('quota');}}),/quota/);
+ assert.equal(records.has(ECONOMY_KEY),false);
+ assert.deepEqual(pay(),{paid:12,coins:12});
+ assert.equal(cornerWagesDue(storage),0);assert.equal(pay(),null);
+ assert.equal(action({action:'buy',id:'cookbook',player:idle(MALL.home),mallReady:true}).coins,0);
+ assert.equal(action({action:'display',id:'cookbook',player:idle(HOME.points.lamp),homeReady:true}).display,'cookbook');
+ const keep=readEconomy(storage);
+ assert.equal(keep.cornerOrdersPaid,1);
+ assert.deepEqual(keep.owned,['cookbook']);
+ assert.equal(records.get(ORDER_KEY),order);
+ assert.equal(shopBalance(storage),balance,'shop vouchers are not the furniture wallet');
+ assert.equal(pay(),null);
 });

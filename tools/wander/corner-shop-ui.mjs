@@ -1,8 +1,9 @@
 import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopMealId,shopBalance,canShopSelect,SHIFT_KEY,readShift,changeShift,ORDER_KEY,readCornerOrder,orderDay,cornerOrderMenu,cornerOrderStories,changeCornerOrder} from './corner-shop.mjs';
 import {inHome} from './home-room.mjs';
+import {ECONOMY_KEY,cornerWagesDue,claimCornerWages} from './neighborhood-economy.mjs';
 import {CHECKOUT_INVITATION,shopWorkInvitation,checkoutCanAsk,checkoutReachable,checkoutChoice,checkoutProgress} from './checkout-invite.mjs';
 
-export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer,rolePort,recordChanged,storage=localStorage}){
+export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer,rolePort,recordChanged,onWalletChanged,storage=localStorage}){
  if(!runtime.status().cornerShopReady)return null;
  const button=(selector,id,text)=>{
   const b=doc.createElement('button');b.type='button';b.hidden=true;b.id=id;b.textContent=text;doc.querySelector(selector).append(b);return b;
@@ -23,6 +24,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  const orderButton=button('.chapterControls','cornerDailyOrder','接便利店订单');
  const orderPause=button('.chapterControls','cornerDailyOrderPause','暂停这单');
  const orderRead=button('.chapterControls','cornerDailyOrderRead','看订单');
+ const collectPay=button('.chapterControls','cornerCollectWages','领订单工钱');
  const quantities=[1,2,3].map(n=>button('.chapterControls','cornerDailyOrderQty'+n,n+' 份'));
  const journal=doc.createElement('p'),pay=doc.createElement('p'),orderJournal=doc.createElement('p');
  const letters=doc.createElement('section');letters.id='cornerOrderLetters';letters.hidden=true;
@@ -46,13 +48,14 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   letters.hidden=!stories.length;
  }
 
- let order=readCornerOrder(null),orderFocus=false,resumingWork=null;
+ let order=readCornerOrder(null),orderFocus=false,resumingWork=null,wages=0;
+ const refreshWages=()=>{try{wages=cornerWagesDue(storage);}catch{wages=0;}};
  try{order=readCornerOrder(storage.getItem(ORDER_KEY));}catch{order=null;}
  function paintOrder(){
   runtime.setCornerOrder(order);
   orderJournal.hidden=!order?.total;
   orderJournal.textContent=order?.total?'暖灯便利店 · 你们一起交了 '+order.total+' 单饭团订单，最近一次是 '+order.finished+'。':'';
-  paintLetters();
+  paintLetters();refreshWages();
  }
  paintOrder();
  let shift=readShift(null),shiftFocus=false;
@@ -75,6 +78,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  doc.defaultView.addEventListener('storage',e=>{
   if(e.storageArea===storage&&(e.key===SHOP_KEY||e.key===null)){dropCheckout();record=readShop(e.newValue);paint();recordChanged?.(record);}
   if(e.storageArea===storage&&(e.key===ORDER_KEY||e.key===null)){order=readCornerOrder(e.newValue);paintOrder();}
+  if(e.storageArea===storage&&(e.key===ECONOMY_KEY||e.key===null))refreshWages();
   if(e.storageArea===storage&&e.key===SHIFT_KEY){shift=readShift(e.newValue);paintShift();}
  });
  paint();
@@ -124,6 +128,16 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    if(n.stage==='done'){shiftFocus=false;notice('交班完成！领到一张暖灯便利店体验券，纪念册也记下了这次帮忙。');}
   }catch{notice('这次没存住，货架和体验券维持原状。');}
  }
+ collectPay.onclick=()=>{
+  if(!allowed(collectPay)||doc.hidden||doc.querySelector('dialog[open]'))return;
+  const s=runtime.status();
+  try{
+   const pay=claimCornerWages(storage,{view:runtime.snapshot(),chapter:frame?.chapter,
+    ready:s.cornerShopReady&&!s.recovering,loaded:s.loaded});
+   refreshWages();
+   if(pay){onWalletChanged?.();notice('订单工钱 '+pay.paid+' 枚已进街坊账本。可以去雾汀百货买茶盘、食谱或小花盆。');}
+  }catch{notice('工钱还没存好，交单记录仍在。可以在柜台重试。');}
+ };
  function orderAct(action,quantity){
   try{
    const s=runtime.status(),n=changeCornerOrder(storage,{action,quantity,day:orderDay(),view:runtime.snapshot(),
@@ -136,7 +150,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    order=n;paintOrder();
    if(!n.work){
     orderFocus=false;
-    notice(newLetter?'交单了！领到一张体验券。客人留了张回条，去纪念册翻翻。':'交单了！领到一张店内体验券，纪念册也记下了。');
+    notice(newLetter?'交单了！拿到店内体验券。柜台可领工钱，客人的回条在纪念册。':'交单了！拿到店内体验券，柜台还可以领这单的工钱。');
    }
    else if(action==='start')showOrder();
    else notice((action==='kelp'?'木架':'冷柜')+'装好了 '+quantity+' 份'+SHOP_ITEMS[action]+'。');
@@ -268,7 +282,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   route.hidden=!active;route.textContent=record.stage==='bag'?'便利店：把小食带回家':'暖灯便利店';
   p.hidden=partner.hidden=kelp.hidden=salmon.hidden=exit.hidden=earn.hidden=true;
   shiftButton.hidden=shiftA.hidden=shiftB.hidden=shiftStop.hidden=cancelInvite.hidden=true;
-  orderButton.hidden=orderPause.hidden=orderRead.hidden=taskInvite.hidden=true;quantities.forEach(b=>{b.hidden=true;});
+  orderButton.hidden=orderPause.hidden=orderRead.hidden=taskInvite.hidden=collectPay.hidden=true;quantities.forEach(b=>{b.hidden=true;});
   if(checkout){
    const t=checkout;
    if(!canRespond(t)||!s.till)dropCheckout();
@@ -303,6 +317,8 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   }
   if(!(s.inside||record.stage==='bag'&&inHome(v.player)))return;
   exit.hidden=!s.inside;exit.disabled=!!v.player.target||v.player.moving;
+  collectPay.hidden=!s.till||f.status.recovering||doc.hidden||wages<=0||!!checkout;
+  if(!collectPay.hidden)collectPay.textContent='领订单工钱 '+wages+' 枚';
   const workPartner=(button,list='')=>{
    const bound=!!rolePort?.role();
    if(!bound){button.textContent='请同伴站到冷柜旁';goal='等同伴在冷柜旁站好。'+list;guide=SHOP.points.guest;return;}
