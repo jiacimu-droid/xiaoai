@@ -1992,6 +1992,7 @@ if(config)try{
  });
  const homeSofaUI=config.layout.homeSofaSeats?mountHomeSofa(document,{
   layout:config.layout,runtime,notice:roleNotice,remember:()=>saveStandingCheckpoint(runtime.status(),true),
+  rolePort:activityRolePort,canStage:()=>canRoam(runtime.status())&&!conversations?.isOpen,
   walk(role,id){
    if(actor!=='player')document.querySelector('[data-role="player"]').click();
    stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);
@@ -2000,6 +2001,7 @@ if(config)try{
    return runtime.command(role,{type:'move',node:id,requireClear:true});
   },
  }):null;
+ select.addEventListener('change',()=>homeSofaUI?.cancel());
  const riverSkips=config.layout.riverSkips?mountRiverSkips(document,{
   runtime,notice:roleNotice,
   prepare(){stopDrive();stopMetroGlance();invalidateCompanion();cancelHands(true);showRoutes(false);},
@@ -2683,7 +2685,7 @@ if(config)try{
    status.teaSeat.kind==='lowering'?'两个人正在各自坐下。':'先起身，再继续走。';
   theatreUI.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!southUI?.isOpen(),
    blocked:!!document.querySelector('dialog[open]')});
-   homeSofaUI?.refresh(ordinaryStreet&&!theatreUI.active()&&!document.querySelector('dialog[open]'),status);
+   homeSofaUI?.refresh(ordinaryStreet&&!theatreUI.active()&&!document.querySelector('dialog[open]'),status,part?.index);
   document.body.dataset.homeSofa=status.teaSeat.site==='sofa'?status.teaSeat.kind:'idle';
   const benchTalk=status.teaSeat.site==='river'&&status.teaSeat.kind==='seated'&&!book.open&&!document.hidden;
   const sofaTalk=status.teaSeat.site==='sofa'&&status.teaSeat.kind==='seated'&&!book.open&&!document.hidden;

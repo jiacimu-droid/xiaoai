@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {HOME,homeLayout} from './home-room.mjs';
 import {BEDROOM,HOME_LOUNGE as L,bedroomLayout,readBedroom,cabinFurnitureBlocks,inHomeLounge} from './home-bedroom.mjs';
-import {homeSofaLayout,homeSofaOption} from './home-sofa.mjs';
+import {homeSofaLayout,homeSofaOption,homeSofaInviteReady,homeSofaInviteDecision,homeSofaInviteTravel} from './home-sofa.mjs';
 import {readTeaSeats} from './tea-seat-motion.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
 
@@ -74,4 +74,28 @@ test('a companion outside the living room can walk to their sofa place before si
  assert.equal(option()?.label,'同伴正在走来');
  assert.equal(option()?.kind,null);advance('companion');
  assert.equal(option()?.kind,'sit');assert(live.beginTeaSeats('sofa'));
+});
+
+test('a role sees the sofa choice only from a real reachable house pose; stale or refused replies never become permission',()=>{
+ const layout=homeSofaLayout(bedroomLayout(floorplan())),plan=readTeaSeats(layout,layout.homeSofaSeats);
+ const live=createWanderWorld({...layout,spawn:{player:plan.player.ready.id,companion:HOME.points.companion.id}});
+ live.command('companion',{type:'wait'});
+ const view=live.snapshot(),target=plan.companion.ready.id;
+ const meters=live.routeMeters('companion',target);
+ assert(homeSofaInviteReady(plan,view,meters));
+ assert(!homeSofaInviteReady(plan,view,Infinity),'no visible route means no offer');
+ for(const [actionId,expected] of [['wait','decline'],['roam0','accept'],['follow','unknown'],[null,'unknown']])
+  assert.equal(homeSofaInviteDecision(plan,view,view,{actionId},meters),expected);
+ const left={...view,player:{...view.player,x:view.player.x+.21}};
+ const moved={...view,companion:{...view.companion,z:view.companion.z+.15}};
+ const busy={...view,companion:{...view.companion,target:'another-node'}};
+ for(const next of [left,moved,busy])assert.equal(homeSofaInviteDecision(plan,view,next,{actionId:'roam0'},meters),'stale');
+ assert.equal(homeSofaInviteTravel(plan,view),'left');
+ assert(live.command('companion',{type:'move',node:target,requireClear:true}));
+ assert.equal(homeSofaInviteTravel(plan,live.snapshot()),'walking');
+ const settling={...view,companion:{...plan.companion.ready,node:target,target:null,moving:true}};
+ assert.equal(homeSofaInviteTravel(plan,settling),'settling');
+ for(let i=0;i<1000&&homeSofaInviteTravel(plan,live.snapshot())!=='arrived';i++)live.tick(.04);
+ assert.equal(homeSofaInviteTravel(plan,live.snapshot()),'arrived');
+ assert.equal(homeSofaInviteTravel(plan,{...live.snapshot(),player:left.player}),'left');
 });
