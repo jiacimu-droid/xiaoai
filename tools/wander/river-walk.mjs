@@ -1,7 +1,7 @@
 import {MALL} from './mall.mjs';
 import {RIVER_BENCH} from './river-bench.mjs';
 import {createWalkSurface} from './world-core.mjs';
-import {attachAuthoredStreetscape,inRiverScenery,inStreetVerge,RIVER_LIGHT_Z} from './authored-streetscape.mjs';
+import {attachAuthoredStreetscape,inRiverScenery,inStreetVerge,RIVER_LIGHT_Z,riverBankEmitters} from './authored-streetscape.mjs';
 export {riverLamps} from './authored-streetscape.mjs';
 
 const height=.05;
@@ -55,6 +55,25 @@ export function riverLayout(layout){
  };
 }
 
+const WATER_Y=-.88, WATER_WEST=-39, WATER_EAST=-23;
+export const riverBankVerge=Object.freeze([
+ Object.freeze([-55,WATER_WEST,26.25,42.75]),
+ Object.freeze([WATER_EAST,53,26.25,42.75]),
+]);
+const southCityVerge=Object.freeze([WATER_EAST,31.5,9.35,28.45]);
+export function riverReflectionPoint(eye,lamp,out){
+ // Ray from the eye toward the vertically mirrored emitter, intersected
+ // with the surface. Works for free-look and every still-photo camera.
+ const height=eye.y-WATER_Y,above=lamp.y-WATER_Y;
+ const ratio=height/(height+above);
+ const x=eye.x+(lamp.x-eye.x)*ratio,z=eye.z+(lamp.z-eye.z)*ratio;
+ const distance=Math.hypot(lamp.x-eye.x,lamp.z-eye.z);
+ out.set(x,z,distance>.001?(lamp.x-eye.x)/distance:1,
+  distance>.001?(lamp.z-eye.z)/distance:0);
+}
+export const riverLampReflectance=(authored,glow)=>authored?.hasBankLamps===true?
+ Math.max(0,Math.min(1,(.82-glow)/.55)):0;
+
 export function buildRiverWalk(THREE,pairedBench=false,mall=false){
  const group=new THREE.Group(),walkGroup=new THREE.Group(),verge=new THREE.Group();
  group.name='StreetScenery';walkGroup.name='RiverWalk';verge.name='DistrictVerge';group.add(walkGroup,verge);
@@ -102,27 +121,51 @@ export function buildRiverWalk(THREE,pairedBench=false,mall=false){
  // The water sits between two solid retaining walls, with a lower bank on
  // each side. It has no walk surface or navigation edges.
  const water=new THREE.ShaderMaterial({
-  uniforms:{time:{value:0},glow:{value:.44},fogColor:{value:new THREE.Color()}},
+  uniforms:{time:{value:0},glow:{value:.44},fogColor:{value:new THREE.Color()},
+   fogEnd:{value:83},lamplight:{value:0},lamps:{value:riverBankEmitters.map(()=>new THREE.Vector4())}},
   vertexShader:`varying vec3 vWorld; varying float vDepth;
     void main(){vWorld=(modelMatrix*vec4(position,1.)).xyz;
     vec4 mv=modelViewMatrix*vec4(position,1.); vDepth=-mv.z; gl_Position=projectionMatrix*mv;}`,
   fragmentShader:`varying vec3 vWorld; varying float vDepth;
     uniform float time; uniform float glow; uniform vec3 fogColor;
+    uniform float fogEnd; uniform float lamplight; uniform vec4 lamps[3];
     void main(){
       vec2 p=vWorld.xz;
       float wave=sin(p.y*2.8+p.x*.48-time*1.2)+sin(p.y*6.-p.x*1.6+time*.83)*.34;
       float ripple=smoothstep(.74,1.24,wave)*(.63+.37*sin(p.x*2.1-p.y*.4));
-      vec3 tint=mix(vec3(.027,.064,.072),vec3(.064,.154,.164),glow);
-      float reflected=exp(-.085*abs(p.x+37.))*(.52+.48*cos(p.y*.39));
-      vec3 c=tint+ripple*(vec3(.028,.054,.063)+reflected*vec3(.12,.081,.044)*glow);
-      gl_FragColor=vec4(mix(c,fogColor,smoothstep(24.,83.,vDepth)),1.);
+      vec3 tint=mix(vec3(.021,.041,.068),vec3(.059,.134,.158),glow);
+      vec3 c=tint+ripple*mix(vec3(.009,.019,.036),vec3(.028,.055,.073),glow);
+      if(lamplight>.001){
+        float sheen=0.;
+        for(int i=0;i<3;i++){
+          vec4 lamp=lamps[i];
+          vec2 d=p-lamp.xy;
+          float along=dot(d,lamp.zw), across=dot(d,vec2(-lamp.w,lamp.z));
+          if(abs(along)<5.3&&abs(across)<1.3){
+            float spread=.56+.12*abs(along);
+            float streak=1.-smoothstep(.12,spread,abs(across+wave*.16));
+            float falloff=1.-smoothstep(.25,5.2,abs(along));
+            sheen+=streak*falloff*(.26+.74*ripple);
+          }
+        }
+        c+=vec3(.68,.29,.092)*min(sheen,1.)*lamplight;
+      }
+      gl_FragColor=vec4(mix(c,fogColor,smoothstep(24.,fogEnd,vDepth)),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
  });
  materials.add(water);
- const waterPlane=new THREE.PlaneGeometry(16,47);
- const river=new THREE.Mesh(waterPlane,water);river.rotation.x=-Math.PI/2;river.position.set(-31,-.88,34);walkGroup.add(river);
+ const waterPlane=new THREE.PlaneGeometry(WATER_EAST-WATER_WEST,47);
+ const river=new THREE.Mesh(waterPlane,water);river.rotation.x=-Math.PI/2;river.position.set((WATER_WEST+WATER_EAST)/2,WATER_Y,34);walkGroup.add(river);
+ const eye=new THREE.Vector3();
+ river.onBeforeRender=(_renderer,_scene,camera)=>{
+  if(water.uniforms.lamplight.value<=.001)return;
+  eye.setFromMatrixPosition(camera.matrixWorld);
+  if(eye.y<=WATER_Y)return;
+  for(let i=0;i<riverBankEmitters.length;i++)riverReflectionPoint(eye,riverBankEmitters[i],water.uniforms.lamps.value[i]);
+  water.uniformsNeedUpdate=true;
+ };
  part(retaining,-39.5,-.41,36.75,1.05,1.0,11.5);
  part(retaining,-42.5,-.40,22.62,1.0,1.0,18.75);
  part(embankment,-40.64,-.59,22.63,2.75,.35,18.8);
@@ -185,8 +228,17 @@ export function buildRiverWalk(THREE,pairedBench=false,mall=false){
  // collision surfaces to the city pack.
  const vergeBatches=new Map();activeBatches=vergeBatches;
  for(const side of [-1,1]){
-  part(embankment,0,-.27,side*18.9,63,.27,19.1);
-  part(land,-1,-.50,side*34.5,108,.42,16.5);
+  if(side>0){
+   // Do not cover the lower water plane with the opaque city skirt. Keep
+   // the terrain up to each retaining wall, including beneath the paths.
+   const plate=(material,[x0,x1,z0,z1],y,height)=>
+    part(material,(x0+x1)/2,y,(z0+z1)/2,x1-x0,height,z1-z0);
+   plate(embankment,southCityVerge,-.27,.27);
+   for(const span of riverBankVerge)plate(land,span,-.50,.42);
+  }else{
+   part(embankment,0,-.27,-18.9,63,.27,19.1);
+   part(land,-1,-.50,-34.5,108,.42,16.5);
+  }
   const z=side*11.7;
   part(retaining,0,.035,z,61,.48,.38);
 
@@ -210,11 +262,13 @@ export function buildRiverWalk(THREE,pairedBench=false,mall=false){
    sourceTried=true;
    authored=attachAuthoredStreetscape(THREE,root,walkGroup,verge,{mall,mallSouth:MALL.south,mallNorth:MALL.north});
   },
-  frame(p,dt,light,fog){
+  frame(p,dt,light,fog,fogEnd=83){
   const near=inRiverScenery(p);
   walkGroup.visible=near;verge.visible=inStreetVerge(p);
   if(near){water.uniforms.time.value=(water.uniforms.time.value+dt)%120;
-   water.uniforms.glow.value=light;water.uniforms.fogColor.value.copy(fog);authored?.frame(light);}
+   water.uniforms.glow.value=light;water.uniforms.fogColor.value.copy(fog);
+   water.uniforms.fogEnd.value=fogEnd;
+   water.uniforms.lamplight.value=riverLampReflectance(authored,light);authored?.frame(light);}
  },dispose(){
   group.removeFromParent();
   group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});

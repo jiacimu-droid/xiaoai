@@ -5,6 +5,13 @@ export const isStreetscapeSource=(key,path)=>key===id&&path===url;
 export const inRiverScenery=p=>p.x>-65&&p.x<-14&&p.z>-5&&p.z<65;
 export const inStreetVerge=p=>p.x>-59&&p.x<61&&p.z>-40&&p.z<39;
 
+// These three lamps stand across the water on the existing east retaining bank.
+const WATER_BANK_Z=Object.freeze([19.5,33.1,46.4]);
+const BANK_X=-22.55,BANK_Y=-.27,BANK_HEIGHT=2.30;
+export const riverBankEmitters=Object.freeze(WATER_BANK_Z.map(z=>Object.freeze({
+ x:BANK_X-.40,y:BANK_Y+BANK_HEIGHT-.12,z,
+})));
+
 const models=[
  ['Line178',['Street_M_tree_base','Street_M_leaves_tree']],
  ['Line181',['Street_M_tree_base','Street_M_leaves_tree']],
@@ -114,7 +121,7 @@ export function attachAuthoredStreetscape(T,root,walk,verge,{mall=false,mallSout
   put(walk,source,TOKYO_BACKGROUND_HOUSES[i],false,'House'+i+'_');
   put(verge,source,outerHouses[i],false,'House'+i+'_');
  });
- put(walk,sources[2],RIVER_LIGHT_Z.filter(z=>!mall||z!==23).map(z=>[RIVER_LIGHT_X,.045,z,2.49,0]),true);
- return {frame(light){for(const m of emitters)m.emissiveIntensity=.34+(1-light)*.91;},
+ put(walk,sources[2],RIVER_LIGHT_Z.filter(z=>!mall||z!==23).map(z=>[RIVER_LIGHT_X,.045,z,2.49,0]).concat(WATER_BANK_Z.map(z=>[BANK_X,BANK_Y,z,BANK_HEIGHT,Math.PI])),true);
+ return {hasBankLamps:true,frame(light){for(const m of emitters)m.emissiveIntensity=.34+(1-light)*.91;},
   dispose(){for(const mesh of batches){mesh.removeFromParent();mesh.dispose();}for(const resource of owned)resource.dispose();}};
 }

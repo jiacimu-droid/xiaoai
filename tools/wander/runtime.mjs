@@ -400,7 +400,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     sky.uniforms.cloud.value=activeTone.cloud+(1-activeTone.cloud)*cover;
     scene.fog.far=83-11*cover;
     sky.uniforms.haze.value.copy(scene.fog.color);
-    promenade?.frame(pose,dt,activeTone.water,scene.fog.color);
+    promenade?.frame(pose,dt,activeTone.water,scene.fog.color,scene.fog.far);
     if(skipActive&&snapshot){
       if(canSkip(snapshot))skipping.frame(dt);
       else stopRiverSkips();

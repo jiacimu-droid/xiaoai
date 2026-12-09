@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {riverLayout} from './river-walk.mjs';
+import {riverLayout,riverReflectionPoint,riverLampReflectance,riverBankVerge} from './river-walk.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
 
 const point=(id,x,z)=>({id,x,y:.05,z});
@@ -23,6 +23,8 @@ test('older tea maps keep their layout, and the surveyed promenade attaches only
  for(const [a,b] of layout.edges)assert(ground.clearLine(points.get(a),points.get(b)),a+' → '+b);
  assert.equal(ground.heightAt(-45.98,26),.05);
  assert(!ground.allowed(-38,36),'water has no walk surface');
+ assert(riverBankVerge.every(([west,east])=>east<=-39||west>=-23),
+  'solid scenery must not cover the visible channel');
  assert(!ground.allowed(-45,42.08),'construction fence blocks the full width');
 });
 
@@ -45,7 +47,7 @@ test('both bodies can walk the route, restore their checkpoint and keep out of t
 });
 
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {attachAuthoredStreetscape,isStreetscapeSource,riverLamps} from './authored-streetscape.mjs';
+import {attachAuthoredStreetscape,isStreetscapeSource,riverLamps,riverBankEmitters} from './authored-streetscape.mjs';
 test('Tokyo verge props keep the authored transparent leaves and release only their own resources',()=>{
  const root=new T.Group(),walk=new T.Group(),verge=new T.Group(),materials={};
  const tex=new T.Texture(),g=new T.BoxGeometry(2,5,2);
@@ -73,7 +75,13 @@ test('Tokyo verge props keep the authored transparent leaves and release only th
  assert.equal(wall.material.color.getHex(),materials['Street_M_walls_02'].color.getHex());
  assert(!verge.children.some(o=>o.name.startsWith('AuthoredTokyo_House1_')),'no placeholder for a missing donor');
  const lamp=walk.children.find(o=>o.material.name==='Street_M_streetlamp');
- assert.equal(lamp.count,riverLamps.length-1);
+ assert.equal(lamp.count,riverLamps.length-1+riverBankEmitters.length);
+ const transform=new T.Matrix4();
+ for(const [i,e] of riverBankEmitters.entries()){
+  lamp.getMatrixAt(riverLamps.length-1+i,transform);
+  assert(Math.abs(new T.Vector3().setFromMatrixPosition(transform).z-e.z)<.00001);
+  assert(!createWalkSurface(riverLayout(base).terrain).allowed(e.x,e.z));
+ }
  const crowns=verge.children.filter(o=>o.material.name==='Street_M_leaves_tree');
  assert.deepEqual(crowns.map(o=>o.count),[7,7]);
  const leaf=crowns[0].material;
@@ -85,4 +93,20 @@ test('Tokyo verge props keep the authored transparent leaves and release only th
  art.frame(.15);const night=bulb.emissiveIntensity;art.frame(.9);assert(bulb.emissiveIntensity<night);
  assert.equal(materials['Street_M_emissive_01'].emissiveIntensity,1);
  art.dispose();assert.equal(walk.children.length+verge.children.length,0);assert.equal(disposed,0);
+});
+
+
+test('bank light reflects between an actual lamp and the camera, only from original fittings in dusk or night',()=>{
+ const lamp=riverBankEmitters[1],eye={x:-44,y:2.9,z:31};
+ const at=new T.Vector4();
+ riverReflectionPoint(eye,lamp,at);
+ assert(at.x>-39&&at.x<-23);
+ const f=(2.9+.88)/(2.9+.88+lamp.y+.88);
+ assert(Math.abs(at.y-(eye.z+(lamp.z-eye.z)*f))<1e-8);
+ assert(Math.abs(Math.hypot(at.z,at.w)-1)<1e-8);
+ const first=at.clone();riverReflectionPoint({...eye,z:34},lamp,at);
+ assert(at.y>first.y);
+ assert.equal(riverLampReflectance(null,.27),0);
+ assert.equal(riverLampReflectance({hasBankLamps:true},.95),0);
+ assert(riverLampReflectance({hasBankLamps:true},.27)>riverLampReflectance({hasBankLamps:true},.57));
 });

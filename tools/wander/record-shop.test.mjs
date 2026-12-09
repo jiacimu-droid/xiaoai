@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RECORD as R,RECORD_KEY,RECORD_TRACKS,readRecord,recordLayout,recordReady,recordExitStep,saveRecord} from './record-shop.mjs';
+import {RECORD as R,RECORD_KEY,RECORD_TRACKS,readRecord,recordLayout,recordReady,recordExitStep,recordOutsideBoom,saveRecord} from './record-shop.mjs';
 import {recordRhythm,recordRhythmCues,readRecordRhythm,saveRecordRhythm,RECORD_RHYTHM_KEY} from './record-rhythm.mjs';
 import {createRecordAudio} from './record-audio.mjs';
 
@@ -107,4 +107,15 @@ test('rhythm bests are monotonic, per track, and written only after a real eligi
  data.set(RECORD_RHYTHM_KEY,'corrupt');
  assert.equal(saveRecordRhythm(store,{track:'glow',hits:8},ready,true),null);
  assert.equal(data.get(RECORD_RHYTHM_KEY),'corrupt');
+});
+
+
+test('riverside free-look stops before the real record shop fascia, not in or behind the roof',()=>{
+ const eye=[-42,1.46,36],desired=[-46.08,3.25,34.5];
+ const f=recordOutsideBoom(...eye,...desired);
+ assert(f>.40&&f<.69);
+ const safe=eye.map((x,i)=>x+(desired[i]-x)*f);
+ assert.equal(recordOutsideBoom(...eye,...safe),1);
+ assert.equal(recordOutsideBoom(...eye,-41,2.51,34.28),1);
+ assert(recordOutsideBoom(...eye,-46.55,2.30,37.90)<1);
 });

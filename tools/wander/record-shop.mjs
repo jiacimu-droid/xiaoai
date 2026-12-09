@@ -1,4 +1,5 @@
 import {createWalkSurface} from './world-core.mjs';
+import {roomBoom} from './room-camera.mjs';
 
 const point=(id,x,z)=>Object.freeze({id:'record_'+id,x,y:.05,z});
 const pts=Object.freeze({
@@ -10,6 +11,13 @@ export const RECORD=Object.freeze({west:-49.65,east:-44.51,south:35.66,north:40.
  doorWest:-47.81,doorEast:-45.96,ceiling:2.79,points:pts,
  furniture:Object.freeze([[-49.50,-48.91,36.62,39.91],[-48.50,-45.24,39.27,40.16],[-45.13,-44.67,36.80,39.04]]),
 });
+// The existing timber fascia projects beyond the walls and across the
+// chase-camera sightline. Keep the outside camera out of this silhouette.
+export const recordOutsideBoom=roomBoom([
+ [RECORD.west,RECORD.floor,RECORD.south,RECORD.east,RECORD.ceiling,RECORD.north],
+ [RECORD.west-.12,RECORD.ceiling-.115,RECORD.south-.73,
+  RECORD.east+.12,RECORD.ceiling+.115,RECORD.north+.069],
+],.23);
 export const RECORD_KEY='wander-record-shop-v1';
 const tracks=Object.freeze({
  glow:Object.freeze({name:'河面微光',beat:.44,notes:[65,69,72,74,72,69,67,65,62,65,67,69,72,69,67,65],bass:[53,55,50,53],color:0x64bfb5}),

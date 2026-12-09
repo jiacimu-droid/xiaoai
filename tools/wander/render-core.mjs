@@ -52,7 +52,7 @@ function chunkDistance2(bounds,point){
 // Wander render adapter. Inject a matching Three.js GLTFLoader (and optional configured decoders).
 // Each load must own its model resources; do not share material/texture instances between loads.
 // The host owns the renderer, lighting, requestAnimationFrame and resize lifecycle.
-import {RECORD,inRecordShop} from './record-shop.mjs';
+import {RECORD,inRecordShop,recordOutsideBoom} from './record-shop.mjs';
 import {lockPackScenery,staticChunkBounds,createSceneryCuller} from './static-scenery.mjs';
 import {embeddedMapImageKeys,createMapImagePool} from './shared-map-images.mjs';
 import {isStreetscapeSource} from './authored-streetscape.mjs';
@@ -868,6 +868,14 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       // Stay on the street side of the real glazing on approach and exit.
       tz=Math.min(tz,RECORD.south-.96);
       if(camera.position.z>RECORD.south-.89)blend=1;
+    }
+    if(!recordRoom&&manifest.layout.recordShop&&p.x>RECORD.west-6&&p.x<RECORD.east+6&&
+       p.z>RECORD.south-6&&p.z<RECORD.north+6&&!inRecordShop(p,0)){
+      const head=p.y+h,q=camera.position;
+      const f=recordOutsideBoom(p.x,head,p.z,tx,ty,tz);
+      if(f<1){tx=p.x+(tx-p.x)*f;ty=head+(ty-head)*f;tz=p.z+(tz-p.z)*f;blend=1;}
+      else if(blend<1&&recordOutsideBoom(p.x,head,p.z,q.x+(tx-q.x)*blend,q.y+(ty-q.y)*blend,
+        q.z+(tz-q.z)*blend)<1)blend=1;
     }
     const localCam=roomCamera&&room?.status==='loaded'&&
       p.x>134&&p.x<148&&p.z>15&&p.z<26&&p.y<.8;
