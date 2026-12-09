@@ -743,7 +743,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(gap<.85||gap>3.3||Math.abs(p.y-b.y)>.18)return [];
     visualSurface??=createWalkSurface(manifest.layout.terrain);
     if(!visualSurface.clearLine(b,p))return [];
-    const list=a.face?.mood||a.sanemiFace?['smile','sad','nod','curious']:[];
+    const list=a.face?.mood||a.sanemiFace?['smile','sad','nod','curious','surprise','happy']:[];
+    if(list.length&&gap>=1.12)list.push('coverLaugh');
     if(gap>=1.24&&[-1,1].every(side=>visualSurface.clearLine(b,
          {x:b.x+(side*dz*.65+dx*.22)/gap,z:b.z+(-side*dx*.65+dz*.22)/gap})))list.unshift('wave');
     return list;
@@ -894,7 +895,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       const phase=gesturePhase(wave.kind,wave.elapsed),a=actors.get(wave.role),b=actors.get(otherBody(wave.role));
       if(performingExpression){
         if(Math.abs(Math.sin((a.root.rotation.y-dialogueFacing(snap.player,snap.companion))*.5))<.16)
-          a.expression.apply(wave.kind,phase.weight);
+          {a.expression.apply(wave.kind,phase.weight);if(wave.kind==='coverLaugh'||wave.kind==='surprise'||wave.kind==='happy')a.greetingPose.apply(phase,wave.kind,a.root.rotation.y);}
       }else{
         a.greetingPose.apply(phase,wave.kind,a.root.rotation.y);
         b.greetingPose.apply(phase,wave.kind,b.root.rotation.y,true);

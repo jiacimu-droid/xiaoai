@@ -172,7 +172,7 @@
   if(picking){finish({error:'有一轮游戏回复还在进行。'});return;}
   const cfg=gameApi();
   if(!cfg){finish({error:'请先在「游戏 API」选择模型。'});return;}
-  const visualLabels={wave:'挥手招呼',smile:'轻轻微笑、抬眼',sad:'眉头微蹙、低下头',nod:'点头示意',curious:'扬眉、略偏头'};
+  const visualLabels={wave:'挥手招呼',smile:'轻轻微笑、抬眼',sad:'眉头微蹙、低下头',nod:'点头示意',curious:'扬眉、略偏头',surprise:'吃惊：抬眉、微张嘴、手臂一抬',coverLaugh:'笑着抬手掩嘴',happy:'开心地笑，肩臂轻起伏'};
   const visuals=(data.speaker==='companion'||visitor&&data.person==='hashira_sanemi')&&Array.isArray(data.visuals)&&data.visuals.length<=Object.keys(visualLabels).length
    ?[...new Set(data.visuals.filter(id=>typeof id==='string'&&Object.hasOwn(visualLabels,id)))]:[];
   picking=true;clearVoice(data.portId);

@@ -3,10 +3,12 @@
 const measured={
  eyebrow_L:22,eyebrow_R:22,mouth_cheek_L:36,mouth_cheek_R:36,mouth:263
 };
+const laugh={eyebrow_L:[0,.001,0],eyebrow_R:[0,.001,0],mouth_L:[.005,.008,0],mouth_R:[-.005,.008,0],mouth_cheek_L:[.003,.005,0],mouth_cheek_R:[-.003,.005,0]};
 const patterns={
  smile:{mouth_L:[.005,.006,0],mouth_R:[-.005,.006,0],mouth_t_L:[.002,.003,0],mouth_t_R:[-.002,.003,0],mouth_b_L:[.002,.003,0],mouth_b_R:[-.002,.003,0],mouth_cheek_L:[.002,.003,0],mouth_cheek_R:[-.002,.003,0]},
  brow:{eyebrow_L:[0,.011,0],eyebrow_R:[0,.002,0]},
  pout:{eyebrow_L:[-.002,-.006,0],eyebrow_R:[.002,-.006,0],mouth_L:[0,-.004,.002],mouth_R:[0,-.004,.002]},
+ coverLaugh:laugh,happy:laugh,
  surprise:{eyebrow_L:[0,.013,0],eyebrow_R:[0,.013,0],mouth_t_L:[0,.002,0],mouth_t_R:[0,.002,0],mouth_b_L:[0,-.006,0],mouth_b_R:[0,-.006,0]}
 };
 export const expressionKind=kind=>Object.hasOwn(patterns,kind);

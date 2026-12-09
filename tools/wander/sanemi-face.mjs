@@ -33,13 +33,16 @@ export function bindSanemiFace(T,root){
  return {
   neutral(){if(active){for(const e of entries)e.b.position.copy(e.base);head.updateWorldMatrix(false,true);active=false;}},
   apply(kind,weight){
-   if(active||!(kind==='smile'||kind==='sad'||kind==='curious')||!Number.isFinite(weight)||weight<=0)return false;
+   if(active||!(kind==='smile'||kind==='sad'||kind==='curious'||kind==='surprise'||kind==='coverLaugh'||kind==='happy')||!Number.isFinite(weight)||weight<=0)return false;
    weight=Math.min(1,weight);head.getWorldQuaternion(axis).multiply(baseDir);
    for(const e of entries){
     e.base.copy(e.b.position);
     e.b.getWorldPosition(p);
-    const offset=kind==='curious'?(e.b.name.startsWith('L_Brow')?e.sad*1.55:e.b.name.startsWith('R_Brow')?-e.sad*.24:0):e[kind];
-    v.set(kind==='smile'?e.out*weight:0,offset*weight,0).applyQuaternion(axis);
+    const name=e.b.name,brow=name.includes('_Brow');
+    const offset=kind==='curious'?(name.startsWith('L_Brow')?e.sad*1.55:name.startsWith('R_Brow')?-e.sad*.24:0):
+      kind==='surprise'?(brow?e.sad*1.42:name.includes('LowerLip')?-.0065:name.includes('UpperLip')?.002:0):
+      kind==='coverLaugh'||kind==='happy'?(brow?0:e.smile*1.28):e[kind];
+    v.set(kind==='smile'||kind==='coverLaugh'||kind==='happy'?e.out*weight:0,offset*weight,0).applyQuaternion(axis);
     e.b.position.copy(e.b.parent.worldToLocal(p.add(v)));
    }
    active=true;head.updateWorldMatrix(false,true);return true;

@@ -55,11 +55,13 @@ export function companionMoodDelta(kind,x,y,z){
  if(kind==='smile')return .0051*mouth+.0014*brow;
  if(kind==='sad')return -.0034*mouth+.0073*brow;
  if(kind==='curious')return .0092*brow+.0012*mouth;
+ if(kind==='surprise')return .012*brow-.008*mouth*smooth((1.402-y)/.008);
+ if(kind==='coverLaugh'||kind==='happy')return .0078*mouth-.0015*brow;
  return 0;
 }
 function moodTargets(T,pos,mesh,head,points,toLocal){
  const skin=mesh.geometry.attributes.skinIndex,delta=new T.Vector3();
- return ['smile','sad','curious'].map(kind=>{
+ return ['smile','sad','curious','surprise','coverLaugh','happy'].map(kind=>{
   const out=new Float32Array(pos.count*3);
   for(const [i,{x,y,z}] of points.entries()){
    if(mesh.skeleton.bones[skin.getX(i)]!==head)continue;
@@ -113,8 +115,9 @@ export function bindCompanionBlink(T,root,head,eyes){
  }
  return {set(weight){for(const m of meshes)m.morphTargetInfluences[0]=weight;},
   speech:mouth?weight=>meshes[0].morphTargetInfluences[1]=weight:null,
-  mood:mood.length===3?(kind,weight)=>{
+  mood:mood.length===6?(kind,weight)=>{
    const influence=meshes[0].morphTargetInfluences;
    influence[2]=kind==='smile'?weight:0;influence[3]=kind==='sad'?weight:0;influence[4]=kind==='curious'?weight:0;
+   influence[5]=kind==='surprise'?weight:0;influence[6]=kind==='coverLaugh'?weight:0;influence[7]=kind==='happy'?weight:0;
   }:null};
 }
