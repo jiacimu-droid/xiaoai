@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {SHOP,SHIFT_KEY,SHOP_KEY,ORDER_KEY,shopBalance,cornerOrderMenu,readCornerOrder,changeCornerOrder} from './corner-shop.mjs';
+import {SHOP,SHIFT_KEY,SHOP_KEY,ORDER_KEY,shopBalance,cornerOrderMenu,cornerOrderStories,readCornerOrder,changeCornerOrder} from './corner-shop.mjs';
 import {buildCornerShop} from './corner-shop-scene.mjs';
 
 const p=SHOP.points,day='2026-12-08',tomorrow='2026-12-09';
@@ -49,6 +49,7 @@ test('an interrupted order survives midnight and only rewards its actual complet
  act('salmon',p.aisle,{day:tomorrow,quantity:m.salmon});
  const closed=act('finish',p.till,{day:tomorrow});
  assert.equal(closed.finished,tomorrow);assert.equal(closed.last,day);
+ assert.deepEqual(cornerOrderStories(closed).map(x=>x.id),[m.id]);
  assert.equal(act('start',p.till,{day:tomorrow}),null);
  assert.equal(act('start',p.till),null);
  assert.equal(readCornerOrder(saved.replace('"kelp":'+m.kelp,'"kelp":8')),null);
@@ -64,4 +65,36 @@ test('the existing 3D shelf shows each verified serving, including after settlem
  scene.setOrder(act('salmon',p.aisle,{quantity:m.salmon}));assert.deepEqual(counts(),[m.kelp,m.salmon]);
  scene.setOrder(act('finish',p.till));assert.deepEqual(counts(),[m.kelp,m.salmon]);
  scene.dispose();
+});
+
+test('customer letters are durable, unlocked atomically by handoff and never paid twice',()=>{
+ const {storage,records,act}=fixture(),m=cornerOrderMenu(day);
+ const legacy={version:1,total:1,finished:'2026-12-07',last:'2026-12-07',work:null};
+ records.set(ORDER_KEY,JSON.stringify(legacy));
+ assert.deepEqual(readCornerOrder(records.get(ORDER_KEY)),legacy);
+ assert.deepEqual(cornerOrderStories(legacy),[]);
+ const completeParts=d=>{
+  const menu=cornerOrderMenu(d);
+  assert(act('start',p.till,{day:d}));
+  assert(act('kelp',p.aisle,{day:d,quantity:menu.kelp}));
+  assert(act('salmon',p.aisle,{day:d,quantity:menu.salmon}));
+ };
+ completeParts(day);
+ const progressed=records.get(ORDER_KEY),balance=shopBalance(storage),write=storage.setItem;
+ assert.deepEqual(cornerOrderStories(readCornerOrder(progressed)),[]);
+ storage.setItem=()=>{throw Error('full storage');};
+ assert.throws(()=>act('finish',p.till),/full storage/);
+ assert.equal(records.get(ORDER_KEY),progressed);assert.equal(shopBalance(storage),balance);
+ storage.setItem=write;
+ assert(act('finish',p.till));
+ assert.deepEqual(cornerOrderStories(readCornerOrder(records.get(ORDER_KEY))),[m]);
+ assert.equal(shopBalance(storage),balance+1);
+ completeParts('2026-12-12');assert(act('finish',p.till,{day:'2026-12-12'}));
+ let row=readCornerOrder(records.get(ORDER_KEY));
+ assert.deepEqual(cornerOrderStories(row),[m]);assert.equal(shopBalance(storage),balance+2);
+ completeParts('2026-12-13');assert(act('finish',p.till,{day:'2026-12-13'}));
+ row=readCornerOrder(records.get(ORDER_KEY));
+ assert.deepEqual(cornerOrderStories(row),[m,cornerOrderMenu('2026-12-13')]);
+ assert.equal(readCornerOrder(JSON.stringify({...row,letters:[m.id,m.id]})),null);
+ assert.equal(readCornerOrder(JSON.stringify({...row,letters:['untrusted-id']})),null);
 });

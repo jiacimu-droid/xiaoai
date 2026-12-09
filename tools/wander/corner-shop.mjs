@@ -54,13 +54,25 @@ function dayNumber(day){
  const date=Date.parse(day+'T00:00:00Z');
  return Number.isFinite(date)&&new Date(date).toISOString().slice(0,10)===day?date/86400000:null;
 }
+// World fiction authored for the existing streets, not companion dialogue
+// or imported chat history. IDs stay stable even if today's wording changes.
 const menus=Object.freeze([
- Object.freeze({kelp:1,salmon:3,note:'早班车上还没吃早饭的三个人，另有一份留给司机。'}),
- Object.freeze({kelp:3,salmon:1,note:'河岸清洁队收工来取，分两袋，别把口味混了。'}),
- Object.freeze({kelp:2,salmon:1,note:'隔壁小书店今天盘点，留三份午饭在柜台。'}),
- Object.freeze({kelp:1,salmon:2,note:'来取货的客人说赶着去河畔，三份装好就走。'}),
+ Object.freeze({id:'early-bus',kelp:1,salmon:3,note:'早班车上还没吃早饭的三个人，另有一份留给司机。',
+  title:'给司机留的一份',sender:'早班车乘客',
+  letter:'他每次都等最后跑来的那个人上车。今天我们也想等他吃完早饭再走。谢谢你把他的饭团另外装了一袋。'}),
+ Object.freeze({id:'river-crew',kelp:3,salmon:1,note:'河岸清洁队收工来取，分两袋，别把口味混了。',
+  title:'清早的河面',sender:'河岸清洁队',
+  letter:'天刚亮的时候，河面安静得能照见路灯。我们分完饭团，发现长椅底下有一张被雨淋湿的纸。上面只剩下三个字：明天见。'}),
+ Object.freeze({id:'book-count',kelp:2,salmon:1,note:'隔壁小书店今天盘点，留三份午饭在柜台。',
+  title:'书里没有取走的字条',sender:'小书店店员',
+  letter:'一本旧游记里夹着「下次一起去」的字条。今天盘点到一半，我和同事吃着饭团，决定把那本书留在窗边，不贴价签。'}),
+ Object.freeze({id:'riverside-picnic',kelp:1,salmon:2,note:'来取货的客人说赶着去河畔，三份装好就走。',
+  title:'第三份野餐',sender:'去河畔野餐的客人',
+  letter:'朋友临时没赶上。我们把第三份放回袋子里，散步回来时绕到他家。原来野餐也不一定非要在河边吃。'}),
 ]);
+const orderStoryById=new Map(menus.map(m=>[m.id,m]));
 export function cornerOrderMenu(day){const n=dayNumber(day);return n===null?null:menus[n%menus.length];}
+export function cornerOrderStories(r){return (r?.letters??[]).map(id=>orderStoryById.get(id)).filter(Boolean);}
 const emptyOrder=Object.freeze({version:1,total:0,finished:null,last:null,work:null});
 export function readCornerOrder(raw){
  if(raw===null||raw===undefined)return emptyOrder;
@@ -69,12 +81,16 @@ export function readCornerOrder(raw){
   const r=JSON.parse(raw);
   if(r?.version!==1||!Number.isInteger(r.total)||r.total<0||r.total>1000000||
      (r.total===0?r.finished!==null||r.last!==null:dayNumber(r.finished)===null||dayNumber(r.last)===null||r.last>r.finished))return null;
-  if(r.work===null)return {version:1,total:r.total,finished:r.finished,last:r.last,work:null};
+  const letters=r.letters;
+  if(Object.hasOwn(r,'letters')&&(!Array.isArray(letters)||letters.length>Math.min(r.total,menus.length)||
+     letters.some(id=>!orderStoryById.has(id))||new Set(letters).size!==letters.length))return null;
+  const history={version:1,total:r.total,finished:r.finished,last:r.last,...(letters?.length?{letters:[...letters]}:{})};
+  if(r.work===null)return {...history,work:null};
   const {day,kelp,salmon}=r.work,menu=cornerOrderMenu(day);
   if(!menu||r.finished&&day<=r.finished||
      ![kelp,salmon].every(n=>Number.isInteger(n)&&n>=0)||
      kelp!==0&&kelp!==menu.kelp||salmon!==0&&salmon!==menu.salmon)return null;
-  return {version:1,total:r.total,finished:r.finished,last:r.last,work:{day,kelp,salmon}};
+  return {...history,work:{day,kelp,salmon}};
  }catch{return null;}
 }
 export function changeCornerOrder(storage,{action,day,quantity,view,chapter,ready,loaded}){
@@ -91,8 +107,13 @@ export function changeCornerOrder(storage,{action,day,quantity,view,chapter,read
   const menu=cornerOrderMenu(work.day);
   if((action==='kelp'||action==='salmon')&&here.shelf&&here.partner&&!work[action]&&menu[action]===quantity)
    next={...prev,work:{...work,[action]:quantity}};
-  if(action==='finish'&&here.till&&here.partner&&work.kelp&&work.salmon)
-   next={...prev,total:prev.total+1,finished:day,last:work.day,work:null};
+  if(action==='finish'&&here.till&&here.partner&&work.kelp&&work.salmon){
+   // Commit the note in the same write as the order/voucher. The customer's
+   // note belongs to the original order even if it was finished after midnight.
+   const letters=prev.letters??[];
+   next={...prev,total:prev.total+1,finished:day,last:work.day,work:null,
+    letters:letters.includes(menu.id)?letters:[...letters,menu.id]};
+  }
  }
  if(!next)return null;
  storage.setItem(ORDER_KEY,JSON.stringify(next));return next;

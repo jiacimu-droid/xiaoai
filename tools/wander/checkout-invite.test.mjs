@@ -54,7 +54,7 @@ test('shift and daily order move a bound role only after a current explicit acce
   const doc={
    hidden:false,body:{dataset:{}},querySelector:s=>s==='dialog[open]'?null:{append(){},prepend(){}},
    addEventListener(){},defaultView:{addEventListener(){}},
-   createElement(){return {set id(id){elements.set(id,this);},addEventListener(){}};},
+   createElement(){return {set id(id){elements.set(id,this);},addEventListener(){},append(){}};},
   };
   const storage={getItem:k=>keys.get(k)??null,setItem:(k,v)=>keys.set(k,v)};
   const status={cornerShopReady:true,loaded:['new_street_facades']};

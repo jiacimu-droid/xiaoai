@@ -1,4 +1,4 @@
-import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopMealId,shopBalance,canShopSelect,SHIFT_KEY,readShift,changeShift,ORDER_KEY,readCornerOrder,orderDay,cornerOrderMenu,changeCornerOrder} from './corner-shop.mjs';
+import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopMealId,shopBalance,canShopSelect,SHIFT_KEY,readShift,changeShift,ORDER_KEY,readCornerOrder,orderDay,cornerOrderMenu,cornerOrderStories,changeCornerOrder} from './corner-shop.mjs';
 import {inHome} from './home-room.mjs';
 import {CHECKOUT_INVITATION,shopWorkInvitation,checkoutCanAsk,checkoutReachable,checkoutChoice,checkoutProgress} from './checkout-invite.mjs';
 
@@ -25,13 +25,34 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  const orderRead=button('.chapterControls','cornerDailyOrderRead','看订单');
  const quantities=[1,2,3].map(n=>button('.chapterControls','cornerDailyOrderQty'+n,n+' 份'));
  const journal=doc.createElement('p'),pay=doc.createElement('p'),orderJournal=doc.createElement('p');
- doc.querySelector('#bookStory').prepend(orderJournal,pay,journal);
+ const letters=doc.createElement('section');letters.id='cornerOrderLetters';letters.hidden=true;
+ const lettersTitle=doc.createElement('h3');lettersTitle.textContent='街坊的回条';
+ const letterList=doc.createElement('div');letters.append(lettersTitle,letterList);
+ doc.querySelector('#bookStory').prepend(orderJournal,letters,pay,journal);
+ const letterPages=new Map();
+ function paintLetters(){
+  const stories=cornerOrderStories(order),keep=new Set(stories.map(row=>row.id));
+  for(const [id,page] of letterPages)if(!keep.has(id)){page.remove();letterPages.delete(id);}
+  for(const [i,row] of stories.entries()){
+   let page=letterPages.get(row.id);
+   if(!page){
+    page=doc.createElement('details');
+    const title=doc.createElement('summary'),body=doc.createElement('p'),sender=doc.createElement('small');
+    title.textContent=row.title;body.textContent=row.letter;sender.textContent='来自：'+row.sender;
+    page.append(title,body,sender);letterPages.set(row.id,page);
+   }
+   if(letterList.children[i]!==page)letterList.insertBefore(page,letterList.children[i]??null);
+  }
+  letters.hidden=!stories.length;
+ }
+
  let order=readCornerOrder(null),orderFocus=false,resumingWork=null;
  try{order=readCornerOrder(storage.getItem(ORDER_KEY));}catch{order=null;}
  function paintOrder(){
   runtime.setCornerOrder(order);
   orderJournal.hidden=!order?.total;
   orderJournal.textContent=order?.total?'暖灯便利店 · 你们一起交了 '+order.total+' 单饭团订单，最近一次是 '+order.finished+'。':'';
+  paintLetters();
  }
  paintOrder();
  let shift=readShift(null),shiftFocus=false;
@@ -111,8 +132,12 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
     const hint=order?.work&&cornerOrderMenu(order.work.day);
     notice(hint&&quantity?'数量对不上。看订单上的份数，再核一次。':'还不能交接。等人站稳，再核对订单。');return;
    }
+   const newLetter=(n.letters?.length??0)>(order?.letters?.length??0);
    order=n;paintOrder();
-   if(!n.work){orderFocus=false;notice('交单了！领到一张店内体验券，纪念册也记下了。');}
+   if(!n.work){
+    orderFocus=false;
+    notice(newLetter?'交单了！领到一张体验券。客人留了张回条，去纪念册翻翻。':'交单了！领到一张店内体验券，纪念册也记下了。');
+   }
    else if(action==='start')showOrder();
    else notice((action==='kelp'?'木架':'冷柜')+'装好了 '+quantity+' 份'+SHOP_ITEMS[action]+'。');
   }catch{notice('这次没存住，订单和体验券都没动。');}
