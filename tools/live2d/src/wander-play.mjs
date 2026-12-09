@@ -1,3 +1,4 @@
+import {mountRiverDuet} from '../../wander/river-duet-ui.mjs';
 import {createCottageSpeechBarrier} from '../../wander/home-scene-facts.mjs';
 import {homeSofaLayout,mountHomeSofa} from '../../wander/home-sofa.mjs';
 import {mountClearHud} from '../../wander/clear-hud.mjs';
@@ -130,6 +131,7 @@ if(config)try{
  let southUI=null,parcelUI=null,orienteerUI=null,tofuUI=null;
  const storefront=tofuPlan(config),parcelPlan=relayPlan(config);
  const course=orienteerPlan(config);
+ let duetUI=null;
  let requestGeneration=0, awaiting=false, arrival=null, stationPending=null,teaPending=null,teaManualFallback=false;
  let roamTurn=null,meetupUI=null,mealUI=null,recordUI=null,lostUI=null,chatMeetingInvite=null;
  let viewState='ready',handleViewState=null;
@@ -144,6 +146,7 @@ if(config)try{
  const session=String(Date.now())+'-'+Math.random().toString(36).slice(2,9);
  const memory=createWanderMemory(session);
  function invalidateCompanion(){
+  duetUI?.cancel();
   clearRoam();meetupUI?.cancel();mealUI?.cancel();recordUI?.clearInvite();lostUI?.cancelInvite();southUI?.interrupt();parcelUI?.interrupt();requestGeneration++;teaPending=null;stationPending=null;clearSeatPrep();cupInvite=null;cupPlay=null;runtime.cancelTeaCups();
   eastPending=null;runtime.inspectEast();dropArcade();
   if((arrival?.tea||arrival?.east)&&runtime.snapshot().companion.target===arrival.node)runtime.command('companion',{type:'wait'});
@@ -1371,7 +1374,7 @@ if(config)try{
    if(active||manual)runtime.command('player',{type:'drive',...cameraDrive(x,z,cameraYaw)});
    manual=active;return;
   }
-  if(active&&!manual){stopGuidance();recordUI?.clearInvite();lostUI?.cancelInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
+  if(active&&!manual){duetUI?.cancel();stopGuidance();recordUI?.clearInvite();lostUI?.cancelInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
  }
@@ -1596,6 +1599,7 @@ if(config)try{
   }
   const point=nodes.get(landingId??place.id);
   if(!point||viewState!=='ready'||document.hidden||!runtime.status().ready)return false;
+  duetUI?.cancel();
   if(actor!=='player')document.querySelector('[data-role="player"]').click();
   orienteerUI?.pause();parcelUI?.pause();tofuUI?.pause();stopMetroGlance();stopDrive();cancelHands(true);
   if(!runtime.command('player',{type:'move',node:point.id,requireClear:true}))return false;
@@ -1677,15 +1681,19 @@ if(config)try{
     if(awaiting||roamTurn||arrival||arcadeGame||seatTravel||meetupUI?.active()||document.querySelector('dialog[open]')||
        actor!=='player'||document.hidden||viewState!=='ready'||stage!==2||side?.index!==4||select.value!==role)
      throw Error('等两人停好再问同伴。');
-    const listen=activity?.interaction==='homeListen';
-    const at=({node,x,y,z})=>listen?{node,x,y,z}:{node,x,z};
+    const listen=activity?.interaction==='homeListen',duet=activity?.interaction==='riverduet';
+    const at=({node,x,y,z})=>listen||duet?{node,x,y,z}:{node,x,z};
     awaiting=true;
-    try{return await native.call({type:'choose',interaction:listen?'homeListen':'roam',...(listen?{track:activity.track}:{}),role,session,stage,chapter:side.index,
+    try{return await native.call({type:'choose',interaction:duet?'riverduet':listen?'homeListen':'roam',...(listen?{track:activity.track}:{}),role,session,stage,chapter:side.index,
      player:at(world.player),companion:at(world.companion),voiceForeground:true,options});}
     finally{awaiting=false;}
    },
    offerVoice:(role,receipt)=>voice.offer(role,receipt),
   }:null;
+ duetUI=config.layout.riverJog?mountRiverDuet(document,{
+  runtime,rolePort:activityRolePort,notice:roleNotice,cancelGuidance:stopGuidance,
+  canAsk:()=>activityRolePort?.available()===true&&!isMoving()&&!conversations?.isOpen,
+ }):null;
  const houseUI=config.layout.riverHome?mountHomeRoom(document,{
   runtime,notice:roleNotice,rolePort:activityRolePort,photos:()=>[...wallPhotoChoices(sofaPhoto,riverPhoto,album),...(postcardUI?.choices()??[])],
   pause(){parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();streetUI?.pause();},
@@ -2117,8 +2125,8 @@ if(config)try{
  };
  syncSpeech();
  for(const b of controls){
-  if(b.dataset.role)b.onclick=()=>{runtime.stopGreeting();cancelHands(true);stopDrive();if(b.dataset.role==='companion'){recordUI?.clearInvite();lostUI?.cancelInvite();if(roamTurn||meetupUI?.active())invalidateCompanion();}actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
-  if(b.dataset.node)b.onclick=()=>{stopMetroGlance();metroIntent=false;stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
+  if(b.dataset.role)b.onclick=()=>{duetUI?.cancel();runtime.stopGreeting();cancelHands(true);stopDrive();if(b.dataset.role==='companion'){recordUI?.clearInvite();lostUI?.cancelInvite();if(roamTurn||meetupUI?.active())invalidateCompanion();}actor=b.dataset.role;$('.drive-label').textContent=actor==='player'?'自由移动':'控制同伴';for(const other of controls.filter(x=>x.dataset.role))other.setAttribute('aria-pressed',String(other===b));};
+  if(b.dataset.node)b.onclick=()=>{duetUI?.cancel();stopMetroGlance();metroIntent=false;stopIntent=false;mailIntent=false;cancelHands(true);stopDrive();if(actor==='companion'){invalidateCompanion();}if(runtime.command(actor,{type:'move',node:b.dataset.node==='n12'&&actor==='companion'?'s12':b.dataset.node}))showRoutes(false);};
  }
  function startHandWalk(leader){
   const lane=handStations.walk,{view,side}=read(),status=runtime.status();
@@ -2238,7 +2246,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!e.repeat&&!document.querySelector('dialog[open]')&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!placement.open&&!residentUI?.dialog.open&&!conversations?.isOpen&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){portraitEpoch++;stopGuidance();recordUI?.pause();mealUI?.cancel();meetupUI?.cancel();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();conversations?.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){duetUI?.cancel();portraitEpoch++;stopGuidance();recordUI?.pause();mealUI?.cancel();meetupUI?.cancel();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();conversations?.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;
   // Android can kill a background WebView before pagehide; save only the
   // safe standing checkpoint after the existing interruption has stopped motion.
   saveStandingCheckpoint(runtime.status(),true);
@@ -2574,6 +2582,8 @@ if(config)try{
    !$('#chrome').classList.contains('clean')});
   riverBenchUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!riverSkips?.active()&&!document.querySelector('dialog[open]')});
   const jogCanPlan=ordinaryStreet&&!southUI?.isOpen()&&!conversations?.isOpen&&!$('#chrome').classList.contains('clean');
+  duetUI?.refresh({view:snap,status,chapter:part?.index,visible:jogCanPlan&&actor==='player'});
+  if(duetUI&&document.body.dataset.riverDuet!==(status.riverDuet?'playing':'idle'))document.body.dataset.riverDuet=status.riverDuet?'playing':'idle';
   riverJogUI?.refresh({view:snap,status,chapter:part?.index,canPlan:jogCanPlan,
    visible:jogCanPlan&&!document.querySelector('dialog[open]')});
   if(status.teaSeat.site==='river')goalText=

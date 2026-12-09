@@ -261,7 +261,7 @@
   const handChoice=walkInvite?'walkhands':'holdhands';
   const station=data.interaction==='station',tea=data.interaction==='tea',east=data.interaction==='east',arcade=data.interaction==='arcade',south=data.interaction==='southlights';
   const roam=data.interaction==='roam',meal=data.interaction==='homeMeal';
-  const homeListen=data.interaction==='homeListen';
+  const duet=data.interaction==='riverduet',homeListen=data.interaction==='homeListen';
   const trackName=homeListen?(data.track==='glow'?'河面微光':data.track==='train'?'末班之前':null):null;
   const food=data.mealChoice==='kelp'?'昆布饭团':data.mealChoice==='salmon'?'三文鱼饭团':null;
   const teaSeat=tea&&data.teaPhase==='seat',teaTaste=tea&&data.teaPhase==='tasting';
@@ -278,11 +278,21 @@
   if(!south&&Array.isArray(data.options)&&data.options.some(o=>/^south[0-2]$/.test(o?.id??''))){finish({error:'需要在南街当面邀请接线'});return;}
   const icons=['月亮','银杏','水波','星星','石桥','风铃'];
   const game=arcade?data.arcade:null;
-  const allowed=new Set(homeListen?['wait','homeListen']:meal?['wait','homeMeal']:roam?['wait','follow','roam0','roam1','roam2']:south?['wait','south0','south1','south2']:arcade?['wait','arc0','arc1','arc2']:handInvite?[handChoice,'wait']:tea?['wait',...(teaTaste?teaOrders:[teaChoice])]:east?['wait','eastread']:['wait','follow','west','east','gate','street','end']);
+  const allowed=new Set(duet?['wait','riverduet']:homeListen?['wait','homeListen']:meal?['wait','homeMeal']:roam?['wait','follow','roam0','roam1','roam2']:south?['wait','south0','south1','south2']:arcade?['wait','arc0','arc1','arc2']:handInvite?[handChoice,'wait']:tea?['wait',...(teaTaste?teaOrders:[teaChoice])]:east?['wait','eastread']:['wait','follow','west','east','gate','street','end']);
   let options=Array.isArray(data.options)?data.options.slice(0,7).filter(o=>allowed.has(o?.id)).map(o=>({id:o.id,label:clean(o.label,32)})):[];
   const validHandStage=walkInvite?[0,1,2].includes(data.stage)&&[-1,0,1,2,3,4].includes(data.chapter):data.stage===2&&data.chapter===4;
   if(handInvite&&(data.voiceForeground!==true||!validSession(data)||!validHandStage||
       data.options?.length!==2||new Set(options.map(o=>o.id)).size!==2)){finish({error:'这次牵手邀请已不合适'});return;}
+  if(duet){
+   const p=data.player,c=data.companion,ids=new Set(options.map(o=>o.id));
+   const valid=a=>typeof a?.node==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(a.node)&&
+    [a.x,a.y,a.z].every(Number.isFinite)&&Math.abs(a.y-.05)<.08;
+   if(data.voiceForeground!==true||!validSession(data)||data.stage!==2||data.chapter!==4||
+      !valid(p)||p.node!=='river_jog_you_finish'||Math.hypot(p.x+45.76,p.z-29.2)>=.032||
+      !valid(c)||Math.hypot(c.x+44.14,c.z-29.2)>8||data.options?.length!==2||options.length!==2||
+      !ids.has('wait')||!ids.has('riverduet')){finish({error:'这次河畔短舞邀请已不合适'});return;}
+   options=[{id:'wait',label:'这次先不跳'},{id:'riverduet',label:'到另一侧，跳一段河畔短舞'}];
+  }
   if(homeListen){
    const inside=p=>typeof p?.node==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(p.node)&&
     [p.x,p.y,p.z].every(Number.isFinite)&&p.x>=-43.24&&p.x<=-39.23&&p.z>=8.39&&p.z<=12.54&&Math.abs(p.y-.05)<.16;
@@ -389,6 +399,7 @@
   const loc=a=>({node:clean(a?.node,45),x:Number.isFinite(a?.x)?a.x:null,z:Number.isFinite(a?.z)?a.z:null});
   const facts={stage:[0,1,2].includes(data.stage)?data.stage:0,chapter:[0,1,2,3,4].includes(data.chapter)?data.chapter:-1,player:loc(data.player),companion:loc(data.companion),options};
   if(handInvite)facts.interaction=walkInvite&&data.handLeader==='companion'?'玩家本人请你牵着玩家的手，由你领着沿眼前可走的平路走一小段。没有经过同意不会开始，玩家可随时松手。':walkInvite?'玩家本人邀请你牵着手沿平路慢走一小段，由玩家带路。没有经过同意不会开始，走开或松手会停下。':'玩家本人在灯下向你邀请原地牵手，可以答应，也可以暂不牵手。';
+  if(duet)facts.interaction='玩家已站在河畔的短舞站位，问你想不想一起跳八拍。对面为你的站位，可以不跳；答应后也要等两人到位并实际执行。';
   if(homeListen)facts.interaction='玩家站在河畔小屋书桌旁，借来的唱机和《'+trackName+'》已经摆好；玩家此刻问你是否一起听。';
   if(meal)facts.interaction='玩家在河畔小屋实际买回并分好了'+food+'，人已站在自己的餐碟旁。另一半在木桌另一边。你可以不吃；同意也要确实走到并取食，不提前说吃过。';
   if(roam)facts.interaction='玩家邀请你自由逛一段。地点都来自当前地图可走的路线，里程是从你所在处算起的步行距离。';
@@ -422,12 +433,13 @@
     tea?'这是玩家明确问的一次茶间邀请。只选 wait 或 '+teaChoice+'，允许拒绝。不要假称已经到达、坐下、喝过茶或挂好相片。':'';
    const mealInstruction=meal?'玩家明确邀请你吃自己的那半份。只选 wait 或 homeMeal；角色本人决定要不要吃，实际走到之后游戏才执行。':'';
    const listenInstruction=homeListen?'你可以选 wait 或 homeListen；如果愿意，游戏会先处理到桌边，尚未播放，不要说已经听过。':'';
-   const storyGuide=roam||meal||homeListen?'':'阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。';
+   const storyGuide=roam||meal||homeListen||duet?'':'阶段0两人分开点灯，阶段1会合，阶段2可探索；纪念册章节2要在街尾分别站好拼合夹页，章节3在鸟居分开站好把夹页写入。';
    const system=existing+'\n你在实际游戏《与你漫游》中。'+storyGuide+'从给定 options 选你想做的一个动作，不要声称未执行的动作已完成。'+roamInstruction+handInstruction+stationInstruction+teaInstruction+eastInstruction+arcadeInstruction+southInstruction+mealInstruction+listenInstruction+'仅输出 JSON：{"actionId":"合法id","speech":"自然发言或空字符串"}。';
    const raw=await sendChatRaw(cfg,[{role:'system',content:system},{role:'user',content:JSON.stringify(facts)}],{auxiliary:true,maxTokens:300,signal:controller.signal});
    const value=JSON.parse(String(raw).trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
    if(!options.some(o=>o.id===value?.actionId)){finish({error:'角色没有选当前可用的动作'});return;}
    if(!availableRole(role)){finish({error:'这位角色已不在通讯录里'});return;}
+   if(duet&&issuedTurn!==voiceTurn){finish({error:'这次河畔短舞邀请已取消'});return;}
    if(homeListen&&issuedTurn!==voiceTurn){finish({error:'这次小屋共听邀请已取消'});return;}
    if(meal&&issuedTurn!==voiceTurn){finish({error:'这次小屋吃饭邀请已取消'});return;}
    if(roam&&issuedTurn!==voiceTurn){finish({error:'这次自由探索已取消'});return;}

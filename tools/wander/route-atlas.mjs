@@ -9,6 +9,7 @@ import {RECORD,inRecordShop} from './record-shop.mjs';
 import {MALL,MALL_ATELIER,MALL_NAME,inMall} from './mall.mjs';
 import {HOME} from './home-room.mjs';
 import {RIVER_BENCH} from './river-bench.mjs';
+import {RIVER_JOG} from './river-jog.mjs';
 import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
 
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -47,6 +48,7 @@ const streetStops=[
  ['tea_street','西边茶间','木门后有茶桌和相框。可以坐下，和同伴喝杯热茶。'],
  [bench,'河畔长椅','沿河走到长椅旁，可和同伴坐下休息或拍照。'],
  ['river_view','河畔步道','沿河往前走，尽头是能看水的观景台。'],
+ [RIVER_JOG.tracks.player.finish.id,'河畔短舞','走到河畔的浅色站位，等同伴在附近停稳，再邀请他一起跳。'],
  [MALL.lobby.id,MALL_NAME,'穿过河畔的玻璃门厅，里面有衣饰、珠宝和家居三个柜台。'],
  [RECORD.points.foyer.id,'河畔唱片铺','沿河步行到店门，从门口走进去。'],
  [SHOP.points.inside.id,'街角食品饮品店','银灯街里的小店，进门可以挑饭团或一起补货。'],

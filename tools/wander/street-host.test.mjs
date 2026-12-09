@@ -631,3 +631,31 @@ test('bedroom scene opening is grounded in two in-room bodies, no invented user 
  assert.equal(transcript.length,2);
  assert.match(transcript[1].content,/不是玩家发言.*窗帘合着/);
 });
+
+test('河畔短舞只接受当前站位、明确邀请和本人的选择，不建立记忆回执',async()=>{
+ const chars=[{id:'one',name:'A',memories:[]}];let result, turns=0, reply='wait', hold;
+ const ctx={APP_INFO_MAP:{},desktopItems:[{key:'wander_street'}],handleAppClick(){},renderDesktop(){},DB:{},chars,
+  activeApi:()=>({}),buildSys:()=>'原角色人设',AbortController,setTimeout,clearTimeout,
+  window:{PhoneNative:{postMessage(raw){result=JSON.parse(raw).result;}}},
+  async sendChatRaw(_,messages){
+   turns++;assert.match(messages[0].content,/原角色人设/);
+   const facts=JSON.parse(messages[1].content);
+   assert.equal(facts.options[1].id,'riverduet');assert.match(facts.interaction,/河畔/);
+   const choice=reply==='pending'?await new Promise(r=>{hold=r;}):reply;
+   return JSON.stringify({actionId:choice,speech:'短舞试验'});
+  }};
+ vm.runInNewContext(code,ctx);
+ const input={type:'choose',interaction:'riverduet',role:'one',session,portId,voiceForeground:true,stage:2,chapter:4,
+  player:{node:'river_jog_you_finish',x:-45.76,y:.05,z:29.2},companion:{node:'river_path_3',x:-46.7,y:.05,z:30},
+  options:[{id:'wait',label:'乱写的标签'},{id:'riverduet',label:'会被宿主替换'}]};
+ const send=async data=>{result=null;await ctx.window.__wanderRoleTurn(ticket,JSON.stringify({...input,...data}));return result;};
+ for(const wrong of [{voiceForeground:false},{interaction:'roam'},{chapter:3},{player:{...input.player,z:34}},
+  {companion:{...input.companion,y:.9}},{options:[input.options[0],input.options[0]]}]){
+  assert.equal(typeof (await send(wrong)).error,'string');
+ }
+ assert.equal(turns,0);
+ assert.equal((await send({})).actionId,'wait');
+ reply='riverduet';assert.equal((await send({})).receipt,undefined);assert.equal(result.actionId,'riverduet');
+ reply='pending';const inflight=send({});assert(hold);ctx.window.__wanderVoiceLeave(portId);hold('riverduet');
+ assert.match((await inflight).error,/取消/);assert.equal(chars[0].memories.length,0);
+});
