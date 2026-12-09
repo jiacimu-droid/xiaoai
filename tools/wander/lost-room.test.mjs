@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {LOST,LOST_ORDER,LOST_KEY,lostLayout,insideLost,lostAt,canAskLostHelp,stillLostHelp,readLost,createLostRoom,saveLost,changeLoanUmbrella,readLoanUmbrella,LOAN_UMBRELLA_KEY,sharedUmbrellaCenter} from './lost-room.mjs';
 import {buildLostRoom,buildLoanUmbrella} from './lost-room-scene.mjs';
+import {HOME} from "./home-room.mjs";
+import {readUmbrellaLocation,atUmbrellaHook} from "./lost-room.mjs";
 
 const p=LOST.points,park=n=>({...n,node:n.id,target:null,moving:false});
 const pair={player:park(p.player),companion:park(p.companion)};
@@ -127,4 +129,43 @@ test('sharing centers the physical canopy on two separate bodies only on the sam
  assert(loan.frame(player,(_r,h)=>{h.set(.24,.8,0);return true;},.03));
  assert(!loan.dry(mate));
  loan.dispose();
+});
+
+test('a single spare can move from the station to the home hook and back without changing the lost-property record',()=>{
+ const base=store(),storage={...base,removeItem:k=>base.setItem(k,null)};
+ storage.setItem(LOST_KEY,'{"version":1,"returned":3}');
+ const study={player:park(HOME.points.umbrella),companion:park(HOME.points.lamp)};
+ assert(atUmbrellaHook(study));
+ assert(!atUmbrellaHook({...study,player:{...study.player,moving:true}}));
+ assert(!atUmbrellaHook({...study,player:{...study.player,x:HOME.west-.15}}));
+ assert.equal(changeLoanUmbrella(storage,study,true,'hang'),null);
+ assert(changeLoanUmbrella(storage,pair,true,'borrow'));
+ assert.equal(changeLoanUmbrella(storage,study,false,'hang'),null);
+ assert.equal(changeLoanUmbrella(storage,pair,true,'hang'),null);
+ let state=changeLoanUmbrella(storage,study,true,'hang');
+ assert.deepEqual(state,{borrowed:true,at:'home'});
+ const saved=storage.getItem(LOAN_UMBRELLA_KEY);
+ assert.equal(readUmbrellaLocation(saved),'home');
+ assert.equal(readLoanUmbrella(saved),true);
+ assert.equal(changeLoanUmbrella(storage,pair,true,'return'),null);
+ assert.equal(changeLoanUmbrella(storage,pair,true,'borrow'),null);
+ assert.equal(changeLoanUmbrella(storage,study,true,'hang'),null);
+ const deny={...storage,setItem(){throw Error('quota');}};
+ assert.throws(()=>changeLoanUmbrella(deny,study,true,'take'),/quota/);
+ assert.equal(storage.getItem(LOAN_UMBRELLA_KEY),saved);
+ assert(changeLoanUmbrella(storage,study,true,'take'));
+ assert.equal(readUmbrellaLocation(storage.getItem(LOAN_UMBRELLA_KEY)),'carried');
+ assert(changeLoanUmbrella(storage,pair,true,'return'));
+ assert.equal(readUmbrellaLocation(storage.getItem(LOAN_UMBRELLA_KEY)),'counter');
+ assert.equal(readLost(storage.getItem(LOST_KEY)),3);
+});
+test('hanging the spare draws its folded cloth at the hook, not an open canopy or rain shelter',()=>{
+ const scene=new T.Scene(),loan=buildLoanUmbrella(T,scene);
+ loan.park(HOME.umbrellaHook);
+ const root=scene.getObjectByName('WestHallLoanUmbrella'),cloth=scene.getObjectByName('FoldedPublicLoanUmbrella');
+ assert(root.visible&&cloth.visible);assert(!loan.visible());assert(!loan.dry({...HOME.umbrellaHook,y:.05}));
+ assert.deepEqual(root.position.toArray(),[HOME.umbrellaHook.x,HOME.umbrellaHook.y,HOME.umbrellaHook.z]);
+ assert(loan.frame({x:0,y:0,z:0},(_r,h)=>{h.set(.24,.8,0);return true;},.03));
+ assert(!cloth.visible);assert(loan.visible());
+ loan.dispose();assert.equal(scene.children.length,0);
 });

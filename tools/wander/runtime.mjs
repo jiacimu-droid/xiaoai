@@ -306,7 +306,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       readingRoom&&inHome(q)||bedroomScene&&(inBedroom(q)||inHomeLounge(q))||cornerShop&&inShop(q)||
       recordScene&&inRecordShop(q)||lostScene&&insideLost(q)||metroCovered(q));
   }
-  let borrowedUmbrella=false,umbrellaIntent=false,loanUmbrella=null,sharingUmbrella=false,shareSeconds=0;
+  let parkedUmbrella=false,borrowedUmbrella=false,umbrellaIntent=false,loanUmbrella=null,sharingUmbrella=false,shareSeconds=0;
   let umbrellaSurface;
   const resetUmbrellaShare=()=>{sharingUmbrella=false;shareSeconds=0;};
   function shareCenter(s){
@@ -384,7 +384,13 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         resetUmbrellaShare();
         loanUmbrella.frame(snapshot.player,view.parcelGrip,dt);
       }
-    }else{resetUmbrellaShare();loanUmbrella?.hide();}
+    }else{
+      resetUmbrellaShare();
+      if(parkedUmbrella&&readingRoom&&Math.abs(pose.x-HOME.umbrellaHook.x)<12&&Math.abs(pose.z-HOME.umbrellaHook.z)<12){
+        loanUmbrella??=buildLoanUmbrella(THREE,scene);
+        loanUmbrella.park(HOME.umbrellaHook);
+      }else loanUmbrella?.hide();
+    }
     rain?.frame(pose,dt);
     cover=easeWeather(cover,weatherCover(streetMode),dt);
     sky.uniforms.overcast.value=cover;
@@ -863,8 +869,9 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(!bedroomScene||closed||paused||contextLost||recovering||!inBedroom(world.snapshot().player,-.025))return false;
       const rect=canvas.getBoundingClientRect();
       return rect.width>0&&rect.height>0&&bedroomScene.pickOwnBed(camera,(x-rect.left)*2/rect.width-1,1-(y-rect.top)*2/rect.height);
-    },lostAction,lostCount:n=>{lostLens=false;return lostRoom.set(n);},setLoanUmbrella(on){
-      borrowedUmbrella=on===true;
+    },lostAction,lostCount:n=>{lostLens=false;return lostRoom.set(n);},setLoanUmbrella(on,park=false){
+      parkedUmbrella=on===true&&park===true;
+      borrowedUmbrella=on===true&&!parkedUmbrella;
       if(!borrowedUmbrella){umbrellaIntent=false;resetUmbrellaShare();loanUmbrella?.hide();}
     },toggleLoanUmbrella(){
       if(!borrowedUmbrella||closed||paused||contextLost||recovering)return false;

@@ -1,4 +1,5 @@
 import {createWalkSurface} from './world-core.mjs';
+import {HOME,inHome} from './home-room.mjs';
 export const LOST_KEY='wander-west-lost-room-v1',LOST_TITLE='地铁西厅 · 雨伞招领';
 export const LOST_SIGNS=Object.freeze(['水纹','月牙','银杏']);
 export const LOST_ORDER=Object.freeze([2,0,1]);
@@ -100,16 +101,31 @@ export function saveLost(storage,receipt,view,ready){
 }
 
 export const LOAN_UMBRELLA_KEY='wander-west-loaner-umbrella-v1';
+const carriedUmbrella='{"version":1,"borrowed":true}', parkedUmbrella='{"version":1,"borrowed":true,"at":"home"}';
+export function readUmbrellaLocation(raw){
+ return raw===null?'counter':raw===carriedUmbrella?'carried':raw===parkedUmbrella?'home':null;
+}
 export function readLoanUmbrella(raw){
- if(raw===null)return false;
- return raw==='{"version":1,"borrowed":true}'?true:null;
+ const where=readUmbrellaLocation(raw);
+ return where===null?null:where!=='counter';
+}
+export function atUmbrellaHook(view){
+ const p=view?.player,n=HOME.points.umbrella;
+ return inHome(p)&&!p.moving&&p.target===null&&Math.hypot(p.x-n.x,p.z-n.z)<.41;
 }
 export function changeLoanUmbrella(storage,view,ready,action){
- if(ready!==true||!(lostAt(view)&1)||readLost(storage.getItem(LOST_KEY))!==3)return null;
- const prior=readLoanUmbrella(storage.getItem(LOAN_UMBRELLA_KEY));
+ if(ready!==true||readLost(storage.getItem(LOST_KEY))!==3)return null;
+ const prior=readUmbrellaLocation(storage.getItem(LOAN_UMBRELLA_KEY));
  if(prior===null)return null;
- if(action==='borrow'&&!prior){storage.setItem(LOAN_UMBRELLA_KEY,'{"version":1,"borrowed":true}');return {borrowed:true};}
- if(action==='return'&&prior){storage.removeItem(LOAN_UMBRELLA_KEY);return {borrowed:false};}
+ if(action==='hang'||action==='take'){
+  if(!atUmbrellaHook(view))return null;
+  if(action==='hang'&&prior==='carried'){storage.setItem(LOAN_UMBRELLA_KEY,parkedUmbrella);return {borrowed:true,at:'home'};}
+  if(action==='take'&&prior==='home'){storage.setItem(LOAN_UMBRELLA_KEY,carriedUmbrella);return {borrowed:true};}
+  return null;
+ }
+ if(!(lostAt(view)&1))return null;
+ if(action==='borrow'&&prior==='counter'){storage.setItem(LOAN_UMBRELLA_KEY,carriedUmbrella);return {borrowed:true};}
+ if(action==='return'&&prior==='carried'){storage.removeItem(LOAN_UMBRELLA_KEY);return {borrowed:false};}
  return null;
 }
 // A shared canopy stays within reach of the bearer and on one continuous surface.

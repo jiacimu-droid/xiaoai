@@ -176,9 +176,20 @@ export function buildLoanUmbrella(T,scene){
  const handleGeo=new T.TorusGeometry(.043,.011,8,18,Math.PI*1.15);geometries.push(handleGeo);
  const handle=new T.Mesh(handleGeo,dark);handle.rotation.z=Math.PI;handle.position.set(.040,-.036,0);root.add(handle);
  const tip=new T.Mesh(pole,brass);tip.position.y=.21;tip.scale.set(.74,.063,.74);top.add(tip);
+ const packed=new T.Group();packed.name='FoldedPublicLoanUmbrella';packed.visible=false;root.add(packed);
+ const foldedGeo=new T.LatheGeometry([[.008,.005],[.012,.05],[.028,.17],[.046,.38],[.041,.55],[.028,.60]]
+  .map(([r,y])=>new T.Vector2(r,y)),16);
+ geometries.push(foldedGeo);packed.add(new T.Mesh(foldedGeo,fabric[0]));
+ const packedPole=new T.Mesh(pole,brass);packedPole.scale.y=.69;packedPole.position.y=.345;packed.add(packedPole);
+ const packedGrip=new T.Mesh(handleGeo,dark);packedGrip.position.set(.037,.715,0);packed.add(packedGrip);
+ const strapGeo=new T.CylinderGeometry(.044,.043,.042,16);geometries.push(strapGeo);
+ const strap=new T.Mesh(strapGeo,fabric[1]);strap.position.y=.405;packed.add(strap);
  const p=new T.Vector3(),from=new T.Vector3(),offset=new T.Vector3(0,.195,0),center=new T.Vector3();
+ let parked=false;
+ function poseStored(on){parked=on;packed.visible=on;top.visible=shaft.visible=handle.visible=!on;}
  return {frame(player,grip,dt,shared=null){
   if(!player||!grip?.('player',p)||Math.hypot(player.x-p.x,player.z-p.z)>.76||p.y-player.y<.46||p.y-player.y>1.52){root.visible=false;return false;}
+  if(parked)poseStored(false);
   if(root.visible&&root.position.distanceToSquared(p)<.50)root.position.lerp(p,Math.min(1,Math.max(.18,dt*19)));
   else root.position.copy(p);
   // The cap stays above the head even as the existing walking rig swings.
@@ -192,8 +203,9 @@ export function buildLoanUmbrella(T,scene){
   from.copy(top.position).add(offset);
   shaft.position.copy(from).multiplyScalar(.5);shaft.scale.y=from.length();shaft.quaternion.setFromUnitVectors(T.Object3D.DEFAULT_UP,from.normalize());
   root.visible=true;return true;
- },hide(){root.visible=false;},visible:()=>root.visible,
-  dry(q){return root.visible&&q&&q.y<root.position.y+top.position.y&&q.y>root.position.y-1.50&&
+ },park(point){root.position.set(point.x,point.y,point.z);poseStored(true);root.visible=true;},
+  hide(){root.visible=false;},visible:()=>root.visible&&!parked,
+  dry(q){return root.visible&&!parked&&q&&q.y<root.position.y+top.position.y&&q.y>root.position.y-1.50&&
    umbrellaClearance(q.x,q.z,center);},
   dispose(){root.removeFromParent();geometries.forEach(o=>o.dispose());materials.forEach(o=>o.dispose());}};
 }

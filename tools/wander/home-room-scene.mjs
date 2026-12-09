@@ -30,6 +30,12 @@ export function buildHomeRoom(T,bedroom=false){
   let b=batches.get(tag);if(!b){b={key,g,parent,items:[]};batches.set(tag,b);}
   b.items.push([x,py,z,sx,sy,sz,rx,ry,rz]);
  }
+ // Brass peg and shallow drip pan share the door trim's collision envelope.
+ const hook=h.umbrellaHook;
+ part(oakDark,w+h.wall+.016,hook.y+.745,hook.z,.033,.184,.163);
+ part(copper,(w+h.wall+hook.x+.028)/2,hook.y+.754,hook.z,.114,.034,.032);
+ part(copper,hook.x+.025,hook.y+.778,hook.z,.032,.072,.035);
+ part(ink,hook.x,.062,hook.z,.24,.025,.33);
  const block=(m,a,b,c,d,y0,y1,parent=body)=>part(m,(a+b)/2,(y0+y1)/2,(c+d)/2,b-a,y1-y0,d-c,{parent});
  // A solid subfloor joins the already surveyed walkway. Cosmetic planks
  // sit flush on it, so there is no ray or capsule gap between planks.

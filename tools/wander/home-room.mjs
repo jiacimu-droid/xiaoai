@@ -20,6 +20,7 @@ export const HOME=Object.freeze({
   }),
   displayStandDepth:.24,
   ticket:Object.freeze({x:-40.88,y:.836,z:12.31,width:.37,depth:.24}),
+  umbrellaHook:Object.freeze({x:-43.18,y:.19,z:11.69}),
   points:Object.freeze({
     branch:Object.freeze({id:'river_hut_branch',x:-45.98,y:.05,z:10.41}),
     bypass:Object.freeze({id:'river_hut_bypass',x:-45.02,y:.05,z:12.46}),
@@ -29,6 +30,7 @@ export const HOME=Object.freeze({
     player:Object.freeze({id:'river_hut_reader',x:-42.22,y:.05,z:9.37}),
     companion:Object.freeze({id:'river_hut_guest',x:-40.44,y:.05,z:10.39}),
     lamp:Object.freeze({id:'river_hut_switch',x:-41.44,y:.05,z:11.49}),
+    umbrella:Object.freeze({id:'river_hut_umbrella',x:-42.60,y:.05,z:11.65}),
   }),
 });
 const blank=Object.freeze({version:1,lit:false,shared:false});
@@ -93,6 +95,7 @@ export function homeLayout(layout){
   ['river_path_1',p.bypass.id],[p.bypass.id,p.side.id],
   [p.threshold.id,p.player.id],[p.threshold.id,p.companion.id],
   [p.threshold.id,p.lamp.id],[p.companion.id,p.lamp.id],
+  [p.threshold.id,p.umbrella.id],[p.lamp.id,p.umbrella.id],
  ];
  const nodes=[...layout.nodes,...Object.values(p)],by=new Map(nodes.map(n=>[n.id,n])),ground=createWalkSurface(terrain);
  if(Object.values(p).some(n=>!ground.allowed(n.x,n.z)||Math.abs(ground.heightAt(n.x,n.z)-h.floor)>.012)||

@@ -1,4 +1,6 @@
-import {insideLost,lostAt,LOST,LOST_TITLE,LOST_SIGNS,LOST_ORDER,LOST_KEY,LOST_HELP,canAskLostHelp,stillLostHelp,readLost,saveLost,LOAN_UMBRELLA_KEY,readLoanUmbrella,changeLoanUmbrella,SHARED_UMBRELLA_KEY} from './lost-room.mjs';
+import {insideLost,lostAt,LOST,LOST_TITLE,LOST_SIGNS,LOST_ORDER,LOST_KEY,LOST_HELP,canAskLostHelp,stillLostHelp,readLost,saveLost,LOAN_UMBRELLA_KEY,readUmbrellaLocation,atUmbrellaHook,changeLoanUmbrella,SHARED_UMBRELLA_KEY} from './lost-room.mjs';
+
+import {HOME,inHome} from './home-room.mjs';
 
 export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,rolePort,storage=localStorage}){
  if(!runtime.status().lostRoom)return null;
@@ -10,6 +12,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  const exit=add('.chapterControls','lostExit','走回大厅');
  const leavePair=add('.chapterControls','lostExitPartner','请同伴也出来');
  const loan=add('.chapterControls','westLoanUmbrella','借一把公用雨伞');
+ const hook=add('.chapterControls','homeLoanUmbrella','把雨伞挂在门边');
  const useUmb=add('.chapterControls','westOpenUmbrella','撑开借来的伞');
  const shareUmb=add('.chapterControls','westShareUmbrella','把伞往同伴那边偏');
  const cancel=add('.chapterControls','lostCancel','结束招领');
@@ -19,15 +22,18 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  for(const b of [...keys].reverse())b.parentElement.append(b);
  const note=doc.createElement('p');note.id='lostMemo';doc.querySelector('#bookStory').prepend(note);
  const rainNote=doc.createElement('p');rainNote.id='sharedUmbrellaMemo';doc.querySelector('#bookStory').prepend(rainNote);
- let borrowed=false,sharedSaved=false,sharedWriteAttempt=false;
+ let borrowed=false,parked=false,sharedSaved=false,sharedWriteAttempt=false;
  function paintRainNote(){
   rainNote.hidden=!sharedSaved;
   rainNote.textContent=sharedSaved?'那天街上下着细雨。西厅借来的伞偏过去一点，刚好够两个人。':'';
  }
  try{sharedSaved=storage.getItem(SHARED_UMBRELLA_KEY)==='1';}catch{}
  paintRainNote();
- try{borrowed=readLoanUmbrella(storage.getItem(LOAN_UMBRELLA_KEY))===true;}catch{}
- runtime.setLoanUmbrella?.(borrowed);
+ try{
+  const place=readUmbrellaLocation(storage.getItem(LOAN_UMBRELLA_KEY));
+  borrowed=place==='carried'||place==='home';parked=place==='home';
+ }catch{}
+ runtime.setLoanUmbrella?.(borrowed,parked);
  let count=null,focus=false,out=false,gate=null,goal=null,point=null,invite=null;
  try{count=readLost(storage.getItem(LOST_KEY));}catch{}
  function paint(){
@@ -72,13 +78,29 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   try{
    const next=changeLoanUmbrella(storage,runtime.snapshot(),runtime.status().lostReady,borrowed?'return':'borrow');
    if(!next)return;
-   borrowed=next.borrowed;runtime.setLoanUmbrella(borrowed);
+   borrowed=next.borrowed;parked=next.at==='home';runtime.setLoanUmbrella(borrowed,parked);
    notice(borrowed?'从招领角借了一把公用伞。走到露天的地方，下雨时就能撑开。':'公用伞还回招领角了，之前找回来的三把伞还在原格。');
    refresh(gate);
   }catch{notice('没有存住，雨伞保持原来的状态。');}
  };
+ hook.onclick=()=>{
+  if(!allowed(hook)||doc.querySelector('dialog[open]')||!borrowed)return;
+  const s=runtime.status(),v=runtime.snapshot();
+  if(!s.homeReady||s.recovering||!inHome(v.player))return;
+  if(!atUmbrellaHook(v)){
+   if(!walk('player',HOME.points.umbrella.id))notice('门边有点挤，先让出一小步。');
+   return;
+  }
+  try{
+   const next=changeLoanUmbrella(storage,v,s.homeReady,parked?'take':'hang');
+   if(!next)return;
+   parked=next.at==='home';runtime.setLoanUmbrella(true,parked);
+   notice(parked?'雨伞挂在小屋门边了，出门别忘了拿。':'拿上门边的雨伞了，可以带去西厅归还。');
+   refresh(gate);
+  }catch{notice('这次没存住，雨伞还在原处。');}
+ };
  useUmb.onclick=()=>{
-  if(!allowed(useUmb)||doc.querySelector('dialog[open]')||!borrowed||runtime.weatherStatus().mode!=='drizzle')return;
+  if(!allowed(useUmb)||doc.querySelector('dialog[open]')||!borrowed||parked||runtime.weatherStatus().mode!=='drizzle')return;
   const raised=runtime.toggleLoanUmbrella();
   if(!raised)notice('把伞收起来了。');
   refresh(gate);
@@ -121,15 +143,19 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  leavePair.onclick=()=>{if(allowed(leavePair))go('companion',LOST.points.exitCompanion);};
  function refresh(f){
   gate=f;point=goal=null;
-  for(const b of [move,exit,leavePair,cancel,cancelHelp,loan,useUmb,shareUmb,...keys])b.hidden=true;
+  for(const b of [move,exit,leavePair,cancel,cancelHelp,loan,hook,useUmb,shareUmb,...keys])b.hidden=true;
   route.hidden=!(f?.chapter===4&&f.ticket);
   if(route.hidden||doc.hidden){if(focus)pause();return;}
   const v=runtime.snapshot(),s=runtime.status(),h=s.lostState;
   if(f.visible&&count===3&&s.lostReady&&(lostAt(v)&1)){
-   loan.hidden=false;loan.disabled=s.recovering===true;
-   loan.textContent=borrowed?'归还公用雨伞':'借一把公用雨伞';
+   loan.hidden=false;loan.disabled=s.recovering===true||parked;
+   loan.textContent=parked?'公用伞在河畔小屋':borrowed?'归还公用雨伞':'借一把公用雨伞';
   }
-  if(f.visible&&borrowed&&runtime.weatherStatus().mode==='drizzle'&&s.umbrellaOutside){
+  if(f.visible&&borrowed&&s.homeReady&&inHome(v.player)&&Math.hypot(v.player.x-HOME.points.umbrella.x,v.player.z-HOME.points.umbrella.z)<1.58){
+   hook.hidden=false;hook.disabled=s.recovering||v.player.moving||!!v.player.target;
+   hook.textContent=!atUmbrellaHook(v)?'走到门边的伞钩':parked?'取下门边的雨伞':'把雨伞挂在门边';
+  }
+  if(f.visible&&borrowed&&!parked&&runtime.weatherStatus().mode==='drizzle'&&s.umbrellaOutside){
    useUmb.hidden=false;useUmb.disabled=s.recovering===true;
    useUmb.textContent=s.umbrellaIntent?'收起雨伞':'撑开借来的伞';
   }
@@ -138,7 +164,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
    shareUmb.hidden=false;shareUmb.disabled=s.recovering===true;
    shareUmb.textContent=sharing.offered?'把伞收回自己这边':'把伞往同伴那边偏';
   }
-  doc.body.dataset.loanUmbrella=sharing.seconds>=.22?'shared':s.umbrellaOpen?'open':borrowed?'packed':'none';
+  doc.body.dataset.loanUmbrella=sharing.seconds>=.22?'shared':s.umbrellaOpen?'open':parked?'home':borrowed?'packed':'none';
   if(sharing.seconds===0)sharedWriteAttempt=false;
   if(f.visible&&sharing.seconds>=2.2&&!sharedSaved&&!sharedWriteAttempt){
    sharedWriteAttempt=true;
