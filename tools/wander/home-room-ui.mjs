@@ -60,7 +60,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   for(const choice of photos){
    const record=wallPhotoRecord(choice.kind,choice.record);
    if(!record||(record.kind===current?.kind&&record.jpeg===current.jpeg))continue;
-   const button=make('homePhotoPick-'+choice.kind,(site==='study'?'挂上':'摆上')+wallPhotoTitle(choice.kind),options);
+   const button=make('homePhotoPick-'+(choice.key??choice.kind),(site==='study'?'挂上':'摆上')+(choice.label??wallPhotoTitle(choice.kind)),options);
    button.hidden=false;
    try{
     const url=wallPhotoObjectURL(record),img=doc.createElement('img');thumbURLs.add(url);
@@ -69,7 +69,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
    button.onclick=()=>{
     if(!photoPicker.open)return;
     photoPicker.close();
-    if(photosNow().some(p=>p.kind===choice.kind&&p.record===choice.record))void hangPhoto(record,site);
+    void hangPhoto(record,site,()=>choice.available?.()??photosNow().some(p=>p.kind===choice.kind&&p.record===choice.record));
    };
   }
   if(current){
@@ -199,8 +199,9 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   if(site&&!photoView.hidden&&display[site].drawn&&mayHang(site))
    runtime.showWallPhoto(runtime.status().wallPhotoSite!==site,site);
  };
- async function hangPhoto(record,site){
+ async function hangPhoto(record,site,stillAvailable){
   if(!record||photoBusy||!mayHang(site))return;
+  if(stillAvailable&&!stillAvailable()){notice('纪念册里的这张照片已经变了，相框没动。');return;}
   const slot=display[site],previous=slot.photo;
   if(record.kind===previous?.kind&&record.jpeg===previous.jpeg)return;
   const turn=++photoEpoch;
@@ -209,6 +210,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   try{
    prepared=await runtime.prepareWallPhoto(record,site);
    if(turn!==photoEpoch||!mayHang(site))return;
+   if(stillAvailable&&!stillAvailable()){notice('纪念册里的这张照片已经变了，相框没动。');return;}
    if(!prepared){notice(previous?'没能读出新照片，原来的还在相框里。':'没能读出这张照片。');return;}
    if(!prepared.apply(()=>storage.setItem(PHOTO_DISPLAY[site].key,JSON.stringify(record))))return;
    slot.drawn=true;slot.photo=record;runtime.showWallPhoto(true,site);
@@ -229,7 +231,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   const choices=photosNow();
   if(display[site].photo||choices.length>1){showPhotoPicker(choices,site);return;}
   const only=choices[0];
-  void hangPhoto(wallPhotoRecord(only?.kind,only?.record),site);
+  void hangPhoto(wallPhotoRecord(only?.kind,only?.record),site,only?.available);
  };
  invite.onclick=()=>{if(!invite.hidden&&!invite.disabled&&!doc.hidden)go('companion',p.companion);};
  leave.onclick=()=>{

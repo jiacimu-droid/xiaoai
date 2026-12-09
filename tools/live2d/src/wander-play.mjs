@@ -1706,8 +1706,9 @@ if(config)try{
   runtime,rolePort:activityRolePort,notice:roleNotice,cancelGuidance:stopGuidance,
   canAsk:()=>activityRolePort?.available()===true&&!isMoving()&&!conversations?.isOpen,
  }):null;
+ let streetCamera=null;
  const houseUI=config.layout.riverHome?mountHomeRoom(document,{
-  runtime,notice:roleNotice,rolePort:activityRolePort,photos:()=>[...wallPhotoChoices(sofaPhoto,riverPhoto,album),...(postcardUI?.choices()??[])],
+  runtime,notice:roleNotice,rolePort:activityRolePort,photos:()=>[...wallPhotoChoices(sofaPhoto,riverPhoto,album),...(postcardUI?.choices()??[]),...(streetCamera?.photoChoices()??[])],
   pause(){parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();streetUI?.pause();},
   walk(role,id){
    stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);metroIntent=false;
@@ -2130,7 +2131,7 @@ if(config)try{
 
  const streetCameraAllowed=(status=runtime.status())=>viewState==='ready'&&!document.hidden&&!document.querySelector('dialog[open]')&&
    !runtime.arcadeFocused()&&status.ready&&!status.vendingFocus&&!riverSkips?.active()&&!riverStars.active();
- const streetCamera=mountStreetCamera(document,{runtime,isAllowed:streetCameraAllowed,
+ streetCamera=mountStreetCamera(document,{runtime,isAllowed:streetCameraAllowed,
   prepare(){cleanScreen();$('#restore').hidden=true;},
   restore(){$('#chrome').classList.remove('clean');$('#restore').hidden=true;jarHeld=false;jar.focus();},
  });

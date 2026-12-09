@@ -1,4 +1,5 @@
 import {parsePhoto,photoRecord} from './street-photo.mjs';
+import {STREET_SNAPSHOT_KIND} from './home-wall-photo.mjs';
 
 export const STREET_CAMERA_KEY='wander-street-camera-v1';
 export const STREET_CAMERA_LIMIT=3;
@@ -31,6 +32,17 @@ export function removeStreetFrame(storage,shown,index){
  return photos;
 }
 
+// Make these only when the photo album is refreshed, never in the render loop.
+export function streetFrameChoices(photos,storage){
+ return (photos??[]).map((record,i)=>({
+  key:'street-snapshot-'+(i+1),kind:STREET_SNAPSHOT_KIND,label:'街景随拍 '+(i+1),record,
+  available(){
+   try{return readStreetCamera(storage.getItem(STREET_CAMERA_KEY))?.some(p=>p.jpeg===record.jpeg)===true;}
+   catch{return false;}
+  },
+ }));
+}
+
 export function mountStreetCamera(doc,{runtime,prepare,restore,isAllowed,storage=localStorage}){
  const el=(tag,parent,text)=>{const e=doc.createElement(tag);if(text)e.textContent=text;parent.append(e);return e;};
  const button=(parent,id,label)=>{const e=el('button',parent,label);e.id=id;e.type='button';return e;};
@@ -49,10 +61,11 @@ export function mountStreetCamera(doc,{runtime,prepare,restore,isAllowed,storage
  const albumNote=el('p',album);albumNote.setAttribute('role','status');
  const css=el('style',doc.head);
  css.textContent='#streetCameraControls{position:absolute;z-index:4;inset:auto max(10px,var(--right)) max(10px,var(--bottom)) auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center;max-width:94vw;pointer-events:none}#streetCameraControls button{pointer-events:auto;min-height:44px;background:#282333eb;color:#fff8f0;border:1px solid #e6cfcf70}#streetCameraControls span:not(:empty){padding:6px 9px;background:#211d2ced;border-radius:6px;color:white}#streetCameraControls[hidden],#streetCameraAlbum img[hidden]{display:none}#streetCameraAlbum>div{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px;margin:6px 0}#streetCameraAlbum summary{cursor:pointer}';
- let photos=[],index=0,confirm=false,active=false,epoch=0,busy=false,url=null;
+ let photos=[],choices=[],index=0,confirm=false,active=false,epoch=0,busy=false,url=null;
  function clearImage(){image.hidden=true;image.removeAttribute('src');if(url!==null){URL.revokeObjectURL(url);url=null;}}
  function refreshAlbum(){
   try{photos=readStreetCamera(storage.getItem(STREET_CAMERA_KEY));}catch{photos=null;}
+  choices=streetFrameChoices(photos,storage);
   index=Math.min(index,Math.max(0,(photos?.length??1)-1));
   count.textContent='街景随拍 · '+(photos?.length??'—')+'/'+STREET_CAMERA_LIMIT;
   clearImage();
@@ -107,5 +120,5 @@ export function mountStreetCamera(doc,{runtime,prepare,restore,isAllowed,storage
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)exit();});
  doc.defaultView.addEventListener('pagehide',()=>{exit();clearImage();});
  refreshAlbum();
- return {exit,refresh(allowed){entry.disabled=!allowed;if(!allowed&&active)exit();}};
+ return {exit,photoChoices:()=>choices,refresh(allowed){entry.disabled=!allowed;if(!allowed&&active)exit();}};
 }

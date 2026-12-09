@@ -28,7 +28,8 @@ export function atLoungePhoto(view){
   p.x>=-37.42&&p.x<=-35.81&&p.z>=16.27&&p.z<=16.87;
 }
 export const atPhotoDisplay=(view,site)=>site==='study'?atWallPhoto(view):site==='lounge'&&atLoungePhoto(view);
-const titles=Object.freeze({sofa:'客厅合影',river:'河畔合影',street:'街灯合影',...Object.fromEntries(POSTCARDS.map(p=>[p.id,p.label]))});
+export const STREET_SNAPSHOT_KIND='street-snapshot';
+const titles=Object.freeze({sofa:'客厅合影',river:'河畔合影',street:'街灯合影',[STREET_SNAPSHOT_KIND]:'街景随拍',...Object.fromEntries(POSTCARDS.map(p=>[p.id,p.label]))});
 export const wallPhotoTitle=kind=>titles[kind]??'合影';
 export const wallPhotoURL=record=>'data:image/jpeg;base64,'+record.jpeg;
 
