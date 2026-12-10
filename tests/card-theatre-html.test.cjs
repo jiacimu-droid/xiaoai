@@ -36,8 +36,7 @@ test('legacy and new theatre are separate apps and data stores',()=>{
 });
 
 test('component HTML accepts fenced snippets and displays missing state without blank slots',()=>{
- ctx.markup='```html
-<details><summary>状态</summary><p>{{mood}}</p><p>{{outfit}}</p></details>\n```';
+ ctx.markup="```html\n<details><summary>状态</summary><p>{{mood}}</p><p>{{outfit}}</p></details>\n```";
  assert.match(run('stgComponentMarkup(markup,{mood:"平静"})'),/<summary>状态<\/summary><p>平静<\/p><p>待更新<\/p>/);
  assert.deepEqual(Array.from(run('stgComponentKeys(markup)')),['mood','outfit']);
  assert.match(run('stgComponentMarkup("<style>.a{color:white}</style>",{})'),/只有 CSS 样式/);
