@@ -105,8 +105,9 @@ test('epilogue has two distinct routes, neither can skip the in-person confirmat
 
 function residentUIFixture(blob){
  class Node{
-  constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.handlers={};this.classList={add(){},toggle(){}};this.scrollTop=0;}
+  constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.handlers={};this.classList={add(){},toggle(){}};this.scrollTop=0;this.style={};}
   setAttribute(){}
+  removeAttribute(){}
   addEventListener(kind,cb){(this.handlers[kind]??=[]).push(cb);}
   append(n){n.parentElement=this;this.children.push(n);}
   prepend(n){n.parentElement=this;this.children.unshift(n);}
@@ -126,7 +127,7 @@ function residentUIFixture(blob){
   body.append(deck);body.append(chrome);
   const chapter=new Node('div'),memo=new Node('div'),routes=new Node('div');
   body.append(chapter);body.append(memo);body.append(routes);
-  const doc={body,hidden:false,getElementById:()=>chrome,createElement:t=>new Node(t),dispatchEvent(){},
+  const doc={body,addEventListener(){},hidden:false,getElementById:()=>chrome,createElement:t=>new Node(t),dispatchEvent(){},
    querySelector(s){return ({'.routeButtons':deck,'.chapterControls':chapter,'#bookStory':memo,'#routes':routes,
     'dialog[open]':body.all().find(n=>n.tag==='dialog'&&n.open)})[s];}};
   const runtime={snapshot:()=>({player:{x:1}}),focusResident:id=>{focus=id;},focusedResident:()=>focus,
@@ -238,4 +239,36 @@ test('the scout shot note is optional, witnessed at the lookout and durably save
  assert.match(saveScoutNote(storage,here,'walk').note,/衣摆/);
  assert.equal(storage.getItem(SCOUT_NOTE_KEY),'walk');assert.equal(saveScoutNote(storage,here,'seam'),null);
  assert.match(readScoutNote(storage.getItem(SCOUT_NOTE_KEY)).note,/不拍路人的脸/);
+});
+
+import {readScoutFrame,saveScoutFrame,scoutComposition,SCOUT_FRAME_KEY} from './scout-frame.mjs';
+test('scout photos need the real loaded tailor, lookout and stopped adjacent player; lens is below her face',()=>{
+ const resident={id:'xiaohua',url:'models/resident-xiaohua.glb',p:{x:7,y:.055,z:0},atLookout:true,moving:false};
+ const player={x:7,y:.05,z:1.35,target:null,moving:false};
+ const a=scoutComposition(resident,player,'seam'),b=scoutComposition(resident,player,'walk');
+ assert(a?.stillLife&&b?.stillLife&&a.aim.y>b.aim.y);
+ for(const c of [a,b]){
+  assert(c.eye.y+Math.hypot(c.aim.z-c.eye.z,c.aim.x-c.eye.x)*Math.tan(Math.PI/10)<1.36);
+  assert(c.eye.z<1.35);
+ }
+ assert.equal(scoutComposition(resident,{...player,z:-1.35},'seam'),null);
+ assert.equal(scoutComposition(resident,{...player,target:'s9'},'seam'),null);
+ assert.equal(scoutComposition({...resident,atLookout:false},player,'seam'),null);
+ assert.equal(scoutComposition({...resident,id:'ximen'},player,'seam'),null);
+ assert.equal(scoutComposition(resident,player,'random'),null);
+});
+test('old written scout note remains intact and never invents a photo; capture writes once only for the selected note',()=>{
+ const key='wander-tailor-scout-v1',data=new Map([[key,'walk']]);
+ const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ assert.equal(readScoutFrame(storage),null);
+ const jpeg='data:image/jpeg;base64,/9j/AAAA';
+ assert.equal(saveScoutFrame(storage,'seam',jpeg),null);
+ assert.equal(saveScoutFrame(storage,'walk','bad'),null);
+ const shot=saveScoutFrame(storage,'walk',jpeg);
+ assert.equal(shot?.kind,'tailor-scout-photo');assert(shot.available());
+ const raw=data.get(SCOUT_FRAME_KEY);
+ assert.equal(saveScoutFrame(storage,'walk','data:image/jpeg;base64,/9j/BBBB'),null);
+ assert.equal(data.get(SCOUT_FRAME_KEY),raw);
+ assert.equal(data.get(key),'walk');
+ data.set(key,'seam');assert.equal(shot.available(),false);assert.equal(readScoutFrame(storage),null);
 });

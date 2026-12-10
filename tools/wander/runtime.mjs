@@ -764,6 +764,12 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     raf=requestAnimationFrame(loop);
   }
   const postcards=postcardPlan(manifest.layout);
+  function captureScoutFrame(note){
+    if(document.hidden||!view.viewReady()||residentConversationId!=='xiaohua'||
+       view.handState()!=='idle'||world.teaSeatStatus().kind!=='idle'||rest.busy('player'))return null;
+    const frame=residents?.scoutFrame(world.snapshot().player,note);
+    return frame?residents.withScoutSubject(()=>takePhoto(frame,{direct:true})):null;
+  }
   function captureStreetPostcard(id){
     const t=postcards?.find(p=>p.spec.id===id);
     if(!t||!postcardAt(world.snapshot().player,t)||document.hidden||view.handState()!=='idle'||
@@ -942,7 +948,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         view.arcadeFocused()||view.status().vendingFocus||loanUmbrella?.visible())return false;
       return view.beginDuet();
     }
-    return {command,startRiverDuet,stopRiverDuet:view.stopDuet,duetTimeline:view.duetTimeline,startGreeting,canGesture:view.canGesture,closeKissReady:view.closeKissReady,stopGreeting:view.stopGreeting,captureStreetPostcard,companionHomeFacts,companionStreetWeather,showLoungeBook,residentLocations:()=>residents?.locations()??[],
+    return {command,startRiverDuet,stopRiverDuet:view.stopDuet,duetTimeline:view.duetTimeline,startGreeting,canGesture:view.canGesture,closeKissReady:view.closeKissReady,stopGreeting:view.stopGreeting,captureStreetPostcard,captureScoutFrame,companionHomeFacts,companionStreetWeather,showLoungeBook,residentLocations:()=>residents?.locations()??[],
      startXiaohuaGuide:()=>!closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&residents?.startXiaohuaGuide(world.snapshot().player)===true,
      stopXiaohuaGuide:()=>residents?.stopXiaohuaGuide(),
     residentRoute:id=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden?

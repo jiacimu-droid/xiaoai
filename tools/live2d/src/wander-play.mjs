@@ -49,6 +49,7 @@ import {mountBedsideGift} from '../../wander/bedside-gift-ui.mjs';
 import {mountBedroom} from '../../wander/home-bedroom-ui.mjs';
 import {mountRiverTheatre} from '../../wander/river-theatre-ui.mjs';
 import {mountGameConversations} from '../../wander/game-conversations.mjs';
+import {readScoutFrame} from '../../wander/scout-frame.mjs';
 import {wardrobePortraitChoice} from '../../wander/wardrobe-portrait.mjs';
 import {mountUniformColors} from '../../wander/uniform-colors.mjs';
 import {withHashiraResidents} from '../../wander/hashira-residents.mjs';
@@ -1780,13 +1781,13 @@ if(config)try{
   runtime,rolePort:activityRolePort,notice:roleNotice,cancelGuidance:stopGuidance,
   canAsk:()=>activityRolePort?.available()===true&&!isMoving()&&!conversations?.isOpen,
  }):null;
- let streetCamera=null,wardrobePhoto=wardrobePortraitChoice(localStorage);
+ let streetCamera=null,wardrobePhoto=wardrobePortraitChoice(localStorage),scoutFrame=readScoutFrame(localStorage);
  const programmeFrame=config.layout.riverHome&&postcardUI?observeProgrammeFrame(window,localStorage):()=>null;
  const houseUI=config.layout.riverHome?mountHomeRoom(document,{
   runtime,notice:roleNotice,rolePort:activityRolePort,photos:()=>{
    const programme=programmeFrame();
    return [...wallPhotoChoices(sofaPhoto,riverPhoto,album),...(programme?[programme]:[]),
-    ...(postcardUI?.choices()??[]),...(streetCamera?.photoChoices()??[]),...(wardrobePhoto?[wardrobePhoto]:[])];
+    ...(postcardUI?.choices()??[]),...(streetCamera?.photoChoices()??[]),...(wardrobePhoto?[wardrobePhoto]:[]),...(scoutFrame?[scoutFrame]:[])];
   },
   pause(){parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();streetUI?.pause();},
   walk(role,id){
@@ -1917,6 +1918,7 @@ if(config)try{
   programmeWalk:postcardUI&&((spec)=>guideTo({id:spec.node,name:spec.label})),
   closingSong,recordWalk:()=>guideTo({id:RECORD.points.foyer.id,name:'河畔唱片铺'}),
   rainStory,rainWalk:()=>teaRainWalk(tea.street),
+  onScoutFrame:choice=>{scoutFrame=choice;},
   scoutWalk:point=>guideTo({id:point.id,name:'老街取景点旁'}),
   stopScoutWalk:()=>{if(guidedRoute?.point.id==='town_tailor_lookout')stopGuidance();},
   openBook:()=>showBook('story'),openSwatch:tea&&(()=>{updateHUD();$('#swatchRoute')?.click();}),online:conversations,

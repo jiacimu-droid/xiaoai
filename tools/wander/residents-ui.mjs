@@ -5,6 +5,8 @@ import {createRecordAudio} from './record-audio.mjs';
 import {RECORD_TRACKS} from './record-shop.mjs';
 import {RECORD_BEATS,RECORD_RHYTHM_KEY,readRecordRhythm} from './record-rhythm.mjs';
 import {rehearsalDebrief,receiveRehearsalDebrief} from './street-rehearsal.mjs';
+import {readScoutFrame,saveScoutFrame,SCOUT_FRAME_KEY} from './scout-frame.mjs';
+import {wallPhotoObjectURL} from './home-wall-photo.mjs';
 import {mountSceneDialogue} from './scene-dialogue.mjs';
 import {mountPosterProgramme} from './poster-programme-ui.mjs';
 import {SCOUT_NOTE_KEY,scoutShotChoices,readScoutNote,saveScoutNote} from './resident-stories.mjs';
@@ -12,7 +14,7 @@ import {WALKING_RESIDENTS} from './resident-follow.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes,WRAP_UP_KEY,WRAP_UP_TITLE,readWrapUp,wrapUpChoices,advanceWrapUp,wrapUpNext,wrapUpMemo} from './resident-stories.mjs';
 
-export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,recordWalk,closingSong,rainStory,rainWalk,programmeWalk,scoutWalk,stopScoutWalk,rehearsal,storage=localStorage}){
+export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,recordWalk,closingSong,rainStory,rainWalk,programmeWalk,scoutWalk,stopScoutWalk,onScoutFrame,rehearsal,storage=localStorage}){
  if(!plan?.length)return null;
  const keepsake=plan.some(p=>p.id==='xiaoyan')?createRecipeKeepsake(storage):null;
  const recipeMemo=keepsake?doc.createElement('section'):null;
@@ -41,7 +43,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  const greet=button('向街坊打招呼',doc.querySelector('.chapterControls'));greet.id='greetResident';greet.hidden=true;
  greet.setAttribute('aria-haspopup','dialog');
  const cast=new Map(plan.map(p=>[p.id,p]));
- let frame,active=null,record=readNeighbors(null),wrap=readWrapUp(null),scouting=false,scoutMarker=null;
+ let frame,active=null,record=readNeighbors(null),wrap=readWrapUp(null),scouting=false,scoutMarker=null,scoutCapture=null;
  const stopScout=button('先不跟了',doc.querySelector('.chapterControls'));
  stopScout.id='stopTailorScout';stopScout.hidden=true;
  const approach=button('走到取景点旁',stopScout.parentElement);
@@ -79,13 +81,29 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  }
  dialog.addEventListener('close',()=>{
   if(dialog.open)return;
-  closingPlayer?.stop();
+  scoutCapture=null;closingPlayer?.stop();
   programme?.cancel();
   const former=active;active=null;
   if(!former||!online?.isTalkingTo(former.id))runtime.focusResident?.(null);
  });
 
  const scoutMemo=add('p',doc.querySelector('#bookStory'));scoutMemo.id='tailorScoutMemo';
+ const scoutAlbum=add('figure',doc.querySelector('#bookStory'));scoutAlbum.id='tailorScoutAlbum';scoutAlbum.hidden=true;
+ scoutAlbum.style.cssText='margin:8px 0 14px;max-width:30rem';
+ const scoutImg=add('img',scoutAlbum);scoutImg.alt='小花衣服在老街的取景参考';scoutImg.style.cssText='width:100%;border-radius:8px;display:block';
+ const scoutCaption=add('figcaption',scoutAlbum);
+ let scoutUrl=null;
+ function paintScoutAlbum(choice){
+  if(scoutUrl)URL.revokeObjectURL(scoutUrl);scoutUrl=null;scoutAlbum.hidden=true;scoutImg.removeAttribute('src');
+  if(!choice)return;
+  try{scoutUrl=wallPhotoObjectURL(choice.record);scoutImg.src=scoutUrl;
+   scoutCaption.textContent=choice.note==='seam'?'袖口 · 取景参考（照片）':'衣摆 · 取景参考（照片，不是跟拍片段）';
+   scoutAlbum.hidden=false;
+  }catch{}
+ }
+ paintScoutAlbum(readScoutFrame(storage));
+ doc.defaultView?.addEventListener('pagehide',e=>{scoutCapture=null;if(!e.persisted&&scoutUrl)URL.revokeObjectURL(scoutUrl);});
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden)scoutCapture=null;});
  function refreshScoutMemo(){
   let result=null;try{result=readScoutNote(storage.getItem(SCOUT_NOTE_KEY));}catch{}
   scoutMemo.hidden=!result;scoutMemo.textContent=result?'老街取景便笺 · '+result.note:'';
@@ -369,11 +387,30 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
       if(!dialog.open||active?.id!==person.id)return;
       try{
        const saved=saveScoutNote(storage,nearby(person.id),shot.id);
-       if(saved){finishScout();render(person,saved.line);line.focus({preventScroll:true});}
+       if(saved){render(person,saved.line+' 先留一张取景参考，给我看看画面到哪儿。');line.focus({preventScroll:true});}
       }catch{error.hidden=false;error.textContent='没存住取景便笺，可以再试一次。';}
      };
     }
-   }else if(!note&&here?.canGuide&&!here.walking&&runtime.startXiaohuaGuide){
+   }else if(here?.atLookout===true&&note&&!readScoutFrame(storage)){
+    const b=button('拍一张取景照',actions);b.dataset.scoutCapture='';actions.prepend(b);
+    b.onclick=async()=>{
+     const valid=()=>dialog.open&&!doc.hidden&&active?.id==='xiaohua'&&nearby('xiaohua')?.atLookout===true;
+     if(scoutCapture||!valid())return;
+     const ticket={};scoutCapture=ticket;b.disabled=true;
+     try{
+      const selected=storage.getItem(SCOUT_NOTE_KEY);
+      if(storage.getItem(SCOUT_FRAME_KEY)!==null){error.hidden=false;error.textContent='原来的照片暂时读不了，不会覆盖。';return;}
+      const result=await runtime.captureScoutFrame?.(selected);
+      if(scoutCapture!==ticket||!valid())return;
+      const saved=saveScoutFrame(storage,selected,result?.url);
+      if(!saved){error.hidden=false;error.textContent='没拍到。停在小花对面，等画面齐了再拍。';return;}
+      paintScoutAlbum(saved);onScoutFrame?.(saved);finishScout();
+      render(person,'嗯，脸不在画面里。先把这张收进纪念册，下次回来就知道从哪里取景。');
+      line.focus({preventScroll:true});
+     }catch{if(scoutCapture===ticket&&valid()){error.hidden=false;error.textContent='这张没存住，原来的取景便笺还在。';}}
+     finally{if(scoutCapture===ticket)scoutCapture=null;b.disabled=false;}
+    };
+   }else if(!readScoutFrame(storage)&&here?.canGuide&&!here.walking&&runtime.startXiaohuaGuide){
     const go=button('跟小花去街角看取景',actions);go.dataset.scoutGuide='';
     go.onclick=()=>{
      if(!dialog.open||active?.id!==person.id||nearby(person.id)?.id!==person.id)return;
@@ -511,7 +548,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  }
  function open(person){
   if(!person||dialog.open||doc.querySelector('dialog[open]')||nearby(person.id)?.id!==person.id)return;
-  pauseMovement();closeRoutes();active=person;error.hidden=true;
+  pauseMovement();closeRoutes();scoutCapture=null;active=person;error.hidden=true;
   // Render the first greeting before marking the introduction as heard.
   const here=nearby(person.id);
   const intro=here?.atLookout&&!refreshScoutMemo()?'就这里。别拍脸，我想先知道衣服在镜头里是什么样。你想拍袖口，还是跟着走动的衣摆？':

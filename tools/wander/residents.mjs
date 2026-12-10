@@ -1,3 +1,4 @@
+import {scoutComposition} from './scout-frame.mjs';
 import {bindSanemiFace} from './sanemi-face.mjs';
 import {bindHoldingArms} from './hand-pose.mjs';
 import {bindGreetingPose} from './greeting.mjs';
@@ -293,6 +294,16 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
  }
  return {
   locations,nearby,
+  scoutFrame(player,note){
+   return scoutComposition(nearby(player,'xiaohua'),player,note);
+  },
+  withScoutSubject(draw){
+   const s=byId.get('xiaohua');
+   if(!s?.root?.visible||!s.patrol?.read().atLookout)return null;
+   const hidden=all.filter(o=>o!==s&&o.root?.visible).map(o=>o.root);
+   try{for(const mesh of hidden)mesh.visible=false;return draw();}
+   finally{for(const mesh of hidden)mesh.visible=true;}
+  },
   visualOptions(id,player){
    const h=nearby(player,id),s=byId.get(id);
    if(!h||!s?.sanemi||h.moving||player.moving||player.target!==null)return [];
