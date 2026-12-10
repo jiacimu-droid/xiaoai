@@ -3,6 +3,7 @@ import {HOME_LOUNGE,inHomeLounge} from './home-bedroom.mjs';
 import {ECONOMY_KEY,JOBS,LOUNGE_TEAS,DESK_RECIPES,BOTTLE_NOTE_LIMIT,BOTTLE_NOTE_CHARS,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,plantDay,gardenCanClip,gardenFlowerPlace,atAtelierRack,atAtelierTable,atAtelierLamp,atelierPairReady,atelierLightLabel,readEconomy,economyAction} from './neighborhood-economy.mjs';
 import {MALL,MALL_ATELIER,MALL_GOODS,MALL_NAME,inMall,inMallAtelier,mallCounter} from './mall.mjs';
 import {HOME,inHome} from './home-room.mjs';
+import {inShop} from './corner-shop.mjs';
 
 export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive,walkCompanion,outfits,storage=localStorage}){
  const add=(tag,parent,words='')=>{
@@ -22,6 +23,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  button(dialog,'回到街上',()=>dialog.close());
  let frame=null,mode=null,record=null,returning=null,compared=0,lampPreview=null;
  const teaMemo=add('p',doc.querySelector('#bookStory'));teaMemo.id='loungeTeaMemo';teaMemo.hidden=true;
+ const flowerMemo=add('p',doc.querySelector('#bookStory'),'暖灯便利店 · 把亲手养的一束花送给岑灯，她留在了收银台。');flowerMemo.hidden=true;
  function load(){
   try{return readEconomy(storage);}catch{return null;}
  }
@@ -73,15 +75,18 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   const brewed=Object.values(LOUNGE_TEAS).filter(v=>((record?.loungeTeaServed??0)&v.mark)!==0).map(v=>v.label);
   teaMemo.hidden=!brewed.length;
   teaMemo.textContent=brewed.length?'临水客厅 · 同伴在旁时，给两只杯子斟过'+brewed.join('和')+'。':'';
-  runtime.setHomeKeepsake({left:record?.display??null,right:record?.displayRight??null,lounge:record?.displayLounge??null,lanternOn:record?.lanternOff!==true,teaFilled:record?.teaFilled===true,recipePage:record?.recipePage??0,plantCare:record?.plantCare??null,flowerCut:record?.flowerCut??null,bottleBack:record?.bottleBack===true,loungeTea:tea?{cups:tea.cups,color:LOUNGE_TEAS[tea.kind].color}:null});
+  flowerMemo.hidden=!Number.isSafeInteger(record?.shopFlowerGift);
+  runtime.setHomeKeepsake({shopFlowerGift:record?.shopFlowerGift,left:record?.display??null,right:record?.displayRight??null,lounge:record?.displayLounge??null,lanternOn:record?.lanternOff!==true,teaFilled:record?.teaFilled===true,recipePage:record?.recipePage??0,plantCare:record?.plantCare??null,flowerCut:record?.flowerCut??null,bottleBack:record?.bottleBack===true,loungeTea:tea?{cups:tea.cups,color:LOUNGE_TEAS[tea.kind].color}:null});
  };
  function apply(action,id,person,slot){
   const status=runtime.status(),{player,companion}=runtime.snapshot();
   if(doc.hidden)return null;
   const atMerchant=person==='ximen'&&!!atelierClerk()&&runtime.nearbyResident(player,person)?.id===person;
-  const next=economyAction(storage,{action,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,loungeReady:!!status.bedroomReady,atMerchant,companion,comparedLights:compared,plantReady:status.plantReady,bottleReady:status.bottleReady,bedroomReady:!!status.bedroomReady&&!status.decoration&&!status.curtain&&!status.restBusy?.player,bouquetReady:status.bouquetReady});
+  const shopGiftReady=action==='giftGardenFlowers'&&status.shopGiftReady&&status.cornerShopReady&&
+   person==='xiaoyan'&&find(person)?.zone==='food'&&inShop(player)&&runtime.nearbyResident(player,person)?.id===person;
+  const next=economyAction(storage,{action,shopGiftReady,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,loungeReady:!!status.bedroomReady,atMerchant,companion,comparedLights:compared,plantReady:status.plantReady,bottleReady:status.bottleReady,bedroomReady:!!status.bedroomReady&&!status.decoration&&!status.curtain&&!status.restBusy?.player,bouquetReady:status.bouquetReady});
   if(next&&action.startsWith('atelier'))runtime.setAtelierOrder?.(next.atelierOrder);
-  if(next){record=next;if(['display','loungeDisplay','lanternPower','teaTray','loungeTea','recipePage','waterPlant','clipGardenFlowers','storeGardenFlowers','moveGardenFlowers','bottleTurn'].includes(action))arrange();}
+  if(next){record=next;if(['display','loungeDisplay','lanternPower','teaTray','loungeTea','recipePage','waterPlant','clipGardenFlowers','storeGardenFlowers','moveGardenFlowers','giftGardenFlowers','bottleTurn'].includes(action))arrange();}
   return next;
  }
  function row(name,detail,label,click){
@@ -93,18 +98,30 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   if(walk({id,name}))dialog.close();
   else error.textContent='现在走不到，先挪到宽一点的地方。';
  }
+ const canGiftFlowers=saved=>!Number.isSafeInteger(saved?.shopFlowerGift)&&
+  runtime.status().shopGiftReady&&find('xiaoyan')?.zone==='food';
  function flowerControls(parent,here){
   const place=gardenFlowerPlace(record),status=runtime.status();
   if(!status.bouquetReady||!status.bedroomReady||!['vase','carried'].includes(place))return;
   const into=place==='vase'?'carried':'vase';
-  const move=button(parent,into==='carried'?'带这束花去卧室':'把小花插回铃兰瓶',()=>{
+  const move=button(parent,into==='carried'?'拿起这一束小花':'把小花插回铃兰瓶',()=>{
    if(!dialog.open||doc.hidden||mode!==here)return;
    try{
     if(!apply('moveGardenFlowers',into)){error.textContent='站到花瓶旁再试。';return;}
-    render();if(into==='carried')error.textContent='小花已经带上了。进卧室，到摆好的青瓷花瓶旁。';
+    render();if(into==='carried')error.textContent=canGiftFlowers(record)?
+    '小花带上了。可以插进卧室的青瓷瓶，也可以带去暖灯便利店送给岑灯。':
+    '小花带上了。可以插进卧室的青瓷瓶，或带回铃兰花瓶。';
    }catch{error.textContent='这次没存住，小花仍留在原处。';}
   });
   move.id='moveGardenFlowers-'+here;
+  if(place==='carried'&&canGiftFlowers(record)){
+   const visit=button(parent,'带花去找岑灯',()=>{
+    const saved=load();
+    if(!dialog.open||doc.hidden||mode!==here||gardenFlowerPlace(saved)!=='carried'||!canGiftFlowers(saved))return;
+    dialog.close();openResident(find('xiaoyan'));
+   });
+   visit.id='shopFlowerRoute-'+here;
+  }
  }
  function render(){
   list.replaceChildren();error.textContent='';
@@ -489,6 +506,16 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
      '你也留下一张了呀。我以前喜欢把想说的写在饮料单背面，折两道。现在嗓子不哑了，还是觉得留一点没说完的也挺好。':
      '有时候。关门前我会留一个洗干净的，写一句当天没来得及说的话。百货家居柜也有这种旧瓶。带回家以后，你想写就写，不想写就拿它接光。'});
 
+   if(person.id==='xiaoyan'&&person.zone==='food'&&inShop(runtime.snapshot().player)&&runtime.status().shopGiftReady){
+    if(Number.isSafeInteger(current.shopFlowerGift)){
+     choices.push({id:'gardenGiftRecall',ask:'看看收银台上的花',run:()=>runtime.inspectShopGift()?
+      '嗯。写明天的饮料单时，我把瓶子挪到手边了。右边收银台上，还看得见。':null});
+    }else if(gardenFlowerPlace(current)==='carried'){
+     choices.push({id:'gardenGift',ask:'送给岑灯这束自己养的花',run:()=>apply('giftGardenFlowers',null,person.id)?
+      '你自己养的？那我不藏到后面去。就放收银台右边，明天早班来，也能先看见一点春天。':
+      '先留着吧。等我们在店里站稳，再把花给我。'});
+    }
+   }
    if(atelierClerk()?.id===person.id&&runtime.status().mallReady){
     const phase=current.atelierOrder?.phase;
     if(!phase)choices.push({id:'atelierAccept',ask:'接委托 · '+clothTitle,run:()=>apply('atelierAccept',null,person.id)?clothNote:null});

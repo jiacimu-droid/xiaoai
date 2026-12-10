@@ -1,10 +1,11 @@
+import {SHOP} from './corner-shop.mjs';
 import {deskLook} from './desk-look.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {atlasPlaces} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
 import {MALL,mallLayout,mallCounter} from './mall.mjs';
-import {ECONOMY_KEY,economyAction,readEconomy} from './neighborhood-economy.mjs';
+import {ECONOMY_KEY,economyAction,gardenCanClip,gardenFlowerPlace,readEconomy} from './neighborhood-economy.mjs';
 import {residentWalk} from './resident-follow.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
 
@@ -321,4 +322,40 @@ test('the same physical tray moves, renders distinct cup counts and tint, and th
   assert.equal(room.showsKeepsake('left','teaTray'),true);
   assert.equal(a.visible&&b.visible,true);assert.equal(a.material.color.getHex(),0xb67432);
  }finally{room.dispose();}
+});
+
+const day=20408;
+const current={version:1,coins:16,job:'swatches',deliveries:3,owned:['windowPlant','vase'],
+ display:'vase',displayRight:'windowPlant',plantCare:{care:3,lastDay:day},
+ flowerCut:{day,display:true,place:'carried'}};
+const player={...SHOP.points.till,target:null,moving:false};
+const options={action:'giftGardenFlowers',person:'xiaoyan',player,bouquetReady:true,shopGiftReady:true};
+function local(initial=current){
+ let raw=JSON.stringify(initial);
+ return {getItem:k=>{assert.equal(k,ECONOMY_KEY);return raw;},
+  setItem(k,v){assert.equal(k,ECONOMY_KEY);this.writes++;if(this.fail)throw Error('disk full');raw=v;},writes:0};
+}
+test('flower gift requires the carried cut, visible fixture, nearby store staff and stopped player',()=>{
+ for(const bad of [{shopGiftReady:false},{bouquetReady:false},{person:'yeyan'},{player:{...player,moving:true}},
+  {player:{...player,target:'next'}},{player:{...player,z:15}}]){
+  const store=local();assert.equal(economyAction(store,{...options,...bad}),null);assert.equal(store.writes,0);
+ }
+ const store=local({...current,flowerCut:{day,display:true}});
+ assert.equal(economyAction(store,options),null);assert.equal(store.writes,0);
+});
+test('gift consumes one carried cut atomically, keeps earlier state and permits a later home bloom',()=>{
+ const store=local();store.fail=true;
+ assert.throws(()=>economyAction(store,options),/disk full/);
+ assert.deepEqual(readEconomy(store),current);
+ store.fail=false;
+ const given=economyAction(store,options),expected={...current,shopFlowerGift:day,flowerCut:{day,display:false}};
+ assert.deepEqual(given,expected);assert.deepEqual(readEconomy(store),expected);
+ assert.equal(gardenFlowerPlace(given),null);assert.equal(gardenCanClip(given,day),false);
+ assert.equal(economyAction(store,options),null);assert.equal(store.writes,2);
+ const later={...given,plantCare:{care:3,lastDay:day+1}};
+ assert.equal(gardenCanClip(later,day+1),true);
+ const regenerated={...later,flowerCut:{day:day+1,display:true,place:'carried'}};
+ const refreshed=local(regenerated);
+ assert.deepEqual(readEconomy(refreshed),regenerated);
+ assert.equal(economyAction(refreshed,options),null);assert.equal(gardenFlowerPlace(readEconomy(refreshed)),'carried');
 });

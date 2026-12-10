@@ -1,5 +1,6 @@
 import {sourceParts,inRiverScenery} from './authored-streetscape.mjs';
 import {inMall} from './mall.mjs';
+import {inShop} from './corner-shop.mjs';
 
 const names=['Street_M_flowerpots','Street_M_leaves_tree','Street_M_flowers'];
 const spec=['Cylinder183',names];
@@ -31,7 +32,7 @@ export function buildWindowPlant(T,body,spots){
  const group=new T.Group(),owned=new Set(),meshes=[];
  group.name='OriginalTokyoDeskPlant';group.visible=false;body.add(group);
  const bouquet=new T.Group();bouquet.name='OriginalTokyoVaseClippings';bouquet.visible=false;bouquet.rotation.x=.51;body.add(bouquet);
- let tried=false,ready=false,closed=false,slots=null,blooms=null,bedroomVase=null;
+ let tried=false,ready=false,closed=false,slots=null,blooms=null,bedroomVase=null,shopGift=null;
  const own=o=>{owned.add(o);return o;};
  function apply(){
   const slot=slots?.left===plantId?'left':slots?.right===plantId?'right':slots?.lounge===plantId&&spots.lounge?'lounge':null;
@@ -49,6 +50,26 @@ export function buildWindowPlant(T,body,spots){
    if(bouquet.parent!==body)body.add(bouquet);
    bouquet.scale.setScalar(1);
    if(bouquet.visible){const p=spots[vase];bouquet.position.set(p.x,p.y+.300,p.z-.052);}
+  }
+  if(shopGift){
+   if(ready&&bouquet.children.length&&!shopGift.flowers){
+    const flowers=bouquet.clone(true);
+    flowers.name='OriginalTokyoShopGiftFlowers';flowers.visible=true;
+    // The countertop vase is deeper than the bedside vase. Fit the
+    // existing stems into its opening while keeping all four heads above it.
+    flowers.rotation.x=.30;flowers.scale.set(.95,1.30,.95);flowers.position.set(0,.185,-.037);
+    flowers.updateMatrix();
+    const fromVase=flowers.matrix.clone().invert();
+    flowers.children.slice(1).forEach((stem,i)=>{
+     const tip=new T.Vector3(0,stem.scale.y*.5,0).applyQuaternion(stem.quaternion).add(stem.position);
+     const base=new T.Vector3((i-1.5)*.006,.092,.004).applyMatrix4(fromVase);
+     const delta=tip.clone().sub(base);
+     stem.position.copy(base).lerp(tip,.5);stem.scale.y=delta.length();
+     stem.quaternion.setFromUnitVectors(T.Object3D.DEFAULT_UP,delta.normalize());
+    });
+    shopGift.flowers=flowers;shopGift.vase.add(flowers);
+   }
+   shopGift.vase.visible=!!shopGift.flowers&&Number.isSafeInteger(slots?.shopFlowerGift);
   }
   if(!group.visible)return;
   const p=spots[slot];group.position.set(p.x,p.y+.001,p.z-.072);
@@ -109,9 +130,13 @@ export function buildWindowPlant(T,body,spots){
   },
   ready:()=>ready,
   bouquetReady:()=>ready&&bouquet.children.length>0,
+  setShopVase(vase){shopGift={vase,flowers:null};apply();},
+  shopGiftReady:()=>!!shopGift?.flowers,
+  shopGiftVisible:()=>shopGift?.vase.visible===true,
+  needsGiftSource:p=>!!shopGift&&!closed&&!tried&&(Number.isSafeInteger(slots?.shopFlowerGift)||slots?.flowerCut?.display===true&&slots.flowerCut.place==='carried')&&inShop(p),
   setBedroomVase(anchor){bedroomVase=anchor;apply();},
   set(next){slots=next;apply();},
   shows:slot=>group.visible&&slots?.[slot]===plantId,
-  dispose(){closed=true;group.removeFromParent();bouquet.removeFromParent();for(const mesh of meshes)mesh.removeFromParent();for(const r of owned)r.dispose();owned.clear();},
+  dispose(){closed=true;group.removeFromParent();bouquet.removeFromParent();shopGift?.vase.removeFromParent();for(const mesh of meshes)mesh.removeFromParent();for(const r of owned)r.dispose();owned.clear();},
  };
 }

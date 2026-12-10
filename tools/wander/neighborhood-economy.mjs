@@ -2,7 +2,7 @@ import {atLoungeDisplay,loungeItem} from './lounge-display.mjs';
 import {MALL_GOODS,MALL_ATELIER,inMallAtelier,inMall,mallCounter} from './mall.mjs';
 import {BEDROOM_KEY,atBedroom,inHomeLounge,readBedroom} from './home-bedroom.mjs';
 import {decorSpot} from './bedroom-decor.mjs';
-import {ORDER_KEY,readCornerOrder,shopScope} from './corner-shop.mjs';
+import {ORDER_KEY,readCornerOrder,shopScope,inShop} from './corner-shop.mjs';
 import {atDisplayDesk} from './desk-look.mjs';
 
 export const BOTTLE_NOTE_LIMIT=12;
@@ -90,6 +90,8 @@ export function readEconomy(storage){
     (Object.hasOwn(d,'plantCare')&&(!d.owned.includes('windowPlant')||!validPlant(d.plantCare)))||
     (Object.hasOwn(d,'flowerCut')&&(!validCut(d.flowerCut)||!d.owned.includes('windowPlant')||
       !d.owned.includes('vase')||d.plantCare?.care!==3))||
+    (Object.hasOwn(d,'shopFlowerGift')&&(!count(d.shopFlowerGift)||d.shopFlowerGift>(d.flowerCut?.day??-1)||
+      (d.shopFlowerGift===d.flowerCut.day&&d.flowerCut.display)))||
     (Object.hasOwn(d,'recipePage')&&(!d.owned.includes('cookbook')||!recipePage(d.recipePage)))||
     (Object.hasOwn(d,'displayRight')&&(!d.owned.includes(d.displayRight)||d.displayRight===d.display)))
   throw new Error('街坊账本暂时无法读取。');
@@ -125,7 +127,7 @@ export function claimCornerWages(storage,{view,chapter,ready,loaded}){
  storage.setItem(ECONOMY_KEY,JSON.stringify({...economy,coins,cornerOrdersPaid:order.total}));
  return {paid,coins};
 }
-export function economyAction(storage,{action,id,person,player,mallReady,homeReady,loungeReady=false,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,bottleReady=false,bedroomReady=false,bouquetReady=false,today=plantDay()}){
+export function economyAction(storage,{action,id,person,player,mallReady,homeReady,loungeReady=false,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,bottleReady=false,bedroomReady=false,bouquetReady=false,shopGiftReady=false,today=plantDay()}){
  const state=readEconomy(storage);
  const job=known(JOBS,id)?JOBS[id]:null,good=known(MALL_GOODS,id)?MALL_GOODS[id]:null;
  const desk=()=>homeReady&&atDisplayDesk(player);
@@ -187,6 +189,12 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
   case 'clipGardenFlowers':
    if(!desk()||!plantReady||!gardenCanClip(state,today))return null;
    state.flowerCut={day:today,display:true};
+   break;
+  case 'giftGardenFlowers':
+   if(!shopGiftReady||!bouquetReady||person!=='xiaoyan'||!inShop(player)||player.target!==null||player.moving||
+      Object.hasOwn(state,'shopFlowerGift')||gardenFlowerPlace(state)!=='carried')return null;
+   state.shopFlowerGift=state.flowerCut.day;
+   state.flowerCut={day:state.flowerCut.day,display:false};
    break;
   case 'storeGardenFlowers':
    if(gardenFlowerPlace(state)!=='vase'||!(desk()&&onDesk(state,'vase')||
