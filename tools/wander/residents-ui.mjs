@@ -369,12 +369,13 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
      }catch{error.hidden=false;error.textContent='这一段没存住，可以再试一次。';}
     };
    }
-   if(['asked','outside'].includes(rainStory.state().stage)){
-    const go=button('走到西边茶间街口',actions);go.dataset.residentAction='rain-walk';
+   const rain=rainStory.state(),toBench=rain.stage==='done'&&(rain.table??0)<2;
+   if(toBench||['asked','outside'].includes(rain.stage)){
+    const go=button(toBench?'回茶桌处理衣料':'走到西边茶间街口',actions);go.dataset.residentAction='rain-walk';
     go.onclick=()=>{
      if(!current())return;
      dialog.close();
-     if(!rainWalk?.())notice('茶间那边暂时走不过去，可以从西边的地图入口换条路。');
+     if(!rainWalk?.(toBench))notice('茶间那边暂时走不过去，可以从西边的地图入口换条路。');
     };
    }
   }

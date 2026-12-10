@@ -300,16 +300,35 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     return true;
   }
   let teaPicture=null,teaFocus=null,swatchSide=null,swatchDrawn=null,swatchCamera=null;
+  let rainTable=null,rainTableFocus=false,rainTableDrawn=null,rainTablePlaced=null;
   const swatch=()=>records.get(tea?.chunk)?.swatch;
   function canSwatch(snap=world.snapshot()){
     return swatchView(tea,snap,4,{loaded:records.get(tea?.chunk)?.status==='loaded'?[tea.chunk]:[],
       swatchReady:!!swatch(),teaSeat:world.teaSeatStatus(),handStatus:handPhase,vendingFocus})?.canShoot===true;
   }
+  function setRainTable(next){
+    const end=next?.ending,step=next?.step;
+    const value=(end==='keep'||end==='move')&&Number.isInteger(step)&&step>=0&&step<=2?{end,step}:null;
+    if(value?.end!==rainTable?.end||value?.step!==rainTable?.step)rainTableDrawn=null;
+    rainTable=value;if(!value)rainTableFocus=false;
+  }
+  function canRainTable(snap=world.snapshot()){
+    const p=snap.player,seat=world.teaSeatStatus(),n=tea?.player;
+    return !!n&&!!swatch()&&p.target===null&&!p.moving&&
+      Math.hypot(p.x-n.x,p.y-n.y,p.z-n.z)<=.59&&insideTeaRoom(tea.interior,p)&&
+      seat.kind==='idle'&&handPhase==='idle'&&!vendingFocus&&!mealPlay&&!wardrobeView;
+  }
+  function focusRainTable(value){
+    rainTableDrawn=null;
+    if(value!==true||!rainTable||!ready||closed||!canRainTable()){rainTableFocus=false;return false;}
+    swatchPreview(null);teaFocus=null;tableFocus=false;rainTableFocus=true;return true;
+  }
   function swatchPreview(side){
     if(!knownSwatch(side)||!ready||closed||!canSwatch()){
-      if(swatchSide){swatch()?.set(swatchSide,false);swatchSide=swatchDrawn=null;}
+      if(swatchSide){swatch()?.set(swatchSide,false);swatchSide=swatchDrawn=null;rainTablePlaced=null;}
       return false;
     }
+    rainTableFocus=false;rainTableDrawn=null;
     if(swatchSide!==side)swatchDrawn=null;
     teaFocus=null;tableFocus=false;swatchSide=side;
     return true;
@@ -706,7 +725,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       if(wanted.has(id))continue;
       rec.wanted=false;
       if(!tofuRestricted&&rec.status!=="queued"&&time-rec.lastWanted<unloadDelay)continue;
-      if(rec.id===tea?.chunk){cancelTeaCups();teaCups=null;swatchPreview(null);rec.swatch?.dispose();}
+      if(rec.id===tea?.chunk){cancelTeaCups();teaCups=null;swatchPreview(null);rec.swatch?.dispose();rainTablePlaced=null;}
       removeChunkRoot(rec);
       records.delete(id);errors.delete(id);
     }
@@ -1304,6 +1323,20 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     if(frameTheatre(camera,snap))readingActor=null;
     if(swatchSide&&!canSwatch(snap))swatchPreview(null);
+    rainTableDrawn=null;
+    if(rainTableFocus&&!canRainTable(snap))rainTableFocus=false;
+    if(!swatchSide&&swatch()&&rainTable&&insideTeaRoom(tea.interior,snap.player)){
+      const key=rainTable.end+':'+rainTable.step;
+      if(rainTablePlaced!==key){swatch().setRain(rainTable.end,rainTable.step);rainTablePlaced=key;}
+      if(rainTableFocus){
+        const shot=swatch().frame('left');
+        swatchCamera??=new THREE.PerspectiveCamera(36,1,.10,110);
+        swatchCamera.aspect=camera.aspect;swatchCamera.fov=photoLens(camera.aspect);swatchCamera.updateProjectionMatrix();
+        swatchCamera.position.set(shot.eye.x,shot.eye.y,shot.eye.z);swatchCamera.lookAt(shot.aim.x,shot.aim.y,shot.aim.z);
+        withoutActors(()=>renderer.render(scene,swatchCamera));
+        rainTableDrawn=rainTable.end+':'+rainTable.step;return;
+      }
+    }else if(rainTablePlaced&&!swatchSide){swatch()?.set('left',false);rainTablePlaced=null;}
     if(swatchSide){
       const shot=swatch()?.frame(swatchSide);
       if(shot){
@@ -1419,8 +1452,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       if(readingActor)readingActor.visible=visible;
     }
   }
-  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){if(expressionKind(greeting.current()?.kind))stopGreeting();swatchPreview(null);deskFocus=null;homeTicketUntil=0;wallPhotoFocus=false;teaFocus=null;eastFocus=null;southFocus=false;tableFocus=false;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
-  function zoom(delta){if(Number.isFinite(delta)){if(expressionKind(greeting.current()?.kind))stopGreeting();swatchPreview(null);deskFocus=null;homeTicketUntil=0;wallPhotoFocus=false;teaFocus=null;eastFocus=null;southFocus=false;tableFocus=false;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}}
+  function orbit(dx,dy){if(Number.isFinite(dx)&&Number.isFinite(dy)){if(rainTableFocus)focusRainTable(false);if(expressionKind(greeting.current()?.kind))stopGreeting();swatchPreview(null);deskFocus=null;homeTicketUntil=0;wallPhotoFocus=false;teaFocus=null;eastFocus=null;southFocus=false;tableFocus=false;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraYaw+=dx;cameraPitch=Math.max(.1,Math.min(1.2,cameraPitch+dy));}}
+  function zoom(delta){if(Number.isFinite(delta)){if(rainTableFocus)focusRainTable(false);if(expressionKind(greeting.current()?.kind))stopGreeting();swatchPreview(null);deskFocus=null;homeTicketUntil=0;wallPhotoFocus=false;teaFocus=null;eastFocus=null;southFocus=false;tableFocus=false;if(pairedEast)eastFramingSuppressed=true;if(pairedArcade)arcadeFramingSuppressed=true;cameraDistance=Math.max(2.8,Math.min(12,cameraDistance+delta));}}
   function inspectTeaFrame(){
     tableFocus=false;
     if(teaFocus){teaFocus=null;return false;}
@@ -1551,7 +1584,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   const flowerGrip=target=>!closed&&!document.hidden&&handPhase==='idle'&&world.teaSeatStatus().kind==='idle'&&
     !cupRun&&!mealPlay&&!wardrobeView&&!swatchSide&&!tableFocus&&!vendingFocus&&!duet?.active()&&!greeting.current()&&
     !bedroomRest?.busy('player')&&actors.get('player')?.grip?.(target,.008)===true;
-  return {start,frame,resetFace,companionVisuals,playCompanionVisual,companionVoiceLevel,canCompanionVoiceLevel,beginDuet,stopDuet,duetTimeline:()=>duetClock,beginGreeting,stopGreeting,canGesture,closeKissReady:()=>!!prepareCloseKiss(world.snapshot()),authoredPostcard,flatStreetHeight,swatchPreview,swatchFrame,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,wardrobeDetail,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit(id){
+  return {start,frame,resetFace,companionVisuals,playCompanionVisual,companionVoiceLevel,canCompanionVoiceLevel,beginDuet,stopDuet,duetTimeline:()=>duetClock,beginGreeting,stopGreeting,canGesture,closeKissReady:()=>!!prepareCloseKiss(world.snapshot()),authoredPostcard,flatStreetHeight,swatchPreview,swatchFrame,setRainTable,focusRainTable,rainTableDone:()=>rainTableDrawn,rainTableFocused:()=>rainTableFocus,rainTableReady:canRainTable,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,wardrobeDetail,playerHairStyles:()=>!!actors.get("player")?.hair,setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit(id){
     const a=actors.get('player');if(a?.outfit?.(id)!==true)return false;
     a.brooch?.style(id);return true;
   },playerBrooch:()=>actors.get('player')?.brooch?.supported()===true,setPlayerBrooch:on=>actors.get('player')?.brooch?.set(on)===true,playerAccessories:()=>actors.get('player')?.accessories?.state()??{},setPlayerAccessory:(id,on)=>actors.get('player')?.accessories?.set(id,on)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,setCasualColor:id=>actors.get("player")?.casualColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,parcelGrip,flowerGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,chunkLoaded,loadedChunks,viewReady:()=>ready,cupBusy:()=>!!cupRun,handState:()=>handPhase,jogRigReady,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,beginVendingSip,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};

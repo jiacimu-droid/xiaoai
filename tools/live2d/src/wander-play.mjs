@@ -1926,7 +1926,7 @@ if(config)try{
   benchStory,benchStoryWalk:()=>guideTo({id:'river_bench_you',name:'河畔长椅'}),
   programmeWalk:postcardUI&&((spec)=>guideTo({id:spec.node,name:spec.label})),
   closingSong,recordWalk:()=>guideTo({id:RECORD.points.foyer.id,name:'河畔唱片铺'}),
-  rainStory,rainWalk:()=>teaRainWalk(tea.street),
+  rainStory,rainWalk:toBench=>teaRainWalk(toBench?tea.player:tea.street),
   onScoutFrame:choice=>{scoutFrame=choice;},
   scoutWalk:point=>guideTo({id:point.id,name:'老街取景点旁'}),
   stopScoutWalk:()=>{if(guidedRoute?.point.id==='town_tailor_lookout')stopGuidance();},
@@ -2839,6 +2839,9 @@ if(config)try{
   const ambient=rainScope(weatherState,status);if(rainAudio.busy())rainAudio.update(ambient);paintRain(ambient);paintSteps();
   rainStoryUI?.refresh({view:snap,status,weather:weatherState,visible:part?.index===4&&ordinaryStreet&&
    !conversations?.isOpen&&!$('#chrome').classList.contains('clean')});
+  if(runtime.rainTableFocused()){
+   for(const b of [teaHelp,teaSet,teaExit,teaLook,tableAction,seatButton])b.hidden=true;
+  }
   document.body.dataset.streetWeather=weatherState.mode;
   document.body.dataset.streetRain=weatherState.count?'falling':weatherState.inside?'sheltered':'none';
   const optionalGoal=theatreUI.goal()??riverJogUI?.goal()??lostUI?.goal()??rehearsalUI?.goal()??rainStoryUI?.goal()??swatchUI?.goal()??mealUI?.goal()??giftUI?.goal()??shopUI?.goal()??recordUI?.goal()??bedroomUI?.goal()??meetupUI?.goal()??streetUI?.goal()??houseUI?.goal();

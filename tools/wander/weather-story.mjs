@@ -15,7 +15,10 @@ function parse(raw){
   const v=JSON.parse(raw);
   if(v?.version!==1)return null;
   if(['asked','outside','sheltered'].includes(v.stage)&&v.ending===null)return {version:1,stage:v.stage,ending:null};
-  if(v.stage==='done'&&typeof v.ending==='string'&&Object.hasOwn(messages,v.ending))return {version:1,stage:'done',ending:v.ending};
+  if(v.stage==='done'&&typeof v.ending==='string'&&Object.hasOwn(messages,v.ending)){
+   const table=v.table??0;
+   return Number.isInteger(table)&&table>=0&&table<=2?{version:1,stage:'done',ending:v.ending,table}:null;
+  }
  }catch{}
  return null;
 }
@@ -28,6 +31,18 @@ export function rainInspection(plan,state,view,status,weather){
  if(state.stage==='outside'&&at(p,plan.player,.59)&&insideTeaRoom(plan.interior,p)&&weather.inside===true)return 'sheltered';
  return null;
 }
+export function canWorkRainTable(plan,state,view,status){
+ const p=view?.player;
+ return !!plan&&state?.stage==='done'&&Object.hasOwn(messages,state.ending)&&
+  status?.ready===true&&status.recovering!==true&&status.loaded?.includes(plan.chunk)&&
+  insideTeaRoom(plan.interior,p)&&at(p,plan.player,.59);
+}
+const benchActions=Object.freeze({
+ keep:Object.freeze(['把衣料折好','盖好防潮布']),
+ move:Object.freeze(['把肩线铺平','压好两块裁缝镇纸']),
+});
+export const rainTableLabel=(ending,index)=>Object.hasOwn(benchActions,ending)?benchActions[ending][index]??null:null;
+
 export function createRainStory(storage){
  const read=()=>parse(storage.getItem(RAIN_STORY_KEY));
  let state=empty(),listener=null;
@@ -49,7 +64,14 @@ export function createRainStory(storage){
   if(step!==expected||!step)return null;
   write({...latest,stage:step});return step;
  }
- return {state:()=>state,choices,talk,inspect,watch(fn){listener=fn;},memo:()=>state.ending?messages[state.ending].memo:
+ function work(plan,view,status,observed){
+  const latest=read(),step=latest?.table??0;
+  if(step>=2||!canWorkRainTable(plan,latest,view,status)||observed!==latest.ending+':'+step)return null;
+  const next={...latest,table:step+1};write(next);return next;
+ }
+ return {state:()=>state,choices,talk,inspect,work,watch(fn){listener=fn;},memo:()=>state.table===2?
+  state.ending==='keep'?'衣料已折好，盖在茶桌的防潮布下面。':'肩线已展开，茶桌上两枚镇纸压住了布角。':
+  state.ending?messages[state.ending].memo:
   state.stage==='sheltered'?'街口在落雨，茶间里是干的。去老街把结果告诉小花。':
   state.stage==='outside'?'街口落着雨。穿过院门，去茶桌边看看。':
  '小花想知道去茶间哪一段会淋雨。小雨时去西边茶间的街口。'};

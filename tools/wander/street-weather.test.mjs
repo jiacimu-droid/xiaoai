@@ -141,3 +141,30 @@ test('an umbrella footprint keeps near-ground streaks out without turning off th
  for(let i=0;i<w.mesh.geometry.drawRange.count*3;i+=6)assert(Math.hypot(pts[i],pts[i+2])>=radius);
  w.dispose();
 });
+
+test('rain table resumes its actual ending and drawn step, and denied storage preserves prior work',()=>{
+ const outdoor={x:-4,y:.05,z:3},indoor={x:-2,y:.2,z:1,target:null,moving:false};
+ const plan={chunk:'tea_room',street:outdoor,player:indoor,interior:[-3,0,0,2]};
+ const status={ready:true,loaded:['tea_room']};
+ for(const ending of ['keep','move']){
+  const previous=JSON.stringify({version:1,stage:'done',ending});
+  let raw=previous,allow=false;
+  const storage={getItem:()=>raw,setItem(k,v){assert.equal(k,RAIN_STORY_KEY);if(!allow)throw new Error('quota');raw=v;}};
+  const a=createRainStory(storage);
+  assert.equal(a.state().table,0);
+  assert.equal(a.work(plan,{player:outdoor},status,ending+':0'),null);
+  assert.equal(a.work(plan,{player:indoor},{...status,recovering:true},ending+':0'),null);
+  assert.equal(a.work(plan,{player:indoor},status,'bogus:0'),null);
+  assert.throws(()=>a.work(plan,{player:indoor},status,ending+':0'),/quota/);
+  assert.equal(raw,previous);assert.equal(a.state().table,0);
+  allow=true;
+  assert.equal(a.work(plan,{player:indoor},status,ending+':0').table,1);
+  assert.equal(a.work(plan,{player:indoor},status,ending+':0'),null);
+  const b=createRainStory(storage);
+  assert.equal(b.state().table,1);
+  assert.equal(b.work(plan,{player:indoor},status,ending+':1').table,2);
+  assert.equal(b.work(plan,{player:indoor},status,ending+':2'),null);
+  assert.equal(b.state().ending,ending);
+  assert.match(b.memo(),ending==='keep'?/防潮布/:/镇纸/);
+ }
+});
