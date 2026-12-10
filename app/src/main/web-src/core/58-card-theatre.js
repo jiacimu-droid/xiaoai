@@ -201,13 +201,15 @@ function stgCancelRequest(){
  const request=stgRequest;if(!request)return;
  stgRequest=null;request.cancel();
 }
-function stgAsk(){
- const t=stgCurT,session=stgSess;if(!t||!session||stgRO||stgIsBusy())return;
+function stgAsk(replaceFrom=null){
+ const t=stgCurT,session=stgSess;if(!t||!session||stgRO||stgIsBusy()||stgChanging===session)return;
+ const retry=Number.isInteger(replaceFrom)&&replaceFrom>=0&&replaceFrom<=session.msgs.length;
+ const promptMessages=retry?session.msgs.slice(0,replaceFrom):session.msgs;
  stgCancelRequest();
  let cancel;
  const cancelled=new Promise(resolve=>{cancel=()=>resolve(null);});
  const request={session,cancel};stgRequest=request;
- const openingFields=stgOpeningFields(t,session);
+ const openingFields=stgOpeningFields(t,retry?{...session,msgs:promptMessages}:session);
  let timer;
  (async function(){
   try{
@@ -215,7 +217,7 @@ function stgAsk(){
    const cfg=stgActiveApi();
    if(!cfg)throw new Error('没有可用的 API，请在爱爱猫菜单里设置 API 连接');
    const mm=[{role:'system',content:stgSys(t)}];
-   session.msgs.forEach(function(m){
+   promptMessages.forEach(function(m){
     if(!m||m.role==='sys')return;
     let content=String(m.text||'');
     if(m.role==='ai'&&m.templateState)content+='\n\n\x60\x60\x60theatre-state\n'+JSON.stringify(m.templateState)+'\n\x60\x60\x60';
@@ -241,11 +243,22 @@ function stgAsk(){
     if(!Object.keys(filled).length)throw new Error('AI 没有返回可用的美化字段，可点重新生成再试');
     const opening=stgLiteralOpening(t,session);
     opening.templateState={...opening.templateState,...filled};
-   }else session.msgs.push({role:'ai',text:stgHasHTML(txt)?txt:stgStripPre(t,txt),ts:Date.now()});
+   }else{
+    const reply={role:'ai',text:stgHasHTML(txt)?txt:stgStripPre(t,txt),ts:Date.now()};
+    if(retry){
+     const next={...session,msgs:[...promptMessages,reply]};
+     request.writing=true;
+     if(!await stgPersistSession(next,true))throw new Error('新回复未能保存，原回复还在');
+     if(stgRequest===request&&stgSess===session)session.msgs=next.msgs;
+     return;
+    }
+    session.msgs.push(reply);
+   }
    stgPersistSession(session);
   }catch(e){
    if(stgRequest!==request||stgSess!==session)return;
-   session.msgs.push({role:'sys',err:1,text:(typeof friendly==='function')?friendly(e):((e&&e.message)||'請求失敗')});stgPersistSession(session);
+   if(retry){stgTip('重新生成失败：'+(e?.message||'未收到新回复')+'。本场原记录未改。');}
+   else{session.msgs.push({role:'sys',err:1,text:(typeof friendly==='function')?friendly(e):((e&&e.message)||'請求失敗')});stgPersistSession(session);}
   }finally{
    clearTimeout(timer);
    if(stgRequest===request){
@@ -257,6 +270,7 @@ function stgAsk(){
 }
 function stgSend(){
  var el=document.getElementById('stgInput');if(!el||stgRO)return;
+ if(stgChanging===stgSess&&stgSess)return stgTip('正在保存消息，请稍候');
  if(stgIsBusy())return stgTip('角色正在回复；可点重新生成按钮停止等待');
  var v=String(el.value||'').trim();if(!v)return stgTip('先打點什麼再發送');
  if(!stgSess)return;
@@ -314,7 +328,7 @@ function stgRenderPlay(scroll=false){
   if(m?.role==='ai')Object.assign(componentState,stgMessageState(m));
   else if(m?.role==='me')round++;
  });
- stgSess.msgs.slice(hidden).forEach(m=>{
+ stgSess.msgs.slice(hidden).forEach((m,offset)=>{
   if(!m)return;
   if(m.role==='sys'){if(nb&&!m.err)return;h+='<div class="stg-sys">'+stgEsc(m.text)+'</div>';return;}
   if(m.role==='me'){
@@ -322,6 +336,7 @@ function stgRenderPlay(scroll=false){
    if(!nb)h+=stgTurnComponents(card,'turn',m.text,values);
    h+='<div class="stg-m me'+(stgHasHTML(m.text)||card.bubbles?.me?' stg-rich':'')+'"><div class="stg-mb mufy_user_message_bubble">'+stgBody(m.text,card.bubbles?.me,values)+'</div></div>';
    if(!nb)h+=stgTurnComponents(card,'user',m.text,values);
+   h+=stgMessageTools(hidden+offset,true);
    return;
   }
   Object.assign(componentState,stgMessageState(m));
@@ -337,6 +352,7 @@ function stgRenderPlay(scroll=false){
     +'<div class="stg-mb mufy_ai_message_bubble react-markdown">'+who+stgBody(w.text,card.bubbles?.ai,{...values,name})+'</div></div>';
   });
   if(!nb)h+=stgTurnComponents(card,'after',m.text,values);
+  h+=stgMessageTools(hidden+offset,false);
  });
  if(stgIsBusy())h+='<div class="stg-m"><div class="stg-mav">'+av+'</div><div class="stg-mb"><div class="stg-typing"><i></i><i></i><i></i></div></div></div>';
  const pinned=scroll||!retain||box.scrollHeight-box.scrollTop-box.clientHeight<60;
@@ -348,12 +364,14 @@ function stgRenderPlay(scroll=false){
  var cb=document.getElementById('stgResumeBtn');if(cb)cb.hidden=!stgRO;
 }
 function stgLeavePlay(){
+ if(stgWriteBusy())return stgTip('正在保存消息，请稍候');
  var t=stgCurT;
  if(!stgRO&&stgSess&&stgSess.msgs.filter(function(m){return m&&m.role!=='sys'}).length){stgStore();stgTip('本場已存進場次記錄')}
  stgSess=null;stgRO=false;
  if(stgCurT)stgOpenIntro(stgCurT.id);else{stgRenderList();stgShow('stgVList')}
 }
 function stgEndShow(){
+ if(stgWriteBusy())return stgTip('正在保存消息，请稍候');
  var t=stgCurT;
  if(!stgSess)return stgOpenIntro(t&&t.id);
  var live=stgSess.msgs.filter(function(m){return m&&m.role!=='sys'}).length;
@@ -952,7 +970,116 @@ function stgDecoratePlay(c,nb,retain){
  stgSyncPlayMarkup(stgField('stgBottomComponents'),nb?'':stgComponents(c,'bottom','',values),c,retain);
 }
 function stgPreviewInput(){const text=stgValue('stgInput');if(!stgHasHTML(text))return stgTip('请粘贴完整 HTML 或使用 html 围栏代码块');modal('<h3>HTML 消息预览</h3><div id="stgInputPreview"></div><button class="btn full" onclick="closeModal()">返回编辑</button>');const root=stgField('stgInputPreview');stgParts(text).forEach(p=>{if(p.html!==undefined)root.append(stgFrame(stgTemplate(p.html,{},'—'),300,stgComponentCSS(stgActiveTheme.css?.global)+stgTypography(stgActiveTheme)));else{const d=document.createElement('p');d.textContent=p.text;root.append(d);}});}
-function stgPersistSession(s){if(!s||!stgFind(s.tid)||!s.msgs.some(m=>m.role!=='sys'))return;const o=Object.assign({},stgRecAll()),a=(o[s.tid]||[]).filter(x=>x.id!==s.id);a.unshift(JSON.parse(JSON.stringify(s)));o[s.tid]=a;DB.set(STG_REC,o);}
+// IndexedDB overflow is asynchronous. Serialize this store's snapshots so an
+// older save cannot replace a finished message edit or a rewind branch.
+let stgSessionWrites=Promise.resolve(),stgChanging=null,stgMsgTarget=null;
+function stgPersistSession(s,keepEmpty=false,original=null){
+ if(!s||!Array.isArray(s.msgs)||!stgFind(s.tid)||(!keepEmpty&&!s.msgs.some(m=>m&&m.role!=='sys')))return Promise.resolve(false);
+ const record=JSON.parse(JSON.stringify(s));
+ const archive=original?JSON.parse(JSON.stringify({...original,endedAt:original.endedAt||Date.now()})):null;
+ const work=stgSessionWrites.then(async()=>{
+  if(!stgFind(record.tid))return false;
+  const o={...stgRecAll()},list=Array.isArray(o[record.tid])?o[record.tid]:[];
+  o[record.tid]=[record,...(archive?[archive]:[]),...list.filter(x=>x?.id!==record.id&&(!archive||x?.id!==archive.id))];
+  return !!await DB.set(STG_REC,o,true);
+ }).catch(e=>{console.error('[剧场场次保存]',e);return false;});
+ stgSessionWrites=work;
+ return work;
+}
+function stgWriteBusy(){return !!stgSess&&(stgChanging===stgSess||stgRequest?.session===stgSess&&stgRequest.writing);}
+function stgLastMessage(messages){
+ let i=messages.length-1;
+ while(i>=0&&(!messages[i]||messages[i].role==='sys'))i--;
+ return i;
+}
+function stgMessageTools(index,mine){
+ if(stgRO)return '';
+ return '<div class="stg-message-tools'+(mine?' stg-own-tools':'')+'"><button type="button" title="消息操作" aria-label="消息操作" onclick="stgOpenMessage('+index+')">⋯</button></div>';
+}
+function stgTargetIsLive(t){
+ return !!t&&!stgRO&&stgSess===t.session&&stgCurT?.id===t.session.tid&&
+  stgSess.msgs[t.index]===t.message&&['me','ai'].includes(t.message.role);
+}
+function stgOpenMessage(index){
+ if(stgRO||!stgSess||!Number.isInteger(index))return;
+ if(stgIsBusy()||stgWriteBusy())return stgTip('请等角色回复完成，或用输入栏的 ↻ 停止等待');
+ const message=stgSess.msgs[index];
+ const target={session:stgSess,index,message};
+ if(!message||!stgTargetIsLive(target))return;
+ stgMsgTarget=target;
+ const later=stgSess.msgs.slice(index+1).filter(m=>m&&m.role!=='sys').length;
+ const canRetry=message.role==='ai'&&index===stgLastMessage(stgSess.msgs)&&message!==stgLiteralOpening(stgCurT,stgSess);
+ modal('<h3>消息操作</h3>'
+  +'<button type="button" class="btn ghost full" onclick="stgEditMessage()">编辑</button>'
+  +'<button type="button" class="btn ghost full" onclick="stgConfirmMessage(&quot;delete&quot;)">删除</button>'
+  +(later?'<button type="button" class="btn ghost full" onclick="stgConfirmMessage(&quot;rewind&quot;)">回退到这条</button>':'')
+  +(canRetry?'<button type="button" class="btn ghost full" onclick="stgRetryMessage()">重新生成这条回复</button>':'')
+  +'<button type="button" class="btn full" onclick="closeModal()">取消</button>');
+}
+function stgEditMessage(){
+ const t=stgMsgTarget;
+ if(!stgTargetIsLive(t)||stgIsBusy()||stgWriteBusy())return;
+ modal('<h3>编辑消息</h3><label class="stg-lb" for="stgEditMessageText">支持文字与原 HTML</label>'
+  +'<textarea class="stg-f stg-message-editor" id="stgEditMessageText" rows="7"></textarea>'
+  +'<button type="button" class="btn full" onclick="stgApplyMessage(&quot;edit&quot;)">保存</button>'
+  +'<button type="button" class="btn ghost full" onclick="closeModal()">取消</button>');
+ const input=stgField('stgEditMessageText');
+ if(input){input.value=t.message.role==='ai'?stgStripState(t.message.text).trim():String(t.message.text??'');input.focus();}
+}
+function stgConfirmMessage(kind){
+ const t=stgMsgTarget;
+ if(!stgTargetIsLive(t)||stgIsBusy()||stgWriteBusy())return;
+ if(kind==='delete')modal('<h3>删除这条消息？</h3><p>只删除这一条，其他消息和场次保留。</p>'
+  +'<button type="button" class="btn dg full" onclick="stgApplyMessage(&quot;delete&quot;)">确认删除</button>'
+  +'<button type="button" class="btn ghost full" onclick="closeModal()">取消</button>');
+ if(kind==='rewind')modal('<h3>从这条继续演？</h3><p>新场只保留到这条为止。原场完整留在场次记录里，不会丢失，也不会自动发请求。</p>'
+  +'<button type="button" class="btn full" onclick="stgApplyMessage(&quot;rewind&quot;)">确认回退</button>'
+  +'<button type="button" class="btn ghost full" onclick="closeModal()">取消</button>');
+}
+function stgChangedSession(t,kind,text){
+ const s=t.session,rows=s.msgs;
+ if(rows[t.index]!==t.message)return null;
+ if(kind==='edit'){
+  if(typeof text!=='string'||!text.trim())return null;
+  const m={...t.message,text};
+  if(m.role==='ai'){
+   // The editor shows the story/HTML, not its hidden component metadata.
+   const state=stgMessageState(t.message);
+   if(Object.keys(state).length)m.templateState=state;
+   if(t.message===stgLiteralOpening(stgCurT,s))m.literalOpening=true;
+  }
+  const msgs=rows.slice();msgs[t.index]=m;return {...s,msgs};
+ }
+ if(kind==='delete')return {...s,msgs:rows.filter((_,i)=>i!==t.index)};
+ if(kind==='rewind'&&rows.slice(t.index+1).some(m=>m&&m.role!=='sys')){
+  const id=typeof globalThis.crypto?.randomUUID==='function'?globalThis.crypto.randomUUID():Math.random().toString(36).slice(2);
+  return {...s,id:'s_'+Date.now()+'_'+id,startedAt:Date.now(),endedAt:0,msgs:rows.slice(0,t.index+1),fromSession:s.id};
+ }
+ return null;
+}
+async function stgApplyMessage(kind){
+ const t=stgMsgTarget;
+ if(!stgTargetIsLive(t)||stgIsBusy()||stgWriteBusy())return;
+ const text=kind==='edit'?stgValue('stgEditMessageText').trim():null;
+ if(kind==='edit'&&!text)return stgTip('消息不能为空。要移除它，请用删除。');
+ const next=stgChangedSession(t,kind,text);
+ if(!next)return;
+ stgChanging=t.session;
+ try{
+  // The original in-memory and saved scene remains unchanged on failure.
+  if(!await stgPersistSession(next,true,kind==='rewind'?t.session:null))return stgTip('保存失败，原消息没有改动');
+  if(!stgTargetIsLive(t))return;
+  if(kind==='rewind'){stgSess=next;closeModal();stgSafeRender(true);stgTip('已从这里开新场，完整原场仍在场次记录');}
+  else{t.session.msgs=next.msgs;closeModal();stgSafeRender();stgTip(kind==='edit'?'消息已保存':'已删除这一条消息');}
+  stgMsgTarget=null;
+ }finally{stgChanging=null;}
+}
+function stgRetryMessage(){
+ const t=stgMsgTarget;
+ if(!stgTargetIsLive(t)||stgIsBusy()||stgWriteBusy()||t.message.role!=='ai'||
+  t.index!==stgLastMessage(t.session.msgs)||t.message===stgLiteralOpening(stgCurT,stgSess))return;
+ stgMsgTarget=null;closeModal();stgAsk(t.index);
+}
 function stgResume(){
  if(!stgSess||!stgCurT||!stgRO||stgIsBusy())return;
  stgRO=false;stgSess.endedAt=0;stgSafeRender();
@@ -961,18 +1088,18 @@ function stgResume(){
 }
 function stgRetry(){
  if(!stgSess||!stgCurT||stgRO)return;
+ if(stgWriteBusy())return stgTip('正在保存消息，请稍候');
  if(stgIsBusy()){stgCancelRequest();stgSafeRender();return stgTip('已停止等待，可再次点击重新生成');}
- const messages=stgSess.msgs;
- if(messages.at(-1)?.role==='sys'&&messages.at(-1)?.err)messages.pop();
- const last=messages.at(-1);
+ const messages=stgSess.msgs,index=stgLastMessage(messages),last=messages[index];
  if(last&&last===stgLiteralOpening(stgCurT,stgSess)){
   if(!stgOpeningFields(stgCurT,stgSess).length)return stgTip('这是角色卡的开场白，等角色回复后可重新生成');
- }else if(last?.role==='ai')messages.pop();
- stgPersistSession(stgSess);stgAsk();
+  stgAsk();return;
+ }
+ stgAsk(last?.role==='ai'?index:index+1);
 }
 
 function stgSnapshot(c){const d=Object.assign({},c||{});delete d.cover;delete d.coverType;delete d.background;return JSON.parse(JSON.stringify(d));}
-function stgDeactivate(){stgThemeEpoch++;stgRenderedSession=null;if(stgObserver){stgObserver.disconnect();stgObserver=null;}stgField('stgVPlay')?.querySelectorAll('[data-stg-preview]').forEach(e=>e.replaceChildren());stgField('cardtheatre')?.querySelectorAll('video').forEach(v=>v.pause());stgPreviewQueue=[];}
+function stgDeactivate(){stgMsgTarget=null;stgThemeEpoch++;stgRenderedSession=null;if(stgObserver){stgObserver.disconnect();stgObserver=null;}stgField('stgVPlay')?.querySelectorAll('[data-stg-preview]').forEach(e=>e.replaceChildren());stgField('cardtheatre')?.querySelectorAll('video').forEach(v=>v.pause());stgPreviewQueue=[];}
 function stgSafeRender(scroll=false){try{stgRenderPlay(scroll);}catch(e){console.error('[剧场渲染]',e);stgTip('剧场渲染失败，记录未删除');}}
 function stgLoadOlder(){const box=stgField('stgMsgs');if(!box)return;const old=box.scrollHeight,top=box.scrollTop;stgVisibleCount+=24;stgSafeRender();box.scrollTop=Math.max(0,box.scrollHeight-old+top);}
 const STG_ZONE={global:'',header:'.hd',footer:'.stg-bar2',ai:'.stg-m:not(.me) .stg-mb',me:'.stg-m.me .stg-mb'};

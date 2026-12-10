@@ -158,3 +158,73 @@ test('AI-prefixed components can fill a literal opening without replacing the sa
  assert.equal(exec('stgSess.msgs[0].text'),'开场原文');
  assert.equal(exec('stgMessageState(stgSess.msgs[0])["ai填充动作姿势"]'),'在窗边坐下');
 });
+
+function messageFixture(){
+ const data={stageCardsV1:[{id:'one',name:'一',opening:'开场',literalOpening:true,card:{}},
+  {id:'other',name:'二',card:{}}],stageSessionsV1:{other:[{id:'other-scene',msgs:[{role:'me',text:'别的场'}]}]}};
+ const writes=[],calls=[],notices=[],fields={stgEditMessageText:{value:'新文本'}};
+ const local=vm.createContext({console,setTimeout,clearTimeout,document:{addEventListener(){},getElementById:id=>fields[id]??null},
+  window:{addEventListener(){},sendChat:(cfg,messages)=>new Promise((resolve,reject)=>calls.push({messages,resolve,reject}))},
+  toast:x=>notices.push(x),closeModal(){},modal(){},activeApi:()=>({}),
+  DB:{get:(k,d)=>data[k]??d,set:(k,v)=>{writes.push({k,v});if(local.refuse)return false;data[k]=v;return true;}}});
+ vm.runInContext(src,local);
+ const exec=s=>vm.runInContext(s,local);
+ exec(`stgSafeRender=()=>{};stgCurT=stgFind('one');stgSess={id:'s_old',tid:'one',startedAt:1,msgs:[
+  {role:'ai',text:'开场',literalOpening:true},{role:'me',text:'旧文字',ts:1},
+  {role:'ai',text:'旧回复',ts:2,templateState:{mood:'冷静'}}]};`);
+ const select=index=>exec('stgMsgTarget={session:stgSess,index:'+index+',message:stgSess.msgs['+index+']}');
+ return {local,data,writes,exec,select,fields,calls,notices};
+}
+test('edit and delete affect only the selected turn, preserve HTML component state and save the empty scene',async()=>{
+ const t=messageFixture(),{exec,select,data,fields}=t;
+ select(2);fields.stgEditMessageText.value='前文\n<!DOCTYPE html>\n<html><body>卡片</body></html>';
+ await exec('stgApplyMessage("edit")');
+ assert.match(exec('stgSess.msgs[2].text'),/卡片/);
+ assert.equal(exec('stgSess.msgs[2].templateState.mood'),'冷静');
+ assert.equal(exec('stgCurT.opening'),'开场');
+ select(1);await exec('stgApplyMessage("delete")');
+ assert.deepEqual(Array.from(exec('stgSess.msgs'),x=>x.role),['ai','ai']);
+ select(1);await exec('stgApplyMessage("delete")');select(0);await exec('stgApplyMessage("delete")');
+ assert.equal(data.stageSessionsV1.one[0].msgs.length,0);
+ assert.equal(data.stageSessionsV1.other[0].msgs[0].text,'别的场');
+});
+test('failed saves and stale or read-only actions keep the live and stored transcript intact',async()=>{
+ const {local,data,exec,select}=messageFixture();
+ assert.equal(await exec('stgPersistSession(stgSess)'),true);
+ local.refuse=true;select(1);await exec('stgApplyMessage("delete")');
+ assert.equal(exec('stgSess.msgs.length'),3);
+ assert.equal(data.stageSessionsV1.one[0].msgs.length,3);
+ local.refuse=false;exec('stgRO=true');await exec('stgApplyMessage("delete")');
+ exec('stgRO=false;stgSess={...stgSess,id:"another",msgs:stgSess.msgs.slice()}');
+ await exec('stgApplyMessage("delete")');
+ assert.equal(exec('stgSess.msgs.length'),3);
+});
+test('rewind creates an independent scene prefix and atomically archives the complete original',async()=>{
+ const {data,exec,select,calls}=messageFixture();
+ select(1);await exec('stgApplyMessage("rewind")');
+ assert.equal(calls.length,0);
+ assert.equal(exec('stgSess.msgs.length'),2);
+ assert.notEqual(exec('stgSess.id'),'s_old');
+ assert.equal(data.stageSessionsV1.one.find(s=>s.id==='s_old').msgs.length,3);
+ assert.equal(data.stageSessionsV1.one[0].fromSession,'s_old');
+ assert.equal(data.stageSessionsV1.other[0].id,'other-scene');
+});
+test('retry sends only corrected prefix; cancel, network loss and failed storage retain the old reply',async()=>{
+ const {data,exec,local,select,calls}=messageFixture();
+ await exec('stgPersistSession(stgSess)');
+ select(1);await exec('stgApplyMessage("edit")');
+ exec('stgRetry()');
+ assert(calls[0].messages.some(m=>m.role==='user'&&m.content==='新文本'));
+ assert(!calls[0].messages.some(m=>m.content.includes('旧回复')));
+ assert.equal(exec('stgSess.msgs.at(-1).text'),'旧回复');
+ exec('stgRetry()');calls[0].resolve('cancelled stale');await new Promise(r=>setImmediate(r));
+ assert.equal(exec('stgSess.msgs.at(-1).text'),'旧回复');
+ exec('stgRetry()');calls[1].reject(new Error('offline'));await new Promise(r=>setImmediate(r));
+ assert.equal(exec('stgSess.msgs.at(-1).text'),'旧回复');
+ local.refuse=true;exec('stgRetry()');calls[2].resolve('未保存回复');await new Promise(r=>setImmediate(r));
+ assert.equal(exec('stgSess.msgs.at(-1).text'),'旧回复');
+ assert.equal(data.stageSessionsV1.one[0].msgs.at(-1).text,'旧回复');
+ local.refuse=false;exec('stgRetry()');calls[3].resolve('最终回复');await new Promise(r=>setImmediate(r));
+ assert.equal(exec('stgSess.msgs.at(-1).text'),'最终回复');
+ assert.equal(data.stageSessionsV1.one[0].msgs.at(-1).text,'最终回复');
+});

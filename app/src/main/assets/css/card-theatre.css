@@ -218,3 +218,10 @@
 .stg-sample .stg-mb { margin: 6px 0; border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: var(--paper); }
 .stg-sample .stg-m.me .stg-mb { background: #ede5f8; }
 .stg-sample > .stg-bar2 textarea { width: 100%; margin: 0; min-height: 36px; }
+
+/* Message actions stay outside the themed HTML sandbox. */
+#cardtheatre .stg-message-tools{display:flex;justify-content:flex-start;padding-inline-start:38px;margin:-5px 0 8px}
+#cardtheatre .stg-own-tools{justify-content:flex-end;padding-inline-start:0}
+#cardtheatre .stg-message-tools button{cursor:pointer;display:grid;place-items:center;min-width:42px;min-height:42px;border:0;border-radius:12px;background:transparent;color:var(--ink-soft);font:700 20px/1 system-ui}
+#cardtheatre .stg-message-tools button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+#stgEditMessageText{display:block;box-sizing:border-box;width:100%;min-height:7em;max-height:42dvh;resize:vertical;margin-block:8px;white-space:pre-wrap}
