@@ -1,6 +1,6 @@
 import {REHEARSAL as R,REHEARSAL_KEY,DEBRIEF_KEY,atRehearsal,atRehearsalPartner,inRehearsal,readRehearsal,rehearsalMode,rehearsalTitle,saveRehearsal,rehearsalDebrief} from './street-rehearsal.mjs';
 
-export function mountStreetRehearsal(doc,{runtime,walk,notice,pauseOthers,storage=localStorage}){
+export function mountStreetRehearsal(doc,{runtime,walk,notice,dismissNotice=()=>{},pauseOthers,storage=localStorage}){
  if(!runtime.status().rehearsalReady)return null;
  function button(selector,id,title){
   const b=doc.createElement('button');b.type='button';b.id=id;b.textContent=title;b.hidden=true;
@@ -8,9 +8,12 @@ export function mountStreetRehearsal(doc,{runtime,walk,notice,pauseOthers,storag
  }
  const deck='.chapterControls',route=button('.routeButtons','rehearsalRoute','街坊短片 · 老街走位'),
   spot=button(deck,'rehearsalSpot','去 A 机位'),partner=button(deck,'rehearsalPartner','请同伴到场记位'),
-  clap=button(deck,'rehearsalClap','打场记板'),stop=button(deck,'rehearsalStop','结束本轮'),
+  look=button(deck,'rehearsalPreview','看 A 机位'),clap=button(deck,'rehearsalClap','打场记板'),stop=button(deck,'rehearsalStop','结束本轮'),
   back=button(deck,'rehearsalDebriefRoute','回老街找小花');
  const diary=doc.createElement('p');doc.querySelector('#bookStory').prepend(diary);
+ let ownNotice='';
+ function announce(words){ownNotice=words;notice(words);}
+ function uncover(){if(ownNotice)dismissNotice(ownNotice);ownNotice='';}
  let context=null,mode=null,focus=false,goal=null,marker=null,record=null,reported=null;
  function read(){try{record=readRehearsal(storage.getItem(REHEARSAL_KEY));}catch{record=null;}}
  function paint(){diary.hidden=!record?.mask;diary.textContent=record?.mask?
@@ -30,13 +33,25 @@ export function mountStreetRehearsal(doc,{runtime,walk,notice,pauseOthers,storag
   if(!valid(route)||context.blocked||doc.querySelector('dialog[open]')||
      !runtime.status().ready||runtime.status().recovering)return false;
   pauseOthers();focus=go('player',R.left);
-  if(focus)notice('先到老街 A 机位。只试走位，不录影。');
+  if(focus)announce('先到老街 A 机位。只试走位，不录影。');
   return focus;
  }
  route.onclick=start;
  spot.onclick=()=>{if(valid(spot)){const s=runtime.status().rehearsal.side;go('player',R[s]);}};
  partner.onclick=()=>{if(valid(partner))go('companion',R.partner);};
- clap.onclick=()=>{if(valid(clap)&&!runtime.beginRehearsal(mode))notice('要等两人都站稳、场记板也加载好，再试。');};
+ look.onclick=()=>{
+  if(!valid(look)||context.blocked||doc.querySelector('dialog[open]'))return;
+  const {preview}=runtime.status().rehearsal;
+  if(runtime.previewRehearsal(mode,!preview)){
+   if(!preview)uncover();
+   look.textContent=preview?'看 '+(runtime.status().rehearsal.side==='right'?'B':'A')+' 机位':'回到跟随镜头';
+  }
+ };
+ clap.onclick=()=>{
+  if(!valid(clap)||context.blocked||doc.querySelector('dialog[open]'))return;
+  if(runtime.beginRehearsal(mode))uncover();
+  else notice('要等两人都站稳、场记板也加载好，再试。');
+ };
  back.onclick=()=>{
   if(!valid(back))return;
   const pending=rehearsalDebrief(storage);
@@ -54,12 +69,13 @@ export function mountStreetRehearsal(doc,{runtime,walk,notice,pauseOthers,storag
   runtime.setRehearsalMode(mode);
   // Keep route visibility stable when the existing activity board is open.
   route.hidden=!mode||!f.visible;
-  spot.hidden=partner.hidden=clap.hidden=stop.hidden=back.hidden=true;
+  spot.hidden=partner.hidden=look.hidden=clap.hidden=stop.hidden=back.hidden=true;
   const state=f.status.rehearsal,inside=inRehearsal(f.view.player),near=atRehearsal(f.view,state.side),
    friend=atRehearsalPartner(f.view),right=state.side==='right',run=state.run;
   doc.body.dataset.rehearsal=inside?(right?'B':'A'):'outside';doc.body.dataset.rehearsalSaved=String(record?.mask??0);
   if(!f.visible||f.blocked||!mode||!inside){
    if(run||right)runtime.stopRehearsal(true);
+   else if(state.preview)runtime.previewRehearsal(mode,false);
    if(f.visible&&mode&&focus&&f.view.player.target===R.left.id){goal='沿老街走到第一块走位记号。';marker=R.left;}
    return;
   }
@@ -75,7 +91,7 @@ export function mountStreetRehearsal(doc,{runtime,walk,notice,pauseOthers,storag
      if(saved&&runtime.acceptRehearsal(run.receipt)){record=saved;paint();notice('A、B 走位都记下了。到老街找小花，可以当面把结果告诉她。没有录影。');}
      else {runtime.stopRehearsal();notice('B 机位没有存住，已经有的记录不变。');}
     }catch{runtime.stopRehearsal();notice('这次没能保存，原来的试排记录不变。');}
-   }else if(runtime.acceptRehearsal(run.receipt))notice('A 机位试过了。沿街换到 B，同伴先留在场记位。');
+   }else if(runtime.acceptRehearsal(run.receipt))announce('A 机位试过了。沿街换到 B，同伴先留在场记位。');
    return;
   }
   if(run){goal=(right?'B':'A')+' 机位正在走位试排。站稳，等场记板落下。';return;}
@@ -87,8 +103,11 @@ export function mountStreetRehearsal(doc,{runtime,walk,notice,pauseOthers,storag
    partner.hidden=false;partner.disabled=f.view.companion.moving||!!f.view.companion.target;
    marker=R.partner;goal='让同伴去白色场记位，和你留出一段距离。';
   }else{
-   clap.hidden=false;clap.textContent=right?'打板，试 B 机位':'打板，试 A 机位';
-   goal='两个人都站稳了，可以打场记板。不录影。';
+   look.hidden=clap.hidden=false;
+   const label=state.preview?'回到跟随镜头':'看 '+(right?'B':'A')+' 机位';
+   if(look.textContent!==label)look.textContent=label;
+   clap.textContent=right?'打板，试 B 机位':'打板，试 A 机位';
+   goal=state.preview?'仅预览构图，不保存影像，也不算完成。':'两个人都站稳了，可以看取景或打场记板。';
   }
  }};
 }

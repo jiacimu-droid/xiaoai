@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {NEIGHBOR_KEY} from './resident-stories.mjs';
-import {DEBRIEF_KEY,rehearsalDebrief,receiveRehearsalDebrief,REHEARSAL as R,REHEARSAL_KEY,rehearsalLayout,rehearsalMode,rehearsalReady,readRehearsal,saveRehearsal,createRehearsal} from './street-rehearsal.mjs';
+import {DEBRIEF_KEY,rehearsalDebrief,receiveRehearsalDebrief,REHEARSAL as R,REHEARSAL_KEY,rehearsalLayout,rehearsalMode,rehearsalReady,rehearsalPreviewSide,readRehearsal,saveRehearsal,createRehearsal} from './street-rehearsal.mjs';
 
 const stand=p=>({...p,target:null,moving:false});
 const angle=s=>({player:stand(R[s]),companion:stand(R.partner)});
@@ -76,4 +76,19 @@ test('Xiaohua can only acknowledge the saved same-plan rehearsal; recalling neve
  assert.equal(rehearsalDebrief(store).reported,false);
  assert.match(receiveRehearsalDebrief(store).line,/服装调整/);
  assert.deepEqual(readRehearsal(data.get(REHEARSAL_KEY)),{version:1,mask:3,last:'lit'});
+});
+
+
+test('preview requires actual settled marks and cannot advance the rehearsal or earn a receipt',()=>{
+ const plan=createRehearsal(),a=angle('left'),b=angle('right'),before=plan.status();
+ assert.equal(rehearsalPreviewSide(before,a),'left');
+ assert.equal(rehearsalPreviewSide(before,b),null);
+ assert.equal(rehearsalPreviewSide(before,{...a,companion:{...a.companion,moving:true}}),null);
+ assert.equal(rehearsalPreviewSide({...before,side:'unknown'},a),null);
+ assert.deepEqual(plan.status(),before);
+ assert(plan.begin('wait',a,true));
+ assert.equal(rehearsalPreviewSide(plan.status(),a),null);
+ advance(plan,a);const id=plan.status().run.id;assert(plan.draw(id));assert(plan.ack(plan.status().run.receipt,a,true));
+ assert.equal(rehearsalPreviewSide(plan.status(),a),null);
+ assert.equal(rehearsalPreviewSide(plan.status(),b),'right');
 });

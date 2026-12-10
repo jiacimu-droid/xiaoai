@@ -8,8 +8,8 @@ export const REHEARSAL=Object.freeze({
  // The tripod and its attached light share one checked ground footprint.
  equipment:Object.freeze([4.32,5.00,-1.95,-1.30]),
  camera:Object.freeze({
-  left:Object.freeze({eye:[.70,2.61,3.84],aim:[4.01,1.02,-.237]}),
-  right:Object.freeze({eye:[7.48,3.30,3.60],aim:[5.197,1.02,-.237]}),
+  left:Object.freeze({eye:[.70,2.61,3.84],aim:[4.01,.79,-.237]}),
+  right:Object.freeze({eye:[7.48,3.30,3.60],aim:[5.197,.84,-.237]}),
  }),
 });
 export const REHEARSAL_KEY='wander-street-rehearsal-v1';
@@ -53,6 +53,11 @@ const at=(a,p)=>!!a&&a.target===null&&!a.moving&&Math.hypot(a.x-p.x,a.z-p.z)<.47
 export const atRehearsal=(v,side)=>at(v?.player,side==='right'?REHEARSAL.right:REHEARSAL.left);
 export const atRehearsalPartner=v=>at(v?.companion,REHEARSAL.partner);
 export const rehearsalReady=(v,side)=>atRehearsal(v,side)&&atRehearsalPartner(v);
+export function rehearsalPreviewSide(state,view){
+ const side=state?.side;
+ return !state?.run&&(side==='left'||side==='right')&&rehearsalReady(view,side)?side:null;
+}
+
 export const inRehearsal=p=>!!p&&p.x>.42&&p.x<8.12&&p.z>-2.52&&p.z<2.71&&Math.abs(p.y-meter)<.23;
 
 export function rehearsalLayout(manifest){

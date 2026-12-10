@@ -2050,7 +2050,7 @@ if(config)try{
   }
  });
  const rehearsalUI=mountStreetRehearsal(document,{
-  runtime,notice:roleNotice,
+  runtime,notice:roleNotice,dismissNotice(words){if(speech.textContent===words){speech.hidden=true;speech.textContent='';}},
   pauseOthers(){invalidateCompanion();recordUI?.pause();theatreUI.pause();swatchUI?.pause();shopUI?.pause();
    streetUI?.pause();houseUI?.pause();parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();showRoutes(false);},
   walk(role,id){
