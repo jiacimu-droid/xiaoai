@@ -34,3 +34,27 @@ test('legacy and new theatre are separate apps and data stores',()=>{
  assert.match(index,/id="xiaojuchang"/);assert.match(index,/id="cardtheatre"/);
  assert.match(desktop,/xiaojuchang:\{name:'小劇場'/);assert.match(desktop,/cardtheatre:\{name:'劇場'/);
 });
+
+test('component HTML accepts fenced snippets and displays missing state without blank slots',()=>{
+ ctx.markup='```html
+<details><summary>状态</summary><p>{{mood}}</p><p>{{outfit}}</p></details>\n```';
+ assert.match(run('stgComponentMarkup(markup,{mood:"平静"})'),/<summary>状态<\/summary><p>平静<\/p><p>待更新<\/p>/);
+ assert.deepEqual(Array.from(run('stgComponentKeys(markup)')),['mood','outfit']);
+ assert.match(run('stgComponentMarkup("<style>.a{color:white}</style>",{})'),/只有 CSS 样式/);
+ assert.match(run('stgComponentMarkup(".a{color:white}",{})'),/只有 CSS 样式/);
+});
+test('enabled components keep their position and queued user-authored preview identity',()=>{
+ ctx.card={components:[{html:'<details><summary>状态</summary>{{mood}}</details>',position:'bottom',enabled:true,height:240},{html:'<p>隐藏</p>',position:'bottom',enabled:false}]};
+ run('stgPreviewQueue=[]');
+ assert.match(run('stgComponents(card,"bottom","",{mood:"平静"})'),/data-stg-preview="0"/);
+ assert.equal(run('stgPreviewQueue.length'),1);
+ assert.equal(run('stgPreviewQueue[0].component'),true);
+ assert.match(run('stgPreviewQueue[0].html'),/平静/);
+ assert.equal(run('stgComponents(card,"top","",{})'),'');
+});
+test('component fields requested even without a separate instruction and current card wins',()=>{
+ ctx.card={components:[{html:'<p>{{outfit}}</p>',name:'状态',enabled:true}]};
+ assert.match(run('stgCardPrompt({card})'),/字段：outfit/);
+ assert.match(src,/p\.component&&stgActiveTheme\.remoteTheme===true/);
+ assert.match(src,/if\(e\.closest\('\.stg-fixed-components'\)\)mount\(e\)/);
+});
