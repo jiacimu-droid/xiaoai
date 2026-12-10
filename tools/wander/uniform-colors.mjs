@@ -5,7 +5,7 @@ import {PLAYER_OUTFIT_KEY,PLAYER_ACCESSORY_KEY,PLAYER_ACCESSORIES} from './playe
 import {MALL_GOODS} from './mall.mjs';
 import {createFittingSession} from './fitting-session.mjs';
 import {economyAction,readEconomy} from './neighborhood-economy.mjs';
-import {LOOK_NAMES,wardrobeLooks} from './wardrobe-looks.mjs';
+import {LOOK_NAMES,lookPhotos,wardrobeLooks} from './wardrobe-looks.mjs';
 import {CASUAL_COLOR_KEY,CASUAL_COLORS,isCasualColor} from './casual-colors.mjs';
 
 const swatches=[
@@ -101,7 +101,10 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
  const lookButtons=LOOK_NAMES.map((name,i)=>{
   const row=add('div',looksActions),choose=add('button',row),save=add('button',row);
   choose.type=save.type='button';choose.id='wanderLookWear'+i;save.id='wanderLookSave'+i;
-  save.setAttribute('aria-label','把当前穿着存入'+name);return {choose,save};
+  const poster=add('img',choose),caption=add('span',choose);
+  poster.alt='';poster.hidden=true;
+  poster.onerror=()=>{poster.hidden=true;};
+  save.setAttribute('aria-label','把当前穿着存入'+name);return {choose,save,poster,caption,url:null};
  });
  const lookPanel=add('section',dialog);lookPanel.id='wanderLookPreview';lookPanel.hidden=true;
  const lookTitle=add('h3',lookPanel),lookHint=add('p',lookPanel);
@@ -172,7 +175,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
  const back=add('button',barActions,'返回街景');back.type='button';back.onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{
   if(dialog.open)return;
-  resetPortrait();closeLookPreview();runtime.wardrobePreview?.(false);detailsCam.hidden=true;delete dialog.dataset.preview;
+  resetPortrait();closeLookPreview();clearLookPhotos();runtime.wardrobePreview?.(false);detailsCam.hidden=true;delete dialog.dataset.preview;
  });
  const fittingPanel=add('section',dialog);fittingPanel.hidden=true;
  fittingPanel.id='wanderFittingPanel';
@@ -188,8 +191,8 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
   if(returnToCounter&&!doc.hidden)onReturn?.();
  }
  dialog.addEventListener('close',()=>{if(!dialog.open)closeFitting();});
- doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden){resetPortrait();if(fitting||lookPreview){closeFitting(false);closeLookPreview();dialog.close();}}});
- doc.defaultView?.addEventListener('pagehide',()=>{resetPortrait();if(fitting||lookPreview){closeFitting(false);closeLookPreview();dialog.close();}},{once:true});
+ doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden){resetPortrait();clearLookPhotos();if(fitting||lookPreview){closeFitting(false);closeLookPreview();dialog.close();}}else if(dialog.open)refreshLooks();});
+ doc.defaultView?.addEventListener('pagehide',()=>{resetPortrait();clearLookPhotos();if(fitting||lookPreview){closeFitting(false);closeLookPreview();dialog.close();}},{once:true});
  const css=add('style',doc.head);
  css.textContent=`
  #wanderWardrobe{inset:var(--top) var(--right) var(--bottom) auto;width:clamp(225px,46vw,340px);
@@ -200,7 +203,10 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
  #wanderWardrobe header button{padding-inline:7px;min-width:0;white-space:nowrap}
  #wanderWardrobe h2{white-space:nowrap}
  #wanderLooks>div>div{display:grid;grid-template-columns:1fr auto;gap:5px;margin-bottom:5px}
- #wanderLooks button:first-child{text-align:left;padding-inline:8px}
+ #wanderLooks button:first-child{text-align:left;padding-inline:8px;display:flex;align-items:center;gap:9px;min-width:0}
+ #wanderLooks img:not([hidden]){width:40px;aspect-ratio:4/5;object-fit:cover;border-radius:5px;flex:none;background:#292630}
+ #wanderLooks button:first-child span{overflow-wrap:anywhere}
+ #wanderLooks button:last-child{align-self:center}
  #wanderWardrobe[data-look-preview] > :not(header):not(#wanderLookPreview):not([role=status]){display:none}
  #wanderLookPreview>div{display:flex;gap:5px;flex-wrap:wrap}
  #wanderLookPreview #lookConfirm:not(:disabled){background:#f3d39d;color:#342218}
@@ -286,7 +292,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
  }catch{}
  hair.hidden=cut.hidden=!supported;updateStyle();
  if(!supported){details.textContent='当前主角模型不支持校服配色；原有选择没有被改动。';details.hidden=false;}
- const looks=wardrobeLooks(storage);
+ const looks=wardrobeLooks(storage),photos=lookPhotos(storage),photoSerial=[0,0];
  let resumed=false,lookPreview=null;
  const currentLook=()=>({style,hair:chosenHair,color:current,accessories:{...equipped},
   ...(casualCurrent!=='original'?{casualColor:casualCurrent}:{})});
@@ -317,13 +323,21 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
   }
  }catch{}
  function feedbackText(t){feedback.textContent=t;feedback.hidden=false;}
+ function clearLookPhotos(){
+  for(const row of lookButtons){
+   if(row.url)URL.revokeObjectURL(row.url);
+   row.url=null;row.poster.hidden=true;row.poster.removeAttribute?.('src');
+  }
+ }
  function refreshLooks(){
   let stored=null;
   try{stored=looks.read();}catch{}
   looksPanel.hidden=!supported||!supportedCut;
-  lookButtons.forEach(({choose,save},i)=>{
-   const look=stored?.slots[i];
-   choose.textContent=look?'试穿 '+LOOK_NAMES[i]+' · '+styles[look.style]:LOOK_NAMES[i]+' · 空';
+  clearLookPhotos();
+  lookButtons.forEach((row,i)=>{
+   const {choose,save,poster,caption}=row,look=stored?.slots[i],picture=dialog.open&&!doc.hidden&&photos.read(i);
+   if(picture)try{row.url=wallPhotoObjectURL(picture);poster.src=row.url;poster.hidden=false;}catch{}
+   caption.textContent=look?'试穿 '+LOOK_NAMES[i]+' · '+styles[look.style]:LOOK_NAMES[i]+' · 空';
    choose.disabled=!look||!availableLook(look);save.disabled=!stored;
    save.textContent=look?'更新':'存入';
   });
@@ -387,10 +401,21 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
    }catch{}
    feedbackText('这套暂时无法预览，已保留当前搭配。');
   };
-  save.onclick=()=>{
-   if(!dialog.open||fitting||lookPreview||save.disabled)return;
-   try{if(looks.save(i,currentLook())){refreshLooks();feedbackText('已存入'+LOOK_NAMES[i]+'。');return;}}catch{}
-   feedbackText('没有存住，原来的搭配还在。');
+  save.onclick=async()=>{
+   if(!dialog.open||fitting||lookPreview||save.disabled||doc.hidden)return;
+   const look=currentLook(),serial=++photoSerial[i];
+   try{
+    if(!looks.save(i,look))throw Error('Look not saved');
+   }catch{feedbackText('没有存住，原来的搭配还在。');return;}
+   refreshLooks();feedbackText('已存入'+LOOK_NAMES[i]+'。');
+   if(dialog.dataset.preview!=='true')return;
+   try{
+    // Capture takes its own pixels immediately; JPEG encoding may finish
+    // after another button was pressed or the user returned to the street.
+    const shot=await runtime.captureWardrobePortrait?.({thumbnail:true});
+    if(serial!==photoSerial[i]||!photos.save(i,look,shot?.url))return;
+    if(dialog.open&&!doc.hidden&&!fitting)refreshLooks();
+   }catch{/* Clothes are already saved; a thumbnail is optional. */}
   };
  });
  function commitSingle(legacyKey,value,next){
@@ -506,7 +531,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
   label:()=>style==='casual'?styles.casual+(casualCurrent==='original'?'':'（'+CASUAL_COLORS.find(o=>o.id===casualCurrent)?.label+'）'):supported?allSwatches.find(s=>s.id===current)?.label??'':'',
   open(prepare){
    if(dialog.open||doc.querySelector('dialog[open]'))return false;
-   prepare?.();updateStyle();refreshLooks();feedback.hidden=true;dialog.showModal();
+   prepare?.();updateStyle();feedback.hidden=true;dialog.showModal();dialog.scrollTop=0;refreshLooks();
    const preview=runtime.wardrobePreview?.(true)===true;
    turn.hidden=!preview;detailsCam.hidden=!preview||typeof runtime.wardrobeDetail!=='function';
    detailsCam.textContent='看细节';detailsCam.setAttribute('aria-pressed','false');

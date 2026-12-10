@@ -45,7 +45,7 @@ test('wardrobe restores both accessory preferences and rolls back failed saves',
  assert.deepEqual(shown,{earrings:true,hairpin:true});
 });
 
-import {LOOKS_KEY,parseLooks,wardrobeLooks} from './wardrobe-looks.mjs';
+import {LOOKS_KEY,lookPhotos,parseLooks,wardrobeLooks} from './wardrobe-looks.mjs';
 const lookA={style:'uniform',color:'tea',hair:'swept',accessories:{earrings:true,hairpin:false}};
 const lookB={style:'casual',color:'original',hair:'original',accessories:{earrings:false,hairpin:true}};
 function fakeStorage(){
@@ -205,4 +205,28 @@ test('a tucked haircut fits existing saved slots without dropping an older style
  assert.deepEqual(paints,[]);
  assert.deepEqual(looks.wear(1,lookA,()=>true,v=>{paints.push(v);return true;}),tucked);
  assert.deepEqual(wardrobeLooks(storage).read(),{version:1,slots:[lookA,tucked],active:tucked});
+});
+
+test('the two look covers attach only to the exact saved outfit and stay out of the legacy record',()=>{
+ const storage=fakeStorage(),looks=wardrobeLooks(storage),pictures=lookPhotos(storage);
+ const a='data:image/jpeg;base64,/9j/AAAA',b='data:image/jpeg;base64,/9j/AAAB';
+ assert.equal(pictures.save(0,lookA,a),false);
+ assert(looks.save(0,lookA));assert(looks.save(1,lookB));
+ const legacy=storage.getItem(LOOKS_KEY);
+ assert(pictures.save(0,lookA,a));assert(pictures.save(1,lookB,b));
+ assert.equal(storage.getItem(LOOKS_KEY),legacy);
+ assert.deepEqual(pictures.read(0),{version:1,jpeg:'/9j/AAAA'});
+ assert.deepEqual(pictures.read(1),{version:1,jpeg:'/9j/AAAB'});
+ assert.equal(pictures.read(2),null);
+ const newLook={...lookA,accessories:{earrings:false,hairpin:true}};
+ assert(looks.save(0,newLook));
+ assert.equal(pictures.read(0),null);
+ assert.equal(pictures.save(0,lookA,a),false);
+ assert.equal(pictures.save(0,newLook,'data:image/jpeg;base64,/9j/'+'X'.repeat(32_100)),false);
+ assert.equal(pictures.save(0,newLook,'data:image/png;base64,/9j/AAAA'),false);
+ storage.fail();
+ assert.throws(()=>pictures.save(0,newLook,b),/quota/);
+ assert.deepEqual(looks.read().slots,[newLook,lookB]);
+ assert.equal(pictures.read(0),null);
+ assert.equal(pictures.read(1).jpeg,'/9j/AAAB');
 });

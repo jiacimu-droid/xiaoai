@@ -841,7 +841,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
           if(!crop)return null;
           const output=document.createElement('canvas');
           if(full){
-            const scale=Math.min(1,720/Math.max(crop.w,crop.h));
+            const scale=Math.min(1,(frame.wardrobeThumbnail===true?200:720)/Math.max(crop.w,crop.h));
             output.width=Math.round(crop.w*scale);output.height=Math.round(crop.h*scale);
           }else{
             output.width=Math.min(880,crop.w);
@@ -1165,9 +1165,9 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       // Furnished cottage rooms are drawn directly, not through outdoor GLB chunks.
       const indoor=!!(readingRoom&&inHome(p)||bedroomScene&&(inBedroom(p)||inHomeLounge(p)));
       return view.nearbyHandWalk(indoor,options);
-    },captureWardrobePortrait(){
+    },captureWardrobePortrait({thumbnail=false}={}){
       if(document.hidden||!view.viewReady())return null;
-      return takePhoto({wardrobePortrait:true},{direct:true});
+      return takePhoto({wardrobePortrait:true,wardrobeThumbnail:thumbnail===true},{direct:true});
     },captureLivePhoto(){
       if(document.hidden||!view.viewReady())return null;
       return takePhoto({liveView:true},{direct:true});

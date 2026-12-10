@@ -1,5 +1,6 @@
 import {PLAYER_ACCESSORIES} from './player-outfit.mjs';
 import {isCasualColor} from './casual-colors.mjs';
+import {photoRecord} from './street-photo.mjs';
 
 export const LOOKS_KEY='wander-wardrobe-looks-v1';
 export const LOOK_NAMES=Object.freeze(['搭配一','搭配二']);
@@ -27,6 +28,32 @@ export function parseLooks(raw){
   return value.slots.every((item,i)=>item===null||slots[i])&&(value.active===null||active)?{version:1,slots,active}:null;
  }catch{return null;}
 }
+// Keep pictures out of the v1 clothes record so older APKs can still read
+// and modify it. A picture is shown only with the exact outfit that was shot.
+const LOOK_PHOTO_LIMIT=32_000;
+const photoKey=slot=>'wander-look-photo-v1:'+slot;
+const sameLook=(a,b)=>Boolean(a&&b&&JSON.stringify(a)===JSON.stringify(b));
+export function lookPhotos(storage){
+ const at=(slot)=>slot===0||slot===1?wardrobeLooks(storage).read()?.slots[slot]:null;
+ return {
+  read(slot){
+   try{
+    const look=at(slot),raw=look&&storage.getItem(photoKey(slot));
+    if(!raw||raw.length>LOOK_PHOTO_LIMIT+512)return null;
+    const value=JSON.parse(raw);
+    return value?.version===1&&sameLook(look,readLook(value.look))&&typeof value.jpeg==='string'&&
+     value.jpeg.length<=LOOK_PHOTO_LIMIT?photoRecord('data:image/jpeg;base64,'+value.jpeg):null;
+   }catch{return null;}
+  },
+  save(slot,look,url){
+   const current=at(slot),picture=typeof url==='string'&&url.length<LOOK_PHOTO_LIMIT+64&&photoRecord(url);
+   if(!sameLook(current,readLook(look))||!picture||picture.jpeg.length>LOOK_PHOTO_LIMIT)return false;
+   storage.setItem(photoKey(slot),JSON.stringify({...picture,look:current}));
+   return true;
+  },
+ };
+}
+
 // One write commits the whole outfit. Failed support, render changes or storage
 // never leave a partially equipped outfit or overwrite the two saved presets.
 export function wardrobeLooks(storage){

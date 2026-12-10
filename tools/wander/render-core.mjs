@@ -1,3 +1,4 @@
+import {wardrobePortraitCrop} from './wardrobe-portrait.mjs';
 import {EAST_BENCH,placeEastBench} from './east-bench.mjs';
 import {createWetRoad} from './wet-road.mjs';
 import {bindKissLips,makeLipMeeting} from './kiss-lips.mjs';
@@ -777,7 +778,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(!wardrobeView||typeof on!=='boolean')return false;
     wardrobeClose=on;return true;
   }
-  function drawWardrobe(snap,portrait=false){
+  function drawWardrobe(snap,portrait=false,thumbnail=false){
     const actor=actors.get('player')?.root;
     if(!wardrobeView||!actor||!actor.visible||world.teaSeatStatus?.().kind!=='idle'||
       bedroomRest?.busy('player')||handPhase!=='idle'||mealPlay)return false;
@@ -785,12 +786,19 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const el=renderer.domElement,w=el.width,h=el.height;
     if(!w||!h)return false;
     const wide=w>=h;
-    if(portrait){wardrobeCamera.aspect=w/h;wardrobeCamera.clearViewOffset();}
+    if(portrait){
+      const crop=wardrobePortraitCrop(w,h);
+      if(!crop)return false;
+      // Project the 4:5 frame into the exact crop of the WebGL framebuffer.
+      // Tall screens no longer cut off the head/feet on centered cropping.
+      wardrobeCamera.setViewOffset(crop.w,crop.h,-crop.x,-crop.y,w,h);
+    }
     else wardrobeCamera.setViewOffset(w,h,wide?Math.round(w*.23):0,wide?0:Math.round(h*.255),w,h);
-    const p=snap.player,yaw=actor.rotation.y+wardrobeAngle*Math.PI/2,base=actors.get('player')?.height??1.65;
-    const range=portrait?(wardrobeClose?1.33:Math.max(3.14,1.98*base)):(wardrobeClose?(wide?1.17:1.78):(wide?3.14:5.75));
-    wardrobeCamera.position.set(p.x+Math.sin(yaw)*range,p.y+(wardrobeClose?base*.87:1.12),p.z+Math.cos(yaw)*range);
-    wardrobeCamera.lookAt(p.x,p.y+(wardrobeClose?base*.86:.86),p.z);
+    const p=snap.player,yaw=actor.rotation.y+(thumbnail?0:wardrobeAngle)*Math.PI/2,base=actors.get('player')?.height??1.65;
+    const close=wardrobeClose&&!thumbnail;
+    const range=portrait?(close?1.33:Math.max(3.14,1.98*base)):(wardrobeClose?(wide?1.17:1.78):(wide?3.14:5.75));
+    wardrobeCamera.position.set(p.x+Math.sin(yaw)*range,p.y+(close?base*.87:1.12),p.z+Math.cos(yaw)*range);
+    wardrobeCamera.lookAt(p.x,p.y+(close?base*.86:.86),p.z);
     const hide=scene.children.filter(o=>o!==actor&&o.visible);
     const studio=fittingLights(p.x,p.y,p.z,yaw);
     const background=scene.background;scene.background=wardrobeBackdrop;
@@ -1517,7 +1525,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
     if(frame.wardrobePortrait===true){
-      if(!drawWardrobe(world.snapshot(),true))return null;
+      if(!drawWardrobe(world.snapshot(),true,frame.wardrobeThumbnail===true))return null;
       const {calls,triangles}=renderer.info.render;
       return copy(renderer.domElement,{calls,triangles});
     }
