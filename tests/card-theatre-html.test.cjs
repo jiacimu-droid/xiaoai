@@ -83,3 +83,18 @@ test('abandoned theatre replies cannot lock or overwrite a new scene',async()=>{
  assert.equal(exec('stgIsBusy()'),false);
  assert.equal(exec('stgSess.msgs.at(-1).text'),'new response');
 });
+
+test('status instructions are not rendered but remain in the model prompt',()=>{
+ ctx.markup='$每轮正文之后必须输出以下代码状态栏:\n<div class="status">{{mood}}</div>';
+ assert.equal(run('stgComponentMarkup(markup,{mood:"平静"})'),'<div class="status">平静</div>');
+ ctx.card={components:[{html:ctx.markup,name:'状态',enabled:true}]};
+ assert.match(run('stgCardPrompt({card})'),/每轮正文之后必须输出以下代码状态栏/);
+ assert.equal(run('stgComponentMarkup("<p>正文</p>",{})'),'<p>正文</p>');
+});
+test('light component typography gets a dark default surface without changing authored CSS',()=>{
+ assert.equal(run('stgComponentSurface("<p>状态</p>",".status{color:#ffffff;}")'),'dark');
+ assert.equal(run('stgComponentSurface("<p>状态</p>",".status{color:#333;background-color:white;}")'),'light');
+ assert.match(src,/component\?stgComponentSurface\(raw,themeCSS\)/);
+ assert.match(src,/root\.style\.backgroundImage=wallpaper/);
+ assert.match(src,/box\.style\.setProperty\('background-image','none','important'\)/);
+});
