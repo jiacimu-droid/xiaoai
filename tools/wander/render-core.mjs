@@ -1,3 +1,4 @@
+import {createWetRoad} from './wet-road.mjs';
 import {bindKissLips,makeLipMeeting} from './kiss-lips.mjs';
 import {closeKissPhase,closeKissPlacement,makeCloseKissPose} from './close-kiss.mjs';
 import {bindFallMotion} from './fall-motion.mjs';
@@ -70,11 +71,11 @@ import {embeddedMapImageKeys,createMapImagePool} from './shared-map-images.mjs';
 import {isStreetscapeSource} from './authored-streetscape.mjs';
 import {atPhotoDisplay,PHOTO_DISPLAY} from './home-wall-photo.mjs';
 
-export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},districtDecor=null,streetLightLevel=()=>0,frameTheatre=()=>false,hasWallPhoto=()=>false,hasDeskItem=()=>false,residentFocus=()=>null,bedroomRest=null,homeMeal=null,roomCamera=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
+export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError=()=>{},onEvent=()=>{},frameLighting=()=>{},roadWet=()=>false,districtDecor=null,streetLightLevel=()=>0,frameTheatre=()=>false,hasWallPhoto=()=>false,hasDeskItem=()=>false,residentFocus=()=>null,bedroomRest=null,homeMeal=null,roomCamera=null,hasShadows=false,radius=42,maxConcurrent=2,unloadDelay=8}) {
   if(!THREE||!renderer||!scene||!camera||!loader||!world)throw new Error("Missing renderer dependency");
   if(!manifest?.actors?.player||!manifest?.actors?.companion)throw new Error("Two character assets are required");
   const validUrl=url=>typeof url==="string"&&/^[A-Za-z0-9_./-]+\.glb$/i.test(url)&&!url.startsWith("/")&&!url.split("/").some(p=>p===".."||p==="."||p==="");
-  const disposed=new WeakSet();
+  const disposed=new WeakSet(),wetRoad=createWetRoad(THREE,roadWet());
   function disposeTree(root){
     const release=o=>{if(o&&typeof o.dispose==="function"&&!disposed.has(o)){disposed.add(o);o.dispose();}};
     root.traverse(o=>{
@@ -107,7 +108,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   const classicMap=(id,url)=>['west','center','east'].includes(id)&&url===`models/district_${id}.glb`;
   function removeChunkRoot(rec){
     if(!rec.root)return;
-    rec.oldStreet?.dispose();scene.remove(rec.root);disposeTree(rec.root);
+    rec.oldStreet?.dispose();wetRoad.release(rec.root);scene.remove(rec.root);disposeTree(rec.root);
     closeMapImages(rec.images);rec.images=null;rec.root=null;
     if(hasShadows)renderer.shadowMap.needsUpdate=true;
   }
@@ -599,6 +600,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         rec.postcards=new Map(POSTCARDS.map(p=>[p.id,postcardFrame(THREE,rec,p.id)]));
       }
       batchStreetMeshes(THREE,rec.id,rec.url,gltf);
+      wetRoad.bind(rec.id,rec.url,rec.root);
       const fixed=lockPackScenery(rec.id,rec.url,gltf);
       if(fixed&&sceneryCull)
         rec.boundsForDraw=staticChunkBounds(THREE,rec.id,rec.root);
@@ -1037,6 +1039,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     actors.get("player")?.hair?.apply();
     const p=courseFollow?snap.companion:snap.player,h=1.23-seat.fold*.47;
     frameLighting(p,snap,dt,seconds);
+    wetRoad.frame(roadWet(),dt);
     const oldStreet=records.get("center")?.oldStreet;
     oldStreet?.setLight(streetLightLevel());
     const bedMoving=bedShadowMotion?.(bedroomRest.amount("player"),bedroomRest.amount("companion"));

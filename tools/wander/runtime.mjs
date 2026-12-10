@@ -533,7 +533,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   const photoProp=site=>site==='study'?readingRoom?.wallPhoto:site==='lounge'?bedroomScene?.loungePhoto:null;
   const shopGiftShot=p=>residentConversationId==='xiaoyan'&&!paused&&!recovering&&!contextLost&&!document.hidden&&
     !p.moving&&p.target===null&&inShop(p)&&readingRoom?.plant.shopGiftVisible()===true;
-  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,districtDecor,hasWallPhoto:site=>photoProp(site)?.visible()===true,hasDeskItem:(slot,id)=>slot==='vinyl'?id==='home-vinyl'&&homeDeck?.group.visible===true:slot==='ticket'?id==='station-ticket'&&readingRoom?.showsTicket()===true:readingRoom?.showsKeepsake(slot,id)===true,streetLightLevel:()=>activeTone.lampI,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,
+  const view=createWanderRenderer({THREE,renderer,scene,camera,loader,world,manifest,onError,onEvent:forwardEvent,frameLighting,roadWet:()=>streetMode==='drizzle',districtDecor,hasWallPhoto:site=>photoProp(site)?.visible()===true,hasDeskItem:(slot,id)=>slot==='vinyl'?id==='home-vinyl'&&homeDeck?.group.visible===true:slot==='ticket'?id==='station-ticket'&&readingRoom?.showsTicket()===true:readingRoom?.showsKeepsake(slot,id)===true,streetLightLevel:()=>activeTone.lampI,bedroomRest:bedroomScene?rest:null,homeMeal,roomCamera:lostScene?.cameraBoom,
     residentFocus(player){
       if(!residentConversationId||!residents||paused||recovering||contextLost)return null;
       return shopGiftFocus&&shopGiftShot(player)?null:residents.dialogueTarget(residentConversationId,player);
