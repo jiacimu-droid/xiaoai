@@ -31,6 +31,11 @@ export function stageFlowerIndices(index,vertexCount){
 export function buildWindowPlant(T,body,spots){
  const group=new T.Group(),owned=new Set(),meshes=[];
  group.name='OriginalTokyoDeskPlant';group.visible=false;body.add(group);
+ const carry=new T.Group();carry.name='HeldTokyoBouquet';carry.visible=false;
+ const gripPoint=new T.Vector3(),turn=new T.Vector3(),stemInHand=new T.Vector3(0,-.084,.080);
+ const carryTilt=new T.Quaternion().setFromUnitVectors(stemInHand.clone().negate().normalize(),
+  new T.Vector3(.58,.77,.26).normalize());
+ const carried=()=>slots?.flowerCut?.display===true&&slots.flowerCut.place==='carried';
  const bouquet=new T.Group();bouquet.name='OriginalTokyoVaseClippings';bouquet.visible=false;bouquet.rotation.x=.51;body.add(bouquet);
  let tried=false,ready=false,closed=false,slots=null,blooms=null,bedroomVase=null,shopGift=null;
  const own=o=>{owned.add(o);return o;};
@@ -40,8 +45,18 @@ export function buildWindowPlant(T,body,spots){
   const vase=['left','right','lounge'].find(s=>slots?.[s]==='vase'&&spots[s]);
   const cutPlace=slots?.flowerCut?.place??'vase';
   const bedroom=cutPlace==='bedroom'&&bedroomVase;
-  bouquet.visible=ready&&slots?.flowerCut?.display===true&&!!(bedroom||cutPlace==='vase'&&vase);
-  if(bedroom){
+  const holding=ready&&!!carry.parent&&carried();
+  bouquet.visible=ready&&slots?.flowerCut?.display===true&&!!(holding||bedroom||cutPlace==='vase'&&vase);
+  carry.visible=false;
+  bouquet.rotation.set(.51,0,0);
+  if(holding){
+   if(bouquet.parent!==carry)carry.add(bouquet);
+   // A cut from the same four original heads. Put the stem bundle, not the
+   // object centre, at the tested wrist-to-knuckle grasp.
+   bouquet.scale.setScalar(1.08);bouquet.quaternion.copy(carryTilt);
+   turn.copy(stemInHand).multiplyScalar(1.08).applyQuaternion(carryTilt);
+   bouquet.position.copy(turn).negate();
+  }else if(bedroom){
    if(bouquet.parent!==bedroom)bedroom.add(bouquet);
    // Use the actual celadon vessel's opening. The same flower mesh is
    // reparented, so there cannot be a second copy left on the desk.
@@ -57,7 +72,7 @@ export function buildWindowPlant(T,body,spots){
     flowers.name='OriginalTokyoShopGiftFlowers';flowers.visible=true;
     // The countertop vase is deeper than the bedside vase. Fit the
     // existing stems into its opening while keeping all four heads above it.
-    flowers.rotation.x=.30;flowers.scale.set(.95,1.30,.95);flowers.position.set(0,.185,-.037);
+    flowers.rotation.set(.30,0,0);flowers.scale.set(.95,1.30,.95);flowers.position.set(0,.185,-.037);
     flowers.updateMatrix();
     const fromVase=flowers.matrix.clone().invert();
     flowers.children.slice(1).forEach((stem,i)=>{
@@ -78,7 +93,18 @@ export function buildWindowPlant(T,body,spots){
   blooms.geometry.setDrawRange(0,count*24);
  }
  return {
-  needsSource(p){return !closed&&!tried&&(inRiverScenery(p)||inMall(p));},
+  needsSource(p){return !closed&&!tried&&(inRiverScenery(p)||inMall(p)||carried());},
+  setCarryScene(scene){scene.add(carry);apply();},
+  carried,
+  // No visual fallback on unsupported avatars, in a busy hand, or before
+  // the original geometry has actually loaded. The saved bouquet remains.
+  frameCarry(player,grip){
+   carry.visible=false;
+   if(closed||!carried()||!ready||!bouquet.children.length||bouquet.parent!==carry||
+      !Number.isFinite(player?.yaw)||!grip?.(gripPoint)||
+      ![gripPoint.x,gripPoint.y,gripPoint.z].every(Number.isFinite))return false;
+   carry.position.copy(gripPoint);carry.rotation.y=player.yaw;carry.visible=true;return true;
+  },
   bindSource(root){
    if(closed||tried||!root?.isObject3D)return false;
    tried=true;root?.updateWorldMatrix?.(true,true);
@@ -137,6 +163,6 @@ export function buildWindowPlant(T,body,spots){
   setBedroomVase(anchor){bedroomVase=anchor;apply();},
   set(next){slots=next;apply();},
   shows:slot=>group.visible&&slots?.[slot]===plantId,
-  dispose(){closed=true;group.removeFromParent();bouquet.removeFromParent();shopGift?.vase.removeFromParent();for(const mesh of meshes)mesh.removeFromParent();for(const r of owned)r.dispose();owned.clear();},
+  dispose(){closed=true;group.removeFromParent();bouquet.removeFromParent();carry.removeFromParent();shopGift?.vase.removeFromParent();for(const mesh of meshes)mesh.removeFromParent();for(const r of owned)r.dispose();owned.clear();},
  };
 }

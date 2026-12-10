@@ -383,8 +383,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     }
     if(lightElapsed===1){fromTone=null;nextTone=null;}
   }
-  let parcel=null;
+  readingRoom?.plant.setCarryScene(scene);
+  let parcel=null,playerParcel=false;
   function setRelayParcel(state){
+    playerParcel=state?.role==='player';
     if(state)parcel??=makeParcelProp(THREE,scene);
     parcel?.set(state);
   }
@@ -468,6 +470,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       theatreScene.frame(pose,theatre.status(),dt);
     }
     if(parcel)parcel.update(snapshot,view.parcelGrip,dt);
+    if(readingRoom?.plant.carried())readingRoom.plant.frameCarry(snapshot?.player,
+      snapshot&&!recovering&&!contextLost&&!paused&&!playerParcel&&!safeUmbrella&&!skipActive?view.flowerGrip:null);
     const inGames=inArcade(arcade,pose);
     const shopShelter=Math.max(mall?mallShelter(pose):0,cornerShop?cornerShopShelter(pose):0);
     const insideTea=tea&&insideTeaRoom(tea.interior,pose);

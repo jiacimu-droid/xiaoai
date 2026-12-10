@@ -4,7 +4,8 @@ import {economyAction,readEconomy,ECONOMY_KEY,plantDay} from './neighborhood-eco
 import {HOME} from './home-room.mjs';
 import {BEDROOM_KEY,BEDROOM} from "./home-bedroom.mjs";
 import {MALL} from './mall.mjs';
-import {stageFlowerIndices} from './home-plant.mjs';
+import {buildWindowPlant,stageFlowerIndices} from './home-plant.mjs';
+import * as T from '../live2d/node_modules/three/build/three.module.js';
 
 test('the original heads are shown whole, with all original triangles preserved by the four growth stages',()=>{
  const inputs=[];
@@ -106,4 +107,48 @@ test('the same mature bouquet can move from a real vase to the bedroom and back 
  assert.equal(readEconomy(storage).coins,23);
  storage.setItem(ECONOMY_KEY,JSON.stringify({...placed,flowerCut:{...placed.flowerCut,display:false}}));
  assert.deepEqual(readEconomy(storage).flowerCut,{day:20600,display:false});
+});
+
+test('the cut bouquet follows the grip without duplication and leaves an occupied hand free',()=>{
+ const donor=new T.Group(),anchor=new T.Group(),scene=new T.Scene(),room=new T.Group(),shop=new T.Group();
+ anchor.name='Cylinder183';donor.add(anchor);scene.add(room,shop);
+ const textured=name=>new T.MeshStandardMaterial({name,map:new T.Texture(),alphaTest:.5});
+ for(const name of ['Street_M_flowerpots','Street_M_leaves_tree'])
+  anchor.add(new T.Mesh(new T.BoxGeometry(.4,.4,.4),textured(name)));
+ const position=[],indices=[];
+ for(let head=0;head<16;head++){
+  const x=(head%4)*.04,z=Math.floor(head/4)*.04,y=.42;
+  position.push(x,y,z);
+  for(let t=0;t<8;t++){
+   const angle=t/8*2*Math.PI,d=.017;
+   position.push(x+Math.cos(angle)*d,y+(t%2)*.006,z+Math.sin(angle)*d);
+   indices.push(head*9,head*9+t+1,head*9+(t+1)%8+1);
+  }
+ }
+ const faces=new T.BufferGeometry();
+ faces.setAttribute('position',new T.Float32BufferAttribute(position,3));faces.setIndex(indices);faces.computeVertexNormals();
+ anchor.add(new T.Mesh(faces,new T.MeshStandardMaterial({name:'Street_M_flowers'})));
+ const plant=buildWindowPlant(T,room,HOME.displaySpots);
+ plant.setCarryScene(scene);plant.setShopVase(shop);
+ const cut={day:10,display:true,place:'carried'};
+ plant.set({left:'vase',flowerCut:cut});
+ assert(plant.needsSource({x:50,y:.16,z:20}));
+ assert.equal(plant.frameCarry({yaw:0},point=>!!point.set(1,1,1)),false);
+ assert(plant.bindSource(donor));assert(!plant.needsSource({x:50,y:.16,z:20}));
+ const grasp=new T.Vector3(6,.72,-11),carry=scene.getObjectByName('HeldTokyoBouquet');
+ const bouquet=carry.children[0],touch=new T.Vector3(0,-.084,.080);
+ assert(plant.frameCarry({yaw:1.7},point=>!!point.copy(grasp)));
+ assert(carry.visible&&bouquet.visible&&!shop.visible);
+ assert(bouquet.localToWorld(touch.clone()).distanceTo(grasp)<1e-7);
+ const heads=bouquet.localToWorld(new T.Vector3()).sub(grasp);
+ const right=new T.Vector3(Math.cos(1.7),0,-Math.sin(1.7));
+ assert(heads.y>.085&&heads.dot(right)>.06);
+ grasp.z=-10;assert(plant.frameCarry({yaw:1.7},point=>!!point.copy(grasp)));
+ assert(bouquet.localToWorld(touch.clone()).distanceTo(grasp)<1e-7);
+ assert.equal(plant.frameCarry({yaw:1.7},()=>false),false);assert.equal(carry.visible,false);
+ assert(plant.frameCarry({yaw:1.7},point=>!!point.copy(grasp)));
+ plant.set({left:'vase',flowerCut:{day:10,display:false},shopFlowerGift:10});
+ assert.equal(plant.frameCarry({yaw:1.7},point=>!!point.copy(grasp)),false);
+ assert(!carry.visible&&shop.visible&&carry.children.length===0&&bouquet.parent===room&&!bouquet.visible);
+ plant.dispose();assert(!scene.getObjectByName('HeldTokyoBouquet'));
 });

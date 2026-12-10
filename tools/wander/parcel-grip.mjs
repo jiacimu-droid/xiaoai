@@ -19,13 +19,13 @@ export function bindParcelGrip(THREE,root){
   const wrist=joints.get(normalize(a)),knuckle=joints.get(normalize(b));
   if(!wrist||!knuckle||!isDescendant(knuckle,wrist))continue;
   const point=new THREE.Vector3(),tip=new THREE.Vector3(),side=new THREE.Vector3();
-  return target=>{
+  return (target,bias=.022)=>{
    wrist.getWorldPosition(point);knuckle.getWorldPosition(tip);
    if(![point.x,point.y,point.z,tip.x,tip.y,tip.z].every(Number.isFinite)||point.distanceToSquared(tip)>.025)return false;
    // Halfway to the middle knuckle is the palm. Push the handle a little
    // towards the outer edge; it hangs beside the wrist rather than in cloth.
    side.set(point.x-root.position.x,0,point.z-root.position.z);
-   if(side.lengthSq()>.001)side.setLength(.022);else side.set(0,0,0);
+   if(side.lengthSq()>.001)side.setLength(bias);else side.set(0,0,0);
    target.copy(point).lerp(tip,.58).add(side);
    return true;
   };
