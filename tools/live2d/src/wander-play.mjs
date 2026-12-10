@@ -1595,12 +1595,26 @@ if(config)try{
 
  const routes=$('#routes'),toggle=$('#routesToggle');
  const routeToast=$('#routeToast'),routeText=$('#routeText'),cancelRoute=$('#cancelRoute');
+ const routePace=document.createElement('button');routePace.type='button';routePace.id='routePace';
+ routePace.hidden=true;routePace.textContent='跑过去';routePace.style.whiteSpace='nowrap';
+ routePace.setAttribute('aria-label','在开阔平路跑过去');
+ routeToast.style.flexWrap='wrap';routeToast.insertBefore(routePace,cancelRoute);
+ routePace.onclick=()=>{
+  const trip=guidedRoute;
+  if(!trip||routePace.hidden||document.hidden||document.querySelector('dialog[open]'))return;
+  const next=trip.jog?'walk':'jog';
+  if(!runtime.setRoutePace(trip.point.id,next))return;
+  trip.jog=next==='jog';
+  routePace.textContent=trip.jog?'改走路':'跑过去';
+  routePace.setAttribute('aria-label',trip.jog?'改回走路':'在开阔平路跑过去');
+  routePace.setAttribute('aria-pressed',String(trip.jog));
+ };
  let guidedRoute=null,arrivalToastTimer=null;
  function showRoutes(show){routes.hidden=!show;}
  function stopGuidance(){
   if(!guidedRoute)return;
   const {id}=guidedRoute.point;
-  guidedRoute=null;routeToast.hidden=true;
+  guidedRoute=null;routeToast.hidden=true;routePace.hidden=true;
   const player=runtime.snapshot().player;
   if(player.target===id||runtime.pendingRoute('player')?.node===id)runtime.command('player',{type:'halt'});
  }
@@ -1617,7 +1631,12 @@ if(config)try{
   if(!runtime.command('player',{type:'move',node:point.id,requireClear:true}))return false;
   showRoutes(false);
   clearTimeout(arrivalToastTimer);
-  guidedRoute={place,point,liveResident,retried,progress:performance.now(),measureAt:-Infinity};
+  const meters=runtime.followingMeters('player',point.id)??runtime.routeMeters('player',point.id);
+  guidedRoute={place,point,liveResident,retried,progress:performance.now(),measureAt:-Infinity,jog:false,
+   long:Number.isFinite(meters)&&meters>=15};
+  routePace.hidden=!guidedRoute.long;routePace.textContent='跑过去';
+  routePace.setAttribute('aria-label','在开阔平路跑过去');routePace.setAttribute('aria-pressed','false');
+  routePace.disabled=runtime.snapshot().player.target!==point.id;
   routeText.textContent='前往'+guidanceName(guidedRoute);routeToast.hidden=false;cancelRoute.hidden=false;
   return true;
  }
@@ -1631,12 +1650,14 @@ if(config)try{
   const pending=runtime.pendingRoute('player');
   const destination=guidanceName(guidedRoute);
   if(pending?.node===point.id){
+   routePace.disabled=true;
    const title=(pending.phase==='cups'?'放好茶杯后前往':'起身后前往')+destination;
    if(routeText.textContent!==title)routeText.textContent=title;
    guidedRoute.progress=performance.now();guidedRoute.measureAt=-Infinity;
    return;
   }
   if(player.target===point.id){
+   routePace.disabled=false;
    const now=performance.now();
    if(now-guidedRoute.measureAt>=400){
     guidedRoute.measureAt=now;
@@ -1661,11 +1682,11 @@ if(config)try{
    }
    guidedRoute=null;
    routeText.textContent=atlasArrivalText(place,point.id,!!found,liveResident);
-   cancelRoute.hidden=true;
+   cancelRoute.hidden=true;routePace.hidden=true;
    saveStandingCheckpoint(runtime.status(),true);
    arrivalToastTimer=setTimeout(()=>{arrivalToastTimer=null;if(!guidedRoute)routeToast.hidden=true;},3200);
   }else if(performance.now()-progress>1000||player.target){
-   guidedRoute=null;routeToast.hidden=true;
+   guidedRoute=null;routeToast.hidden=true;routePace.hidden=true;
   }
  }
  cancelRoute.onclick=stopGuidance;

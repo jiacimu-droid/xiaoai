@@ -167,7 +167,7 @@ export function indexWanderWaypoints(nodes){
 // Wander shared simulation v0.1 — engine-independent, metres, Y-up.
 // Input: exported navigation graph and GLB chunk bounds. No placeholder geometry.
 // The renderer and each app's AI adapter must call this module; not an app entry point.
-export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=null,extraPermit=()=>true}={}) {
+export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=null,extraPermit=()=>true,routeJogOpen=()=>false}={}) {
   const finite = Number.isFinite;
   const box=b=>Array.isArray(b)&&b.length===4&&b.every(finite)&&b[0]<b[1]&&b[2]<b[3];
   const arcadeGate=box(layout.arcadeGate)?layout.arcadeGate:null;
@@ -590,11 +590,11 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     const a=actors[role];
     a.drive=null;a.yieldTarget=null;a.lastDetour="";
     a.offPath=false;
-    a.route=plan;a.routeBlocked=0;
+    a.route=plan;a.routeBlocked=0;a.routePace=null;
     return true;
   }
   function stop(role){
-    const a=actors[role];a.drive=null;a.yieldTarget=null;
+    const a=actors[role];a.drive=null;a.yieldTarget=null;a.routePace=null;
     if(a.route.length&&distance(a,get(a.node))>0.00001)a.route=a.route.slice(0,1);
     else a.route=[];
   }
@@ -630,7 +630,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
       stopPairWalk();stopPairJog();
       a.drive={x:cmd.x/Math.max(n,1),z:cmd.z/Math.max(n,1)};
       a.yieldTarget=null;
-      a.route=[];a.offPath=true;
+      a.route=[];a.routePace=null;a.offPath=true;
       if(role==="companion")mode="independent";
       return true;
     }
@@ -645,7 +645,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     if(cmd.type==="halt"){
       stopPairWalk();stopPairJog();
       const a=actors[role];
-      a.route=[];a.drive=null;a.yieldTarget=null;a.moving=false;a.animation="idle";
+      a.route=[];a.drive=null;a.routePace=null;a.yieldTarget=null;a.moving=false;a.animation="idle";
       a.offPath=distance(a,get(a.node))>.00001;if(role==="companion")mode="wait";
       return true;
     }
@@ -653,8 +653,34 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     if(cmd.type==="run"||cmd.type==="walk"){stopPairWalk();stopPairJog();actors[role].speed=cmd.type==="run"?3.1:1.65;return true;}
     return false;
   }
+  function setRoutePace(node,pace){
+    const p=actors.player;
+    if(seated||p.drive||p.route.at(-1)!==node||typeof node!=="string"||
+       (pace!=="walk"&&pace!=="jog"))return false;
+    p.routePace={node,pace};return true;
+  }
+  function routeSpeed(a){
+    const choice=a.routePace;
+    if(!choice||a.route.at(-1)!==choice.node||a.drive)return a.speed;
+    if(choice.pace!=="jog"||!walkable.length||!routeJogOpen(a))return 1.65;
+    const dest=routePoint(a.route[0]);
+    const dx=dest.x-a.x,dz=dest.z-a.z,d=Math.hypot(dx,dz);
+    // Slow at each real turn and at the final stopping point. Never run
+    // across a narrow edge or a discontinuous sampled floor.
+    if(d<1.15||Math.abs(dest.y-a.y)>.16)return 1.65;
+    const ux=dx/d,uz=dz/d;
+    for(const forward of [.38,1.03]){
+      const point={x:a.x+ux*forward,y:a.y+(dest.y-a.y)*forward/d,z:a.z+uz*forward};
+      if(!routeJogOpen(point))return 1.65;
+      for(const offset of [-.48,0,.48]){
+        const x=point.x-uz*offset,z=point.z+ux*offset,h=heightAt(x,z);
+        if(!allowed(x,z)||(h===null?Math.abs(dest.y-a.y)>.08:Math.abs(h-point.y)>.095))return 1.65;
+      }
+    }
+    return 3.1;
+  }
   function advance(role,dt){
-    const a=actors[role];let budget=a.speed*dt;
+    const a=actors[role],pace=routeSpeed(a);let budget=pace*dt;
     a.moving=false;a.blockedByActor=false;a.gaitRate=1;
     if(a.yieldTarget){
       const dx=a.yieldTarget.x-a.x,dz=a.yieldTarget.z-a.z,d=Math.hypot(dx,dz);
@@ -686,6 +712,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
       if(best)a.node=best.id;
       return;
     }
+    const initialBudget=budget;
     while(a.route.length&&budget>0){
       const dest=routePoint(a.route[0]),d=distance(a,dest);
       if(d>0.000001){
@@ -703,7 +730,12 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
         if(!a.route.length&&dest.id)events.push({type:"arrived",role,node:a.node});
       }else break;
     }
-    a.animation=a.moving?(a.speed>2?"run":"walk"):"idle";
+    const paced=!!a.routePace;
+    if(!a.route.length)a.routePace=null;
+    // A collision-limited step must not show a full-speed sprint.
+    const sprint=pace>2&&(!paced||initialBudget-budget>2.15*dt);
+    a.animation=a.moving?(sprint?"run":"walk"):"idle";
+    if(a.moving&&paced&&dt>0)a.gaitRate=Math.min(1.28,(initialBudget-budget)/dt/(sprint?3.1:1.65));
     // Only actual physics steps against another body count as a route jam.
     // Rendering, asset loads and WebView pauses do not advance this clock.
     if(dt>0)a.routeBlocked=a.route.length&&a.blockedByActor&&!a.moving?a.routeBlocked+dt:0;
@@ -819,7 +851,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     mode="wait";
     for(const role of roles){
       const a=actors[role];
-      a.route=[];a.drive=null;a.yieldTarget=null;a.moving=false;a.animation="idle";
+      a.route=[];a.drive=null;a.routePace=null;a.yieldTarget=null;a.moving=false;a.animation="idle";
       a.blockedByActor=false;a.routeBlocked=0;a.lastDetour="";a.gaitRate=1;
       a.offPath=walkable.length>0&&distance(a,get(a.node))>.00001;
     }
@@ -839,5 +871,5 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   return {setHandFloor:fn=>{handFloorAt=typeof fn==='function'?fn:null;},
     localHandWalk:options=>Object.values(actors).every(parked)?localHandLane(handSurface,snapshot(),options):null,
     localHandStartMatches:lane=>Object.values(actors).every(parked)&&localHandStartMatches(lane,snapshot()),
-    stageHandWalk,stopHandAlignment,handAlignmentState:()=>alignmentState,unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,routeMeters,followingMeters,routePreview,routeBlockedSeconds,queuedMove,tick,tickRoamFrame,snapshot,activeMovement,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
+    stageHandWalk,stopHandAlignment,handAlignmentState:()=>alignmentState,unlockArcade,arcadeIsOpen:()=>arcadeAccess,command,setRoutePace,routeMeters,followingMeters,routePreview,routeBlockedSeconds,queuedMove,tick,tickRoamFrame,snapshot,activeMovement,checkpoint,interruptMotion,visibleChunks,visibleChunksFrom,drainEvents,beginTeaSeats,leaveTeaSeats,teaSeatStatus,beginPairWalk,stopPairWalk,beginPairJog,stopPairJog,jogStatus:()=>({...jogState}),pairStatus:()=>({...pairState})};
 }

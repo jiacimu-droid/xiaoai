@@ -299,3 +299,43 @@ test('navigation counts the travelled itinerary, not straight-line distance or a
  assert.equal(w.snapshot().player.node,'goal');
  assert.equal(w.followingMeters('player','goal'),null);
 });
+
+test('jog on a long guided route is temporary, slows at an interior and leaves the parked partner alone',()=>{
+ const w=createWanderWorld({
+  nodes:[N('p',0),N('door',9),N('end',20),N('friend',0,2)],
+  edges:[['p','door'],['door','end'],['p','friend']],chunks:[],spawn:{player:'p',companion:'friend'},
+  terrain:{walkable:[[-1,22,-2.4,3]]},
+ },{routeJogOpen:p=>p.x<9});
+ const walk=node=>w.command('player',{type:'move',node,requireClear:true});
+ w.command('companion',{type:'wait'});const friend=w.snapshot().companion;
+ assert.equal(w.setRoutePace('end','jog'),false);assert(walk('end'));
+ assert.equal(w.setRoutePace('door','jog'),false);assert(w.setRoutePace('end','jog'));
+ w.tick(.1);assert.equal(w.snapshot().player.animation,'run');assert(w.snapshot().player.x>.30);
+ while(w.snapshot().player.x<8.2)w.tick(.1);
+ assert.equal(w.snapshot().player.animation,'walk');
+ while(w.snapshot().player.x<11)w.tick(.1);
+ assert.equal(w.snapshot().player.animation,'walk');
+ step(w,150);assert.equal(w.snapshot().player.node,'end');
+ assert.deepEqual(w.snapshot().companion,friend);
+ assert.equal(w.drainEvents().filter(x=>x.type==='arrived'&&x.node==='end').length,1);
+ assert(walk('door'));w.tick(.1);assert.equal(w.snapshot().player.animation,'walk');
+ assert(w.setRoutePace('door','jog'));assert(w.command('player',{type:'halt'}));
+ assert.equal(w.setRoutePace('door','jog'),false);assert(walk('p'));step(w,80);
+ const p=w.snapshot().player;assert.equal(p.target,'p');assert.equal(p.animation,'walk');
+ assert(w.command('player',{type:'drive',x:-1,z:0}));w.tick(.1);
+ assert.equal(w.snapshot().player.animation,'walk');
+});
+
+test('guided pace does not sprint in a narrow corridor; toggling back does not rebuild the path',()=>{
+ const world=createWanderWorld({
+  nodes:[N('a',0),N('b',13),N('other',0,3)],
+  edges:[['a','b'],['a','other']],chunks:[],spawn:{player:'a',companion:'other'},
+  terrain:{walkable:[[-1,14,-.64,.64],[-1,.7,-.64,4]]},
+ },{routeJogOpen:()=>true});
+ world.command('companion',{type:'wait'});assert(world.command('player',{type:'move',node:'b'}));
+ assert(world.setRoutePace('b','jog'));step(world,8);
+ const before=world.snapshot().player,path=world.routePreview('player','b');
+ assert.equal(before.animation,'walk');assert(world.setRoutePace('b','walk'));
+ assert.deepEqual(world.routePreview('player','b'),path);assert.deepEqual(world.snapshot().player,before);
+ assert.equal(world.setRoutePace('b','fly'),false);
+});
