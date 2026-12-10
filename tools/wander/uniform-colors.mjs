@@ -1,6 +1,6 @@
 import {saveWardrobePortrait,wardrobePortraitChoice,WARDROBE_PHOTO_KEY} from './wardrobe-portrait.mjs';
 import {wallPhotoObjectURL} from './home-wall-photo.mjs';
-import {PLAYER_HAIR_KEY} from './player-hair.mjs';
+import {PLAYER_HAIR_KEY,PLAYER_HAIR_LABELS} from './player-hair.mjs';
 import {PLAYER_OUTFIT_KEY,PLAYER_ACCESSORY_KEY,PLAYER_ACCESSORIES} from './player-outfit.mjs';
 import {MALL_GOODS} from './mall.mjs';
 import {createFittingSession} from './fitting-session.mjs';
@@ -63,10 +63,14 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
  const hair=add('section',dialog);add('h3',hair,'发型');
  const hairChoices=add('div',hair);hairChoices.id='wanderHairChoices';hairChoices.setAttribute('role','group');
  hairChoices.setAttribute('aria-label','发型');
- const hairStyles={original:'原版短发',swept:'露额侧分'};
  const hasHair=runtime.playerHairStyles?.()===true;
+ const ids=hasHair?(runtime.playerHairOptions?.()??['original','swept']):[];
+ const hairStyles=Object.fromEntries(ids.filter(id=>Object.hasOwn(PLAYER_HAIR_LABELS,id)).map(id=>[id,PLAYER_HAIR_LABELS[id]]));
  let chosenHair='original';
- try{if(hasHair&&storage.getItem(PLAYER_HAIR_KEY)==='swept'&&runtime.setPlayerHair('swept'))chosenHair='swept';}catch{}
+ try{
+  const saved=storage.getItem(PLAYER_HAIR_KEY);
+  if(Object.hasOwn(hairStyles,saved)&&runtime.setPlayerHair(saved))chosenHair=saved;
+ }catch{}
  if(hasHair)for(const [id,label] of Object.entries(hairStyles)){
   const b=add('button',hairChoices,label);b.type='button';b.dataset.hairstyle=id;
   b.setAttribute('aria-pressed',String(id===chosenHair));
@@ -288,7 +292,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
   ...(casualCurrent!=='original'?{casualColor:casualCurrent}:{})});
  const availableColor=id=>allSwatches.some(o=>o.id===id)&&
   (!mallSwatches.some(o=>o.id===id)||owned().includes(id));
- const availableLook=v=>supported&&supportedCut&&availableColor(v.color)&&(!v.casualColor||supportsCasual)&&(hasHair||v.hair==='original')&&
+ const availableLook=v=>supported&&supportedCut&&availableColor(v.color)&&(!v.casualColor||supportsCasual)&&(Object.hasOwn(hairStyles,v.hair)||v.hair==='original')&&
   Object.keys(v.accessories).every(id=>supportedIds.includes(id));
  function paintLook(v){
   // Model capabilities are verified before selection, but a transition may

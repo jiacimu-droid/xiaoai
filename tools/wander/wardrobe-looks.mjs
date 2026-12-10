@@ -5,7 +5,7 @@ export const LOOKS_KEY='wander-wardrobe-looks-v1';
 export const LOOK_NAMES=Object.freeze(['搭配一','搭配二']);
 const empty=()=>({version:1,slots:[null,null],active:null});
 function readLook(value){
- if(!value||!['uniform','casual'].includes(value.style)||!['original','swept'].includes(value.hair)||
+ if(!value||!['uniform','casual'].includes(value.style)||!['original','swept','tucked'].includes(value.hair)||
   typeof value.color!=='string'||!/^[a-z][a-z0-9_-]{0,45}$/.test(value.color)||
   !value.accessories||typeof value.accessories!=='object'||Array.isArray(value.accessories))return null;
  if(Object.hasOwn(value,'casualColor')&&!isCasualColor(value.casualColor))return null;

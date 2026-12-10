@@ -194,3 +194,15 @@ test('wardrobe snapshots do not overwrite unconfirmed or corrupted entries, and 
  assert.equal(saveWardrobePortrait(storage,'bad',a),null);
  assert.equal(storage.getItem(WARDROBE_PHOTO_KEY),'bad');
 });
+
+test('a tucked haircut fits existing saved slots without dropping an older style',()=>{
+ const storage=fakeStorage(),looks=wardrobeLooks(storage);
+ const tucked={...lookB,hair:'tucked'};
+ assert(looks.save(0,lookA));
+ assert(looks.save(1,tucked));
+ const paints=[];
+ assert.equal(looks.wear(1,lookA,()=>false,v=>paints.push(v)),false);
+ assert.deepEqual(paints,[]);
+ assert.deepEqual(looks.wear(1,lookA,()=>true,v=>{paints.push(v);return true;}),tucked);
+ assert.deepEqual(wardrobeLooks(storage).read(),{version:1,slots:[lookA,tucked],active:tucked});
+});
