@@ -1,11 +1,11 @@
 /* Independent role-card theatre. */
 const STG_KEY='stageCardsV1',STG_REC='stageSessionsV1';
-let stgCurT=null,stgSess=null,stgBusy=false,stgEditId=null,stgEditCast=[],stgEditMode='online',stgRO=false,stgOpFull=false;
+let stgCurT=null,stgSess=null,stgRequest=null,stgEditId=null,stgEditCast=[],stgEditMode='online',stgRO=false,stgOpFull=false;
 function stgAll(){var a=(typeof DB!=='undefined')?DB.get(STG_KEY,[]):[];return Array.isArray(a)?a:[]}
 function stgPutAll(a){DB.set(STG_KEY,a)}
 function stgRecAll(){var o=(typeof DB!=='undefined')?DB.get(STG_REC,{}):{};return (o&&typeof o==='object'&&!Array.isArray(o))?o:{}}
 function stgRecsOf(id){var a=stgRecAll()[id];return Array.isArray(a)?a:[]}
-function stgShow(id){if(id!=='stgVPlay')stgDeactivate();var ps=document.querySelectorAll('#cardtheatre .stg-v');for(var i=0;i<ps.length;i++){ps[i].classList.toggle('on',ps[i].id===id)}}
+function stgShow(id){if(id!=='stgVPlay'){stgCancelRequest();stgDeactivate();}var ps=document.querySelectorAll('#cardtheatre .stg-v');for(var i=0;i<ps.length;i++){ps[i].classList.toggle('on',ps[i].id===id)}}
 function stgChar(){return null;}
 function stgCharList(){return [];}
 function stgNM(c){return c?.name||'角色';}
@@ -13,7 +13,7 @@ function stgEsc(t){return stgAttr(t)}
 function stgAva(c,cls){var inner=(c&&c.avatar)?'<img src="'+c.avatar+'" alt="">':stgEsc(String(stgNM(c)).slice(0,1));return '<div class="'+cls+'">'+inner+'</div>'}
 function stgModeTxt(m){return m==='offline'?'線下':'線上'}
 function stgTip(t){if(typeof toast==='function')toast(t)}
-function stgBoot(){stgCurT=null;stgSess=null;stgRO=false;stgShow('stgVList');stgRenderList()}
+function stgBoot(){stgCancelRequest();stgCurT=null;stgSess=null;stgRO=false;stgShow('stgVList');stgRenderList()}
 function stgFind(id){var a=stgAll();for(var i=0;i<a.length;i++){if(a[i]&&a[i].id===id)return a[i]}return null}
 function stgFmt(ts){var d=new Date(ts||Date.now());var p=function(n){return (n<10?'0':'')+n};return (d.getMonth()+1)+'月'+d.getDate()+'日 '+p(d.getHours())+':'+p(d.getMinutes())}
 
@@ -159,7 +159,7 @@ function stgSys(t){
 }
 /* ---- 播放 ---- */
 function stgBegin(t,seed,ac){
- var ids=[];
+ stgCancelRequest();var ids=[];
  stgCurT=t;stgRO=false;stgVisibleCount=24;
  stgSess={id:'s_'+Date.now(),tid:t.id,mode:t.mode,startedAt:Date.now(),endedAt:0,msgs:seed.slice(),cast:ids,auto:ac?1:0,mask:stgGetMask(t),card:stgSnapshot(t.card)};
  var who=[];
@@ -172,41 +172,60 @@ function stgBegin(t,seed,ac){
  if(!last||last.role!=='ai')stgAsk();
 }
 function stgStartPreset(){
- const t=stgCurT;if(!t)return;if(stgBusy)return stgTip('上一场还在回复');
+ const t=stgCurT;if(!t)return;
  if(!t.card?.persona)return stgTip('请先填写角色卡人设');stgBegin(t,[],null);
 }
 function stgStartCustom(){
- const t=stgCurT;if(!t)return;if(stgBusy)return stgTip('上一场还在回复');
+ const t=stgCurT;if(!t)return;
  const line=String(stgValue('stgCuTx')).trim();if(!line)return stgTip('请填写开场');
  if(!t.card?.persona)return stgTip('请先填写角色卡人设');stgBegin(t,[{role:'me',text:line,ts:Date.now()}],null);
 }
+// A request belongs to one live scene, never to the entire theatre app.
+function stgIsBusy(){return !!stgRequest&&stgRequest.session===stgSess;}
+function stgCancelRequest(){
+ const request=stgRequest;if(!request)return;
+ stgRequest=null;request.cancel();
+}
 function stgAsk(){
- var t=stgCurT,session=stgSess;if(!t||!session||stgBusy)return;
- stgBusy=true;stgSafeRender();
+ const t=stgCurT,session=stgSess;if(!t||!session||stgRO||stgIsBusy())return;
+ stgCancelRequest();
+ let cancel;
+ const cancelled=new Promise(resolve=>{cancel=()=>resolve(null);});
+ const request={session,cancel};stgRequest=request;
+ let timer;
  (async function(){
   try{
-   var cfg=(typeof activeApi==='function')?activeApi():null;
+   stgSafeRender();
+   const cfg=(typeof activeApi==='function')?activeApi():null;
    if(!cfg)throw new Error('沒有可用的 API，請先到設置裡添加');
-   var mm=[{role:'system',content:stgSys(t)}];
+   const mm=[{role:'system',content:stgSys(t)}];
    session.msgs.forEach(function(m){
     if(!m||m.role==='sys')return;
     mm.push({role:m.role==='me'?'user':'assistant',content:String(m.text||'')});
    });
    if(!mm.some(m=>m.role==='user'))mm.push({role:'user',content:'请根据角色卡设定开始本场剧情。'});
-   var r=await window.sendChat(cfg,mm);
-   var txt=String(r==null?'':r).trim();
+   const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('本场回复等待超时，请重新生成')),300000);});
+   const r=await Promise.race([window.sendChat(cfg,mm),cancelled,timeout]);
+   if(stgRequest!==request||stgSess!==session)return;
+   const txt=String(r==null?'':r).trim();
    if(!txt)throw new Error('TA 這一輪沒有回話');
    session.msgs.push({role:'ai',text:stgHasHTML(txt)?txt:stgStripPre(t,txt),ts:Date.now()});
    stgPersistSession(session);
   }catch(e){
+   if(stgRequest!==request||stgSess!==session)return;
    session.msgs.push({role:'sys',err:1,text:(typeof friendly==='function')?friendly(e):((e&&e.message)||'請求失敗')});stgPersistSession(session);
+  }finally{
+   clearTimeout(timer);
+   if(stgRequest===request){
+    stgRequest=null;
+    if(stgSess===session&&stgField('cardtheatre')?.classList.contains('on')&&stgField('stgVPlay')?.classList.contains('on'))stgSafeRender();
+   }
   }
-  stgBusy=false;if(stgSess===session&&stgField('cardtheatre')?.classList.contains('on')&&stgField('stgVPlay')?.classList.contains('on'))stgSafeRender();
  })();
 }
 function stgSend(){
  var el=document.getElementById('stgInput');if(!el||stgRO)return;
- if(stgBusy)return stgTip('角色正在回复');
+ if(stgIsBusy())return stgTip('角色正在回复；可点重新生成按钮停止等待');
  var v=String(el.value||'').trim();if(!v)return stgTip('先打點什麼再發送');
  if(!stgSess)return;
  el.value='';el.style.height='';
@@ -251,7 +270,7 @@ function stgRenderPlay(){
     +'<div class="stg-mb mufy_ai_message_bubble react-markdown">'+who+(nb||partIndex!==0?'':stgComponents(card,'before',m.text,componentState))+stgBody(w.text)+(nb||partIndex!==parts.length-1?'':stgComponents(card,'after',m.text,componentState))+'</div></div>';
   });
  });
- if(stgBusy)h+='<div class="stg-m"><div class="stg-mav">'+av+'</div><div class="stg-mb"><div class="stg-typing"><i></i><i></i><i></i></div></div></div>';
+ if(stgIsBusy())h+='<div class="stg-m"><div class="stg-mav">'+av+'</div><div class="stg-mb"><div class="stg-typing"><i></i><i></i><i></i></div></div></div>';
  box.innerHTML=h;
  stgDecoratePlay(card,nb);stgMountPreviews(document.getElementById('stgVPlay'));
  box.scrollTop=box.scrollHeight;
@@ -293,7 +312,7 @@ function stgRenderHist(){
  stgShow('stgVHist');
 }
 function stgReadHist(i){
- var t=stgCurT;if(!t)return;
+ stgCancelRequest();var t=stgCurT;if(!t)return;
  var s=stgRecsOf(t.id)[i];if(!s)return;
  stgSess=JSON.parse(JSON.stringify(s));stgVisibleCount=24;stgRO=true;
  var pl=document.getElementById('stgVPlay');if(pl)pl.setAttribute('data-mode',s.mode||t.mode);
@@ -412,8 +431,8 @@ function stgDecoratePlay(c,nb){const root=stgField('stgVPlay'),box=stgField('stg
 }
 function stgPreviewInput(){const text=stgValue('stgInput');if(!stgHasHTML(text))return stgTip('请粘贴完整 HTML 或使用 html 围栏代码块');modal('<h3>HTML 消息预览</h3><div id="stgInputPreview"></div><button class="btn full" onclick="closeModal()">返回编辑</button>');const root=stgField('stgInputPreview');stgParts(text).forEach(p=>{if(p.html!==undefined)root.append(stgFrame(p.html,300,stgComponentCSS(stgActiveTheme.css?.global)));else{const d=document.createElement('p');d.textContent=p.text;root.append(d);}});}
 function stgPersistSession(s){if(!s||!stgFind(s.tid)||!s.msgs.some(m=>m.role!=='sys'))return;const o=Object.assign({},stgRecAll()),a=(o[s.tid]||[]).filter(x=>x.id!==s.id);a.unshift(JSON.parse(JSON.stringify(s)));o[s.tid]=a;DB.set(STG_REC,o);}
-function stgResume(){if(!stgSess||!stgRO||stgBusy)return;stgRO=false;stgSess.endedAt=0;stgSafeRender();}
-function stgRetry(){if(!stgSess||stgRO||stgBusy)return;const a=stgSess.msgs;if(a.at(-1)?.role==='sys'&&a.at(-1)?.err)a.pop();if(a.at(-1)?.role==='ai')a.pop();stgPersistSession(stgSess);stgAsk();}
+function stgResume(){if(!stgSess||!stgRO||stgIsBusy())return;stgRO=false;stgSess.endedAt=0;stgSafeRender();}
+function stgRetry(){if(!stgSess||stgRO)return;if(stgIsBusy()){stgCancelRequest();stgSafeRender();return stgTip('已停止等待，可再次点击重新生成');}const a=stgSess.msgs;if(a.at(-1)?.role==='sys'&&a.at(-1)?.err)a.pop();if(a.at(-1)?.role==='ai')a.pop();stgPersistSession(stgSess);stgAsk();}
 
 function stgSnapshot(c){const d=Object.assign({},c||{});delete d.cover;delete d.coverType;delete d.background;return JSON.parse(JSON.stringify(d));}
 function stgDeactivate(){stgThemeEpoch++;if(stgObserver){stgObserver.disconnect();stgObserver=null;}stgField('stgVPlay')?.querySelectorAll('[data-stg-preview]').forEach(e=>e.replaceChildren());stgField('cardtheatre')?.querySelectorAll('video').forEach(v=>v.pause());stgPreviewQueue=[];}
