@@ -65,6 +65,18 @@ export function boardActivities(state){
  if(state.mall)items.push({route:'mall',group:'散步',title:'雾汀百货',hint:'进河畔的玻璃门，看看衣饰、饰品和家居。',go:'mall',button:'前往百货'});
  if(state.chapter!==4&&state.home)items.push({route:'homeVisit',group:'散步',title:'河畔小屋',
   hint:'不必先做故事，沿河进屋，可以去卧室休息。',go:'homeVisit',button:'看回家的路线'});
+ const picnic=state.picnicStory,step=picnic?.stage;
+ if(state.chapter===4&&
+    ((step==='open'||step==='shot')&&typeof picnic.node==='string'||step==='returned')){
+  const done=step==='returned',returning=step==='shot';
+  items.unshift({route:'eastPicnicStory',group:'故事',title:'第三份野餐',
+   hint:done?'照片已经留在暖灯便利店。可以翻回当时的便签和照片。':
+    returning?'照片已经拍好。回暖灯便利店的柜台，把它留给没赶上的朋友。':
+    '第三份饭团给没赶上的朋友留着。和同伴去东口红木长椅坐下，拍一张照片给那位朋友。',
+   status:done?'已经送到柜台':returning?'已留影 · 待交照片':'收到来信 · 待留影',
+   go:'eastPicnicStory',button:done?'翻看野餐纪念':returning?'回便利店交照片':'去东口长椅',
+   picnicStep:step,ongoing:!done,visited:true,...(done?{}:{walkNode:picnic.node})});
+ }
  const shopWork=state.pendingShopWork;
  if(state.chapter===4&&state.available?.cornerShopRoute&&shopWork?.id&&shopWork?.node){
   const order=shopWork.kind==='order';
@@ -155,10 +167,10 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
   if(!chosen?.go)return;
   const all=boardActivities(read());
   const fresh=(active===nearby?rankNearbyOutings(all,distanceFor):visibleActivities(all,active)).find(item=>item.route===chosen.route);
-  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId||fresh.carryId!==chosen.carryId||fresh.checkoutId!==chosen.checkoutId||fresh.workId!==chosen.workId){render();return;}
+  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId||fresh.carryId!==chosen.carryId||fresh.checkoutId!==chosen.checkoutId||fresh.workId!==chosen.workId||fresh.picnicStep!==chosen.picnicStep){render();return;}
   const id=fresh.go;
   dialog.close();
-  if(id==='main')pickMain();else goTo(id,fresh.jobId??fresh.workId);
+  if(id==='main')pickMain();else goTo(id,fresh.jobId??fresh.workId??fresh.picnicStep);
  });
  const distance=make('small',null,detail);
  const hint=make('p',null,detail),status=make('small',null,detail),reward=make('small',null,detail);

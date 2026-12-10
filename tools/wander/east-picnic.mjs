@@ -63,7 +63,7 @@ export function mountEastPicnic(doc,{layout,runtime,walk,notice,storage,role}){
  };
  const controls=doc.querySelector('.chapterControls'),journal=doc.querySelector('#bookStory');
  const note=doc.createElement('section'),h=doc.createElement('h3'),caption=doc.createElement('p'),preview=doc.createElement('img');
- note.id='eastPicnicMemo';h.textContent=TITLE;note.hidden=true;
+ note.id='eastPicnicMemo';note.tabIndex=-1;h.textContent=TITLE;note.hidden=true;
  preview.alt='在东口红木长椅实拍的两人合影';preview.hidden=true;
  Object.assign(preview.style,{width:'100%',maxWidth:'320px',borderRadius:'8px',display:'block'});
  note.append(h,caption,preview);journal.append(note);
@@ -91,12 +91,33 @@ export function mountEastPicnic(doc,{layout,runtime,walk,notice,storage,role}){
   if(e.storageArea===storage&&[PICNIC_KEY,ORDER_KEY,null].includes(e.key)){generation++;refreshSave();}
  });
  doc.defaultView.addEventListener('pagehide',()=>{generation++;if(url)URL.revokeObjectURL(url);},{once:true});
- route.onclick=()=>{
-  if(note.hidden||route.hidden||!row||doc.hidden)return;
-  doc.querySelector('#book').close();
-  const p=row.stage==='shot'?SHOP.points.till.id:eastBenchDestination.id;
-  if(!walk(p))notice('这会儿走不过去，可以从地图上再试。');
- };
+ function activity(){
+  const status=runtime.status();
+  if(!status.ready||status.recovering||!status.cornerShopReady)return null;
+  try{
+   if(!unlocked(storage))return null;
+   const current=readPicnic(storage);
+   if(!current)return null;
+   return {stage:current.stage,node:current.stage==='shot'?SHOP.points.till.id:current.stage==='open'?eastBenchDestination.id:null};
+  }catch{return null;}
+ }
+ function goStage(expected,openJournal){
+  const current=activity();
+  if(!current||current.stage!==expected||doc.hidden)return false;
+  refreshSave();
+  if(current.stage==='returned'){
+   if(typeof openJournal!=='function')return false;
+   openJournal();
+   note.focus({preventScroll:true});note.scrollIntoView({block:'nearest'});
+   return true;
+  }
+  const book=doc.querySelector('#book');
+  if(book.open)book.close();
+  if(walk(current.node))return true;
+  notice('这会儿走不过去，照片和进度仍然保留。');
+  return false;
+ }
+ route.onclick=()=>{if(!note.hidden&&!route.hidden&&row)goStage(row.stage);};
  send.onclick=()=>{
   if(send.hidden||!canAct())return;
   try{
@@ -122,7 +143,7 @@ export function mountEastPicnic(doc,{layout,runtime,walk,notice,storage,role}){
   finally{busy=false;}
  };
  let hadLetter=false;
- return {refresh(f,hasLetter){
+ return {activity,goStage,refresh(f,hasLetter){
   if(hadLetter!==hasLetter){hadLetter=hasLetter;generation++;refreshSave();}
   frame=f;
   const open=available&&!!row&&row.stage!=='returned'&&canAct();

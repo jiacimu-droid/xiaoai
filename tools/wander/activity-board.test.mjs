@@ -232,3 +232,19 @@ test('a selected meal has an unpaid resume card at the exact shop counter',()=>{
  assert.equal(visibleActivities(after,'进行中')[0].walkNode,'corner_shop_home');
  assert.equal(boardActivities({...state,available:{}}).length,0);
 });
+
+
+test('the activity board routes the actual picnic stage, then keeps the finished page without another route',()=>{
+ const current=(stage,node,chapter=4)=>boardActivities({chapter,picnicStory:{stage,node}}).find(x=>x.route==='eastPicnicStory');
+ assert.equal(current('open','bench').walkNode,'bench');
+ assert.equal(current('open','bench').button,'去东口长椅');
+ assert.equal(current('shot','till').walkNode,'till');
+ assert.equal(current('shot','till').button,'回便利店交照片');
+ assert.equal(current('returned',null).ongoing,false);
+ assert.equal(current('returned',null).walkNode,undefined);
+ assert.equal(current('open','bench',3),undefined);
+ assert.equal(current('open',null),undefined);
+ assert.equal(current('corrupt','bench'),undefined);
+ assert.deepEqual(visibleActivities([current('open','bench')],'进行中').map(x=>x.picnicStep),['open']);
+ assert.deepEqual(visibleActivities([current('returned',null)],'进行中'),[]);
+});
