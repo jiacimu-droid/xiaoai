@@ -20,6 +20,23 @@ export function readProgramme(raw){
   const photo=parsePhoto(JSON.stringify(v.photo));return photo?{version:1,stage:'done',poster:v.poster,photo}:null;
  }catch{return null;}
 }
+// The task list is a projection of the existing story and photo records, not
+// a parallel quest save. A camera stop must come from the verified map plan.
+export function programmeActivity(store,meetNode){
+ const canMeet=typeof meetNode==='string'&&!!meetNode;
+ try{
+  const progress=store.state();
+  if(!progress)return null;
+  if(progress.stage==='done')return {step:'album',count:2};
+  if(progress.stage==='idle')return canMeet?{step:'meet',node:meetNode,count:0}:null;
+  const shots=store.photos();
+  const repeat=shots.every(x=>x.photo)&&shots[0].photo.jpeg===shots[1].photo.jpeg;
+  const next=repeat?shots[1]:shots.find(x=>!x.photo);
+  if(next)return {step:next.spec.id,node:next.spec.node,count:repeat?1:shots.filter(x=>x.photo).length,retake:repeat};
+  return canMeet?{step:'compare',node:meetNode,count:2}:{step:'compare',count:2};
+ }catch{return null;}
+}
+
 // Reuse the approved immutable JPEG, never the current editable postcard.
 export function observeProgrammeFrame(window,storage){
  let choice=null;

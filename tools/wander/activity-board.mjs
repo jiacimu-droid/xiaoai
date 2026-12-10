@@ -1,5 +1,6 @@
 import {orbitGestures} from './orbit-gestures.mjs';
 import {NIGHT_MAP_TITLE} from './resident-stories.mjs';
+import {programmeTitle} from './poster-programme.mjs';
 
 const outings=[
  ['riverJogRoute','河畔并肩跑','在步道两条线上站好，两个人沿各自路线同速跑到终点。','双人跑步记录 · 纪念册','riverJog'],
@@ -76,6 +77,19 @@ export function boardActivities(state){
    status:done?'已经送到柜台':returning?'已留影 · 待交照片':'收到来信 · 待留影',
    go:'eastPicnicStory',button:done?'翻看野餐纪念':returning?'回便利店交照片':'去东口长椅',
    picnicStep:step,ongoing:!done,visited:true,...(done?{}:{walkNode:picnic.node})});
+ }
+ const programme=state.programmeStory,part=programme?.step;
+ if(state.chapter===4&&((['meet','posterEast','posterWest','compare'].includes(part)&&typeof programme.node==='string')||part==='album')){
+  const done=part==='album',newStory=part==='meet',compare=part==='compare';
+  const label=part==='posterEast'?'老街东幅海报':'老街西幅海报';
+  const hint=done?'已选的封面留在纪念册，之后重拍也不会换掉。':
+   newStory?'叶言正在做小剧场的午场节目单。去地铁西口找他，问问还缺什么。':
+   compare?'两张照片都拍好了。去找叶言，一起摊开看看，选一张封面。':
+   (programme.retake?'两张照片看起来是同一张，重拍':'沿街找到并拍下')+label+'。';
+  items.unshift({route:'posterProgrammeStory',group:'故事',title:programmeTitle,hint,
+   status:done?'已定封面':newStory?'未接下':compare?'2 / 2 已拍 · 待选封面':programme.count+' / 2 已拍',
+   go:'posterProgrammeStory',button:done?'翻看节目单':newStory||compare?'去找叶言':(programme.retake?'重拍':'去拍')+label,
+   programmeStep:part,visited:!newStory,ongoing:!newStory&&!done,...(done?{}:{walkNode:programme.node})});
  }
  const shopWork=state.pendingShopWork;
  if(state.chapter===4&&state.available?.cornerShopRoute&&shopWork?.id&&shopWork?.node){
@@ -167,10 +181,10 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
   if(!chosen?.go)return;
   const all=boardActivities(read());
   const fresh=(active===nearby?rankNearbyOutings(all,distanceFor):visibleActivities(all,active)).find(item=>item.route===chosen.route);
-  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId||fresh.carryId!==chosen.carryId||fresh.checkoutId!==chosen.checkoutId||fresh.workId!==chosen.workId||fresh.picnicStep!==chosen.picnicStep){render();return;}
+  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId||fresh.carryId!==chosen.carryId||fresh.checkoutId!==chosen.checkoutId||fresh.workId!==chosen.workId||fresh.picnicStep!==chosen.picnicStep||fresh.programmeStep!==chosen.programmeStep){render();return;}
   const id=fresh.go;
   dialog.close();
-  if(id==='main')pickMain();else goTo(id,fresh.jobId??fresh.workId??fresh.picnicStep);
+  if(id==='main')pickMain();else goTo(id,fresh.jobId??fresh.workId??fresh.picnicStep??fresh.programmeStep);
  });
  const distance=make('small',null,detail);
  const hint=make('p',null,detail),status=make('small',null,detail),reward=make('small',null,detail);

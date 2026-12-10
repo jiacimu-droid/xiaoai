@@ -1,4 +1,5 @@
-import {createPosterProgramme,PROGRAMME_CHANGED,programmeTitle,programmes} from './poster-programme.mjs';
+import {createPosterProgramme,programmeActivity,PROGRAMME_CHANGED,programmeTitle,programmes} from './poster-programme.mjs';
+import {POSTCARDS} from './postcards.mjs';
 import {wallPhotoObjectURL} from './home-wall-photo.mjs';
 
 export function mountPosterProgramme(doc,{storage,go,notice,openBook}){
@@ -79,7 +80,20 @@ export function mountPosterProgramme(doc,{storage,go,notice,openBook}){
   }
   modal.showModal();
  }
- return {cancel,choices(actions,person,{there,reply,leave}){
+ function openMemo(){
+  viewMemo();
+  if(memo.hidden)return false;
+  openBook();
+  const book=doc.querySelector('#book');
+  if(!book?.open)return false;
+  memo.scrollIntoView({block:'nearest'});
+  return true;
+ }
+ const activity=node=>programmeActivity(store,node);
+ return {cancel,activity,openMemo,goPhoto(id){
+  const target=POSTCARDS.find(spec=>spec.id===id);
+  return !!target&&go(target);
+ },choices(actions,person,{there,reply,leave}){
   if(person.id!=='yeyan')return;
   let status;try{status=store.state();}catch{return;}
   if(!status)return;
@@ -96,19 +110,17 @@ export function mountPosterProgramme(doc,{storage,go,notice,openBook}){
   if(status.stage==='done'){
    add('那份午场节目单最后长什么样？','programme-recall',()=>reply(programmes[status.poster].memo));
    add('在纪念册看节目单','programme-book',()=>{
-    leave();openBook();const book=doc.querySelector('#book');
-    if(book?.open&&!memo.hidden){
-     book.scrollTop+=memo.getBoundingClientRect().top-book.getBoundingClientRect().top-12;
-    }
+    leave();openMemo();
    });
    return;
   }
-  const photos=store.photos();
-  if(photos.every(x=>x.photo)){
+  const photos=store.photos(),next=activity();
+  if(next?.step==='compare'){
    add('把两张老街明信片摊开看','programme-compare',()=>open(person,there,reply,store.photos()));
    return;
   }
-  for(const {spec,photo} of photos)if(!photo)add('去拍'+spec.label,'programme-walk-'+spec.id,()=>{
+  for(const {spec,photo} of photos)if(!photo||next?.retake&&next.step===spec.id)
+   add((photo?'去重拍':'去拍')+spec.label,'programme-walk-'+spec.id,()=>{
    leave();if(!go(spec))notice('现在走不过去，可以从地图找老街海报。');
   });
  }};

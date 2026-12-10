@@ -185,6 +185,15 @@ test('board suggests a first outing, honours a chosen tab, and rejects stale lau
   assert.deepEqual(launched.at(-1),['cornerShopWork','order:2026-12-09:1:2']);
   state={...state,pendingShopWork:null};returning.open();
   assert.equal(current('进行中').hidden,true);
+  returning.dialog.close();
+  state={ready:true,chapter:4,programmeStory:{step:'meet',node:'resident-yeyan',count:0}};
+  returning.open();current('故事').onclick();
+  assert.ok(current('叶言的午场节目单'));
+  state.programmeStory={step:'posterEast',node:'east_poster',count:0};
+  current('去找叶言').onclick();
+  assert.equal(returning.dialog.open,true,'must not start an obsolete leg');
+  current('去拍老街东幅海报').onclick();
+  assert.deepEqual(launched.at(-1),['posterProgrammeStory','posterEast']);
  }finally{
   if(previous===undefined)delete globalThis.ResizeObserver;else globalThis.ResizeObserver=previous;
   if(previousFrame===undefined)delete globalThis.requestAnimationFrame;else globalThis.requestAnimationFrame=previousFrame;
@@ -247,4 +256,17 @@ test('the activity board routes the actual picnic stage, then keeps the finished
  assert.equal(current('corrupt','bench'),undefined);
  assert.deepEqual(visibleActivities([current('open','bench')],'进行中').map(x=>x.picnicStep),['open']);
  assert.deepEqual(visibleActivities([current('returned',null)],'进行中'),[]);
+});
+
+test('programme follows chapter availability and groups only unfinished accepted stories as ongoing',()=>{
+ const read=programmeStory=>boardActivities({chapter:4,programmeStory});
+ const start={step:'meet',node:'west_metro',count:0};
+ assert.equal(boardActivities({chapter:3,programmeStory:start}).length,0);
+ assert.equal(visibleActivities(read(start),'还没玩过').length,1);
+ assert.equal(visibleActivities(read(start),'进行中').length,0);
+ assert.equal(visibleActivities(read({step:'posterWest',node:'west',count:1}),'进行中')[0].walkNode,'west');
+ const album=read({step:'album',count:2})[0];
+ assert.equal(album.button,'翻看节目单');
+ assert.equal(album.walkNode,undefined);
+ assert.equal(album.ongoing,false);
 });

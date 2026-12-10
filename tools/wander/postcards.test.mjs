@@ -53,7 +53,7 @@ test('real local snapshots are independent, preserve old pictures on failure, an
  assert.equal(readPostcard(storage,b.id),null);
 });
 
-import {createPosterProgramme,readProgramme,PROGRAMME_KEY} from './poster-programme.mjs';
+import {createPosterProgramme,programmeActivity,readProgramme,PROGRAMME_KEY} from './poster-programme.mjs';
 import {postcardKey} from './postcards.mjs';
 const photoA={version:1,jpeg:'/9j/VGVzdEE='},photoB={version:1,jpeg:'/9j/VGVzdEI='},retake={version:1,jpeg:'/9j/VGVzdEM='};
 function programmeTestStore(){
@@ -90,4 +90,26 @@ test('selection declines a photo retaken while reviewing and never records a fal
  assert.throws(()=>p.choose('yeyan',b,[{id:a,jpeg:retake.jpeg},given[1]]),/quota/);
  assert.equal(readProgramme(storage.getItem(PROGRAMME_KEY)).stage,'asked');
  assert.equal(readProgramme('{"version":1,"stage":"done","poster":"unexpected"}'),null);
+});
+
+test('actual postcard saves change the programme destination without advancing the story',()=>{
+ const storage=programmeTestStore(),p=createPosterProgramme(storage),meet='yeyan_boardwalk';
+ const project=()=>programmeActivity(createPosterProgramme(storage),meet);
+ assert.deepEqual(project(),{step:'meet',node:meet,count:0});
+ assert.equal(storage.getItem(PROGRAMME_KEY),null);
+ assert(p.begin('yeyan'));
+ assert.deepEqual(project(),{step:a.id,node:a.node,count:0,retake:false});
+ storage.setItem(postcardKey(b.id),JSON.stringify(photoB));
+ assert.deepEqual(project(),{step:a.id,node:a.node,count:1,retake:false});
+ storage.setItem(postcardKey(a.id),JSON.stringify(photoB));
+ assert.deepEqual(project(),{step:b.id,node:b.node,count:1,retake:true});
+ storage.setItem(postcardKey(b.id),JSON.stringify(photoA));
+ assert.deepEqual(project(),{step:'compare',node:meet,count:2});
+ assert.equal(p.state().stage,'asked');
+ assert(p.choose('yeyan',b.id,[{id:a.id,jpeg:photoB.jpeg},{id:b.id,jpeg:photoA.jpeg}]));
+ storage.setItem(postcardKey(b.id),JSON.stringify(retake));
+ assert.deepEqual(project(),{step:'album',count:2});
+ assert.deepEqual(p.state().photo,photoA);
+ storage.setItem(PROGRAMME_KEY,'{"version":0}');
+ assert.equal(project(),null);
 });

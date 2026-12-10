@@ -561,7 +561,18 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  }
  greet.onclick=()=>{const person=nearby();if(person)open(person);};
 
- return {dialog,navigate,message,scoutMarker:()=>scoutMarker,greet:id=>open(cast.get(id))===true,done:()=>!!record.ending,refresh(nextFrame){
+ const programmeMeet=()=>runtime.residentRoute('yeyan')?.id??cast.get('yeyan')?.meet.id;
+ function programmeProgress(){
+  return storyAvailable()?programme?.activity(programmeMeet())??null:null;
+ }
+ function continueProgramme(step){
+  const fresh=programmeProgress();if(!fresh||fresh.step!==step||doc.querySelector('dialog[open]'))return false;
+  if(step==='album')return programme.openMemo();
+  if(step==='meet'||step==='compare'){navigate(cast.get('yeyan'));return true;}
+  if(!programme.goPhoto(step)){notice('现在走不到那面海报，可以从地图找老街。');return false;}
+  return true;
+ }
+ return {dialog,navigate,message,programmeProgress,continueProgramme,scoutMarker:()=>scoutMarker,greet:id=>open(cast.get(id))===true,done:()=>!!record.ending,refresh(nextFrame){
   frame=nextFrame;
   if(scouting){
    const live=street()&&frame.status.residents?.includes('xiaohua')&&runtime.residentLocations().find(r=>r.id==='xiaohua');
