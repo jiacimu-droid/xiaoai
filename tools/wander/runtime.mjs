@@ -958,11 +958,16 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(!liveConversationScene())return '';
       const rooms=[readingRoom?.group,bedroomScene?.group].filter(Boolean);
       if(!rooms.length)return '';
+      const vinylVisible=homeDeck?.group.visible===true&&readingRoom?.group.visible===true;
+      const vinylPosition=homeDeck?.group.position;
       return homeSceneFacts({view:world.snapshot(),
         ready:{study:!!readingRoom,bedroom:!!bedroomScene,lounge:!!bedroomScene&&manifest.layout.riverHomeLounge===true},
         photo:readingRoom?.wallPhoto.visible()===true,deskLamp:readingRoom?.deskLampObservation(),
         window:bedroomScene?.windowObservation(),stationTicket:readingRoom?.ticketObservation(),shelfTicket:readingRoom?.ticketObservation('lounge'),
         loungeLamp:bedroomScene?.loungeLampObservation(),loungeBook:bedroomScene?.loungeBookObservation(),
+        loungePhoto:photoProp('lounge')?.visible()===true,
+        vinyl:vinylVisible?{room:homeVinylRoom(homeRecord),point:[vinylPosition.x,vinylPosition.y+.07,vinylPosition.z],
+          spinning:!!homeClock&&!homeClock.finished}:null,
         clearRay:createHomeSight(THREE,rooms)});
     }
     function showLoungeBook(page,puzzle=null){

@@ -5,6 +5,8 @@ import {homeSceneFacts,createHomeSight,createCottageSpeechBarrier} from './home-
 import {buildHomeRoom} from './home-room-scene.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
 import {HOME} from './home-room.mjs';
+import {buildRecordDeck} from "./record-deck-scene.mjs";
+import {HOME_VINYL_LOUNGE} from "./home-vinyl.mjs";
 const ready={study:true,bedroom:true,lounge:true};
 const point=(x,z)=>({x,y:HOME.floor,z});
 
@@ -132,4 +134,32 @@ test('one ticket is observable through the lived-in lounge only while actually d
   assert.doesNotMatch(report(),/车票/);
   home.setTicket('desk');assert.match(report(),/书桌右侧摆着西口站的双人车票/);
  }finally{home.dispose();bed.dispose();}
+});
+
+test('mounted lounge frame and turntable are visible facts, not stored inventory, media or overheard dialogue',()=>{
+ const home=buildHomeRoom(T,true),bed=buildBedroom(T),
+  deck=buildRecordDeck(T),occluder=new T.Mesh(new T.BoxGeometry(7,2.8,.14),new T.MeshBasicMaterial());
+ let view={player:point(-36.98,14.46),companion:point(-36.5,16.6)};
+ const p=HOME_VINYL_LOUNGE;
+ deck.group.position.set(p.x,p.y,p.z);deck.group.scale.setScalar(p.scale);
+ home.group.add(deck.group);
+ const actual=[home.group,bed.group];
+ const report=(vinyl,loungePhoto=false,rooms=actual)=>homeSceneFacts({view,ready,vinyl,loungePhoto,clearRay:createHomeSight(T,rooms)});
+ const atDeck={room:'lounge',point:[p.x,p.y+.07,p.z],spinning:false};
+ try{
+  home.frame(view);bed.frame(view.player);
+  assert.doesNotMatch(report(null),/唱机|照片/);
+  assert.match(report(atDeck,true),/客厅书架的相框里摆着一张照片.*客厅茶几上摆着一台唱机/);
+  assert.match(report({...atDeck,spinning:true}),/客厅茶几上的唱机转盘正在转动/);
+  assert.doesNotMatch(report(atDeck,'unrendered'),/照片/);
+  assert.doesNotMatch(report({...atDeck,point:[NaN,p.y,p.z]}),/唱机/);
+  occluder.position.set(-36.5,1.1,16.05);
+  assert.doesNotMatch(report(atDeck,true,[...actual,occluder]),/唱机/);
+  occluder.position.z=16.92;
+  assert.doesNotMatch(report(atDeck,true,[...actual,occluder]),/照片/);
+  view={player:view.player,companion:point(-40.44,10.39)};
+  assert.doesNotMatch(report(atDeck,true),/客厅茶几|客厅书架/);
+  view={player:view.player,companion:point(-35.85,10.6)};
+  assert.doesNotMatch(report(atDeck,true),/唱机|照片/);
+ }finally{deck.dispose();home.dispose();bed.dispose();occluder.geometry.dispose();occluder.material.dispose();}
 });

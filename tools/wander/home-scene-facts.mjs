@@ -1,6 +1,6 @@
 import {HOME,inHome} from './home-room.mjs';
 import {BEDROOM,HOME_LOUNGE,inBedroom,inHomeLounge} from './home-bedroom.mjs';
-import {HOME_FRAME_POINT} from './home-wall-photo.mjs';
+import {HOME_FRAME_POINT,LOUNGE_FRAME_POINT} from './home-wall-photo.mjs';
 
 const rooms=Object.freeze([
  {id:'bedroom',title:'河畔小屋的卧室',inside:inBedroom},
@@ -58,7 +58,7 @@ export function createCottageSpeechBarrier({riverHome,bedroom,riverHomeLounge}={
  };
 }
 
-export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,stationTicket,shelfTicket,loungeLamp,loungeBook,clearRay}={}){
+export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,stationTicket,shelfTicket,loungeLamp,loungeBook,loungePhoto=false,vinyl,clearRay}={}){
  const owner=view?.player,observer=view?.companion;
  if(!observer||typeof clearRay!=='function')return '';
  const room=rooms.find(r=>ready[r.id]&&r.inside(observer));
@@ -81,6 +81,13 @@ export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,statio
  // settings. Keep one room's objects out of another room's observations.
  if(room.id==='study'&&deskLamp?.point&&typeof deskLamp.lit==='boolean'){
   items.push([deskLamp.point,deskLamp.lit?'书桌上的台灯亮着':'书桌上的台灯没开']);
+ }
+ // Mounted prop only. Never attach the photo, its subject, or off-screen
+ // audio to the dialogue; the local view contributes short scene facts.
+ if(room.id==='lounge'&&loungePhoto===true)items.push([LOUNGE_FRAME_POINT,'客厅书架的相框里摆着一张照片']);
+ if(vinyl?.room===room.id&&Array.isArray(vinyl.point)&&vinyl.point.length===3&&vinyl.point.every(Number.isFinite)){
+  const surface=room.id==='lounge'?'客厅茶几上':room.id==='study'?'书桌上':null;
+  if(surface)items.push([vinyl.point,surface+(vinyl.spinning===true?'的唱机转盘正在转动':'摆着一台唱机，转盘停着')]);
  }
  if(room.id==='lounge'&&loungeBook)items.push([loungeBook,'茶几上有一本小书']);
  if(room.id==='lounge'&&loungeLamp?.point){
