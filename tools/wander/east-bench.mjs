@@ -71,26 +71,101 @@ export function eastBenchOption(slots,view,seat,live){
  if(!atSeatReady(companion,slots.companion))return {kind:'companion',label:'让同伴走到长椅另一边'};
  return {kind:'sit',label:'一起坐红木长椅'};
 }
-export function mountEastBench(doc,{layout,runtime,walk,notice,canOpen,prepare}){
+const inviteOptions=Object.freeze([
+ Object.freeze({id:'wait',label:'这次不在东口长街的红木长椅坐，先留在原地'}),
+ Object.freeze({id:'roam0',label:'和玩家一起坐东口长街的红木长椅；玩家已在左侧，你到右侧站稳后再坐'}),
+]);
+const nearMate=p=>parked(p)&&Math.hypot(p.x-b.x,p.z-36.91)<9&&Math.abs(p.y-b.ground)<.28;
+const parked=p=>p?.target===null&&!p.moving&&typeof p.node==='string'&&[p.x,p.y,p.z].every(Number.isFinite);
+const sameOrigin=(p,q)=>nearMate(p)&&p.node===q.node&&Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<.08;
+
+export function mountEastBench(doc,{layout,runtime,walk,notice,canOpen,prepare,rolePort}){
  const slots=eastBenchSlots(layout);if(!slots)return null;
  const action=doc.createElement('button');Object.assign(action,{type:'button',id:'eastBenchAction',hidden:true});
  doc.querySelector('.chapterControls').append(action);
- let frame=null;const key='eastCedarBench';
- const state=(status,view)=>eastBenchOption(slots,view,status.teaSeat,
-  frame?.chapter===4&&frame.visible&&status.eastBenchOK&&!doc.hidden&&!status.recovering);
+ let frame=null,offer=null;const key='eastCedarBench',target=slots.companion.ready.id;
+ const live=status=>frame?.chapter===4&&frame.visible&&status.eastBenchOK&&!doc.hidden&&!status.recovering&&
+  !doc.querySelector('dialog[open]');
+ const state=(status,view)=>eastBenchOption(slots,view,status.teaSeat,live(status));
+ const bound=()=>rolePort?.role();
+ const current=(o,v=runtime.snapshot())=>offer===o&&o.role===bound()&&live(runtime.status())&&
+  canOpen()&&atSeatReady(v.player,slots.player);
+ const route=v=>atSeatReady(v.companion,slots.companion)?0:runtime.routeMeters('companion',target);
+ function cancel(message){
+  const o=offer;offer=null;
+  if(o?.walking&&runtime.snapshot().companion.target===target)runtime.command('companion',{type:'halt'});
+  if(o&&message)notice(message);
+ }
+ function sit(invited=false){
+  offer=null;
+  if(!runtime.beginEastBench())notice('两个人还没能坐下。');
+  else if(invited)notice('同伴已经走到红木长椅另一侧。');
+ }
+ async function invite(role,v){
+  if(!rolePort.available()||!nearMate(v.companion))return;
+  const distance=route(v);
+  if(!Number.isFinite(distance)||distance<0||distance>12){notice('同伴暂时走不到长椅另一侧。');return;}
+  prepare();
+  const view=runtime.snapshot();
+  if(bound()!==role||!atSeatReady(view.player,slots.player)||!sameOrigin(view.companion,v.companion))return;
+  const o={role,from:view.companion,walking:false};offer=o;
+  paint(runtime.status(),view);
+  notice('问同伴想不想在东口坐一会儿…');
+  try{
+   const reply=await rolePort.ask(role,view,inviteOptions);
+   const now=runtime.snapshot();
+   if(!current(o,now)||!sameOrigin(now.companion,o.from))return;
+   if(reply?.actionId==='wait'){cancel('同伴这次没选在东口坐下。');return;}
+   if(reply?.actionId!=='roam0'){cancel('这次没收到可以执行的入座选择。');return;}
+   if(atSeatReady(now.companion,slots.companion)){sit(true);return;}
+   const remaining=route(now);
+   if(!Number.isFinite(remaining)||remaining<0||remaining>12||
+      !runtime.command('companion',{type:'move',node:target,requireClear:true})){
+    cancel('同伴答应了，但现在走不过去。');return;
+   }
+   o.walking=true;notice('同伴答应了，正走到长椅另一侧。');
+  }catch{if(current(o))cancel('这次没问到答复，两个人都没有坐下。');}
+  finally{if(offer===o&&!o.walking)offer=null;paint(runtime.status(),runtime.snapshot());}
+ }
+ function paint(status,view){
+  const s=state(status,view);
+  const hidden=!s;if(action.hidden!==hidden)action.hidden=hidden;
+  if(!s)return;
+  let label=s.label,disabled=!s.kind;
+  if(offer){label=offer.walking?'取消等候':'取消邀请';disabled=false;}
+  else if(bound()&&atSeatReady(view.player,slots.player)){
+   const near=nearMate(view.companion);
+   label=near?'问同伴要不要坐一会儿':'等同伴走到附近';
+   disabled=!near||!rolePort.available()||!canOpen();
+  }
+  if(action.disabled!==disabled)action.disabled=disabled;
+  if(action.textContent!==label)action.textContent=label;
+ }
  action.onclick=()=>{
-  if(action.hidden||doc.querySelector('dialog[open]'))return;
-  const s=state(runtime.status(),runtime.snapshot());if(!s?.kind)return;
-  if(!canOpen())return;
-  if(s.kind==='sit'){prepare();if(!runtime.beginEastBench())notice('先让两个人都站稳，再坐下。');}
-  else if(!walk(s.kind,slots[s.kind].ready.id))notice('先让开街口，再走到长椅旁。');
+  if(action.hidden||action.disabled)return;
+  if(offer){cancel('已取消这次等候。');paint(runtime.status(),runtime.snapshot());return;}
+  const status=runtime.status(),view=runtime.snapshot(),s=state(status,view);if(!s||!canOpen())return;
+  const role=bound();
+  if(role&&atSeatReady(view.player,slots.player)){void invite(role,view);return;}
+  if(s.kind==='sit'){prepare();sit();}
+  else if(s.kind&&!walk(s.kind,slots[s.kind].ready.id))notice('先让开街口，再走到长椅旁。');
  };
- return {refresh(f){
-  frame=f;const s=state(f.status,f.view);
-  const hidden=!s||doc.hidden||!!doc.querySelector('dialog[open]');
-  if(action.hidden!==hidden)action.hidden=hidden;
-  if(s){const disabled=!s.kind;if(action.disabled!==disabled)action.disabled=disabled;
-   if(action.textContent!==s.label)action.textContent=s.label;}
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden)cancel();});
+ doc.defaultView.addEventListener('pagehide',()=>cancel());
+ return {cancel,refresh(f){
+  frame=f;
+  const v=f.view,o=offer;
+  if(o){
+   if(!current(o,v))cancel();
+   else if(o.walking){
+    if(atSeatReady(v.companion,slots.companion)){sit(true);action.hidden=true;return;}
+    const c=v.companion,settling=c.target===null&&c.node===target&&c.moving&&Math.hypot(
+     c.x-slots.companion.ready.x,c.z-slots.companion.ready.z)<.45;
+    if(!settling&&c.target!==target||(runtime.routeBlockedSeconds?.('companion')??0)>2.5)
+     cancel('同伴没走到长椅旁，这次没有坐下。');
+   }else if(!sameOrigin(v.companion,o.from))cancel();
+  }
+  paint(f.status,v);
   const seat=f.status.teaSeat,phase=seat.site==='eastBench'?seat.kind:'idle';
   if(doc.body.dataset[key]!==phase)doc.body.dataset[key]=phase;
  }};

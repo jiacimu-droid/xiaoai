@@ -140,7 +140,7 @@ if(config)try{
  let southUI=null,parcelUI=null,orienteerUI=null,tofuUI=null;
  const storefront=tofuPlan(config),parcelPlan=relayPlan(config);
  const course=orienteerPlan(config);
- let duetUI=null;
+ let duetUI=null,eastBenchUI=null;
  let kissOffer=null;
  const kissWaiting='等同伴自己回答…';
  let requestGeneration=0, awaiting=false, arrival=null, stationPending=null,teaPending=null,teaManualFallback=false;
@@ -159,6 +159,7 @@ if(config)try{
  const session=String(Date.now())+'-'+Math.random().toString(36).slice(2,9);
  const memory=createWanderMemory(session);
  function invalidateCompanion(){
+  eastBenchUI?.cancel();
   cancelCloseKissOffer();
   duetUI?.cancel();
   clearRoam();meetupUI?.cancel();mealUI?.cancel();recordUI?.clearInvite();lostUI?.cancelInvite();southUI?.interrupt();parcelUI?.interrupt();requestGeneration++;teaPending=null;stationPending=null;clearSeatPrep();cupInvite=null;cupPlay=null;runtime.cancelTeaCups();
@@ -1426,7 +1427,7 @@ if(config)try{
    if(active||manual)runtime.command('player',{type:'drive',...cameraDrive(x,z,cameraYaw)});
    manual=active;return;
   }
-  if(active&&!manual){cancelCloseKissOffer();duetUI?.cancel();stopGuidance();recordUI?.clearInvite();lostUI?.cancelInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
+  if(active&&!manual){cancelCloseKissOffer();duetUI?.cancel();eastBenchUI?.cancel();stopGuidance();recordUI?.clearInvite();lostUI?.cancelInvite();parcelUI?.cancelChoice();stopMetroGlance();stopIntent=false;mailIntent=false;cancelHands(true);if(actor==='companion'||teaPending||arrival?.tea||seatTravel||seatOffer)invalidateCompanion();}
   if(active||manual)runtime.command(actor,{type:'drive',...cameraDrive(x,z,cameraYaw)});
   manual=active;
  }
@@ -2187,9 +2188,10 @@ if(config)try{
    return runtime.command('player',{type:'move',node:id,requireClear:true});
   },
  });
- const eastBenchUI=mountEastBench(document,{
-  layout:config.layout,runtime,notice:roleNotice,canOpen:()=>canRoam(runtime.status())&&!conversations?.isOpen,
-  prepare(){stopDrive();stopMetroGlance();invalidateCompanion();showRoutes(false);},
+ eastBenchUI=mountEastBench(document,{
+  layout:config.layout,runtime,notice:roleNotice,rolePort:activityRolePort,
+  canOpen:()=>canRoam(runtime.status())&&!isMoving()&&!conversations?.isOpen,
+  prepare(){stopDrive();stopGuidance();stopMetroGlance();invalidateCompanion();showRoutes(false);},
   walk(role,id){
    stopDrive();stopMetroGlance();cancelHands(true);
    metroIntent=stopIntent=mailIntent=false;
@@ -2198,6 +2200,7 @@ if(config)try{
    return runtime.command(role,{type:'move',node:id,requireClear:true});
   },
  });
+ select.addEventListener('change',()=>eastBenchUI?.cancel());
  const riverBenchUI=config.layout.riverBenchSeats?mountRiverBench(document,{
   runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
   rolePort:activityRolePort,canStage:()=>canRoam(runtime.status())&&!conversations?.isOpen,

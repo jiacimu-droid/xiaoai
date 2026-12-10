@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {eastAvenueLayout} from './east-avenue.mjs';
-import {EAST_BENCH as b,eastBenchLayout,eastBenchSlots,eastBenchOption,placeEastBench} from './east-bench.mjs';
+import {EAST_BENCH as b,eastBenchLayout,eastBenchSlots,eastBenchOption,placeEastBench,mountEastBench} from './east-bench.mjs';
 import {createWanderWorld,createWalkSurface} from './world-core.mjs';
 import {readTeaSeats} from './tea-seat-motion.mjs';
 import {advancePicnic,picnicFrame,PICNIC_KEY,readPicnic} from './east-picnic.mjs';
@@ -93,4 +93,65 @@ test('picnic chapter uses a real prior order letter and verified east seating, t
  assert.equal(writes.get(ORDER_KEY),JSON.stringify(receipt));
  writes.set(PICNIC_KEY,'invalid');
  assert.equal(act('capture'),null);assert.equal(writes.get(PICNIC_KEY),'invalid');
+});
+
+function benchScenario(bound=true){
+ const l=eastBenchLayout(layout()),slots=eastBenchSlots(l);
+ l.spawn={player:slots.player.ready.id,companion:'east_avenue_s2'};
+ const w=createWanderWorld(l),events=new Map(),notice=[],choices=[],actions=[];
+ w.command('companion',{type:'wait'});
+ const button={},doc={hidden:false,body:{dataset:{}},createElement:()=>button,
+  querySelector:q=>q==='dialog[open]'?null:{append(){}},
+  addEventListener:(k,cb)=>events.set(k,cb),defaultView:{addEventListener:(k,cb)=>events.set(k,cb)}};
+ const status=()=>({eastBenchOK:true,teaSeat:w.teaSeatStatus()});
+ const command=(role,q)=>{actions.push([role,q.type]);return w.command(role,q);};
+ let role=bound?'a':'';
+ const ui=mountEastBench(doc,{layout:l,runtime:{snapshot:w.snapshot,status,command,routeMeters:w.routeMeters,
+  beginEastBench:()=>w.beginTeaSeats('eastBench')},walk:(r,id)=>command(r,{type:'move',node:id,requireClear:true}),
+  notice:text=>notice.push(text),prepare(){},canOpen:()=>true,
+  rolePort:{role:()=>role,available:()=>true,ask:(r,v,options)=>new Promise(resolve=>choices.push({r,v,options,resolve}))}});
+ const refresh=()=>ui.refresh({view:w.snapshot(),status:status(),chapter:4,visible:true});
+ refresh();
+ return {w,events,notice,choices,actions,button,doc,status,refresh,setRole:r=>role=r};
+}
+
+test('a bound companion can refuse, then accepts independently; only the settled body can sit',async()=>{
+ const h=benchScenario(),{button,choices,actions,w,refresh}=h;
+ assert.equal(button.textContent,'问同伴要不要坐一会儿');
+ button.onclick();
+ assert.equal(button.textContent,'取消邀请');assert.equal(choices[0].r,'a');
+ assert.deepEqual(choices[0].options.map(o=>o.id),['wait','roam0']);
+ assert.match(choices[0].options[1].label,/东口长街的红木长椅/);
+ choices[0].resolve({actionId:'wait'});await Promise.resolve();
+ assert.deepEqual(actions,[]);assert.equal(h.status().teaSeat.kind,'idle');
+ button.onclick();
+ choices[1].resolve({actionId:'roam0'});await Promise.resolve();refresh();
+ assert.equal(button.textContent,'取消等候');assert.equal(h.status().teaSeat.kind,'idle');
+ assert.equal(w.snapshot().companion.target,'east_cedar_companion');
+ for(let i=0;i<350;i++){w.tick(.035);refresh();}
+ assert.equal(h.status().teaSeat.kind,'seated');
+ assert.deepEqual(actions,[['companion','move']]);
+});
+
+test('role changes and backgrounding invalidate late confirmations and halt only the accepted route',async()=>{
+ const h=benchScenario(),{button,choices,actions,w,refresh}=h;
+ button.onclick();h.setRole('b');refresh();
+ choices[0].resolve({actionId:'roam0'});await Promise.resolve();
+ assert.deepEqual(actions,[]);
+ button.onclick();choices[1].resolve({actionId:'roam0'});await Promise.resolve();
+ h.doc.hidden=true;h.events.get('visibilitychange')();
+ assert.equal(w.snapshot().companion.target,null);assert.equal(h.status().teaSeat.kind,'idle');
+ h.doc.hidden=false;refresh();
+ assert.deepEqual(actions,[['companion','move'],['companion','halt']]);
+ assert.equal(h.choices.length,2);
+});
+
+test('unbound local body keeps original manual seating without a role request',()=>{
+ const {button,choices,w,refresh,status}=benchScenario(false);
+ assert.equal(button.textContent,'让同伴走到长椅另一边');button.onclick();
+ for(let i=0;i<220;i++)w.tick(.035);
+ refresh();assert.equal(button.textContent,'一起坐红木长椅');button.onclick();
+ for(let i=0;i<90;i++)w.tick(.035);
+ assert.equal(status().teaSeat.kind,'seated');
+ assert.deepEqual(choices,[]);
 });
