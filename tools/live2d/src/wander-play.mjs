@@ -2086,6 +2086,9 @@ if(config)try{
    stopDrive();cancelHands(true);stopMetroGlance();metroIntent=false;stopIntent=false;mailIntent=false;
    if(role==='companion')invalidateCompanion();
    else if(runtime.snapshot().companionMode==='follow')runtime.command('companion',{type:'wait'});
+   // The full shop-to-home trip needs the same progress, stop and arrival
+   // checkpoint as map navigation. Arrival does not place the food.
+   if(role==='player'&&id===SHOP.points.home.id)return guideTo({id,name:'河畔小屋书桌'});
    if(runtime.command(role,{type:'move',node:id,requireClear:true})){showRoutes(false);return true;}
    return false;
   }
