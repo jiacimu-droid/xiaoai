@@ -1,4 +1,4 @@
-import {SHOP,SHOP_KEY,readShop,shopScope,shopMealId,shopHistory} from './corner-shop.mjs';
+import {SHOP,SHOP_KEY,SHOP_ITEMS,readShop,shopScope,shopMealId,shopHistory} from './corner-shop.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {createWalkSurface} from './world-core.mjs';
 
@@ -52,6 +52,16 @@ export function prepareMealRecipe(storage,view,choice,action,enabled){
  if(!garnish)return null;
  const next={...old,...shopHistory(old),version:2,garnish};
  storage.setItem(SHOP_KEY,JSON.stringify(next));return next;
+}
+// A read-only resume target, not a reservation or a meal receipt.
+export function pendingHomeMeal(record){
+ if(!record||!Object.hasOwn(SHOP_ITEMS,record.choice))return null;
+ const {stage,choice,bites=0,garnish=null}=record;
+ if(!(stage==='home'||stage==='plated'&&bites<3))return null;
+ const id=JSON.stringify([shopMealId(record),choice,stage,bites,garnish]);
+ const name=SHOP_ITEMS[choice];
+ if(stage==='home')return {id,name,node:SHOP.points.home.id,step:mealRecipePending(garnish)?'recipe':'whole'};
+ return {id,name,node:MEAL.player.id,step:bites===0?'shared':bites===1?'guest':'player'};
 }
 export function beginMealRecord(storage,view,enabled){
  if(!enabled||!shopScope(view).home)return null;

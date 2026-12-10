@@ -91,6 +91,19 @@ export function boardActivities(state){
    go:'posterProgrammeStory',button:done?'翻看节目单':newStory||compare?'去找叶言':(programme.retake?'重拍':'去拍')+label,
    programmeStep:part,visited:!newStory,ongoing:!newStory&&!done,...(done?{}:{walkNode:programme.node})});
  }
+ const meal=state.pendingHomeMeal;
+ const mealSteps={
+  recipe:['调味还没做完','回书桌旁接着做；材料与上一步都还在。'],
+  whole:['饭团还没分','饭团已经放在书桌上，回去可以分成两份。'],
+  shared:['两份都还在','两只碟子都在。回到餐碟旁，再决定要不要邀请同伴。'],
+  guest:['留给同伴的半份还在','你已经吃过自己的半份。回到餐碟旁，可以问同伴想不想吃。'],
+  player:['你的半份还在','回到餐碟旁，就能接着吃自己的那半份。'],
+ };
+ if(state.chapter===4&&state.home&&meal?.id&&meal.node&&Object.hasOwn(mealSteps,meal.step)){
+  const [status,hint]=mealSteps[meal.step];
+  items.unshift({route:'homeMealResume',group:'散步',title:'回小屋吃'+meal.name,hint,status,
+   go:'homeMealResume',button:'回小屋餐桌',ongoing:true,walkNode:meal.node,mealId:meal.id});
+ }
  const shopWork=state.pendingShopWork;
  if(state.chapter===4&&state.available?.cornerShopRoute&&shopWork?.id&&shopWork?.node){
   const order=shopWork.kind==='order';
@@ -181,10 +194,10 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
   if(!chosen?.go)return;
   const all=boardActivities(read());
   const fresh=(active===nearby?rankNearbyOutings(all,distanceFor):visibleActivities(all,active)).find(item=>item.route===chosen.route);
-  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId||fresh.carryId!==chosen.carryId||fresh.checkoutId!==chosen.checkoutId||fresh.workId!==chosen.workId||fresh.picnicStep!==chosen.picnicStep||fresh.programmeStep!==chosen.programmeStep){render();return;}
+  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId||fresh.carryId!==chosen.carryId||fresh.checkoutId!==chosen.checkoutId||fresh.workId!==chosen.workId||fresh.mealId!==chosen.mealId||fresh.picnicStep!==chosen.picnicStep||fresh.programmeStep!==chosen.programmeStep){render();return;}
   const id=fresh.go;
   dialog.close();
-  if(id==='main')pickMain();else goTo(id,fresh.jobId??fresh.workId??fresh.picnicStep??fresh.programmeStep);
+  if(id==='main')pickMain();else goTo(id,fresh.jobId??fresh.workId??fresh.mealId??fresh.picnicStep??fresh.programmeStep);
  });
  const distance=make('small',null,detail);
  const hint=make('p',null,detail),status=make('small',null,detail),reward=make('small',null,detail);

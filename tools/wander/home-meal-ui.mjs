@@ -1,5 +1,5 @@
 import {readShop,SHOP_KEY,SHOP_ITEMS,shopScope,shopMealId,shopHistory} from './corner-shop.mjs';
-import {MEAL,mealAt,mealStill,beginMealRecord,finishMealRecord,prepareMealRecipe,mealRecipeFor,mealRecipePending} from './home-meal.mjs';
+import {MEAL,mealAt,mealStill,beginMealRecord,finishMealRecord,prepareMealRecipe,mealRecipeFor,mealRecipePending,pendingHomeMeal} from './home-meal.mjs';
 import {inHome} from './home-room.mjs';
 import {KELP_RECIPE,CITRUS_RECIPE} from './neighborhood-economy.mjs';
 
@@ -199,5 +199,15 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
    }
   }
   hint=record.bites===0?'桌上有两份饭团，可以一起吃，也可以先留一份。':record.bites&1?'你已经吃过自己的半份，同伴的还在碟子里。':'你的半份还留在碟子里。';
- },sync,cancel(){drop();},active:()=>!!turn,goal:()=>hint,marker:()=>mark};
+ },sync,pending:()=>pendingHomeMeal(record),
+ resume(id){
+  if(turn||doc.hidden||doc.querySelector('dialog[open]')||!frame?.visible||frame.chapter!==4)return;
+  readFresh();
+  const plan=pendingHomeMeal(record),status=runtime.status(),view=runtime.snapshot();
+  if(!plan||plan.id!==id||!status.mealReady||status.recovering)return;
+  const ready=plan.node===MEAL.player.id?(mealAt(view)&1)!==0:shopScope(view).home;
+  if(ready){notice('饭团还在桌上。你可以决定现在要不要继续。');return;}
+  if(!walk('player',plan.node))notice('暂时走不到桌边，饭团还留在原处。');
+ },
+ cancel(){drop();},active:()=>!!turn,goal:()=>hint,marker:()=>mark};
 }

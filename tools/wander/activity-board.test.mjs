@@ -270,3 +270,14 @@ test('programme follows chapter availability and groups only unfinished accepted
  assert.equal(album.walkNode,undefined);
  assert.equal(album.ongoing,false);
 });
+test('unfinished food at home is discoverable with an exact destination, without inventing an award',()=>{
+ const pendingHomeMeal={id:'one-guest-half',name:'昆布饭团',node:'home_meal_you',step:'guest'};
+ const state={chapter:4,home:true,pendingHomeMeal};
+ const [item]=visibleActivities(boardActivities(state),'进行中');
+ assert.equal(item.walkNode,'home_meal_you');
+ assert.equal(item.mealId,'one-guest-half');
+ assert.equal(item.status,'留给同伴的半份还在');
+ assert.equal(item.reward,undefined);
+ assert.equal(boardActivities({...state,home:false}).length,0);
+ assert.equal(boardActivities({...state,chapter:3}).some(i=>i.mealId),false);
+});

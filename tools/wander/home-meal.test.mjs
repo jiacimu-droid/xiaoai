@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {SHOP,readShop,shopHistory} from './corner-shop.mjs';
-import {MEAL,mealAt,beginMealRecord,finishMealRecord,prepareKelpRecipe,prepareMealRecipe} from './home-meal.mjs';
+import {MEAL,mealAt,beginMealRecord,finishMealRecord,prepareKelpRecipe,prepareMealRecipe,pendingHomeMeal} from './home-meal.mjs';
 import {buildHomeMeal} from './home-meal-scene.mjs';
 
 const park=n=>({...n,target:null,moving:false,node:n.id});
@@ -135,4 +135,21 @@ test('salmon kitchen route survives interruption, renders its own garnish and on
  assert.deepEqual([history.visits,history.sharedMeals,history.cookedSharedMeals,history.citrusSharedMeals],[2,2,1,1]);
  assert.equal(readShop(JSON.stringify({...readShop(st.getItem()),citrusSharedMeals:2})).stage,'empty');
  art.dispose();
+});
+test('a saved unfinished dish resumes at its actual cooking or plate position without changing storage',()=>{
+ const plans=[['home',0,null,'whole',SHOP.points.home.id],['home',0,'mixed','recipe',SHOP.points.home.id],
+  ['plated',0,null,'shared',MEAL.player.id],['plated',1,null,'guest',MEAL.player.id],
+  ['plated',2,null,'player',MEAL.player.id]];
+ const ids=new Set();
+ for(const [stage,bites,garnish,step,node] of plans){
+  const record={...readShop('{"version":1,"choice":"kelp","stage":"home"}'),stage,bites,garnish};
+  Object.freeze(record);
+  const plan=pendingHomeMeal(record);ids.add(plan.id);
+  assert.equal(plan.name,'昆布饭团');assert.equal(plan.node,node);assert.equal(plan.step,step);
+ }
+ assert.equal(ids.size,plans.length);
+ for(const stage of ['empty','selected','bag','eaten']){
+  assert.equal(pendingHomeMeal({stage,choice:'kelp'}),null);
+ }
+ assert.equal(pendingHomeMeal({stage:'plated',bites:3,choice:'kelp'}),null);
 });
