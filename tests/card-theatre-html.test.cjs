@@ -57,3 +57,29 @@ test('component fields requested even without a separate instruction and current
  assert.match(src,/p\.component&&stgActiveTheme\.remoteTheme===true/);
  assert.match(src,/if\(e\.closest\('\.stg-fixed-components'\)\)mount\(e\)/);
 });
+
+test('abandoned theatre replies cannot lock or overwrite a new scene',async()=>{
+ const local=vm.createContext({document:{addEventListener(){},getElementById(){return null;}},console,setTimeout,clearTimeout});
+ vm.runInContext(src,local);
+ const exec=s=>vm.runInContext(s,local);
+ const pending=[];
+ local.window={sendChat:()=>new Promise((resolve,reject)=>pending.push({resolve,reject}))};
+ local.activeApi=()=>({});
+ exec('stgSafeRender=()=>{};stgPersistSession=()=>{};stgCurT={id:"card",name:"card",card:{}};stgSess={id:"old",msgs:[]};stgAsk()');
+ assert.equal(exec('stgIsBusy()'),true);
+ exec('stgCancelRequest();stgSess={id:"new",msgs:[]};stgAsk()');
+ assert.equal(pending.length,2);
+ pending[0].resolve('old response');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(exec('stgIsBusy()'),true);
+ assert.equal(exec('stgSess.msgs.length'),0);
+ pending[1].reject(new Error('network error'));
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(exec('stgIsBusy()'),false);
+ assert.equal(exec('stgSess.msgs[0].err'),1);
+ exec('stgAsk()');
+ pending[2].resolve('new response');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(exec('stgIsBusy()'),false);
+ assert.equal(exec('stgSess.msgs.at(-1).text'),'new response');
+});
