@@ -33,13 +33,28 @@ export function makePlateProps(T,scene,plan){
   piece.rotation.set(-Math.PI/2,0,turn);
   piece.position.set(p.x,p.y+.059,p.z);
  }
+ const pointer=new T.Vector2(),ray=new T.Raycaster();
+ function pickWarm(camera,x,y){
+  if(!group.visible||!warm.visible||!camera||![x,y].every(Number.isFinite)||
+     Math.abs(x)>1||Math.abs(y)>1)return false;
+  pointer.set(x,y);ray.setFromCamera(pointer,camera);
+  warm.updateWorldMatrix(true,true);
+  return ray.intersectObject(warm,true).length>0;
+ }
+ function warmLens(camera){
+  if(!group.visible||!warm.visible)return false;
+  const {x,y,z}=plan.warm;
+  camera.position.set(x-.44,y+1.07,z+.75);
+  camera.lookAt(x,y+.09,z);
+  return true;
+ }
  let elapsed=0;
  function set(o){
   warm.visible=o?.phase==='search'&&!(o.mask&1);blue.visible=o?.phase==='search'&&!(o.mask&2);
   windowWarm.visible=windowBlue.visible=o?.phase==='done';
  }
  set(null);
- return {group,set,frame(p,dt){
+ return {group,set,pickWarm,warmLens,frame(p,dt){
   group.visible=Math.abs(p.x)<24&&Math.abs(p.z)<18;
   if(!group.visible)return;
   elapsed=(elapsed+dt)%12;

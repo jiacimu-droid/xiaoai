@@ -13,6 +13,7 @@ export const PLATES=Object.freeze({
 const empty=Object.freeze({version:1,phase:'new',mask:0});
 const distances=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const stand=(a,b)=>!!a&&a.target===null&&!a.moving&&distances(a,b)<.53&&Math.abs(a.y-b.y)<.21;
+export const atWarmPlate=(plan,actor)=>!!plan&&stand(actor,plan.playerPick);
 const phaseOK=o=>o?.version===1&&Number.isInteger(o.mask)&&o.mask>=0&&o.mask<=3&&
  (o.phase==='new'&&o.mask===0||o.phase==='search'||o.phase==='done'&&o.mask===3);
 export function readPlates(raw){
@@ -50,7 +51,10 @@ export function platesState(plan,record,view,{chapter,loaded,residents}){
   guest=Array.isArray(residents)&&residents.includes(plan.resident);
  const finding=record.phase==='search';
  return {here,otherHome,guest,canStart:record.phase==='new'&&here&&guest,
-  yourSpot:loaded.includes(plan.chunk)&&stand(view.player,plan.playerPick),otherSpot:loaded.includes(plan.chunk)&&stand(view.companion,plan.partnerPick),
+  yourSpot:loaded.includes(plan.chunk)&&atWarmPlate(plan,view.player),otherSpot:loaded.includes(plan.chunk)&&stand(view.companion,plan.partnerPick),
+  // The return legs share a narrow center segment from opposite directions.
+  // Start the companion's leg only once the player is parked with Xiaohua.
+  canCallReturn:finding&&record.mask===3&&here&&!otherHome&&!view.companion.moving&&view.companion.target===null,
   canFinish:finding&&record.mask===3&&here&&otherHome&&guest&&distances(view.player,view.companion)>1};
 }
 export function changePlates(storage,action,plan,view,context){

@@ -58,9 +58,13 @@ test('each actor must really return with their own plate and the request, storag
  arrive('companion',plan.partnerPick);
  assert.deepEqual(play('take-companion'),{version:1,phase:'search',mask:3});
  assert.equal(play('finish'),null);
+ const returnReady=()=>platesState(plan,readPlates(storage.v),world.snapshot(),ctx).canCallReturn;
+ assert.equal(returnReady(),false,'keep the companion off the shared leg until the player parks');
  arrive('player',plan.playerReturn);
+ assert.equal(returnReady(),true);
  assert.equal(play('finish'),null,'one person alone cannot claim the task');
  arrive('companion',plan.partnerReturn);
+ assert.equal(returnReady(),false);
  assert.equal(play('finish',{...ctx,residents:['yeyan']}),null);
  assert.deepEqual(play('finish'),{version:1,phase:'done',mask:3});
  assert.equal(play('finish'),null);
@@ -81,4 +85,22 @@ test('only legitimately available physical plates are shown, and bad saves canno
  r.set({phase:'done',mask:3});assert.equal(blue.visible,false);assert.equal(ws.visible,true);assert.equal(bs.visible,true);
  r.frame({x:40,z:15},.05);assert.equal(r.group.visible,false);
  r.dispose();assert.equal(scene.children.length,0);
+});
+
+test('warm plate portrait follows the actual ground prop, not the center of the HUD',()=>{
+ const m=withStreetErrand(seed()),scene=new T.Scene(),props=makePlateProps(T,scene,m.streetErrand);
+ const lens=new T.PerspectiveCamera(49,568/320,.1,135);
+ const target=()=>props.group.getObjectByName('DroppedWarmPlate').getWorldPosition(new T.Vector3()).project(lens);
+ props.set({phase:'search',mask:0});props.frame({x:-7.14,z:-.95},.2);
+ assert.ok(props.warmLens(lens));lens.updateMatrixWorld();
+ const at=target();assert.ok(props.pickWarm(lens,at.x,at.y));
+ assert.equal(props.pickWarm(lens,at.x+.55,at.y),false);
+ assert.equal(props.pickWarm(lens,NaN,at.y),false);
+ assert.equal(props.pickWarm(lens,1.1,at.y),false);
+ props.frame({x:40,z:15},.1);
+ assert.equal(props.pickWarm(lens,at.x,at.y),false);
+ props.frame({x:-7.14,z:-.95},.1);props.set({phase:'search',mask:1});
+ assert.equal(props.warmLens(lens),false);
+ assert.equal(props.pickWarm(lens,at.x,at.y),false);
+ props.dispose();
 });
