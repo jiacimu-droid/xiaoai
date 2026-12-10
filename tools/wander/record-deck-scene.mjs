@@ -24,10 +24,25 @@ export function buildRecordDeck(T){
  arm.position.set(.324,.181,.10);
  part(silver,-.152,0,0,.31,.013,.014,arm);
  part(black,-.316,0,0,.041,.021,.036,arm);
- part(dark,.324,.120,.10,.098,.052,.098,group,lathe);
+ const pivot=part(dark,.324,.120,.10,.098,.052,.098,group,lathe);
+ // Only the visible disc and the tonearm count; touching the cabinet
+ // or the desk underneath it isn't a playback command.
+ let ray,screen;
+ function pick(camera,x,y){
+  if(!group.visible||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return null;
+  ray??=new T.Raycaster();screen??=new T.Vector2();
+  group.updateWorldMatrix(true,true);
+  ray.setFromCamera(screen.set(x,y),camera);
+  let part=ray.intersectObject(group,true)[0]?.object;
+  for(;part&&part!==group;part=part.parent){
+   if(part===arm||part===pivot)return 'arm';
+   if(part===disc)return 'disc';
+  }
+  return null;
+ }
  let previousKey,previousBeat;
  return {
-  group,
+  group,pick,
   frame(clock,last,beat=false){
    const key=clock?.track??last;
    disc.rotation.y=-(clock?.elapsed??0)*Math.PI*2*33/60;

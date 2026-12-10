@@ -43,6 +43,14 @@ export function homeVinylAction({storage,view,action,track,ready,active}){
  return next;
 }
 
+// A scene hit is only a request, never an audio receipt.
+export function homeVinylTouch(part,view,focus,record,busy){
+ if(focus!=='home-vinyl'||!atHomeVinyl(view)||record?.place!=='desk'||!knownRecord(record.track))return null;
+ if(part==='disc'&&!busy)return 'start';
+ if(part==='arm'&&busy)return 'stop';
+ return null;
+}
+
 export function canStartHomeVinyl(track,record,view,active){
  return active===true&&knownRecord(track)&&record?.track===track&&record.place==='desk'&&atHomeVinyl(view);
 }

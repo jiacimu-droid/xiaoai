@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HOME} from './home-room.mjs';
 import {RECORD,RECORD_KEY} from './record-shop.mjs';
-import {HOME_VINYL_KEY,HOME_VINYL_DESK,atHomeVinyl,canStartHomeVinyl,homeVinylAction,readHomeVinyl,homeListenInvitation,homeListenReady,homeListenSame,homeListenOptions,HOME_LISTEN_PAD,HOME_LISTEN_KEY,saveHomeListen,readHomeListen} from './home-vinyl.mjs';
+import {HOME_VINYL_KEY,HOME_VINYL_DESK,atHomeVinyl,homeVinylTouch,canStartHomeVinyl,homeVinylAction,readHomeVinyl,homeListenInvitation,homeListenReady,homeListenSame,homeListenOptions,HOME_LISTEN_PAD,HOME_LISTEN_KEY,saveHomeListen,readHomeListen} from './home-vinyl.mjs';
 const memory=(obj={})=>{
  const data=new Map(Object.entries(obj));
  return {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
@@ -92,4 +92,17 @@ test('shared listening requires two genuine study positions and a matching compl
  assert.equal(saveHomeListen(st,view,proof,2),null);
  assert.equal(st.getItem(RECORD_KEY),heard);
  assert.deepEqual(readHomeListen(st.getItem(HOME_LISTEN_KEY)),written);
+});
+
+test('the in-scene disc only starts and the tonearm only stops at the reachable active deck',()=>{
+ const view={player:home},record={track:'glow',place:'desk'};
+ const touch=(part,busy,v=view,focus='home-vinyl',r=record)=>homeVinylTouch(part,v,focus,r,busy);
+ assert.equal(touch('disc',false),'start');
+ assert.equal(touch('arm',true),'stop');
+ for(const [part,busy] of [['arm',false],['disc',true],['base',false],[null,true]])assert.equal(touch(part,busy),null);
+ assert.equal(touch('disc',false,{player:{...home,moving:true}}),null);
+ assert.equal(touch('disc',false,{player:shop}),null);
+ assert.equal(touch('disc',false,view,'lantern'),null);
+ assert.equal(touch('disc',false,view,'home-vinyl',{...record,place:'packed'}),null);
+ assert.equal(touch('disc',false,view,'home-vinyl',{...record,track:'other'}),null);
 });

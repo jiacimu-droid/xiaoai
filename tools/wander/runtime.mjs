@@ -2,7 +2,7 @@ import {createStreetSteps,stepSurface} from './street-steps.mjs';
 import {wardrobePortraitCrop} from './wardrobe-portrait.mjs';
 import {comicCue} from './comic-rehearsal.mjs';
 import {postcardAt,postcardPlan} from './postcards.mjs';
-import {canStartHomeVinyl,homeListenReady,HOME_VINYL_DESK} from './home-vinyl.mjs';
+import {atHomeVinyl,canStartHomeVinyl,homeListenReady,HOME_VINYL_DESK} from './home-vinyl.mjs';
 import {buildRecordDeck} from './record-deck-scene.mjs';
 import {coveredStreetScene,memoirFrameGate} from './memoir-frame.mjs';
 import {bindFrameBuffer,frameBudget} from './frame-budget.mjs';
@@ -1009,7 +1009,13 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(!canSaveRehearsal(receipt))return false;
       const accepted=rehearsal.ack(receipt,world.snapshot(),true);
       if(accepted)rehearsalLens=false;return accepted;
-    },startRecord,stopRecord,setHomeVinyl,startHomeRecord,stopHomeRecord,homeVinylStatus:()=>({ready:!!homeDeck,busy:homeBusy,playing:!!homeClock,receipt:homeReceipt}),recordBeatCue(){
+    },startRecord,stopRecord,setHomeVinyl,startHomeRecord,stopHomeRecord,pickHomeVinyl(x,y){
+      if(!homeDeck?.group.visible||view.status().deskFocus!=='home-vinyl')return null;
+      const snapshot=world.snapshot();
+      if(!homeAudible(snapshot.player)||!atHomeVinyl(snapshot))return null;
+      const rect=canvas.getBoundingClientRect();
+      return rect.width>0&&rect.height>0?homeDeck.pick(camera,(x-rect.left)*2/rect.width-1,1-(y-rect.top)*2/rect.height):null;
+    },homeVinylStatus:()=>({ready:!!homeDeck,busy:homeBusy,playing:!!homeClock,receipt:homeReceipt}),recordBeatCue(){
       if(!recordBeat||recordReceipt||paused||contextLost||recovering||document.hidden)return null;
       const now=recordAudio.clock();
       return now&&!now.finished?recordBeat.inspect(now.elapsed):null;

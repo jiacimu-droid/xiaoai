@@ -266,7 +266,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   if(inHome(runtime.snapshot().player))go('player',p.branch);
   else go('companion',p.side);
  };
- return {refresh(next){
+ return {pickVinyl:(x,y)=>vinyl?.pick(x,y),tapVinyl:(part,x,y)=>vinyl?.tap(part,x,y)===true,refresh(next){
   frame=next;vinyl?.refresh(next);loungeLight?.refresh(next);loungeBook?.refresh(next);
   if(active&&next.view?.player?.target!==p.player.id&&!inHome(next.view?.player))active=false;
   show();
