@@ -17,10 +17,13 @@ test('plain text escaped and state parsed',()=>{
  assert.equal(run('stgStripState(msg)'),'');
  assert.equal(run('stgTemplate("{{mood}}",{mood:"<script>"})'),'&lt;script&gt;');
 });
-test('preview security contract',()=>{
- assert.match(src,/setAttribute\('sandbox',''\)/);
- assert.match(src,/default-src \\'none\\'/);
- assert.doesNotMatch(src,/allow-scripts|allow-same-origin/);
+test('only the isolated frame height reporter can run',()=>{
+ assert.match(src,/setAttribute\('sandbox','allow-scripts'\)/);
+ assert.match(src,/default-src 'none'/);
+ assert.match(src,/script-src 'nonce-/);
+ assert.match(src,/frame\.contentWindow!==event\.source/);
+ assert.match(src,/querySelectorAll\('script,iframe/);
+ assert.doesNotMatch(src,/allow-same-origin|allow-forms|allow-top-navigation/);
 });
 
 test('legacy and new theatre are separate apps and data stores',()=>{
@@ -84,17 +87,18 @@ test('abandoned theatre replies cannot lock or overwrite a new scene',async()=>{
  assert.equal(exec('stgSess.msgs.at(-1).text'),'new response');
 });
 
-test('status instructions are not rendered but remain in the model prompt',()=>{
+test('legacy output instructions become a structured field request without asking the model to reprint HTML',()=>{
  ctx.markup='$每轮正文之后必须输出以下代码状态栏:\n<div class="status">{{mood}}</div>';
  assert.equal(run('stgComponentMarkup(markup,{mood:"平静"})'),'<div class="status">平静</div>');
  ctx.card={components:[{html:ctx.markup,name:'状态',enabled:true}]};
- assert.match(run('stgCardPrompt({card})'),/每轮正文之后必须输出以下代码状态栏/);
+ assert.match(run('stgCardPrompt({card})'),/正文后必须附一个独立的 theatre-state.*字段：mood/s);
+ assert.doesNotMatch(run('stgCardPrompt({card})'),/必须输出以下代码状态栏/);
  assert.equal(run('stgComponentMarkup("<p>正文</p>",{})'),'<p>正文</p>');
 });
-test('light component typography gets a dark default surface without changing authored CSS',()=>{
- assert.equal(run('stgComponentSurface("<p>状态</p>",".status{color:#ffffff;}")'),'dark');
- assert.equal(run('stgComponentSurface("<p>状态</p>",".status{color:#333;background-color:white;}")'),'light');
- assert.match(src,/component\?stgComponentSurface\(raw,themeCSS\)/);
+test('frames keep authored backgrounds and use content height without an outside expand button',()=>{
+ assert.match(src,/body\{margin:0;[^}]+background:transparent/);
+ assert.doesNotMatch(src,/stgComponentSurface|展开 \/ 收起/);
+ assert.match(src,/ResizeObserver\(report\)\.observe\(body\)/);
  assert.match(src,/root\.style\.backgroundImage=wallpaper/);
  assert.match(src,/box\.style\.setProperty\('background-image','none','important'\)/);
 });
@@ -123,4 +127,34 @@ test('world book keeps always-on entries and matches only the recent scene turns
  ctx.history=[{role:'me',text:'有乌云'},...Array.from({length:7},()=>({role:'ai',text:'天气晴朗'})),{role:'me',text:'看到灯笼'}];
  assert.deepEqual(Array.from(run('stgWorldEntries(entries,history).map(x=>x.name)')),['地理','灯塔']);
  assert.deepEqual(Array.from(run('stgWorldEntries(entries,[],"有灯塔").map(x=>x.name)')),['地理','灯塔']);
+});
+
+test('Unicode fields and AI prefixes use the same keys in prompts and rendering',()=>{
+ ctx.html='<section><p>{{AI填写动作姿势}}</p><meter style="width: {{ai填充好感百分比}}%;"></meter><span>{{ 中 文 }}</span></section>';
+ assert.deepEqual(Array.from(run('stgComponentKeys(html)')),['ai填充动作姿势','ai填充好感百分比','中 文']);
+ const pending=run('stgComponentMarkup(html,{})');
+ assert.match(pending,/<p>—<\/p>/);
+ assert.match(pending,/width: 0%;/);
+ assert.doesNotMatch(pending,/\{\{/);
+ assert.match(run('stgComponentMarkup(html,{"动作姿势":"抬起右手 <动作>","AI填充好感百分比":"28%","中 文":"正常"})'),
+  /抬起右手 &lt;动作&gt;.*width: 28%;.*正常/);
+ ctx.card={components:[{name:'状态',html:ctx.html}],bubbles:{ai:'<span>{{用户称呼}}</span>{{message}}'}};
+ assert.match(run('stgCardPrompt({card})'),/字段：ai填充动作姿势、ai填充好感百分比、中 文.*字段：用户称呼/s);
+ assert.equal(run('stgBubbleMarkup("{{message}}",{message:"保留原文 {{示例}}"})'),'保留原文 {{示例}}');
+});
+
+test('AI-prefixed components can fill a literal opening without replacing the saved opener',async()=>{
+ const mock=vm.createContext({document:{addEventListener(){},getElementById(){return null;}},console,setTimeout,clearTimeout});
+ vm.runInContext(src,mock);
+ mock.window={sendChat:async(api,messages)=>{
+  assert.match(messages.at(-1).content,/只返回.*ai填充动作姿势/);
+  return '```theatre-state\n{"AI填充动作姿势":"在窗边坐下"}\n```';
+ }};
+ mock.activeApi=()=>({});
+ const exec=s=>vm.runInContext(s,mock);
+ exec('stgSafeRender=()=>{};stgPersistSession=()=>{};stgCurT={id:"card",name:"卡",literalOpening:true,opening:"开场原文",card:{components:[{html:"<p>{{ai填充动作姿势}}</p>"}]}};stgSess={id:"one",msgs:[{role:"ai",text:"开场原文",literalOpening:true}]};stgAsk()');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(exec('stgSess.msgs.length'),1);
+ assert.equal(exec('stgSess.msgs[0].text'),'开场原文');
+ assert.equal(exec('stgMessageState(stgSess.msgs[0])["ai填充动作姿势"]'),'在窗边坐下');
 });

@@ -139,6 +139,7 @@
 #cardtheatre .stg-rich .stg-mb{flex:1;max-width:100%;min-width:0}
 .stg-html-preview{width:100%;min-width:0;white-space:normal;text-align:left;margin:6px 0;border:1px solid rgba(128,128,128,.22);border-radius:10px;overflow:hidden}
 .stg-html-preview iframe{display:block;width:100%;border:0;background:transparent}
+.stg-html-preview.stg-component-frame{margin:0;border:0;border-radius:0;background:transparent}
 .stg-preview-tools{display:flex;justify-content:flex-end;gap:8px;padding:3px 8px}
 .stg-preview-tools button{background:transparent;border:0;color:inherit;font-size:11px;padding:5px}
 .stg-html-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;padding:8px;max-height:300px;overflow:auto}
