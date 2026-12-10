@@ -1,3 +1,5 @@
+import {createRecipeKeepsake,RECIPE_KEEPSAKE_TITLE} from './recipe-keepsake.mjs';
+import {inShop} from './corner-shop.mjs';
 import {closingSongAtCounter,closingSongPlayer} from './closing-song.mjs';
 import {createRecordAudio} from './record-audio.mjs';
 import {RECORD_TRACKS} from './record-shop.mjs';
@@ -12,6 +14,20 @@ import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpe
 
 export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,recordWalk,closingSong,rainStory,rainWalk,programmeWalk,scoutWalk,stopScoutWalk,storage=localStorage}){
  if(!plan?.length)return null;
+ const keepsake=plan.some(p=>p.id==='xiaoyan')?createRecipeKeepsake(storage):null;
+ const recipeMemo=keepsake?doc.createElement('section'):null;
+ if(recipeMemo){recipeMemo.id='recipeKeepsakeMemo';doc.querySelector('#bookStory').append(recipeMemo);}
+ function paintRecipes(){
+  if(!recipeMemo)return;
+  const cards=keepsake.cards();
+  recipeMemo.hidden=!cards.length;recipeMemo.replaceChildren();
+  if(!cards.length)return;
+  add('h3',recipeMemo,RECIPE_KEEPSAKE_TITLE);
+  const recipes=add('dl',recipeMemo);
+  for(const card of cards){add('dt',recipes,card.title);add('dd',recipes,card.steps);}
+ }
+ paintRecipes();
+
  function add(tag,parent,text){
   const e=doc.createElement(tag);e.textContent=text??'';parent.append(e);return e;
  }
@@ -177,6 +193,19 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    reply:words=>{error.hidden=true;render(person,words);line.focus({preventScroll:true});},
    leave:()=>dialog.close(),
   });
+  const atRecipeCounter=()=>Boolean(storyAvailable()&&person.id==='xiaoyan'&&inShop(runtime.snapshot().player));
+  if(keepsake&&atRecipeCounter()){
+   for(const choice of keepsake.choices(person.id)){
+    const b=button(choice.ask,actions);b.dataset.residentAction=choice.id;b.dataset.story='';
+    b.onclick=()=>{
+     if(!dialog.open||active?.id!==person.id||nearby()?.id!==person.id||!atRecipeCounter())return;
+     try{
+      const response=keepsake.talk(person.id,choice.id,true);
+      if(response){paintRecipes();error.hidden=true;render(person,response);line.focus({preventScroll:true});}
+     }catch{error.hidden=false;error.textContent='食谱还没存好，可以再和岑灯说一次。';}
+    };
+   }
+  }
   if(benchStory&&storyAvailable()){
    const there=()=>dialog.open&&storyAvailable()&&active?.id===person.id&&nearby()?.id===person.id;
    for(const choice of benchStory.choices(person.id)){
