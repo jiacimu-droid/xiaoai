@@ -262,3 +262,32 @@ test('offscreen theatre iframe is evicted without deleting saved message or coll
  assert.match(src,/if\(height>0\)e\.style\.minHeight=height\+'px';\s*e\.replaceChildren\(\)/);
  assert.doesNotMatch(src,/stgObserver\?\.unobserve\(entry\.target\)/);
 });
+
+test('theatre accepts alternative HTML fences and textual API content arrays',()=>{
+ ctx.msg='前文\n~~~html\n<section>内容</section>\n~~~\n后文';
+ assert.equal(run('stgParts(msg)[1].html'),'<section>内容</section>\n');
+ ctx.msg='前文\n'+String.fromCharCode(96).repeat(3)+'\n<div>内容</div>\n'+String.fromCharCode(96).repeat(3);
+ assert.equal(run('stgHasHTML(msg)'),true);
+ assert.equal(run('stgReplyText([{type:"reasoning",text:"hidden"},{type:"text",text:"正文"}])'),'正文');
+});
+test('theatre bypasses unrelated global writing rules and sends a final field example',async()=>{
+ const local=vm.createContext({document:{addEventListener(){},getElementById(){return null;}},console,setTimeout,clearTimeout});
+ vm.runInContext(src,local);
+ const exec=s=>vm.runInContext(s,local);
+ const calls=[];
+ local.window={sendChat:async(cfg,mm,opts)=>{calls.push({mm,opts});return '正文\n{"mood":"开心"}';}};
+ local.activeApi=()=>({model:'3.8'});
+ exec('stgSafeRender=()=>{};stgPersistSession=()=>{};stgCurT={id:"card",name:"卡",card:{components:[{html:"<p>{{mood}}</p>"}]}};stgSess={id:"one",msgs:[{role:"me",text:"继续"}]};stgAsk()');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].opts.auxiliary,true);
+ assert.equal(calls[0].opts.maxTokens,8192);
+ assert.match(calls[0].mm.at(-1).content,/本轮输出格式.*mood/s);
+ assert.equal(exec('stgSess.msgs.at(-1).templateState.mood'),'开心');
+});
+test('send has a single initial theatre render; preview height updates are coalesced',()=>{
+ const send=src.slice(src.indexOf('function stgSend(){'),src.indexOf('function stgSplit'));
+ assert.doesNotMatch(send,/stgSafeRender/);
+ assert.match(src,/stgPendingScroll=new WeakSet/);
+ assert.match(src,/Math\.abs\(\(parseFloat\(frame\.style\.height\)\|\|0\)-height\)<=2/);
+});

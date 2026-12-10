@@ -201,6 +201,13 @@ function stgCancelRequest(){
  const request=stgRequest;if(!request)return;
  stgRequest=null;request.cancel();
 }
+// The theatre owns its own card instructions; do not inject phone-chat writing rules.
+function stgReplyText(value){
+ if(typeof value==='string')return value;
+ if(Array.isArray(value))return value.map(part=>typeof part==='string'?part:part?.type==='text'||part?.type==='output_text'?String(part.text??''):'').join('');
+ if(value&&typeof value.text==='string')return value.text;
+ return '';
+}
 function stgAsk(replaceFrom=null){
  const t=stgCurT,session=stgSess;if(!t||!session||stgRO||stgIsBusy()||stgChanging===session)return;
  const retry=Number.isInteger(replaceFrom)&&replaceFrom>=0&&replaceFrom<=session.msgs.length;
@@ -213,7 +220,7 @@ function stgAsk(replaceFrom=null){
  let timer;
  (async function(){
   try{
-   stgSafeRender();
+   stgSafeRender(true);
    const cfg=stgActiveApi();
    if(!cfg)throw new Error('没有可用的 API，请在爱爱猫菜单里设置 API 连接');
    const mm=[{role:'system',content:stgSys(t)}];
@@ -227,14 +234,22 @@ function stgAsk(replaceFrom=null){
     mm.push({role:'user',content:'为当前已显示的开场白填写美化字段，不修改开场白。只返回一个 theatre-state 围栏内的 JSON 对象，包含以下每个字段，内容符合眼下设定：'+openingFields.join('、')+'。不输出正文、HTML 或空占位符。'});
    }else if(!mm.some(m=>m.role==='user'))mm.push({role:'user',content:'请根据角色卡设定开始本场剧情。'});
    const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('本场回复等待超时，请重新生成')),300000);});
-   const options={noDigest:true};
+   const card={...session.card,...t.card};
+   const expectedFields=openingFields.length?openingFields:[...new Set([...stgCardFieldsForModel(card).flatMap(b=>b.keys),...promptMessages.slice(-2).flatMap(m=>stgMessageFields(m?.text)),...stgMessageFields(t.opening)])];
+   if(expectedFields.length&&!openingFields.length){
+    const directive='\n\n【本轮输出格式】保留正文；正文结束后另起一行，输出 '+JSON.stringify(Object.fromEntries(expectedFields.map(key=>[key,key.endsWith('百分比')?50:'按剧情填写'])))+' 这样的 JSON 对象，或使用 theatre-state 围栏。字段名不要改；值用本轮实际内容，不要照抄示例。';
+    const index=mm.length-1;
+    if(mm[index]?.role==='user')mm[index]={...mm[index],content:mm[index].content+directive};
+    else mm.push({role:'user',content:'继续本场剧情。'+directive});
+   }
+   const options={noDigest:true,auxiliary:true,noRetry:true};
    if(openingFields.length)options.maxTokens=Math.min(8192,Math.max(1536,openingFields.length*128));
+   else if(expectedFields.length)options.maxTokens=8192;
    const r=await Promise.race([window.sendChat(cfg,mm,options),cancelled,timeout]);
    if(stgRequest!==request||stgSess!==session)return;
-   let txt=String(r==null?'':r).trim();
+   let txt=stgReplyText(r).trim();
    if(!txt)throw new Error('TA 這一輪沒有回話');
-   const card={...session.card,...t.card};
-   const fields=openingFields.length?openingFields:[...new Set([...stgCardFieldsForModel(card).flatMap(b=>b.keys),...promptMessages.slice(-2).flatMap(m=>stgMessageFields(m?.text)),...stgMessageFields(t.opening),...stgMessageFields(txt)])];
+   const fields=openingFields.length?openingFields:[...new Set([...expectedFields,...stgMessageFields(txt)])];
    const extracted=stgCompatibleState(txt,fields);
    txt=extracted.text;
    const response=extracted.state;
@@ -244,10 +259,10 @@ function stgAsk(replaceFrom=null){
    const needed=missing.length===fields.length||openingFields.length?missing:missing.filter(key=>stgFieldValue(previous,key)===undefined);
    if(needed.length){
     try{
-     const repairMessages=[...mm,{role:'assistant',content:String(r)},{role:'user',content:'仅补充本轮美化状态，不重写剧情。只输出一个 JSON 对象，必须包含这些字段：'+needed.join('、')+'。每个值为符合本轮剧情的非空字符串、数字或布尔值；不要输出 HTML、占位符或解释。'}];
-     const repaired=await Promise.race([window.sendChat(cfg,repairMessages,{noDigest:true,maxTokens:Math.min(4096,Math.max(1024,needed.length*128))}),cancelled,timeout]);
+     const repairMessages=[{role:'system',content:'你是本场剧场的结构化美化字段助手。根据角色设定和实际剧情填字段，不写新剧情。\n'+String(card.persona||'')},...mm.slice(1).slice(-4),{role:'assistant',content:stgReplyText(r)},{role:'user',content:'仅补充本轮美化状态，不重写剧情。只输出一个 JSON 对象，必须包含这些字段：'+needed.join('、')+'。每个值为符合本轮剧情的非空字符串、数字或布尔值；不要输出 HTML、占位符或解释。'}];
+     const repaired=await Promise.race([window.sendChat(cfg,repairMessages,{noDigest:true,auxiliary:true,noRetry:true,maxTokens:Math.min(4096,Math.max(1024,needed.length*128))}),cancelled,timeout]);
      if(stgRequest!==request||stgSess!==session)return;
-     const extra=stgCompatibleState(String(repaired??''),needed).state;
+     const extra=stgCompatibleState(stgReplyText(repaired),needed).state;
      for(const key of needed){const value=stgFieldValue(extra,key);if(value!==undefined)response[key]=value;}
     }catch(e){console.warn('[剧场美化补全]',e?.message||e);}
    }
@@ -296,7 +311,7 @@ function stgSend(){
  if(!stgSess)return;
  el.value='';el.style.height='';
  stgSess.msgs.push({role:'me',text:v,ts:Date.now()});stgPersistSession(stgSess);
- stgSafeRender(true);stgAsk();
+ stgAsk();
 }
 function stgSplit(t,txt){
  if(t.mode!=='online'||stgHasHTML(txt)||stgStateOf(txt))return [String(txt||'')];
@@ -853,7 +868,20 @@ function stgTemplate(html,values,missing=''){
   return stgAttr(value??(key.startsWith('ai填充')?'—':missing)).replace(/\x60/g,'&#96;');
  });
 }
-function stgParts(s){const a=[],raw=stgStripState(s),re=/\x60{3}html[ \t]*\r?\n([\s\S]*?)\x60{3}/gi;let end=0,m;while((m=re.exec(raw))){if(m.index>end)a.push({text:raw.slice(end,m.index)});a.push({html:m[1]});end=re.lastIndex;}if(end<raw.length){const v=raw.slice(end);if(!a.length&&/^\s*(?:<!doctype\s+html\b|<!--|<(?:html|head|body|style|div|section|article|main|aside|header|footer|p|h[1-6]|table|ul|ol|figure|details|span|img|svg)\b)/i.test(v))a.push({html:v});else a.push({text:v});}return a;}
+function stgParts(s){
+ const a=[],raw=stgStripState(s);
+ const htmlStart=/^\s*(?:<!doctype\s+html\b|<!--|<(?:html|head|body|style|div|section|article|main|aside|header|footer|p|h[1-6]|table|ul|ol|figure|details|span|img|svg)\b)/i;
+ const re=/(\x60{3}|~{3})([a-z0-9_-]*)[ \t]*\r?\n([\s\S]*?)\1/gi;
+ let end=0,m;
+ while((m=re.exec(raw))){
+  const label=m[2].toLowerCase();
+  if(label!=='html'&&label!=='htm'&&(label||!htmlStart.test(m[3])))continue;
+  if(m.index>end)a.push({text:raw.slice(end,m.index)});
+  a.push({html:m[3]});end=re.lastIndex;
+ }
+ if(end<raw.length){const v=raw.slice(end);if(!a.length&&htmlStart.test(v))a.push({html:v});else a.push({text:v});}
+ return a;
+}
 function stgHasHTML(s){return stgParts(s).some(p=>p.html!==undefined);}
 function stgQueuePreview(html,height,component=false){const id=stgPreviewQueue.push({html,height,component})-1;return '<div class="stg-html-slot mufy_code_block" data-stg-preview="'+id+'"></div>';}
 function stgMessageHTML(s,values){return stgParts(s).map(p=>p.html!==undefined?stgQueuePreview(stgTemplate(p.html,values,'—'),300):stgProse(p.text)).join('');}
@@ -862,14 +890,18 @@ function stgProse(text){const s=String(text||'').replace(/\[表情[:：]\s*([^\]
 const STG_HEIGHT_SCRIPT=`(() => {
  const body=document.body;
  const token=document.currentScript.nonce;
- let last=0;
+ let last=0,pending=false;
  function report(){
+  if(pending)return;pending=true;
+  requestAnimationFrame(()=>{
+  pending=false;
   const style=getComputedStyle(body);
   const height=Math.ceil(Math.max(body.offsetHeight,body.scrollHeight)+body.offsetTop+(parseFloat(style.marginBottom)||0));
-  if(height>0&&last!==height){
+  if(height>0&&Math.abs(last-height)>2){
    last=height;
    parent.postMessage({type:'stg-html-height',token,height},'*');
   }
+  });
  }
  if(typeof ResizeObserver==='function')new ResizeObserver(report).observe(body);
  addEventListener('load',report);
@@ -877,6 +909,12 @@ const STG_HEIGHT_SCRIPT=`(() => {
  document.fonts?.ready.then(report);
  report();
 })();`;
+const stgMeasuredSlots=new WeakMap(),stgPendingScroll=new WeakSet();
+function stgKeepBottom(box){
+ if(!box||stgPendingScroll.has(box))return;
+ stgPendingScroll.add(box);
+ requestAnimationFrame(()=>{stgPendingScroll.delete(box);if(box.isConnected)box.scrollTop=box.scrollHeight;});
+}
 function stgHandleFrameHeight(event){
  const data=event.data;
  if(event.origin!=='null'||data?.type!=='stg-html-height'||!/^([a-f0-9]{32})$/.test(data.token)||!Number.isFinite(data.height))return;
@@ -884,8 +922,12 @@ function stgHandleFrameHeight(event){
  if(!frame||frame.contentWindow!==event.source)return;
  const box=frame.closest('#stgMsgs');
  const pinned=box&&box.scrollHeight-box.scrollTop-box.clientHeight<60;
- frame.style.height=Math.ceil(Math.max(1,Math.min(8192,data.height)))+'px';
- if(pinned)box.scrollTop=box.scrollHeight;
+ const height=Math.ceil(Math.max(1,Math.min(8192,data.height)));
+ if(Math.abs((parseFloat(frame.style.height)||0)-height)<=2)return;
+ frame.style.height=height+'px';
+ const slot=frame.closest('[data-stg-preview]');
+ if(slot){stgMeasuredSlots.set(slot,height);slot.style.removeProperty('min-height');}
+ if(pinned)stgKeepBottom(box);
 }
 if(typeof window!=='undefined')window.addEventListener('message',stgHandleFrameHeight);
 function stgDocumentAttributes(raw,tag){
@@ -947,9 +989,12 @@ function stgMountPreviews(root){
   try{
    const box=e.closest('#stgMsgs'),pinned=box&&box.scrollHeight-box.scrollTop-box.clientHeight<60;
    const remote=p.component&&stgActiveTheme.remoteTheme===true;
-   e.replaceChildren(stgFrame(p.html,p.height,stgComponentCSS(stgActiveTheme.css?.global,remote)+stgTypography(stgActiveTheme),remote,p.component));
+   const preview=stgFrame(p.html,p.height,stgComponentCSS(stgActiveTheme.css?.global,remote)+stgTypography(stgActiveTheme),remote,p.component);
+   const measured=stgMeasuredSlots.get(e);
+   if(measured)preview.querySelector('iframe').style.height=measured+'px';
+   e.replaceChildren(preview);
    e.style.removeProperty('min-height');
-   if(pinned)box.scrollTop=box.scrollHeight;
+   if(pinned)stgKeepBottom(box);
   }catch(err){e.textContent='HTML 预览失败，原文仍保留';console.error('[剧场]',err);}
  }
  if(typeof IntersectionObserver!=='function'){slots.forEach((e,i)=>{if(e.querySelector('iframe,button'))return;if(data[Number(e.dataset.stgPreview)]?.component||i>=slots.length-6)mount(e);else{const b=document.createElement('button');b.textContent='显示 HTML';b.onclick=()=>mount(e);e.append(b);}});return;}
@@ -959,6 +1004,7 @@ function stgMountPreviews(root){
   if(entry.isIntersecting){mount(e);return;}
   if(e.closest('.stg-fixed-components')||!e.querySelector('iframe'))return;
   const height=Math.ceil(e.getBoundingClientRect().height);
+  const frame=e.querySelector('iframe');if(frame)stgMeasuredSlots.set(e,parseFloat(frame.style.height)||height);
   if(height>0)e.style.minHeight=height+'px';
   e.replaceChildren();
  }),{rootMargin:'300px'});
@@ -1003,18 +1049,22 @@ function stgPicture(c,root,box){
  box.style.setProperty('background-image','none','important');
  box.style.setProperty('background-color','transparent','important');
 }
+let stgLastTheme=null;
 function stgDecoratePlay(c,nb,retain){
  const root=stgField('stgVPlay'),box=stgField('stgMsgs');if(!root||!box)return;
- const result=stgCompile(c.css,undefined,c.remoteTheme);
+ const signature=[c.css?.global,c.css?.header,c.css?.footer,c.css?.ai,c.css?.me,c.remoteTheme,c.background,c.chatFont,c.chatColor];
+ const unchanged=retain&&stgLastTheme?.every((value,i)=>value===signature[i]);
+ stgLastTheme=signature;
+ const result=unchanged?null:stgCompile(c.css,undefined,c.remoteTheme);
  let style=stgField('stgThemeStyle');
  if(!style){style=document.createElement('style');style.id='stgThemeStyle';document.head.append(style);}
- if(style.textContent!==result.css)style.textContent=result.css;
- if(result.errors.length)console.warn('[爱爱猫美化]',result.errors);
+ if(result&&style.textContent!==result.css)style.textContent=result.css;
+ if(result?.errors.length)console.warn('[爱爱猫美化]',result.errors);
  const font=Object.hasOwn(STG_FONTS,c.chatFont)?STG_FONTS[c.chatFont][1]:'';
  const color=stgValidColor(c.chatColor)?c.chatColor:'';
  root.style.setProperty('--stg-chat-font',font);root.style.setProperty('--stg-chat-color',color);
  root.classList.toggle('stg-themed-type',!!(font||color));
- stgPicture(c,root,box);stgThemeAppearance(c,root,box);
+ if(!unchanged){stgPicture(c,root,box);stgThemeAppearance(c,root,box);}
  const values=Object.create(null);
  let round=0,last=null;
  for(const m of stgSess.msgs||[]){
@@ -1156,7 +1206,7 @@ function stgRetry(){
 }
 
 function stgSnapshot(c){const d=Object.assign({},c||{});delete d.cover;delete d.coverType;delete d.background;return JSON.parse(JSON.stringify(d));}
-function stgDeactivate(){stgMsgTarget=null;stgThemeEpoch++;stgRenderedSession=null;if(stgObserver){stgObserver.disconnect();stgObserver=null;}stgField('stgVPlay')?.querySelectorAll('[data-stg-preview]').forEach(e=>e.replaceChildren());stgField('cardtheatre')?.querySelectorAll('video').forEach(v=>v.pause());stgPreviewQueue=[];}
+function stgDeactivate(){stgLastTheme=null;stgMsgTarget=null;stgThemeEpoch++;stgRenderedSession=null;if(stgObserver){stgObserver.disconnect();stgObserver=null;}stgField('stgVPlay')?.querySelectorAll('[data-stg-preview]').forEach(e=>e.replaceChildren());stgField('cardtheatre')?.querySelectorAll('video').forEach(v=>v.pause());stgPreviewQueue=[];}
 function stgSafeRender(scroll=false){try{stgRenderPlay(scroll);}catch(e){console.error('[剧场渲染]',e);stgTip('剧场渲染失败，记录未删除');}}
 function stgLoadOlder(){const box=stgField('stgMsgs');if(!box)return;const old=box.scrollHeight,top=box.scrollTop;stgVisibleCount+=24;stgSafeRender();box.scrollTop=Math.max(0,box.scrollHeight-old+top);}
 const STG_ZONE={global:'',header:'.hd',footer:'.stg-bar2',ai:'.stg-m:not(.me) .stg-mb',me:'.stg-m.me .stg-mb'};
