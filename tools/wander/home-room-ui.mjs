@@ -48,6 +48,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
 #homePhotoPicker section{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-top:10px}
 #homePhotoPicker section button{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;background:#524045;white-space:normal;overflow-wrap:anywhere;line-height:1.3;text-align:left;justify-content:flex-start}
 #homePhotoPicker img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:5px;background:#221c21}
+#homePhotoPicker #homePhotoPick-wardrobe-portrait img{object-fit:contain}
 #homePhotoPicker section p{grid-column:1/-1;margin:6px 0}
 #homePhotoPicker footer{display:flex;justify-content:flex-end;margin-top:12px}
 #homePhotoPickerRemove{background:transparent;color:#efd3c9;border-color:#866a6b}
@@ -226,7 +227,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
  };
  async function hangPhoto(record,site,stillAvailable){
   if(!record||photoBusy||!mayHang(site))return;
-  if(stillAvailable&&!stillAvailable()){notice('纪念册里的这张照片已经变了，相框没动。');return;}
+  if(stillAvailable&&!stillAvailable()){notice('选中的照片已经变了，相框没动。');return;}
   const slot=display[site],previous=slot.photo;
   if(record.kind===previous?.kind&&record.jpeg===previous.jpeg)return;
   const turn=++photoEpoch;
@@ -235,11 +236,11 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   try{
    prepared=await runtime.prepareWallPhoto(record,site);
    if(turn!==photoEpoch||!mayHang(site))return;
-   if(stillAvailable&&!stillAvailable()){notice('纪念册里的这张照片已经变了，相框没动。');return;}
+   if(stillAvailable&&!stillAvailable()){notice('选中的照片已经变了，相框没动。');return;}
    if(!prepared){notice(previous?'没能读出新照片，原来的还在相框里。':'没能读出这张照片。');return;}
    if(!prepared.apply(()=>storage.setItem(PHOTO_DISPLAY[site].key,JSON.stringify(record))))return;
    slot.drawn=true;slot.photo=record;runtime.showWallPhoto(true,site);
-   notice(previous?'换上新照片了，原照还在纪念册。':'照片留在'+noun(site)+'了，下次回家还能看见。');
+   notice(previous?'相框已经换上新照片了。':'照片留在'+noun(site)+'了，下次回家还能看见。');
   }catch{notice(previous?'这次没存住，原来的照片还在。':'这次没存住，照片没摆上。');}
   finally{prepared?.discard();photoBusy=false;pendingPhotoSite=null;show();}
  }
@@ -248,7 +249,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   ++photoEpoch;
   try{storage.removeItem(PHOTO_DISPLAY[site].key);}catch{notice('没能收起，照片仍留在相框里。');return;}
   display[site].photo=null;display[site].drawn=false;runtime.clearWallPhoto(site);
-  notice('照片收起来了，纪念册里的原照还在。');show();
+  notice('照片已从相框收起，衣柜和纪念册没有改动。');show();
  }
  photoButton.onclick=()=>{
   const site=where(runtime.snapshot(),runtime.status());

@@ -72,7 +72,7 @@ export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,statio
   [bedPoint(BEDROOM.footSouth),'南侧是玩家的靛蓝被子木床'],
   [bedPoint(BEDROOM.footNorth),'北侧是你的灰绿被子木床'],
  ]:room.id==='study'?[
-  [HOME_FRAME_POINT,photo?'北墙的木相框里挂着一张合影':'北墙挂着木相框，里面是叶子画'],
+  [HOME_FRAME_POINT,photo?'北墙的木相框里挂着一张照片':'北墙挂着木相框，里面是叶子画'],
   [[midpoint(desk[0],desk[1]),HOME.floor+.82,desk[2]+.06],'北墙相框下是橡木书桌'],
  ]:[
   [[midpoint(sofa[0],sofa[1]),HOME_LOUNGE.floor+.56,midpoint(sofa[2],sofa[3])],'西侧靠墙是双人沙发'],

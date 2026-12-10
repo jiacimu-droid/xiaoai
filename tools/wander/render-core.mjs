@@ -750,16 +750,18 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(!wardrobeView||typeof on!=='boolean')return false;
     wardrobeClose=on;return true;
   }
-  function drawWardrobe(snap){
+  function drawWardrobe(snap,portrait=false){
     const actor=actors.get('player')?.root;
     if(!wardrobeView||!actor||!actor.visible||world.teaSeatStatus?.().kind!=='idle'||
       bedroomRest?.busy('player')||handPhase!=='idle'||mealPlay)return false;
     wardrobeCamera??=new THREE.PerspectiveCamera(34,1,.05,10);
     const el=renderer.domElement,w=el.width,h=el.height;
     if(!w||!h)return false;
-    const wide=w>=h;wardrobeCamera.setViewOffset(w,h,wide?Math.round(w*.23):0,wide?0:Math.round(h*.255),w,h);
+    const wide=w>=h;
+    if(portrait){wardrobeCamera.aspect=w/h;wardrobeCamera.clearViewOffset();}
+    else wardrobeCamera.setViewOffset(w,h,wide?Math.round(w*.23):0,wide?0:Math.round(h*.255),w,h);
     const p=snap.player,yaw=actor.rotation.y+wardrobeAngle*Math.PI/2,base=actors.get('player')?.height??1.65;
-    const range=wardrobeClose?(wide?1.17:1.78):(wide?3.14:5.75);
+    const range=portrait?(wardrobeClose?1.33:Math.max(3.14,1.98*base)):(wardrobeClose?(wide?1.17:1.78):(wide?3.14:5.75));
     wardrobeCamera.position.set(p.x+Math.sin(yaw)*range,p.y+(wardrobeClose?base*.87:1.12),p.z+Math.cos(yaw)*range);
     wardrobeCamera.lookAt(p.x,p.y+(wardrobeClose?base*.86:.86),p.z);
     const hide=scene.children.filter(o=>o!==actor&&o.visible);
@@ -1465,6 +1467,11 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   function status(){return {riverDuet:duet?.active()===true,duetRig:duetActors.every(role=>!!actors.get(role)?.duetPose),greeting:greeting.current()?.kind??null,comicMiss:greeting.missSerial(),swatchReady:!!swatch(),swatchSide,swatchDrawn,wallPhotoFocus:!!wallPhotoFocus,wallPhotoSite:wallPhotoFocus||null,deskFocus:deskFocus?.id??null,mealBusy:!!mealPlay,mealReceipt,tofuSign:!!records.get(tofu?.chunk)?.tofuSign,ready,closed,drinkTableReady:!!getTable(),vendingSipReady:canCup()&&!!getTable()?.readyToSip&&!cupRun,drinkTableVisible:!!getTable()?.visible,drinkTableSlots:getTable()?.slots??[],drinkTableSlot:getTable()?.slot??null,drinkTableFocus:tableFocus,vendingReady:!!getVending(),vendingFocus,vendingCount:getVending()?.count()??0,vendingPicks:getVending()?.picks()??0,loading:active,loaded:loadedChunks(),errors:Object.fromEntries(errors),teaSeatOK:canSeat(),riverBenchOK:canRiverBench(),homeSofaOK:canHomeSofa(),teaCupReady:canCup(),teaCupBusy:!!cupRun,eastBoards:eastNames(),eastFocus,southFixtures:southNames(),southFocus,teaCupPhase:!cupRun?"idle":cupRun.direction?"returning":cupRun.seconds<.82?"reaching":cupRun.seconds<1.86?"lifting":cupRun.seconds<2.34?"sipping":"placing",teaSeat:world.teaSeatStatus?.()??{kind:"idle",fold:0},teaFrameReady:!!records.get(tea?.chunk)?.teaFrame,teaPhotoVisible:!!records.get(tea?.chunk)?.displayed,teaFocus:!!teaFocus,handStatus:handPhase,handMode,playerLeadsHands:playerLeads,handPathBlocked:playerLeads&&world.pairStatus?.().blocked===true,handRigReady:canPose(),walkRigReady:canWalk(),jogRigReady:jogRigReady(),handGap,palmGap,walkOutcome};}
   function capturePhoto(frame,copy){
     if(closed||!ready||!frame||typeof copy!=="function")return null;
+    if(frame.wardrobePortrait===true){
+      if(!drawWardrobe(world.snapshot(),true))return null;
+      const {calls,triangles}=renderer.info.render;
+      return copy(renderer.domElement,{calls,triangles});
+    }
     // For free framing use the actual live camera and pose. The paused
     // copy callback owns pixels before the next render; no actor is moved.
     if(frame.liveView===true){

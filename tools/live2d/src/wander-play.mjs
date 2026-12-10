@@ -49,6 +49,7 @@ import {mountBedsideGift} from '../../wander/bedside-gift-ui.mjs';
 import {mountBedroom} from '../../wander/home-bedroom-ui.mjs';
 import {mountRiverTheatre} from '../../wander/river-theatre-ui.mjs';
 import {mountGameConversations} from '../../wander/game-conversations.mjs';
+import {wardrobePortraitChoice} from '../../wander/wardrobe-portrait.mjs';
 import {mountUniformColors} from '../../wander/uniform-colors.mjs';
 import {withHashiraResidents} from '../../wander/hashira-residents.mjs';
 import {withResidents} from '../../wander/residents.mjs';
@@ -1779,13 +1780,13 @@ if(config)try{
   runtime,rolePort:activityRolePort,notice:roleNotice,cancelGuidance:stopGuidance,
   canAsk:()=>activityRolePort?.available()===true&&!isMoving()&&!conversations?.isOpen,
  }):null;
- let streetCamera=null;
+ let streetCamera=null,wardrobePhoto=wardrobePortraitChoice(localStorage);
  const programmeFrame=config.layout.riverHome&&postcardUI?observeProgrammeFrame(window,localStorage):()=>null;
  const houseUI=config.layout.riverHome?mountHomeRoom(document,{
   runtime,notice:roleNotice,rolePort:activityRolePort,photos:()=>{
    const programme=programmeFrame();
    return [...wallPhotoChoices(sofaPhoto,riverPhoto,album),...(programme?[programme]:[]),
-    ...(postcardUI?.choices()??[]),...(streetCamera?.photoChoices()??[])];
+    ...(postcardUI?.choices()??[]),...(streetCamera?.photoChoices()??[]),...(wardrobePhoto?[wardrobePhoto]:[])];
   },
   pause(){parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();streetUI?.pause();},
   walk(role,id){
@@ -1817,7 +1818,7 @@ if(config)try{
    return runtime.command(role,{type:'move',node:id,requireClear:true});
   },
  });
- const outfits=mountUniformColors(document,runtime);
+ const outfits=mountUniformColors(document,runtime,localStorage,choice=>{wardrobePhoto=choice;});
  const conversations=window.WanderRoleNative?mountGameConversations(document,{native,session,stopDrive,roleSelect:select,companionVoiceLevel:runtime.companionVoiceLevel,canCompanionVoiceLevel:runtime.canCompanionVoiceLevel,companionVisuals:runtime.companionVisuals,playCompanionVisual:runtime.playCompanionVisual,residents:config.residentPlan?.filter(p=>!p.visitor||p.id==='hashira_sanemi')}):null;
  const talkPartner=$('#talkPartner'),messageHint=$('#messageHint');
  const bedroomStory=document.createElement('button');bedroomStory.type='button';bedroomStory.id='bedroomStory';

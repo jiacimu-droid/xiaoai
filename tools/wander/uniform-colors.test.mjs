@@ -165,3 +165,32 @@ test('commit refuses a preset edited after opening the 3D comparison',()=>{
  assert.equal(looks.wear(0,lookB,()=>true,()=>{paints++;return true;},opened),false);
  assert.equal(paints,0);assert.equal(storage.writes.length,n);assert.equal(looks.read().active,null);
 });
+
+import {WARDROBE_PHOTO_KEY,wardrobePortraitCrop,saveWardrobePortrait,wardrobePortraitChoice} from './wardrobe-portrait.mjs';
+import {wallPhotoRecord,readWallPhoto,wallPhotoTitle} from './home-wall-photo.mjs';
+test('portrait crop is centered and independent of screen shape',()=>{
+ for(const [w,h] of [[568,320],[320,568],[703,327],[101,204]]){
+  const c=wardrobePortraitCrop(w,h);
+  assert.equal(c.w*5,c.h*4);
+  assert(c.x>=0&&c.x+c.w<=w&&c.y>=0&&c.y+c.h<=h);
+  assert(Math.abs(w-2*c.x-c.w)<=1&&Math.abs(h-2*c.y-c.h)<=1);
+ }
+ assert.equal(wardrobePortraitCrop(0,192),null);
+});
+test('wardrobe snapshots do not overwrite unconfirmed or corrupted entries, and framed copies remain valid',()=>{
+ const storage=fakeStorage(),a='data:image/jpeg;base64,/9j/AAAA',b='data:image/jpeg;base64,/9j/BBBB';
+ const first=saveWardrobePortrait(storage,null,a),saved=storage.getItem(WARDROBE_PHOTO_KEY);
+ const original=wardrobePortraitChoice(storage);
+ assert(first&&original.available());
+ assert.equal(wallPhotoTitle(original.kind),'换装留影');
+ const placed=wallPhotoRecord(original.kind,first);
+ assert.deepEqual(readWallPhoto(JSON.stringify(placed)),placed);
+ assert.equal(saveWardrobePortrait(storage,null,b),null);
+ assert.equal(saveWardrobePortrait(storage,saved,'not-a-photo'),null);
+ assert.deepEqual(saveWardrobePortrait(storage,saved,b),{version:1,jpeg:'/9j/BBBB'});
+ assert.equal(original.available(),false);
+ assert.deepEqual(readWallPhoto(JSON.stringify(placed)),placed);
+ storage.setItem(WARDROBE_PHOTO_KEY,'bad');
+ assert.equal(saveWardrobePortrait(storage,'bad',a),null);
+ assert.equal(storage.getItem(WARDROBE_PHOTO_KEY),'bad');
+});

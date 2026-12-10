@@ -1,4 +1,5 @@
 import {createStreetSteps,stepSurface} from './street-steps.mjs';
+import {wardrobePortraitCrop} from './wardrobe-portrait.mjs';
 import {comicCue} from './comic-rehearsal.mjs';
 import {postcardAt,postcardPlan} from './postcards.mjs';
 import {canStartHomeVinyl,homeListenReady,HOME_VINYL_DESK} from './home-vinyl.mjs';
@@ -782,8 +783,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       marker.visible=false;
       try{
         return view.capturePhoto(frame,(source,stats)=>{
-          const full=frame.liveView===true;
-          const crop=full&&source.width>=2&&source.height>=2?
+          const full=frame.liveView===true||frame.wardrobePortrait===true;
+          const crop=frame.wardrobePortrait===true?wardrobePortraitCrop(source.width,source.height):full&&source.width>=2&&source.height>=2?
             {x:0,y:0,w:source.width,h:source.height}:photoCrop(source.width,source.height);
           if(!crop)return null;
           const output=document.createElement('canvas');
@@ -1053,6 +1054,9 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       // Furnished cottage rooms are drawn directly, not through outdoor GLB chunks.
       const indoor=!!(readingRoom&&inHome(p)||bedroomScene&&(inBedroom(p)||inHomeLounge(p)));
       return view.nearbyHandWalk(indoor,options);
+    },captureWardrobePortrait(){
+      if(document.hidden||!view.viewReady())return null;
+      return takePhoto({wardrobePortrait:true},{direct:true});
     },captureLivePhoto(){
       if(document.hidden||!view.viewReady())return null;
       return takePhoto({liveView:true},{direct:true});

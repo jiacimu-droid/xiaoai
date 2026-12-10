@@ -1,3 +1,5 @@
+import {saveWardrobePortrait,wardrobePortraitChoice,WARDROBE_PHOTO_KEY} from './wardrobe-portrait.mjs';
+import {wallPhotoObjectURL} from './home-wall-photo.mjs';
 import {PLAYER_HAIR_KEY} from './player-hair.mjs';
 import {PLAYER_OUTFIT_KEY,PLAYER_ACCESSORY_KEY,PLAYER_ACCESSORIES} from './player-outfit.mjs';
 import {MALL_GOODS} from './mall.mjs';
@@ -37,7 +39,7 @@ export function createUniformColors(root,config){
   return true;
  };
 }
-export function mountUniformColors(doc,runtime,storage=localStorage){
+export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
  const add=(tag,parent,text)=>{
   const el=doc.createElement(tag);if(text)el.textContent=text;parent.append(el);return el;
  };
@@ -104,6 +106,58 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
   lookCancel=add('button',lookActions,'取消试穿');
  lookCompare.id='lookCompare';lookConfirm.id='lookConfirm';lookCancel.id='lookCancel';
  for(const b of [lookCompare,lookConfirm,lookCancel])b.type='button';
+ const portraitPanel=add('section',dialog);portraitPanel.id='wardrobePortrait';portraitPanel.hidden=true;
+ add('h3',portraitPanel,'换装留影');
+ const photoButton=add('button',portraitPanel,'拍当前穿搭');photoButton.type='button';photoButton.id='wardrobeShutter';
+ const photoView=add('button',portraitPanel,'看上次留影');photoView.type='button';photoView.id='wardrobeSeePhoto';photoView.hidden=true;
+ const portraitImg=add('img',portraitPanel);portraitImg.alt='当前游戏的单人穿搭留影';portraitImg.hidden=true;
+ let portraitEpoch=0,portraitUrl=null,portraitReplacing=null;
+ function clearPortraitView(){
+  if(portraitUrl){URL.revokeObjectURL(portraitUrl);portraitUrl=null;}
+  portraitImg.removeAttribute?.('src');portraitImg.hidden=true;
+  photoView.textContent='看上次留影';
+ }
+ function resetPortrait(){
+  portraitEpoch++;portraitReplacing=null;photoButton.disabled=false;
+  const choice=wardrobePortraitChoice(storage);
+  photoButton.textContent=choice?'重拍留影':'拍当前穿搭';
+  photoView.hidden=!choice;
+  clearPortraitView();
+ }
+ photoView.onclick=()=>{
+  const choice=wardrobePortraitChoice(storage);
+  if(!dialog.open||doc.hidden||fitting||lookPreview||!choice)return;
+  if(!portraitImg.hidden){clearPortraitView();return;}
+  try{portraitUrl=wallPhotoObjectURL(choice.record);portraitImg.src=portraitUrl;
+   portraitImg.hidden=false;photoView.textContent='收起照片';
+  }catch{clearPortraitView();feedbackText('这张暂时打不开，原照片没有改动。');}
+ };
+ photoButton.onclick=async()=>{
+  if(!dialog.open||doc.hidden||fitting||lookPreview||photoButton.disabled||dialog.dataset.preview!=='true')return;
+  const epoch=portraitEpoch;
+  try{
+   const before=storage.getItem(WARDROBE_PHOTO_KEY);
+   if(before!==null){
+    if(!wardrobePortraitChoice(storage)){feedbackText('旧留影暂时无法读取，不会覆盖。');return;}
+    if(portraitReplacing!==before){
+     portraitReplacing=before;photoButton.textContent='确认替换留影';
+     feedbackText('只替换衣柜里的留影，已经摆进相框的照片不会变。');return;
+    }
+   }
+   portraitReplacing=null;photoButton.disabled=true;photoButton.textContent='正在留影…';
+   const shot=await runtime.captureWardrobePortrait?.();
+   if(epoch!==portraitEpoch||!dialog.open||doc.hidden||fitting||lookPreview)return;
+   if(!saveWardrobePortrait(storage,before,shot?.url))throw Error('Wardrobe portrait not saved');
+   onPortrait?.(wardrobePortraitChoice(storage));
+   clearPortraitView();photoView.hidden=false;
+   feedbackText('留影已存。可以去河畔小屋给书桌墙或客厅书架的相框换上它。');
+  }catch{if(epoch===portraitEpoch&&dialog.open&&!doc.hidden)feedbackText('这张没有存下来，原照片没变。');}
+  finally{
+   if(epoch===portraitEpoch&&!portraitReplacing){
+    photoButton.disabled=false;photoButton.textContent=wardrobePortraitChoice(storage)?'重拍留影':'拍当前穿搭';
+   }
+  }
+ };
  const detailsCam=add('button',barActions,'看细节');detailsCam.type='button';detailsCam.hidden=true;
  detailsCam.onclick=()=>{
   const close=detailsCam.getAttribute('aria-pressed')!=='true';
@@ -114,7 +168,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  const back=add('button',barActions,'返回街景');back.type='button';back.onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{
   if(dialog.open)return;
-  closeLookPreview();runtime.wardrobePreview?.(false);detailsCam.hidden=true;delete dialog.dataset.preview;
+  resetPortrait();closeLookPreview();runtime.wardrobePreview?.(false);detailsCam.hidden=true;delete dialog.dataset.preview;
  });
  const fittingPanel=add('section',dialog);fittingPanel.hidden=true;
  fittingPanel.id='wanderFittingPanel';
@@ -130,8 +184,8 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
   if(returnToCounter&&!doc.hidden)onReturn?.();
  }
  dialog.addEventListener('close',()=>{if(!dialog.open)closeFitting();});
- doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden&&(fitting||lookPreview)){closeFitting(false);closeLookPreview();dialog.close();}});
- doc.defaultView?.addEventListener('pagehide',()=>{if(fitting||lookPreview){closeFitting(false);closeLookPreview();dialog.close();}},{once:true});
+ doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden){resetPortrait();if(fitting||lookPreview){closeFitting(false);closeLookPreview();dialog.close();}}});
+ doc.defaultView?.addEventListener('pagehide',()=>{resetPortrait();if(fitting||lookPreview){closeFitting(false);closeLookPreview();dialog.close();}},{once:true});
  const css=add('style',doc.head);
  css.textContent=`
  #wanderWardrobe{inset:var(--top) var(--right) var(--bottom) auto;width:clamp(225px,46vw,340px);
@@ -160,6 +214,8 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
  #wanderWardrobe[data-fitting=true] header{gap:6px}
  #wanderWardrobe[data-fitting=true] header h2{font-size:17px;white-space:nowrap}
  #wanderWardrobe[data-fitting=true] header button{min-width:0;white-space:nowrap;padding-inline:8px}
+ #wardrobePortrait button{margin-right:4px}
+ #wardrobePortrait img:not([hidden]){display:block;margin:6px auto 0;max-width:100%;max-height:152px;object-fit:contain;border-radius:6px}
  #wanderFittingPanel button{margin:2px 6px 2px 0}
  #mallFittingBuy:not(:disabled){background:#f3d39d;color:#342218;border-color:#ffe0aa}
  .uniformChip{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #fff9;margin-right:4px;background:var(--outfit-tint)}
@@ -450,6 +506,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage){
    const preview=runtime.wardrobePreview?.(true)===true;
    turn.hidden=!preview;detailsCam.hidden=!preview||typeof runtime.wardrobeDetail!=='function';
    detailsCam.textContent='看细节';detailsCam.setAttribute('aria-pressed','false');
+   resetPortrait();portraitPanel.hidden=!preview||typeof runtime.captureWardrobePortrait!=='function';
    if(preview)dialog.dataset.preview="true";return true;
   }
  };

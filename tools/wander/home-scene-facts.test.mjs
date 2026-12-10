@@ -15,9 +15,9 @@ test('actual cottage geometry reveals real bed details in that room and framed a
   study.frame(view);bedroom.frame(view.player);
   const a=homeSceneFacts({view,ready,clearRay:createHomeSight(T,g)});
   assert.match(a,/书房.*玩家也在这间房.*北墙挂着木相框，里面是叶子画/);
-  assert.doesNotMatch(a,/木床|沙发|挂着一张合影/);
+  assert.doesNotMatch(a,/木床|沙发|挂着一张照片/);
   const b=homeSceneFacts({view,ready,photo:true,clearRay:createHomeSight(T,g)});
-  assert.match(b,/相框里挂着一张合影/);
+  assert.match(b,/相框里挂着一张照片/);
   view={player:point(-36.7,10.4),companion:point(-37.45,10.4)};
   study.frame(view);bedroom.frame(view.player);
   const c=homeSceneFacts({view,ready,clearRay:createHomeSight(T,g)});
