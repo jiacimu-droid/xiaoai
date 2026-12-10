@@ -1,3 +1,4 @@
+import {atShelfTicket} from './shelf-ticket.mjs';
 import {createWalkSurface} from './world-core.mjs';
 import {parseStation,STATION_KEY} from './station.mjs';
 
@@ -39,7 +40,7 @@ export function readHome(raw){
  try{
   const d=JSON.parse(raw);
   if(d?.version!==1||typeof d.lit!=='boolean'||typeof d.shared!=='boolean')return blank;
-  return {version:1,lit:d.lit,shared:d.shared,...(d.stationTicket==='desk'?{stationTicket:'desk'}:{})};
+  return {version:1,lit:d.lit,shared:d.shared,...(['desk','lounge'].includes(d.stationTicket)?{stationTicket:d.stationTicket}:{})};
  }catch{return blank;}
 }
 export function inHome(p,clearance=.18){
@@ -57,16 +58,18 @@ export function homeAction({storage,view,ready}){
 }
 // One ticket, already earned at the west-exit reunion. The station record
 // never changes when its physical display moves between the book and desk.
-export function homeStationTicket(storage,record){
+export function homeStationTicket(storage,record,site='desk'){
  const earned=parseStation(storage.getItem(STATION_KEY)).done;
- return {earned,displayed:earned&&record?.stationTicket==='desk'};
+ return {earned,displayed:earned&&record?.stationTicket===site};
 }
-export function placeHomeTicket({storage,view,chapter,ready,displayed}){
- if(chapter!==4||ready!==true||typeof displayed!=='boolean'||!inHome(view?.player)||!near(view.player,HOME.points.lamp))return null;
- const old=readHome(storage.getItem(HOME_KEY)),ticket=homeStationTicket(storage,old);
- if(!ticket.earned||ticket.displayed===displayed)return null;
+export function placeHomeTicket({storage,view,chapter,ready,displayed,site='desk',loungeReady=false}){
+ if(chapter!==4||ready!==true||typeof displayed!=='boolean'||
+    !(site==='desk'?inHome(view?.player)&&near(view.player,HOME.points.lamp):
+      site==='lounge'&&loungeReady===true&&atShelfTicket(view?.player)))return null;
+ const old=readHome(storage.getItem(HOME_KEY)),ticket=homeStationTicket(storage,old,site);
+ if(!ticket.earned||ticket.displayed===displayed||displayed&&old.stationTicket)return null;
  const record={...old};
- if(displayed)record.stationTicket='desk';
+ if(displayed)record.stationTicket=site;
  else delete record.stationTicket;
  storage.setItem(HOME_KEY,JSON.stringify(record));
  return record;

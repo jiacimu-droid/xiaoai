@@ -44,7 +44,7 @@ import {SHOP,shopLayout} from '../../wander/corner-shop.mjs';
 import {mountCornerShop} from '../../wander/corner-shop-ui.mjs';
 import {meetupPlaces,meetupComplete} from '../../wander/meetup.mjs';
 import {mountMeetup} from '../../wander/meetup-ui.mjs';
-import {bedroomLayout,canOpenBedroomScene,inBedroom,inHomeLounge} from '../../wander/home-bedroom.mjs';
+import {HOME_LOUNGE,bedroomLayout,canOpenBedroomScene,inBedroom,inHomeLounge} from '../../wander/home-bedroom.mjs';
 import {mountBedsideGift} from '../../wander/bedside-gift-ui.mjs';
 import {mountBedroom} from '../../wander/home-bedroom-ui.mjs';
 import {mountRiverTheatre} from '../../wander/river-theatre-ui.mjs';
@@ -1129,9 +1129,14 @@ if(config)try{
   const showLetter=page==='mail'&&!!mailRecord;
   const showMetro=page==='station'&&metroRecord.done;
   if(showMetro&&ticketNote){
-   ticketNote.textContent=!houseUI?'一张双人车票留在这里。下次也在西口见。':houseUI.ticketOnDesk()?
-    '双人车票放在河畔小屋的书桌上。':'双人车票在纪念册里，可以带去河畔小屋摆在书桌上。';
-   carryTicket.hidden=!houseUI;carryTicket.textContent=houseUI?.ticketOnDesk()?'去小屋看车票':'把车票带去小屋';
+   const place=houseUI?.ticketPlace();
+   const loungeOK=runtime.status().loungeTicketReady;
+   ticketNote.textContent=!houseUI?'一张双人车票留在这里。下次也在西口见。':place==='desk'?
+    '双人车票放在河畔小屋的书桌上。':place==='lounge'?
+    (loungeOK?'双人车票放在临水客厅的书架上。':'车票留在客厅书架；当前地图没有这间客厅。'):
+    '双人车票在纪念册里，可以摆上书桌，或放在客厅书架的相框旁。';
+   carryTicket.hidden=!houseUI||place==='lounge'&&!loungeOK;
+   carryTicket.textContent=place==='lounge'?'去临水客厅看车票':place==='desk'?'去书桌看车票':'把车票带去小屋';
   }
   if(showLetter){
    if(!mailUrl){try{mailUrl=jpegUrl(mailRecord.jpeg);}catch{}}
@@ -1537,9 +1542,12 @@ if(config)try{
  carryTicket.onclick=()=>{
   if(carryTicket.hidden||!metroRecord.done||document.hidden)return;
   if(!houseUI||!runtime.status().homeReady)return;
+  const shelf=houseUI.ticketPlace()==='lounge';
+  if(shelf&&!runtime.status().loungeTicketReady)return;
   book.close();updateHUD();
-  if(!guideTo({id:HOME.points.lamp.id,name:'河畔小屋书桌'}))
-   roleNotice('去书桌的路暂时被挡住了，可以挪一步再试。');
+  const lounge=runtime.status().loungeTicketRoute?HOME_LOUNGE.shelf:HOME_LOUNGE.points.rug;
+  if(!guideTo(shelf?{id:lounge.id,name:'河畔小屋 · 临水客厅'}:{id:HOME.points.lamp.id,name:'河畔小屋书桌'}))
+   roleNotice('去小屋的路暂时被挡住了，可以挪一步再试。');
  };
  showStation.onclick=()=>showBook('station');
  const lightButton=$('#lightProfile');

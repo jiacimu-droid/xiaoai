@@ -114,3 +114,22 @@ test('the West Exit ticket is seen only while it is physically displayed in the 
   assert.doesNotMatch(report(),/双人车票/);
  }finally{study.dispose();screen.geometry.dispose();screen.material.dispose();}
 });
+
+
+test('one ticket is observable through the lived-in lounge only while actually displayed there',()=>{
+ const home=buildHomeRoom(T,true),bed=buildBedroom(T);
+ let view={player:point(-37.16,16.6),companion:point(-36.82,16.34)};
+ const report=()=>{
+  home.frame(view);bed.frame(view.player);
+  return homeSceneFacts({view,ready,stationTicket:home.ticketObservation(),shelfTicket:home.ticketObservation('lounge'),
+   clearRay:createHomeSight(T,[home.group,bed.group])});
+ };
+ try{
+  assert.doesNotMatch(report(),/车票/);
+  home.setTicket('lounge');
+  assert.match(report(),/客厅书架上摆着西口站的双人车票/);
+  view={player:point(-41.44,11.49),companion:point(-40.44,10.39)};
+  assert.doesNotMatch(report(),/车票/);
+  home.setTicket('desk');assert.match(report(),/书桌右侧摆着西口站的双人车票/);
+ }finally{home.dispose();bed.dispose();}
+});

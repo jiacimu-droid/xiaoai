@@ -58,7 +58,7 @@ export function createCottageSpeechBarrier({riverHome,bedroom,riverHomeLounge}={
  };
 }
 
-export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,stationTicket,loungeLamp,loungeBook,clearRay}={}){
+export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,stationTicket,shelfTicket,loungeLamp,loungeBook,clearRay}={}){
  const owner=view?.player,observer=view?.companion;
  if(!observer||typeof clearRay!=='function')return '';
  const room=rooms.find(r=>ready[r.id]&&r.inside(observer));
@@ -88,6 +88,7 @@ export function homeSceneFacts({view,ready={},photo=false,deskLamp,window,statio
    loungeLamp.mode==='reading'?'客厅吊灯开着明亮的阅读档':loungeLamp.mode==='ambient'?'客厅吊灯开着柔和的暖光':'';
   if(state)items.push([loungeLamp.point,state]);
  }
+ if(room.id==='lounge'&&shelfTicket)items.push([shelfTicket,'客厅书架上摆着西口站的双人车票']);
  if(room.id==='study'&&stationTicket){
   items.push([stationTicket,'书桌右侧摆着西口站的双人车票']);
  }

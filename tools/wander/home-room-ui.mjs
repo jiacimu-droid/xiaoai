@@ -1,3 +1,5 @@
+import {HOME_LOUNGE,inHomeLounge} from './home-bedroom.mjs';
+import {atShelfTicket} from './shelf-ticket.mjs';
 import {mountHomeVinyl} from './home-vinyl-ui.mjs';
 import {mountLoungeLight} from './lounge-light-ui.mjs';
 import {mountLoungeBook} from './lounge-book-ui.mjs';
@@ -98,7 +100,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
  let record=readHome(null),ticket={earned:false,displayed:false},frame=null,active=false,aim=null,hint=null;
  function syncTicket(){
   try{ticket=homeStationTicket(storage,record);}catch{ticket={earned:false,displayed:false};}
-  runtime.setHomeTicket(ticket.displayed);
+  runtime.setHomeTicket(ticket.earned?record.stationTicket:null);
  }
  try{record=readHome(storage.getItem(HOME_KEY));}catch{}
  runtime.setHomeLamp(record.lit);syncTicket();
@@ -111,10 +113,18 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   const porch=!!person&&Math.hypot(person.x-p.branch.x,person.z-p.branch.z)<2.6;
   route.hidden=!ready;lamp.hidden=!can||!inside;
   lamp.disabled=!!(person?.moving||person?.target);lamp.textContent=!switchHere?'去台灯边':record.lit?'关掉台灯':'点亮台灯';
-  ticketButton.hidden=!can||!inside||frame.chapter!==4||!ticket.earned;
+  const inLounge=frame?.status.loungeTicketReady&&inHomeLounge(person),shelfHere=inLounge&&atShelfTicket(person),siteForTicket=inLounge?'lounge':'desk';
+  const ticketHere=record.stationTicket===siteForTicket;
+  ticketButton.hidden=!can||!(inside||shelfHere||inLounge&&frame.status.loungeTicketRoute)||frame.chapter!==4||!ticket.earned||
+   !!doc.querySelector('dialog[open]')||!!record.stationTicket&&!ticketHere;
   ticketButton.disabled=lamp.disabled;
-  ticketView.hidden=!can||!switchHere||frame.chapter!==4||!ticket.displayed||!!doc.querySelector('dialog[open]');
-  ticketButton.textContent=!switchHere?'到书桌旁看车票':ticket.displayed?'把车票收回纪念册':'把车票放上书桌';
+  ticketView.hidden=!can||!(switchHere||shelfHere)||frame.chapter!==4||!ticket.earned||!ticketHere||
+   !!doc.querySelector('dialog[open]');
+  const ticketLabel=!switchHere&&!shelfHere?(inLounge?'到书架旁看车票':'到书桌旁看车票'):ticketHere?'把车票收回纪念册':
+   shelfHere?'把车票摆在客厅书架上':'把车票放上书桌';
+  if(ticketButton.textContent!==ticketLabel)ticketButton.textContent=ticketLabel;
+  const ticketState=ticket.earned?record.stationTicket??'album':'none';
+  if(doc.body.dataset.homeTicket!==ticketState)doc.body.dataset.homeTicket=ticketState;
   const site=where(frame?.view,frame?.status),slot=site?display[site]:null;
   const choices=slot&&!slot.photo?photosNow():[],photo=slot?.photo??choices[0];
   if(photoPicker?.open&&(!can||pickerSite!==site))photoPicker.close();
@@ -173,19 +183,34 @@ body[data-home-photo-lens] #chromeContent #speechDock{
  ticketView.onclick=()=>{
   if(ticketView.hidden||!frame?.visible||doc.hidden||doc.querySelector('dialog[open]'))return;
   const status=runtime.status(),view=runtime.snapshot();
-  if(!status.homeReady||status.deskFocus||!inHome(view.player)||!at(view.player,p.lamp))return;
+  if(!status.homeReady||status.deskFocus)return;
+  const shelf=status.loungeTicketReady&&atShelfTicket(view.player);
+  if(!shelf&&!(inHome(view.player)&&at(view.player,p.lamp)))return;
+  const site=shelf?'lounge':'desk';
   try{
-   if(!homeStationTicket(storage,readHome(storage.getItem(HOME_KEY))).displayed)return;
+   if(!homeStationTicket(storage,readHome(storage.getItem(HOME_KEY)),site).displayed)return;
   }catch{return;}
-  if(!runtime.inspectDesk('ticket','station-ticket'))notice('先给书桌前让一点位置，再近看车票。');
+  if(!runtime.inspectDesk(shelf?'shelf-ticket':'ticket',shelf?'lounge-station-ticket':'station-ticket'))
+   notice('先在车票前留一点位置，再近看。');
  };
  ticketButton.onclick=()=>{
-  if(ticketButton.hidden||ticketButton.disabled||!frame?.visible||doc.hidden)return;
-  if(!at(frame.view.player,p.lamp)){go('player',p.lamp);return;}
+  if(ticketButton.hidden||ticketButton.disabled||!frame?.visible||doc.hidden||doc.querySelector('dialog[open]'))return;
+  const view=runtime.snapshot(),status=runtime.status(),shelf=status.loungeTicketReady&&atShelfTicket(view.player);
+  if(status.deskFocus||status.wallPhotoFocus||status.recovering)return;
+  if(!shelf&&!at(view.player,p.lamp)){
+   if(inHome(view.player))go('player',p.lamp);
+   else if(status.loungeTicketRoute&&inHomeLounge(view.player))go('player',HOME_LOUNGE.shelf);
+   return;
+  }
+  const site=shelf?'lounge':'desk',displayed=record.stationTicket!==site;
   try{
-   const next=placeHomeTicket({storage,view:runtime.snapshot(),chapter:frame.chapter,
-    ready:runtime.status().homeReady,displayed:!ticket.displayed});
-   if(next){record=next;syncTicket();runtime.showHomeTicket(ticket.displayed);notice(ticket.displayed?'西口见的双人车票摆在书桌上了。':'车票收回纪念册了，随时可以再带回来。');}
+   const next=placeHomeTicket({storage,view,chapter:frame.chapter,
+    ready:status.homeReady,displayed,site,loungeReady:status.loungeTicketReady});
+   if(next){
+    record=next;syncTicket();
+    if(!shelf)runtime.showHomeTicket(displayed);
+    notice(displayed?'西口见的双人车票摆在'+(shelf?'客厅书架':'书桌')+'上了。':'车票收回纪念册了，随时可以再摆出来。');
+   }
   }catch{notice('这次没存住，车票留在原处。');}
   show();
  };
@@ -244,6 +269,6 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   frame=next;vinyl?.refresh(next);loungeLight?.refresh(next);loungeBook?.refresh(next);
   if(active&&next.view?.player?.target!==p.player.id&&!inHome(next.view?.player))active=false;
   show();
- },shared:()=>record.shared,ticketOnDesk:()=>ticket.displayed,stationCompleted(){syncTicket();show();},
+ },shared:()=>record.shared,ticketPlace:()=>ticket.earned?record.stationTicket??null:null,stationCompleted(){syncTicket();show();},
   pause(){active=false;vinyl?.pause();loungeLight?.pause();loungeBook?.pause();if(photoPicker?.open)photoPicker.close();runtime.showWallPhoto(false);if(photoBusy)photoEpoch++;show();},marker:()=>aim,goal:()=>loungeLight?.goal()??hint};
 }

@@ -32,6 +32,7 @@ export const HOME_LOUNGE=Object.freeze({
  sofa:Object.freeze([-38.63,-37.59,14.20,16.39]),
  table:Object.freeze([-36.80,-35.34,15.20,16.04]),
  bookcase:Object.freeze([-38.50,-36.42,17.03,17.38]),
+ shelf:loungePt('ticket_shelf',-37.12,16.58),
  points:Object.freeze({
   door:loungePt('door',-33.67,12.72),entry:loungePt('entry',-33.67,13.79),
   rug:loungePt('rug',-35.03,14.31),player:loungePt('you',-36.98,14.46),
@@ -119,7 +120,14 @@ export function bedroomLayout(layout){
   if(added.some(n=>!g.allowed(n.x,n.z)||Math.abs(g.heightAt(n.x,n.z)-b.floor)>.012)||
    links.some(([a,c])=>!by.get(a)||!by.get(c)||!g.clearLine(by.get(a),by.get(c))||!g.clearLine(by.get(c),by.get(a))))return layout;
  }
- return {...layout,terrain,bedroom:true,riverHomeLounge:true,bedroomRecoveryBounds:[h.west,b.east,b.south,l.north],nodes,edges:[...layout.edges,...links],
+ const shelf=l.shelf;
+ const walk=createWalkSurface(terrain);
+ const shelfRoute=!by.has(shelf.id)&&walk.allowed(shelf.x,shelf.z)&&
+   Math.abs(walk.heightAt(shelf.x,shelf.z)-shelf.y)<.012&&
+   walk.clearLine(j.aisle,shelf)&&walk.clearLine(shelf,j.aisle);
+ return {...layout,terrain,bedroom:true,riverHomeLounge:true,riverLoungeTicketRoute:shelfRoute,
+  bedroomRecoveryBounds:[h.west,b.east,b.south,l.north],nodes:shelfRoute?[...nodes,shelf]:nodes,
+  edges:[...layout.edges,...links,...(shelfRoute?[[j.aisle.id,shelf.id]]:[])],
   destinations:[...(layout.destinations??[]),{id:j.rug.id,label:'河畔小屋 · 临水客厅'}]};
 }
 

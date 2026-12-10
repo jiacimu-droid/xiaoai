@@ -1,3 +1,4 @@
+import {SHELF_TICKET} from './shelf-ticket.mjs';
 import {LOUNGE_DISPLAY} from './lounge-display.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {MOON_BROOCH} from './moon-brooch.mjs';
@@ -162,6 +163,7 @@ export function buildHomeRoom(T,bedroom=false){
  // Actual keepsake on the right side of the same oak desk. Its two punched
  // route marks echo the yellow exit and green wayfinding clues.
  const t=h.ticket,tx=t.x,tz=t.z,ty=t.y,tw=t.width,td=t.depth;
+ let ticketSite=null;
  part(oakDark,tx,ty+.012,tz,tw,.024,td,{parent:ticketGroup});
  part(oakDark,tx,ty+.073,tz+.041,tw-.06,.10,.12,{parent:ticketGroup});
  const face=new T.Group();
@@ -283,9 +285,18 @@ export function buildHomeRoom(T,bedroom=false){
    }
   },
   showsKeepsake:(slot,id)=>Object.hasOwn(deskSlots,slot)&&deskSlots[slot]===id&&(id==='windowPlant'?plant.shows(slot):id===BOTTLE_ID?bottle.shows(slot):collection.get(id)?.visible===true),
-  setTicket(displayed){ticketGroup.visible=displayed===true;},
-  showsTicket:()=>group.visible&&ticketGroup.visible,
-  ticketObservation:()=>group.visible&&ticketGroup.visible?[tx,ty+.18,tz-.018]:null,
+  setTicket(displayed){
+   ticketSite=displayed===true||displayed==='desk'?'desk':displayed==='lounge'&&bedroom?'lounge':null;
+   ticketGroup.visible=ticketSite!==null;
+   if(ticketSite==='lounge'){
+    const {x,y,z,scale}=SHELF_TICKET;
+    ticketGroup.scale.setScalar(scale);
+    ticketGroup.position.set(x-tx*scale,y-ty*scale,z-tz*scale);
+   }else{ticketGroup.scale.setScalar(1);ticketGroup.position.set(0,0,0);}
+  },
+  showsTicket:(site)=>group.visible&&ticketGroup.visible&&(site===undefined||ticketSite===site),
+  ticketObservation:(site='desk')=>group.visible&&ticketGroup.visible&&ticketSite===site?
+   site==='lounge'?[SHELF_TICKET.x,SHELF_TICKET.y+.18*SHELF_TICKET.scale,SHELF_TICKET.z-.018*SHELF_TICKET.scale]:[tx,ty+.18,tz-.018]:null,
   frame(view){
    const p=view.player,near=p.x>-59&&p.x<-29&&p.z>-.6&&p.z<24;
    group.visible=near;const inside=inHome(p,.07);roof.visible=!(inside||bedroom&&inBedroom(p,.03));

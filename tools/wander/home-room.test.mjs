@@ -4,6 +4,9 @@ import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {HOME_KEY,HOME,readHome,inHome,homeAction,homeLayout,homeStationTicket,placeHomeTicket} from './home-room.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
 import {buildHomeRoom} from './home-room-scene.mjs';
+import {SHELF_TICKET,shelfTicketLook} from './shelf-ticket.mjs';
+import {HOME_LOUNGE} from './home-bedroom.mjs';
+import {LOUNGE_FRAME_POINT} from './home-wall-photo.mjs';
 import {STATION_KEY,saveStation} from "./station.mjs";
 
 function plan(){
@@ -99,7 +102,22 @@ test('only a real west-exit completion grants the same transferable ticket',()=>
  assert.deepEqual(homeStationTicket(storage,readHome(values.get(HOME_KEY))),{earned:true,displayed:true});
  assert.throws(()=>placeHomeTicket({storage:losingStorage,view,chapter:4,ready:true,displayed:false}),/quota/);
  assert.equal(readHome(values.get(HOME_KEY)).stationTicket,'desk');
+ const shelfView={player:park({x:-37.075,y:.05,z:16.58}),companion:park(p.porch)};
+ const shelf=(displayed,overrides={})=>placeHomeTicket({storage,view:shelfView,chapter:4,ready:true,
+  site:'lounge',loungeReady:true,displayed,...overrides});
+ assert.equal(shelf(true),null,'retrieve the original first, rather than duplicate it');
  assert.deepEqual(place(false),{version:1,lit:true,shared:false});
+ assert.equal(shelf(true,{loungeReady:false}),null);
+ assert.equal(shelf(true,{view}),null);
+ assert.equal(shelf(true,{view:{...shelfView,player:{...shelfView.player,target:'room'}}}),null);
+ assert.throws(()=>shelf(true,{storage:losingStorage}),/quota/);
+ assert.equal(shelf(true).stationTicket,'lounge');
+ assert.equal(readHome(values.get(HOME_KEY)).stationTicket,'lounge');
+ assert.equal(place(true),null);
+ assert.equal(homeAction({storage,view,ready:true}).record.stationTicket,'lounge');
+ assert.equal(shelf(false).stationTicket,undefined);
+ assert.equal(place(true).stationTicket,'desk');
+ assert.equal(place(false).stationTicket,undefined);
  assert.equal(place(false),null);
  assert.equal(values.get(STATION_KEY),original);
  values.delete(STATION_KEY);
@@ -119,4 +137,30 @@ test('one displayed 3-D ticket fits completely on the actual desktop, separate f
  assert.ok(bounds.min.x>HOME.points.lamp.x+.25);
  assert.equal(group.visible,true);
  house.setTicket(false);assert.equal(group.visible,false);house.dispose();
+});
+
+
+test('lounge placement moves the existing physical ticket onto the top shelf without crossing the frame or pot',()=>{
+ const scene=buildHomeRoom(T,true),oldRoom=buildHomeRoom(T,false);
+ try{
+  const ticket=scene.group.getObjectByName('WestExitTicket');
+  scene.setTicket('lounge');scene.group.updateMatrixWorld(true);
+  assert.equal(scene.showsTicket('desk'),false);assert.equal(scene.showsTicket('lounge'),true);
+  assert.equal(scene.ticketObservation(),null);
+  assert.equal(scene.ticketObservation('lounge')[0],SHELF_TICKET.x);
+  const [west,east,front,back]=HOME_LOUNGE.bookcase;
+  const box=new T.Box3().setFromObject(ticket);
+  assert.ok(box.min.x>west&&box.max.x<east&&box.min.z>front&&box.max.z<back);
+  assert.ok(Math.abs(box.min.y-SHELF_TICKET.y)<.001);
+  assert.ok(box.min.x>LOUNGE_FRAME_POINT[0]+.333&&box.max.x<east-.54-.12);
+  oldRoom.setTicket('lounge');assert.equal(oldRoom.showsTicket(),false);
+  const player={x:SHELF_TICKET.x,y:.05,z:16.58,target:null,moving:false};
+  assert.ok(shelfTicketLook({player}));
+  assert.equal(shelfTicketLook({player:{...player,z:16.2}}),null);
+  const blocked={x:SHELF_TICKET.x,y:.05,z:16.70};
+  assert.equal(shelfTicketLook({player,companion:blocked}),null);
+  scene.setTicket('desk');scene.group.updateMatrixWorld(true);
+  assert.equal(scene.showsTicket('lounge'),false);
+  assert.equal(ticket.position.length(),0);
+ }finally{scene.dispose();oldRoom.dispose();}
 });
