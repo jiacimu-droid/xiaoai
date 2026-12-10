@@ -303,3 +303,35 @@ test('resident selection rechecks movement, asset changes and follow without alt
  cached(here,loaded);assert.deepEqual(slots.map(s=>s.desired),[true,true,false,false,false]);
  loaded[0]='other';cached(here,loaded);assert.deepEqual(slots.map(s=>s.desired),[false,false,false,false,true]);
 });
+
+test('Xiaohua goes around a stationary companion only when a clear approach still reaches her real mark',()=>{
+ const pt=(x,z=0)=>({x,y:.055,z});
+ const route=[-2.5,0,3,7].map(x=>pt(x));
+ const player=pt(7,1.35),companion=pt(4.69,-.12);
+ for(const blockedSide of [false,true]){
+  const surface=createWalkSurface({walkable:[[-4,10,blockedSide?-.49:-2,blockedSide?.49:2]],obstacles:[]});
+  const guide=residentPatrol({id:'xiaohua',p:route[0],yaw:0},route,surface);
+  assert(guide.startGuide());
+  let steppedAside=false;
+  for(let i=0;i<850&&guide.read().guiding;i++){
+   // Walk together to the area, then keep the actual player on the parallel footpath.
+   const before=guide.read().position;
+   const user=i<180?pt(Math.min(7,before.x+1.5),1.35):player;
+   guide.step(user,companion,.04);
+   const now=guide.read().position;
+   steppedAside||=Math.abs(now.z)>.8;
+   assert(surface.clearLine(before,now));
+   assert(Math.hypot(companion.x-now.x,companion.z-now.z)>=1.05-1e-8);
+  }
+  assert.equal(steppedAside,!blockedSide);
+  if(blockedSide){assert.equal(guide.read().atLookout,false);assert(guide.read().guiding);}
+  else {assert.deepEqual(guide.read().position,route.at(-1));assert.equal(guide.read().atLookout,true);}
+ }
+});
+
+test('a rest on the way to the scouting mark cannot open a dialogue that stops the tour',()=>{
+ const p={x:7,y:.055,z:1.35,target:null,moving:false};
+ const r={id:'xiaohua',p:{x:6.9,y:.055,z:.10},roaming:true,moving:false,guiding:true};
+ assert.equal(nearbyResident([r],p,['xiaohua'],'xiaohua'),null);
+ assert.equal(nearbyResident([{...r,guiding:false,atLookout:true}],p,['xiaohua'],'xiaohua')?.id,'xiaohua');
+});

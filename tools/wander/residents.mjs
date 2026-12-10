@@ -141,7 +141,7 @@ export function withResidents(manifest){
 export function nearbyResident(sites,player,visible,preferredId=null,canFace=()=>true){
  if(!point(player)||player.moving||player.target!==null)return null;
  return (sites??[]).filter(r=>(preferredId===null||r.id===preferredId)&&visible?.includes(r.id)&&Math.abs(r.p.y-player.y)<.25&&
-  distance(player,r.p)>=.59&&distance(player,r.p)<1.95&&!r.moving&&(r.roaming||distance(player,r.meet)<.92)&&canFace(r,player)).sort((a,b)=>distance(a.p,player)-distance(b.p,player))[0]??null;
+  distance(player,r.p)>=.59&&distance(player,r.p)<1.95&&!r.moving&&!r.guiding&&(r.roaming||distance(player,r.meet)<.92)&&canFace(r,player)).sort((a,b)=>distance(a.p,player)-distance(b.p,player))[0]??null;
 }
 // Only consider authored, reachable landings where the real conversation
 // radius and sight rules will pass. Leave comfortable room for patrols.
