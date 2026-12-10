@@ -238,7 +238,8 @@ function stgAsk(replaceFrom=null){
    const extracted=stgCompatibleState(txt,fields);
    txt=extracted.text;
    const response=extracted.state;
-   const previous=Object.assign(Object.create(null),...promptMessages.filter(m=>m?.role==='ai').map(stgMessageState));
+   const previous=Object.create(null);
+   for(const m of promptMessages)if(m?.role==='ai')Object.assign(previous,stgMessageState(m));
    const missing=fields.filter(key=>stgFieldValue(response,key)===undefined);
    const needed=missing.length===fields.length||openingFields.length?missing:missing.filter(key=>stgFieldValue(previous,key)===undefined);
    if(needed.length){
@@ -964,9 +965,11 @@ function stgMountPreviews(root){
  slots.forEach(e=>{
   const p=data[Number(e.dataset.stgPreview)];
   if(!p)return;
-  if(e.closest('.stg-fixed-components')){mount(e);return;}
-  if(!e.querySelector('iframe')&&!e.style.minHeight)e.style.minHeight=stgInitialFrameHeight(p.height,p.component)+'px';
-  stgObserver.observe(e);
+  if(e.closest('.stg-fixed-components'))mount(e);
+  else{
+   if(!e.querySelector('iframe')&&!e.style.minHeight)e.style.minHeight=stgInitialFrameHeight(p.height,p.component)+'px';
+   stgObserver.observe(e);
+  }
  });
 }
 function stgComponentDirective(html){const raw=String(html||'');const m=/^\s*(\$?\s*每(?:轮|次)正文(?:之后|后|之前|前)必须输出以下(?:代码)?状态栏\s*[:：])\s*(?=<|\x60{3}html)/i.exec(raw);return m?{instruction:m[1].replace(/^\s*\$/,'').trim(),html:raw.slice(m[0].length)}:{instruction:'',html:raw};}
