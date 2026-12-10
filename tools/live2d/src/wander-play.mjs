@@ -1605,6 +1605,20 @@ if(config)try{
  };
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRain();});
  paintRain(rainScope());
+ const stepButton=document.createElement('button');
+ stepButton.type='button';stepButton.id='wanderStepSound';stepButton.hidden=!runtime.stepAudio.supported;
+ rainButton.after(stepButton);
+ function paintSteps(){
+  const enabled=runtime.stepAudio.enabled(),label=enabled?'走路音效：开':'走路音效：关';
+  if(stepButton.textContent!==label){stepButton.textContent=label;stepButton.setAttribute('aria-pressed',String(enabled));}
+ }
+ stepButton.onclick=async()=>{
+  if(runtime.stepAudio.busy())runtime.stepAudio.stop();
+  else if(!await runtime.stepAudio.start()&&!document.hidden&&viewState==='ready')
+   roleNotice('没能打开走路音效。');
+  paintSteps();
+ };
+ paintSteps();
  const weatherButton=document.createElement('button');
  weatherButton.type='button';weatherButton.id='streetWeather';lightButton.after(weatherButton);
  const paintWeather=()=>{
@@ -2797,7 +2811,7 @@ if(config)try{
    !document.querySelector('dialog[open]')&&!$('#chrome').classList.contains('clean')});
   if(lostUI?.goal()&&insideLost(snap.player))metroProof.hidden=true;
   const weatherState=runtime.weatherStatus();
-  const ambient=rainScope(weatherState,status);if(rainAudio.busy())rainAudio.update(ambient);paintRain(ambient);
+  const ambient=rainScope(weatherState,status);if(rainAudio.busy())rainAudio.update(ambient);paintRain(ambient);paintSteps();
   rainStoryUI?.refresh({view:snap,status,weather:weatherState,visible:part?.index===4&&ordinaryStreet&&
    !conversations?.isOpen&&!$('#chrome').classList.contains('clean')});
   document.body.dataset.streetWeather=weatherState.mode;

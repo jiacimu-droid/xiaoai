@@ -1,3 +1,4 @@
+import {createStreetSteps,stepSurface} from './street-steps.mjs';
 import {comicCue} from './comic-rehearsal.mjs';
 import {postcardAt,postcardPlan} from './postcards.mjs';
 import {canStartHomeVinyl,homeListenReady,HOME_VINYL_DESK} from './home-vinyl.mjs';
@@ -672,6 +673,18 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
        cmd.type==='drive'&&Math.hypot(cmd.x,cmd.z)>.01)&&view.handState()==='positioning')view.releaseHands(true);
     return world.command(role,cmd);
   }
+  const steps=createStreetSteps();
+  const feetReady=()=>!paused&&!contextLost&&!recovering&&!closed&&!document.hidden&&view.viewReady();
+  const stepMix={
+    surface(){
+      const p=feetPlayer;
+      return stepSurface(readingRoom&&inHome(p)||bedroomScene&&(inBedroom(p)||inHomeLounge(p)),
+        streetMode==='drizzle'&&!roofOver(p));
+    },
+    quiet:()=>recordStarting||!!recordFrame||homeBusy||!!document.querySelector('dialog[open]')||
+      document.getElementById('listenRole')?.getAttribute('aria-pressed')==='true',
+  };
+  let feetPlayer=null;
   let closed=false,paused=false,raf=0,last=0,contextLost=false,recovering=false;
   const reader=memoirFrameGate(),book=document.getElementById('book'),atlas=document.getElementById('routeAtlas');
   const atlasIdle=()=>!recovering&&view.viewReady()&&!world.activeMovement()&&
@@ -703,6 +716,9 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         residents.update(snap.player,residentChunks,dt,snap.companion,residentConversationId);
       }
       decorFrame=curtainFrame=null;view.frame(dt);
+      if(steps.enabled()&&feetReady()){
+        feetPlayer=world.snapshot().player;steps.frame(feetPlayer,dt,stepMix);
+      }
       if(skipActive&&canSkip())skipping.drew();
       if(jogPending){
         const j=world.jogStatus(),s=world.snapshot();
@@ -827,14 +843,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   function stop(){cancelAnimationFrame(raf);last=0;reader.reset();cadence.reset();}
   function setPaused(value){
-    if(closed)return;paused=!!value;if(paused){view.resetFace();view.stopDuet();view.stopGreeting();stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
+    if(closed)return;paused=!!value;if(paused){steps.stop();view.resetFace();view.stopDuet();view.stopGreeting();stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
   function lost(e){
     e.preventDefault();
     if(closed||contextLost)return;
-    contextLost=recovering=true;view.resetFace();view.stopDuet();view.stopGreeting();stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();stop();residents?.stopAttention();stopRecord();stopRehearsal(true);
+    contextLost=recovering=true;steps.stop();view.resetFace();view.stopDuet();view.stopGreeting();stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();stop();residents?.stopAttention();stopRecord();stopRehearsal(true);
     cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();
     view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);
     view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);
@@ -851,7 +867,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   const observer=new ResizeObserver(resize);
   function dispose(){
-    if(closed)return;closed=true;photoTask?.abort();stop();stopHomeRecord();homeAudio?.dispose();homeDeck?.dispose();recordAudio?.dispose();recordScene?.dispose();rehearsalScene?.dispose();observer.disconnect();
+    if(closed)return;closed=true;steps.dispose();photoTask?.abort();stop();stopHomeRecord();homeAudio?.dispose();homeDeck?.dispose();recordAudio?.dispose();recordScene?.dispose();rehearsalScene?.dispose();observer.disconnect();
     document.removeEventListener("visibilitychange",visibility);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
@@ -934,6 +950,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     },
     focusedResident:()=>residentConversationId,
     setFramePreference(mode){cadence.setPreference(mode);},
+    stepAudio:{supported:steps.supported,enabled:steps.enabled,busy:steps.busy,
+      start:()=>steps.start(feetReady),stop:steps.stop},
     inviteResident:id=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden&&
       (residents?.lead(id,world.snapshot().player)??false),
     dismissResident:()=>residents?.dismiss(),

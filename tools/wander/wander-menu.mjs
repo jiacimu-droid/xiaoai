@@ -29,7 +29,7 @@ export function mountWanderMenu(doc,{runtime,voice,prefs,prepare,closeMenu,clean
  const sound=addGroup('声音','关闭场景对白朗读会同时关闭自动播放和点听，字幕仍会显示。');
  const speech=btn(sound);speech.id='wanderVoiceSetting';
  const autoplay=btn(sound);autoplay.id='wanderChatAutoplay';
- const rain=q('wanderRainSound');if(rain)sound.append(rain);
+ const rain=q('wanderRainSound'),steps=q('wanderStepSound');if(rain)sound.append(rain);if(steps)sound.append(steps);
  const wallet=q('streetWallet');if(wallet){
   addGroup('随身物品').append(wallet);wallet.addEventListener('click',()=>shell.close(),{capture:true});
  }
