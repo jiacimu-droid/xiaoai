@@ -158,7 +158,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
    loan.hidden=false;loan.disabled=s.recovering===true||parked;
    loan.textContent=parked?'公用伞在河畔小屋':borrowed?'归还公用雨伞':'借一把公用雨伞';
   }
-  if(f.visible&&borrowed&&s.homeReady&&inHome(v.player)&&Math.hypot(v.player.x-HOME.points.umbrella.x,v.player.z-HOME.points.umbrella.z)<1.58){
+  if(f.visible&&borrowed&&s.homeReady&&inHome(v.player)){
    hook.hidden=false;hook.disabled=s.recovering||v.player.moving||!!v.player.target;
    hook.textContent=!atUmbrellaHook(v)?'走到门边的伞钩':parked?'取下门边的雨伞':'把雨伞挂在门边';
   }
@@ -172,6 +172,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
    shareUmb.textContent=sharing.offered?'把伞收回自己这边':'把伞往同伴那边偏';
   }
   doc.body.dataset.loanUmbrella=sharing.seconds>=.22?'shared':s.umbrellaOpen?'open':parked?'home':borrowed?'packed':'none';
+  doc.body.dataset.loanUmbrellaModel=s.umbrellaPlacement??'none';
   if(sharing.seconds===0)sharedWriteAttempt=false;
   if(f.visible&&sharing.seconds>=2.2&&!sharedSaved&&!sharedWriteAttempt){
    sharedWriteAttempt=true;
@@ -248,7 +249,13 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  }
  doc.defaultView?.addEventListener('storage',e=>{
   if(e.storageArea===storage&&e.key===LOAN_UMBRELLA_KEY){
-   borrowed=readLoanUmbrella(e.newValue)===true;runtime.setLoanUmbrella?.(borrowed);if(gate)refresh(gate);
+   const place=readUmbrellaLocation(e.newValue);
+   if(place===null)return;
+   const nextBorrowed=place!=='counter',nextParked=place==='home';
+   if(nextBorrowed===borrowed&&nextParked===parked)return;
+   borrowed=nextBorrowed;parked=nextParked;
+   runtime.setLoanUmbrella?.(borrowed,parked);
+   if(gate)refresh(gate);
   }
  });
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)pause();});

@@ -198,13 +198,24 @@ export function buildLoanUmbrella(T,scene){
  const packedGrip=new T.Mesh(handleGeo,dark);packedGrip.position.set(.037,.715,0);packed.add(packedGrip);
  const strapGeo=new T.CylinderGeometry(.044,.043,.042,16);geometries.push(strapGeo);
  const strap=new T.Mesh(strapGeo,fabric[1]);strap.position.y=.405;packed.add(strap);
- const p=new T.Vector3(),from=new T.Vector3(),offset=new T.Vector3(0,.195,0),center=new T.Vector3();
- let parked=false;
- function poseStored(on){parked=on;packed.visible=on;top.visible=shaft.visible=handle.visible=!on;}
+ const p=new T.Vector3(),hold=new T.Vector3(0,.715,0),offsetHand=new T.Vector3(),
+  up=new T.Vector3(),outward=new T.Vector3(),worldHandle=new T.Vector3(),from=new T.Vector3(),offset=new T.Vector3(0,.195,0),center=new T.Vector3();
+ let placement=null;
+ function pose(kind){
+  placement=kind;
+  const open=kind==='open';
+  packed.visible=!open;top.visible=shaft.visible=handle.visible=open;
+ }
+ function hide(){root.visible=false;placement=null;}
+ function fold(kind,point,zAngle=0){
+  root.position.set(point.x,point.y,point.z);root.rotation.set(0,0,zAngle);
+  pose(kind);root.visible=true;
+ }
  return {frame(player,grip,dt,shared=null){
-  if(!player||!grip?.('player',p)||Math.hypot(player.x-p.x,player.z-p.z)>.76||p.y-player.y<.46||p.y-player.y>1.52){root.visible=false;return false;}
-  if(parked)poseStored(false);
-  if(root.visible&&root.position.distanceToSquared(p)<.50)root.position.lerp(p,Math.min(1,Math.max(.18,dt*19)));
+  if(!player||!grip?.('player',p)||Math.hypot(player.x-p.x,player.z-p.z)>.76||p.y-player.y<.46||p.y-player.y>1.52){hide();return false;}
+  const continuous=placement==='open'&&root.visible;
+  root.rotation.set(0,0,0);
+  if(continuous&&root.position.distanceToSquared(p)<.50)root.position.lerp(p,Math.min(1,Math.max(.18,dt*19)));
   else root.position.copy(p);
   // The cap stays above the head even as the existing walking rig swings.
   const h=(shared?.y??player.y)+2.10-root.position.y;
@@ -216,10 +227,26 @@ export function buildLoanUmbrella(T,scene){
   center.copy(root.position).add(top.position);
   from.copy(top.position).add(offset);
   shaft.position.copy(from).multiplyScalar(.5);shaft.scale.y=from.length();shaft.quaternion.setFromUnitVectors(T.Object3D.DEFAULT_UP,from.normalize());
-  root.visible=true;return true;
- },park(point){root.position.set(point.x,point.y,point.z);poseStored(true);root.visible=true;},
-  hide(){root.visible=false;},visible:()=>root.visible&&!parked,
-  dry(q){return root.visible&&!parked&&q&&q.y<root.position.y+top.position.y&&q.y>root.position.y-1.50&&
+  pose('open');root.visible=true;return true;
+ },carry(player,grip){
+  if(!player||!grip?.('player',worldHandle)||
+     ![player.x,player.y,player.z,worldHandle.x,worldHandle.y,worldHandle.z].every(Number.isFinite)){hide();return false;}
+  const height=worldHandle.y-player.y;
+  outward.set(worldHandle.x-player.x,0,worldHandle.z-player.z);
+  if(height<.59||height>1.45||outward.lengthSq()<.01||outward.lengthSq()>.55){hide();return false;}
+  // Tilt the tip away from the legs, a little more on low running poses.
+  // Keep the grip fixed to the moving palm instead of dragging it with a lerp.
+  const y=Math.min(.952,(height-.068)/hold.y);
+  up.set(0,y,0).addScaledVector(outward.normalize(),-Math.sqrt(1-y*y));
+  root.quaternion.setFromUnitVectors(T.Object3D.DEFAULT_UP,up);
+  offsetHand.copy(hold).applyQuaternion(root.quaternion);
+  root.position.copy(worldHandle).sub(offsetHand);
+  pose('hand');root.visible=true;return true;
+ },park(point){fold('hook',point);},
+  counter(){fold('counter',{x:141.2,y:.792,z:21.53},Math.PI/2);},
+  hide,visible:()=>root.visible&&placement==='open',
+  placement:()=>root.visible?placement:null,
+  dry(q){return root.visible&&placement==='open'&&q&&q.y<root.position.y+top.position.y&&q.y>root.position.y-1.50&&
    umbrellaClearance(q.x,q.z,center);},
   dispose(){root.removeFromParent();geometries.forEach(o=>o.dispose());materials.forEach(o=>o.dispose());}};
 }

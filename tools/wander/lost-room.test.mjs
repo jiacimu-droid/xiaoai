@@ -197,3 +197,32 @@ test('only a visible cabinet close-up picks real shelf positions, never the tag 
  update(false,false);assert.equal(pick(LOST.shelves[1],1.81,21.735),null);
  props.dispose();
 });
+
+test('the same spare is visible on the counter, in a real palm, and on the hook; only the open canopy shelters',()=>{
+ const scene=new T.Scene(),loan=buildLoanUmbrella(T,scene);
+ const root=scene.getObjectByName('WestHallLoanUmbrella'),folded=root.getObjectByName('FoldedPublicLoanUmbrella');
+ const hand=new T.Vector3(.27,.73,.11),player={x:0,y:0,z:0},grip=(role,v)=>{
+  assert.equal(role,'player');v.copy(hand);return true;
+ };
+ loan.counter();
+ assert.equal(loan.placement(),'counter');
+ assert(!loan.visible());
+ scene.updateMatrixWorld(true);
+ const box=new T.Box3().setFromObject(folded,true);
+ assert(box.min.x>140.33&&box.max.x<141.31&&box.min.y>=.745&&box.max.y<.90);
+ assert(loan.carry(player,grip));
+ assert.equal(loan.placement(),'hand');
+ assert(root.localToWorld(new T.Vector3(0,.715,0)).distanceTo(hand)<1e-8);
+ const tip=root.localToWorld(new T.Vector3(0,0,0));
+ assert(tip.y>.05&&Math.hypot(tip.x,tip.z)>Math.hypot(hand.x,hand.z));
+ hand.set(.25,.91,-.14);assert(loan.carry(player,grip));
+ assert(root.localToWorld(new T.Vector3(0,.715,0)).distanceTo(hand)<1e-8);
+ assert(!loan.dry(player));
+ assert.equal(loan.carry(player,()=>false),false);
+ assert.equal(loan.placement(),null);
+ loan.park(HOME.umbrellaHook);assert.equal(loan.placement(),'hook');
+ assert.equal(root.rotation.z,0);
+ assert(loan.frame(player,grip,.033));assert.equal(loan.placement(),'open');assert(loan.dry(player));
+ loan.hide();assert.equal(loan.placement(),null);
+ loan.dispose();
+});
