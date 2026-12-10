@@ -63,3 +63,52 @@ export function arcadeReceipt(storage,record,result){
  const row={version:1,plays:Math.min(999999,previous.plays+1),best:previous.best===null?result.misses:Math.min(previous.best,result.misses)};
  storage.setItem(ARCADE_KEY,JSON.stringify(row));return row;
 }
+
+// The solo challenge reuses the physical cabinets but never issues a pair
+// ticket: the player alone memorizes and enters the order.
+export const ARCADE_SEQUENCE_KEY='wander-arcade-sequence-v1';
+export const arcadeSequenceLength=round=>round===0?2:3;
+export function createArcadeSequence(seed=0){
+ let rng=Number.isSafeInteger(seed)?modulo(seed,4294967296):0;
+ function draw(n){rng=(Math.imul(rng,1664525)+1013904223)>>>0;return Math.floor(rng/4294967296*n);}
+ function shuffled(values){const a=[...values];for(let i=a.length-1;i>0;i--){const j=draw(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
+ let round=0,misses=0,phase='preview',feedback=null,turn=0,cursor=0,order=[],keys=[],selected=null;
+ function deal(){
+  const batch=shuffled(ARCADE_ICONS.map((_,i)=>i)).slice(0,3);
+  order=batch.slice(0,arcadeSequenceLength(round));keys=shuffled(batch);
+  if(order.every((v,i)=>keys[i]===v))keys.push(keys.shift());
+  phase='preview';cursor=0;feedback=null;selected=null;
+ }
+ deal();
+ function snapshot(){
+  return {kind:'sequence',phase,round,misses,turn,cursor,feedback,done:phase==='done',
+   left:null,right:selected,leftRow:phase==='preview'?Array.from({length:3},(_,i)=>order[i]??null):[null,null,null],
+   rightRow:phase==='preview'?[null,null,null]:[...keys]};
+ }
+ function reveal(){
+  if(phase!=='preview')return false;
+  phase='input';turn++;return true;
+ }
+ function press(side,idx,token=turn){
+  if(side!=='right'||token!==turn||phase!=='input'||!choices.includes(idx))return false;
+  turn++;selected=idx;
+  if(keys[idx]!==order[cursor]){feedback='miss';phase='feedback';return true;}
+  cursor++;
+  if(cursor===order.length){feedback='hit';phase='feedback';}
+  return true;
+ }
+ function advance(){
+  if(phase!=='feedback')return false;
+  turn++;
+  if(feedback==='hit')round++;else misses++;
+  if(round===3){phase='done';return true;}
+  deal();return true;
+ }
+ return {snapshot,reveal,press,advance};
+}
+export function sequenceReceipt(storage,result){
+ if(result?.kind!=='sequence'||result.phase!=='done'||result.done!==true)return null;
+ return arcadeReceipt({
+  setItem(_key,body){storage.setItem(ARCADE_SEQUENCE_KEY,body);}
+ },storage.getItem(ARCADE_SEQUENCE_KEY),result);
+}

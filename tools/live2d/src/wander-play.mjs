@@ -93,7 +93,7 @@ import {teaPlayerReady,teaInvitation,teaChoices,teaReplyMatches,enactTeaChoice,c
 import {readTeaSeats,atSeatReady} from '../../wander/tea-seat-motion.mjs';
 import {TEA_BOOK,TEAS,TASTING_ACTIONS,mountTeaTasting,parseTeaBook,teaPairTitle,teaOrderResult,writeTeaTasting} from '../../wander/tea-tasting.mjs';
 import {EAST_KEY,eastPlan,eastState,eastInvite,eastReplyMatches,eastPartnerArrived,parseEast,saveEast} from '../../wander/east-square.mjs';
-import {ARCADE_KEY,ARCADE_ICONS,arcadePlan,arcadeState,readArcade,createArcadePair,arcadeReceipt} from '../../wander/arcade.mjs';
+import {ARCADE_KEY,ARCADE_ICONS,arcadePlan,arcadeState,readArcade,createArcadePair,arcadeReceipt,ARCADE_SEQUENCE_KEY,arcadeSequenceLength,createArcadeSequence,sequenceReceipt} from '../../wander/arcade.mjs';
 import {southPlan} from '../../wander/south-lights.mjs';
 import {mountSouthStreet} from '../../wander/south-light-ui.mjs';
 import {stickVector,cameraDrive} from '../../wander/touch-drive.mjs';
@@ -149,6 +149,8 @@ if(config)try{
  let seatOffer=null,seatTravel=null,seatLine=null,seatManual=false;
  let eastPending=null,eastIntent=false,eastFallback=false,eastRecord=parseEast(null);
  try{eastRecord=parseEast(localStorage.getItem(EAST_KEY));}catch{}
+ let sequenceSaved=readArcade(null);
+ try{sequenceSaved=readArcade(localStorage.getItem(ARCADE_SEQUENCE_KEY));}catch{}
  let arcadeSaved=readArcade(null),arcadeGame=null,arcadeWait=null,arcadeLocal=false,arcadeIntent=false,lastArcadeVisual='';
  try{arcadeSaved=readArcade(localStorage.getItem(ARCADE_KEY));}catch{}
  let cupInvite=null,cupPlay=null,teaMoment=false;
@@ -340,12 +342,18 @@ if(config)try{
  };
  const arcadeRoute=$('#arcadeRoute'),arcadeEnter=$('#arcadeEnter'),arcadeEscort=$('#arcadeEscort'),arcadeExit=$('#arcadeExit');
  const arcadeStart=$('#arcadeStart'),arcadePanel=$('#arcadePanel'),arcadeAsk=$('#arcadeAsk'),arcadePractice=$('#arcadePractice');
+ const sequenceStart=document.createElement('button');sequenceStart.id='arcadeSequenceStart';sequenceStart.type='button';
+ sequenceStart.textContent='灯序挑战';sequenceStart.hidden=true;arcadeStart.after(sequenceStart);
  const arcadeBack=$('#arcadeBack'),arcadeNext=$('#arcadeNext'),arcadeText=$('#arcadeText');
  const lookLeft=$('#arcadeLookLeft'),lookRight=$('#arcadeLookRight'),lensStatus=$('#arcadeLensStatus');
  let lensLabel=null;
  function lookCabinet(side){
   const v=currentArcade();
   if(!v||!arcView()?.canPlay||document.hidden)return;
+  if(v.kind==='sequence'){
+   if(side==='right'&&arcadeGame.reveal()){runtime.arcadeFocus('right');updateHUD();}
+   return;
+  }
   const active=runtime.arcadeFocused();
   runtime.arcadeFocus(side===active?null:side);updateHUD();
  }
@@ -355,7 +363,7 @@ if(config)try{
   return arcadeState(arcade,p.view,eastRecord.done,runtime.status().loaded,p.side?.index);
  }
  function showArcade(v){
-  const frame=v?{round:v.round,done:v.done,left:v.pickedLeft,right:v.pickedRight,feedback:v.feedback,leftRow:v.left,rightRow:v.right}:null;
+  const frame=v?{kind:v.kind,phase:v.phase,cursor:v.cursor,round:v.round,done:v.done,left:v.pickedLeft,right:v.pickedRight,feedback:v.feedback,leftRow:v.left,rightRow:v.right}:null;
   const key=JSON.stringify(frame);
   if(lastArcadeVisual!==key){lastArcadeVisual=key;runtime.arcadeFrame(frame);}
  }
@@ -397,6 +405,14 @@ if(config)try{
   arcadeGame=createArcadePair(Date.now());arcadeLocal=!select.value;
   roleNotice('找出两台屏幕上都有的图案，每人按自己这台对应的键。');updateHUD();
  };
+ sequenceStart.onclick=()=>{
+  if(!arcView()?.canPlay||arcadeGame||awaiting||document.hidden)return;
+  stopDrive();cancelHands(true);runtime.inspectEast();voice.clear();
+  arcadeGame=createArcadeSequence(Date.now());arcadeLocal=true;
+  runtime.arcadeFocus('left');
+  // Keep the controls and existing speech dock from occupying the same screen.
+  $('#dismissSpeech').click();updateHUD();
+ };
  arcadeBack.onclick=()=>{dropArcade();voice.clear();roleNotice('这局先收起来，之前的纪念票还在。');updateHUD();};
  arcadePractice.onclick=()=>{
   if(!arcadeGame||arcadeLocal||!arcView()?.canPlay)return;
@@ -433,9 +449,18 @@ if(config)try{
   finally{if(arcadeWait===w)arcadeWait=null;awaiting=false;updateHUD();}
  };
  arcadeNext.onclick=()=>{
-  if(!arcadeGame||!arcView()?.canPlay)return;
+  if(!arcadeGame||!arcView()?.canPlay||document.hidden)return;
   const before=arcadeGame.snapshot();if(!before.done&&!arcadeGame.advance())return;
   const v=arcadeGame.snapshot();
+  if(v.kind==='sequence'){
+   if(v.done){
+    try{
+     const saved=sequenceReceipt(localStorage,v);
+     if(saved){sequenceSaved=saved;dropArcade();roleNotice('灯序挑战完成，成绩已记入纪念册。');showBook('story');}
+    }catch{roleNotice('这一局还没存住，点「保存灯序成绩」再试。');}
+   }else runtime.arcadeFocus('left');
+   updateHUD();return;
+  }
   if(v.done){
    try{
     const saved=arcadeReceipt(localStorage,readArcade(localStorage.getItem(ARCADE_KEY)),v);
@@ -1125,6 +1150,10 @@ if(config)try{
   takeToRoom.hidden=page!=='stop'||!tea||!heldForTable()||placedDrinks();
   $('#bookTeaMoment').hidden=!teaMoment;
   $('#bookEastSquare').hidden=!eastRecord.done;
+  let sequenceScore=$('#bookArcadeSequence');
+  if(!sequenceScore){sequenceScore=document.createElement('p');sequenceScore.id='bookArcadeSequence';$('#bookArcade').after(sequenceScore);}
+  sequenceScore.hidden=!sequenceSaved.plays;
+  sequenceScore.textContent=sequenceSaved.plays?'街机 · 灯序挑战：完成 '+sequenceSaved.plays+' 局，最好的一局错按 '+sequenceSaved.best+' 次。':'';
   $('#bookArcade').hidden=!arcadeSaved.plays;
   if(arcadeSaved.plays)$('#bookArcade').textContent='双人街机票 · 同频灯格：'+arcadeSaved.plays+' 局，最好的一局错配 '+arcadeSaved.best+' 次。';
   const riverside=page==='river-photo',atHome=page==='sofa-photo';
@@ -1462,6 +1491,12 @@ if(config)try{
   if(vinylTap){
    if(vinylTap.id===e.pointerId&&points.size===1&&Math.hypot(e.clientX-vinylTap.x,e.clientY-vinylTap.y)<=9)return;
    vinylTap=null;
+  }
+  if(currentArcade()?.kind==='sequence'){
+   // Leave the memory camera on the machine for this phase. Dragging
+   // cancels an accidental touch but cannot expose the other screen.
+   if(cabinetTap&&Math.hypot(e.clientX-cabinetTap.x,e.clientY-cabinetTap.y)>9)cabinetTap=null;
+   return;
   }
   if(cabinetTap){
    if(Math.hypot(e.clientX-cabinetTap.x,e.clientY-cabinetTap.y)<=9)return;
@@ -2657,12 +2692,31 @@ if(config)try{
   hudFlag(arcadeExit,'hidden',!arcadeOn||!ag.unlocked||!(ag.inside||ag.partnerInside)||!!av);
   hudText(arcadeExit,ag?.inside?'走出街机房':'请同伴走出来');
   hudFlag(arcadeStart,'hidden',!arcadeOn||!ag.canPlay||!!av);
+  hudFlag(sequenceStart,'hidden',!arcadeOn||!ag.canPlay||!!av);
+  const sequence=av?.kind==='sequence',preview=sequence&&av.phase==='preview';
+  hudFlag(lookLeft,'hidden',sequence);hudFlag(lookRight,'hidden',sequence&&!preview);
+  if(sequence)hudText(lookRight,'记好了，切到右台');
+  hudFlag(leftKeys[0].parentElement,'hidden',sequence&&!preview);
+  hudFlag(rightKeys[0].parentElement,'hidden',preview);
   hudText(arcadeStart,arcadeSaved.plays?'再玩一局':'开始同频灯格');
   hudFlag(arcadePanel,'hidden',!av);hudFlag(arcadeAsk,'hidden',!av||arcadeLocal||av.pickedRight!==null||!!av.feedback||av.done);
   hudFlag(arcadeAsk,'disabled',awaiting);hudFlag(arcadePractice,'hidden',!av||arcadeLocal||av.done);
   hudFlag(arcadeNext,'hidden',!av||!av.feedback&&!av.done);
   hudText(arcadeNext,av?.done||av?.feedback==='hit'&&av.round===2?'保存双人纪念票':av?.feedback==='miss'?'换一排再试':'下一轮');
-  if(av){
+  if(sequence){
+   hudText(arcadeNext,av.done||av.feedback==='hit'&&av.round===2?'保存灯序成绩':av.feedback==='miss'?'换一组灯序再试':'看下一组灯序');
+   const length=arcadeSequenceLength(av.round),title='灯序 '+Math.min(av.round+1,3)+' / 3 · ';
+   hudText(arcadeText,title+(av.done?'挑战完成。':preview?'从左到右记下 '+length+' 个图案，不限时。':
+    av.feedback==='hit'?'这一组全对！':av.feedback==='miss'?'顺序没对上。':'已按对 '+av.cursor+' / '+length+'，继续按下一个。'));
+   for(const [i,b] of leftKeys.entries()){
+    hudText(b,preview&&av.left[i]!=null?(i+1)+' · '+ARCADE_ICONS[av.left[i]]:'');
+    hudFlag(b,'disabled',true);hudFlag(b,'hidden',!preview||av.left[i]==null);b.setAttribute('aria-pressed','false');
+   }
+   for(const [i,b] of rightKeys.entries()){
+    hudText(b,preview?'':ARCADE_ICONS[av.right[i]]);
+    hudFlag(b,'hidden',preview);hudFlag(b,'disabled',av.phase!=='input');b.setAttribute('aria-pressed',String(av.pickedRight===i));
+   }
+  }else if(av){
    hudText(arcadeText,av.done?'三组灯都接通了。':av.feedback==='miss'?'这两格不一样。':av.feedback==='hit'?'两台灯接上啦！':'第 '+(av.round+1)+' / 3 轮，找两台都有的图案。');
    for(const [i,b] of leftKeys.entries()){
     hudText(b,ARCADE_ICONS[av.left[i]]);hudFlag(b,'disabled',av.pickedLeft!==null||!!av.feedback||av.done);
@@ -2674,20 +2728,22 @@ if(config)try{
    }
   }
   const arcadeGoal=!ag?.unlocked?'先找齐东广场的两块牌，收好明信片会开门。':
-   !ag.ready?'店里正在亮灯。':av?'按自己台面上和对方重复的那个图案。':
+   !ag.ready?'店里正在亮灯。':sequence?'先记住灯序，再在右台还原。':av?'按自己台面上和对方重复的那个图案。':
    !ag.playerAt?'穿过玻璃门，到左边街机前。':!ag.partnerAt?'左台到了，再请同伴去右台。':'两台都有人，可以一起打灯格。';
   hudDatum('arcadeUnlocked',String(!!ag?.unlocked));
   hudDatum('arcadeInside',String(!!ag?.inside));
   hudDatum('arcadeRound',av?String(av.round+1):'idle');
   const cabinetView=runtime.arcadeFocused();
-  const lensMode=cabinetView==='right'&&!arcadeLocal?'watch':cabinetView??'pair';
+  const lensMode=sequence?(preview?'sequence-preview':'sequence-input'):cabinetView==='right'&&!arcadeLocal?'watch':cabinetView??'pair';
   if(lensLabel!==lensMode){
    lensLabel=lensMode;
    hudDatum('arcadeFocus',cabinetView??'pair');
    lookLeft.setAttribute('aria-pressed',String(cabinetView==='left'));lookRight.setAttribute('aria-pressed',String(cabinetView==='right'));
-   hudText(lookLeft,cabinetView==='left'?'返回双人视角':'看左台');hudText(lookRight,cabinetView==='right'?'返回双人视角':'看右台');
+   if(!sequence){
+    hudText(lookLeft,cabinetView==='left'?'返回双人视角':'看左台');hudText(lookRight,cabinetView==='right'?'返回双人视角':'看右台');
+   }
    hudFlag(lensStatus,'hidden',!cabinetView);
-   if(cabinetView)hudText(lensStatus,lensMode==='watch'?'这是同伴的台。可以看，按哪格由同伴选。':'点机器屏幕上的图案，或用下方按钮。');
+   if(cabinetView)hudText(lensStatus,sequence?(preview?'看左台，准备好再切换。':'点右台屏幕上的图案，或用按键。'):lensMode==='watch'?'这是同伴的台。可以看，按哪格由同伴选。':'点机器屏幕上的图案，或用下方按钮。');
   }
   hudDatum('arcadeMatch',av?.feedback??'none');
   hudDatum('arcadePlays',String(arcadeSaved.plays));

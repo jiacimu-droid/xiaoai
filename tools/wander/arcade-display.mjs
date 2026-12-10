@@ -54,7 +54,11 @@ export function createArcadeDisplay(T,scene,plan){
    if(!c)continue;
    c.fillStyle='#102938';c.fillRect(0,0,384,192);
    c.fillStyle='#d5ddcd';c.font='600 17px sans-serif';c.textAlign='center';
-   c.fillText(frame?.done?'TICKET SAVED':frame?('PAIR LIGHTS  '+Math.min(frame.round+1,3)+' / 3'):'PAIR LIGHTS  •  READY',192,34);
+   if(frame?.kind==='sequence'){
+    const step=frame.phase==='preview'?(i?'STANDBY':'READ LEFT TO RIGHT'):
+     i?('REPLAY  '+frame.cursor+' / '+(frame.round===0?2:3)):'PATTERN HIDDEN';
+    c.fillText(frame.done?'REPLAY COMPLETE':step,192,34);
+   }else c.fillText(frame?.done?'TICKET SAVED':frame?('PAIR LIGHTS  '+Math.min(frame.round+1,3)+' / 3'):'PAIR LIGHTS  •  READY',192,34);
    const row=frame?.[i?'rightRow':'leftRow']??(i?[3,5,2]:[0,1,3]);
    const selected=frame?.[i?'right':'left'];
    for(let k=0;k<3;k++){
@@ -62,7 +66,7 @@ export function createArcadeDisplay(T,scene,plan){
     c.fillStyle=on?(frame?.feedback==='miss'?'#8b4357':frame?.feedback==='hit'?'#386c5d':'#536a63'):'#233d46';
     c.fillRect(x-47,55,94,96);
     c.strokeStyle=on?'#eadf99':'#577471';c.lineWidth=2;c.strokeRect(x-47,55,94,96);
-    emblem(c,row[k],x,102,51);
+    if(Number.isInteger(row[k]))emblem(c,row[k],x,102,51);
     c.fillStyle='#bccac2';c.font='14px sans-serif';c.fillText(String(k+1),x,174);
     v.buttons[k].material.color.setHex(on?(frame?.feedback==='miss'?0xff7471:0xffd77c):i?0x4caa91:0xc57b86);
     v.buttons[k].position.y=on?1.247:1.266;
@@ -72,7 +76,7 @@ export function createArcadeDisplay(T,scene,plan){
  }
  paint();
  function set(raw){
-  frame=raw?{round:raw.round,done:raw.done,left:raw.left,right:raw.right,feedback:raw.feedback,leftRow:raw.leftRow,rightRow:raw.rightRow}:null;
+  frame=raw?{kind:raw.kind,phase:raw.phase,cursor:raw.cursor,round:raw.round,done:raw.done,left:raw.left,right:raw.right,feedback:raw.feedback,leftRow:raw.leftRow,rightRow:raw.rightRow}:null;
   paint();
  }
  function present(loaded,open){group.visible=!!loaded&&open;gate.visible=!!loaded&&!open;}
@@ -80,6 +84,7 @@ export function createArcadeDisplay(T,scene,plan){
  function pick(camera,side,x,y){
   if(!group.visible||!frame||frame.done||frame.feedback||!slots[side]||
      ![x,y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1))return null;
+  if(frame.kind==='sequence'&&(side!==1||frame.phase!=='input'))return null;
   ray.setFromCamera(location.set(x,y),camera);
   return cabinetTile(ray.intersectObject(parts[side].plate,false)[0]?.uv);
  }

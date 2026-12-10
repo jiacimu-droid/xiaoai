@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {arcadeRows,createArcadePair,arcadeReceipt,readArcade,arcadePlan,arcadeState} from './arcade.mjs';
+import {arcadeRows,createArcadePair,arcadeReceipt,readArcade,arcadePlan,arcadeState,createArcadeSequence,sequenceReceipt,ARCADE_SEQUENCE_KEY} from './arcade.mjs';
 test('all six icons rotate and exactly one shape can be matched per board pair',()=>{
  for(let s=0;s<36;s++)for(let r=0;r<3;r++)for(let j=0;j<7;j++){
   const {left,right}=arcadeRows(s,r,j);
@@ -49,4 +49,30 @@ test('the locked room blocks graph routes and free movement until the genuine ga
  assert(w.unlockArcade());assert(w.arcadeIsOpen());assert(w.command('player',{type:'move',node:'inside'}));
  for(let i=0;i<40;i++)w.tick(.09);
  assert.equal(w.snapshot().player.node,'inside');
+});
+
+test('memory cabinet conceals the other cabinet; exact ordered replay, mistakes and stale input are isolated',()=>{
+ const record=new Map(),storage={getItem:k=>record.get(k)??null,setItem:(k,v)=>record.set(k,v)};
+ const s=createArcadeSequence(727),first=s.snapshot();
+ assert.deepEqual(first.rightRow,[null,null,null]);assert.equal(first.leftRow[2],null);
+ assert.equal(s.press('left',0),false);assert.equal(s.press('right',0),false);
+ assert(s.reveal());assert.equal(s.reveal(),false);assert.deepEqual(s.snapshot().leftRow,[null,null,null]);
+ assert.equal(s.press('right',0,first.turn),false);
+ const wrong=s.snapshot().rightRow.findIndex(x=>x!==first.leftRow[0]);assert(s.press('right',wrong));
+ assert.equal(s.snapshot().feedback,'miss');assert.equal(sequenceReceipt(storage,s.snapshot()),null);
+ assert(s.advance());assert.equal(s.snapshot().round,0);assert.equal(s.snapshot().misses,1);
+ for(let i=0;i<3;i++){
+  const pattern=s.snapshot().leftRow.filter(x=>x!==null);assert.equal(pattern.length,i===0?2:3);
+  assert(s.reveal());
+  for(const [j,x] of pattern.entries()){
+   const {rightRow,turn}=s.snapshot();assert(s.press('right',rightRow.indexOf(x),turn));
+   assert.equal(s.press('right',rightRow.indexOf(x),turn),false);
+   assert.equal(s.snapshot().cursor,j+1);
+  }
+  assert.equal(s.snapshot().feedback,'hit');assert(s.advance());
+ }
+ assert.equal(s.snapshot().phase,'done');assert.equal(s.advance(),false);
+ assert.deepEqual(sequenceReceipt(storage,s.snapshot()),{version:1,plays:1,best:1});
+ assert.deepEqual([...record.keys()],[ARCADE_SEQUENCE_KEY]);
+ assert.throws(()=>sequenceReceipt({getItem:storage.getItem,setItem(){throw Error('quota');}},s.snapshot()),/quota/);
 });

@@ -28,6 +28,10 @@ test('the real ray can select a visible 3D screen only during its active round',
     for(const i of [0,1,2])assert.equal(probe(i),i);
     assert.equal(probe(1,1-side),null);
     assert.equal(probe(1,side,25),null);
+    d.set({kind:'sequence',phase:'preview',leftRow:[0,1,null],rightRow:[null,null,null]});
+    assert.equal(probe(1),null);
+    d.set({kind:'sequence',phase:'input',leftRow:[null,null,null],rightRow:[2,3,0]});
+    assert.equal(probe(1),side===1?1:null);
     d.present(true,false);assert.equal(probe(1),null);
     d.present(true,true);d.set({round:0,left:1,right:0,feedback:'miss',leftRow:[0,1,2],rightRow:[2,3,5]});
     assert.equal(probe(1),null);
