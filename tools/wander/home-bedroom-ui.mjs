@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {BEDROOM as B,BEDROOM_KEY,atBedroom,inBedroom,inHomeLounge,readBedroom,changeBedroom} from './home-bedroom.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {decorSpot,saveDecor} from './bedroom-decor.mjs';
@@ -112,29 +113,29 @@ export function mountBedroom(doc,{runtime,walk,notice,flowers,storage=localStora
   frame=f;goal=marker=null;
   const v=f.view,s=f.status,inside=inBedroom(v.player,-.025),lounge=inHome(v.player)||inHomeLounge(v.player),
    active=f.visible&&!doc.hidden&&s.bedroomReady;
-  doc.body.dataset.bedroom=inside?'inside':'outside';
-  doc.body.dataset.bedroomCabinet=record.cabinet;
-  doc.body.dataset.bedroomRest=String(s.resting);
-  enter.hidden=!active||inside||!lounge||!!s.deskFocus;
-  enter.disabled=!!v.player.target||v.player.moving;
-  clear.hidden=!active||(!inside&&!lounge)||!inBedroom(v.companion,-.025);
+  hudValue(doc.body.dataset,'bedroom',inside?'inside':'outside');
+  hudValue(doc.body.dataset,'bedroomCabinet',record.cabinet);
+  hudValue(doc.body.dataset,'bedroomRest',String(s.resting));
+  hudValue(enter,'hidden',!active||inside||!lounge||!!s.deskFocus);
+  hudValue(enter,'disabled',!!v.player.target||v.player.moving);
+  hudValue(clear,'hidden',!active||(!inside&&!lounge)||!inBedroom(v.companion,-.025));
   if(retreat&&v.companion.target!==retreat)retreat=null;
-  clear.textContent=retreat?'停止让路':'让同伴让开过道';
-  rest.hidden=other.hidden=back.hidden=!active||!inside;
-  cabinet.hidden=ornament.hidden=shade.hidden=!active||!inside;
-  bouquet.hidden=!active||!inside||!s.bouquetReady||!record.ornament||!['carried','bedroom'].includes(flowers?.place());
+  hudValue(clear,'textContent',retreat?'停止让路':'让同伴让开过道');
+  hudValue(rest,'hidden',hudValue(other,'hidden',hudValue(back,'hidden',!active||!inside)));
+  hudValue(cabinet,'hidden',hudValue(ornament,'hidden',hudValue(shade,'hidden',!active||!inside)));
+  hudValue(bouquet,'hidden',!active||!inside||!s.bouquetReady||!record.ornament||!['carried','bedroom'].includes(flowers?.place()));
   if(!active||!inside){queued=null;pending=0;if(s.decoration)runtime.cancelDecor();if(s.curtain)runtime.cancelCurtain();return;}
   resumeRest();
-  rest.disabled=queued!==null?queued!=='player':!s.restBusy.player&&(v.player.moving||!!v.player.target);
-  rest.textContent=queued==='player'?'取消去床边':s.restBusy.player?'从床上起来':'躺下休息';
-  other.disabled=queued!==null?queued!=='companion':v.companion.moving||!!v.companion.target;
-  other.textContent=queued==='companion'?'取消同伴去床边':s.restBusy.companion?'让同伴起来':'让同伴躺下';
-  cabinet.disabled=!!s.decoration||!!s.curtain||!!v.player.target||v.player.moving||s.restBusy.player;
-  ornament.disabled=shade.disabled=bouquet.disabled=cabinet.disabled;
+  hudValue(rest,'disabled',queued!==null?queued!=='player':!s.restBusy.player&&(v.player.moving||!!v.player.target));
+  hudValue(rest,'textContent',queued==='player'?'取消去床边':s.restBusy.player?'从床上起来':'躺下休息');
+  hudValue(other,'disabled',queued!==null?queued!=='companion':v.companion.moving||!!v.companion.target);
+  hudValue(other,'textContent',queued==='companion'?'取消同伴去床边':s.restBusy.companion?'让同伴起来':'让同伴躺下');
+  hudValue(cabinet,'disabled',!!s.decoration||!!s.curtain||!!v.player.target||v.player.moving||s.restBusy.player);
+  hudValue(ornament,'disabled',hudValue(shade,'disabled',hudValue(bouquet,'disabled',cabinet.disabled)));
   presentedFlower=flowers?.place()??null;
-  bouquet.textContent=!atBedroom(v.player,decorSpot(record.cabinet),.30)?'去床头花瓶旁':
-   flowers?.place()==='bedroom'?'从青瓷瓶取下小花':'把小花插进青瓷瓶';
-  shade.textContent=s.curtain?'正在拉窗帘…':windowReady(v)?(record.curtain?'合上窗帘':'拉开窗帘'):'到窗边';
+  hudValue(bouquet,'textContent',!atBedroom(v.player,decorSpot(record.cabinet),.30)?'去床头花瓶旁':
+   flowers?.place()==='bedroom'?'从青瓷瓶取下小花':'把小花插进青瓷瓶');
+  hudValue(shade,'textContent',s.curtain?'正在拉窗帘…':windowReady(v)?(record.curtain?'合上窗帘':'拉开窗帘'):'到窗边');
   if(s.curtain?.receipt){
    try{
     const changed=saveCurtain(storage,s.curtain.receipt,v,!doc.hidden&&active);
@@ -143,8 +144,8 @@ export function mountBedroom(doc,{runtime,walk,notice,flowers,storage=localStora
    }catch{runtime.cancelCurtain();notice('没能保存，窗帘回到原来的位置。');}
   }
   const spot=decorSpot(record.cabinet);
-  ornament.textContent=s.decoration?'正在整理花瓶…':atBedroom(v.player,spot,.30)?
-    (record.ornament?(flowers?.place()==='bedroom'?'先取下瓶里的花':'把青瓷花瓶收回抽屉'):'取出青瓷花瓶摆上柜面'):'去床头柜摆花瓶';
+  hudValue(ornament,'textContent',s.decoration?'正在整理花瓶…':atBedroom(v.player,spot,.30)?
+    (record.ornament?(flowers?.place()==='bedroom'?'先取下瓶里的花':'把青瓷花瓶收回抽屉'):'取出青瓷花瓶摆上柜面'):'去床头柜摆花瓶');
   if(s.decoration?.receipt){
    try{
     const result=saveDecor(storage,s.decoration.receipt,v,!doc.hidden&&active);
@@ -152,9 +153,9 @@ export function mountBedroom(doc,{runtime,walk,notice,flowers,storage=localStora
     else runtime.cancelDecor();
    }catch{runtime.cancelDecor();notice('这次没存住，花瓶回到刚才的位置。');}
   }
-  cabinet.textContent=atBedroom(v.player,B.points.furnish)?'把床头柜搬到'+(record.cabinet==='south'?'另一张床旁':'靠窗床旁'):'到床头柜边';
+  hudValue(cabinet,'textContent',atBedroom(v.player,B.points.furnish)?'把床头柜搬到'+(record.cabinet==='south'?'另一张床旁':'靠窗床旁'):'到床头柜边');
   if(s.bouquetPreview&&active&&inside){
-   for(const button of [clear,rest,other,back,cabinet,ornament,shade,bouquet])button.hidden=true;
+   for(const button of [clear,rest,other,back,cabinet,ornament,shade,bouquet])hudValue(button,'hidden',true);
   }
   const bits=s.resting&pending&~denied;
   if(bits)try{

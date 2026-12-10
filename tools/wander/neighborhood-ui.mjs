@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {atLoungeDisplay,loungeItem} from './lounge-display.mjs';
 import {HOME_LOUNGE,inHomeLounge} from './home-bedroom.mjs';
 import {ECONOMY_KEY,JOBS,LOUNGE_TEAS,DESK_RECIPES,BOTTLE_NOTE_LIMIT,BOTTLE_NOTE_CHARS,ATELIER_ORDER_ID,ATELIER_FEE,ATELIER_SWATCHES,plantDay,gardenCanClip,gardenFlowerPlace,atAtelierRack,atAtelierTable,atAtelierLamp,atelierPairReady,atelierLightLabel,readEconomy,economyAction} from './neighborhood-economy.mjs';
@@ -174,9 +175,9 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    const update=(action,id)=>{
     if(!dialog.open||mode!=='atelier')return false;
     try{
-     if(!apply(action,id)){error.textContent=action==='atelierSelect'?'这块和便笺里的要求不符。可以再看标签。':'先停在对应的工作台前。';return false;}
+     if(!apply(action,id)){hudValue(error,'textContent',action==='atelierSelect'?'这块和便笺里的要求不符。可以再看标签。':'先停在对应的工作台前。');return false;}
      render();list.querySelector('[data-atelier-next]')?.focus({preventScroll:true});
-    }catch{error.textContent='没存住，原来的进度和零钱都没动。';return false;}
+    }catch{hudValue(error,'textContent','没存住，原来的进度和零钱都没动。');return false;}
    };
    if(!work||work.phase==='closed'){
     const clerk=atelierClerk();
@@ -543,25 +544,25 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    if((compared||lampPreview)&&(!next.visible||doc.hidden||!next.status.mallReady||!atelierPairReady(player,companion))){
     resetAtelierPreview();
    }
-   shop.hidden=!next.visible||!next.status.mallReady||!inMall(player)||player.moving||!!player.target;
-   atelier.hidden=!next.visible||!next.status.mallReady||!atAtelier(player);
-   orderButton.hidden=!next.visible||!next.status.mallReady||!inMallAtelier(player)||player.moving||!!player.target;
+   hudValue(shop,'hidden',!next.visible||!next.status.mallReady||!inMall(player)||player.moving||!!player.target);
+   hudValue(atelier,'hidden',!next.visible||!next.status.mallReady||!atAtelier(player));
+   hudValue(orderButton,'hidden',!next.visible||!next.status.mallReady||!inMallAtelier(player)||player.moving||!!player.target);
    const atelierCaption=record?.atelierOrder?.phase==='closed'?'跟同伴试灯':'看布料订单';
-   if(orderButton.textContent!==atelierCaption)orderButton.textContent=atelierCaption;
-   home.hidden=!next.visible||!next.status.homeReady||!inHome(player)||player.moving||!!player.target;
-   lounge.hidden=!next.visible||!next.status.bedroomReady||!inHomeLounge(player)||player.moving||!!player.target;
+   if(orderButton.textContent!==atelierCaption)hudValue(orderButton,'textContent',atelierCaption);
+   hudValue(home,'hidden',!next.visible||!next.status.homeReady||!inHome(player)||player.moving||!!player.target);
+   hudValue(lounge,'hidden',!next.visible||!next.status.bedroomReady||!inHomeLounge(player)||player.moving||!!player.target);
    let focus=next.status.deskFocus;
    if(focus&&(!next.visible||doc.hidden||doc.querySelector('dialog[open]'))){runtime.inspectDesk(null);focus=null;}
-   deskBack.hidden=!focus;deskPower.hidden=focus!=='lantern';deskTea.hidden=focus!=='teaTray';
+   hudValue(deskBack,'hidden',!focus);hudValue(deskPower,'hidden',focus!=='lantern');hudValue(deskTea,'hidden',focus!=='teaTray');
    const teaLabel=atLoungeDisplay(player)?!record?.loungeTea?'挑一种茶':record.loungeTea.cups===1?'再斟一杯':'倒空茶杯':
      record?.teaFilled?'倒空两只杯子':'给两只杯子斟茶';
-   if(!deskTea.hidden&&deskTea.textContent!==teaLabel)deskTea.textContent=teaLabel;
+   if(!deskTea.hidden&&deskTea.textContent!==teaLabel)hudValue(deskTea,'textContent',teaLabel);
    const label=record?.lanternOff?'点亮小夜灯':'熄灭小夜灯';
-   if(!deskPower.hidden&&deskPower.textContent!==label)deskPower.textContent=label;
-   if(focus)home.hidden=lounge.hidden=true;
-   hud.hidden=!sites.length&&!next.status.mallReady;
+   if(!deskPower.hidden&&deskPower.textContent!==label)hudValue(deskPower,'textContent',label);
+   if(focus)hudValue(home,'hidden',hudValue(lounge,'hidden',true));
+   hudValue(hud,'hidden',!sites.length&&!next.status.mallReady);
    const text=record?'零钱 '+record.coins+' 枚':'街坊账本';
-   if(hud.textContent!==text)hud.textContent=text;
+   if(hud.textContent!==text)hudValue(hud,'textContent',text);
    if(dialog.open&&next.visible&&(previousPlantReady!==next.status.plantReady||previousBottleReady!==next.status.bottleReady)&&(mode==='mall'||mode==='home'||mode==='lounge'))render();
    if(dialog.open&&(!next.visible||mode==='mall'&&!inMall(player)||mode==='home'&&!inHome(player)||mode==='atelier'&&!inMallAtelier(player)||mode==='lounge'&&!inHomeLounge(player)))dialog.close();
   },

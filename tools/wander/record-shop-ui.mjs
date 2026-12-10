@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {HOME_VINYL_KEY,homeVinylAction,readHomeVinyl} from './home-vinyl.mjs';
 import {RECORD,RECORD_KEY,RECORD_TRACKS,atRecordDeck,atRecordGuest,inRecordShop,readRecord,recordBit,recordExitStep,saveRecord} from './record-shop.mjs';
 import {readRecordRhythm,RECORD_BEATS,RECORD_RHYTHM_KEY,saveRecordRhythm} from './record-rhythm.mjs';
@@ -240,11 +241,11 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   }
   atCounter=here;
   const {player,companion}=f.view,inside=inRecordShop(player),active=f.visible&&f.chapter===4&&f.status.recordShopReady;
-  doc.body.dataset.recordShop=inside?'inside':'outside';doc.body.dataset.recordHeard=String(record.heard);
-  route.hidden=!active;
-  blindStart.hidden=blindCancel.hidden=true;for(const [,b] of guesses)b.hidden=true;
+  hudValue(doc.body.dataset,'recordShop',inside?'inside':'outside');hudValue(doc.body.dataset,'recordHeard',String(record.heard));
+  hudValue(route,'hidden',!active);
+  hudValue(blindStart,'hidden',hudValue(blindCancel,'hidden',true));for(const [,b] of guesses)hudValue(b,'hidden',true);
   if(blind&&!canBlind())endBlind();
-  approach.hidden=guest.hidden=cancel.hidden=glow.hidden=train.hidden=stop.hidden=leave.hidden=toggle.hidden=borrow.hidden=borrowOther.hidden=giveBack.hidden=closingReturn.hidden=true;
+  hudValue(approach,'hidden',hudValue(guest,'hidden',hudValue(cancel,'hidden',hudValue(glow,'hidden',hudValue(train,'hidden',hudValue(stop,'hidden',hudValue(leave,'hidden',hudValue(toggle,'hidden',hudValue(borrow,'hidden',hudValue(borrowOther,'hidden',hudValue(giveBack,'hidden',hudValue(closingReturn,'hidden',true))))))))))));
   if(f.blocked||doc.hidden||f.status.recovering){exitPlan=null;clearInvite();stopPlayback();return;}
   if(!active||!inside){
    clearInvite();
@@ -261,8 +262,8 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
    if(next.state==='walk')go('player',q.porch);
    else if(next.state==='blocked')notice('同伴还没走出门。让出过道后可以再试。');
   }
-  leave.hidden=false;leave.disabled=!!exitPlan||player.moving||!!player.target;
-  leave.textContent=exitPlan?'等同伴先走出门…':!role&&inRecordShop(companion)&&!near?'到唱机旁，准备一起离开':'走回河畔步道';
+  hudValue(leave,'hidden',false);hudValue(leave,'disabled',!!exitPlan||player.moving||!!player.target);
+  hudValue(leave,'textContent',exitPlan?'等同伴先走出门…':!role&&inRecordShop(companion)&&!near?'到唱机旁，准备一起离开':'走回河畔步道');
   const beforeInvite=round;
   if(invite){
    if(!roleHere(invite))clearInvite();
@@ -279,7 +280,7 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   const s=beforeInvite!==round||f.status.recordSound?.receipt?runtime.status().recordSound:f.status.recordSound;
   const invited=!role||invite?.phase==='accepted';
   const waiting=invite?.phase==='asking'||invite?.phase==='walking';
-  cancel.hidden=!waiting;
+  hudValue(cancel,'hidden',!waiting);
   if(blind){
    if(s?.receipt){
     if(!blind.game.heard(s.receipt)){endBlind();return;}
@@ -289,10 +290,10 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
    if(q.phase==='playing'&&!s?.busy&&!s?.receipt){
     endBlind();notice('播放中断了，这一轮没记成绩。');return;
    }
-   blindCancel.hidden=false;
-   blindStart.hidden=q.phase!=='next';
-   blindStart.textContent='听第 '+(q.part+1)+' 段';
-   for(const [,b] of guesses)b.hidden=q.phase!=='guess';
+   hudValue(blindCancel,'hidden',false);
+   hudValue(blindStart,'hidden',q.phase!=='next');
+   hudValue(blindStart,'textContent','听第 '+(q.part+1)+' 段');
+   for(const [,b] of guesses)hudValue(b,'hidden',q.phase!=='guess');
    goal=q.phase==='playing'?'盲听 '+(q.part+1)+'/'+BLIND_LENGTH+' · 先听旋律。':
     q.phase==='guess'?'这段是哪一张唱片？':'下一段准备好了。';
    return;
@@ -316,43 +317,43 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
    }catch{notice('这轮记录没能完整保存，之前的记录还保留着。');}
    stopPlayback();
   }else if(round&&!s?.busy){round=null;cancelBeatFrame();}
-  closingReturn.hidden=!(closingSong?.state().stage==='asked'&&closingSong.state().heard===3&&!s?.busy&&!player.moving&&!player.target);
+  hudValue(closingReturn,'hidden',!(closingSong?.state().stage==='asked'&&closingSong.state().heard===3&&!s?.busy&&!player.moving&&!player.target));
   if(near&&!s?.busy&&!exitPlan&&runtime.homeVinylStatus?.().ready){
    // StorageEvent only mirrors writes from other tabs. Re-read on desk
    // arrival (below) so packing at home on this page becomes visible here.
    if(loan.place==='desk'){
-    giveBack.hidden=false;giveBack.disabled=true;
-    giveBack.textContent='唱机在小屋 · 先装箱';
+    hudValue(giveBack,'hidden',false);hudValue(giveBack,'disabled',true);
+    hudValue(giveBack,'textContent','唱机在小屋 · 先装箱');
    }else if(loan.place==='packed'){
-    giveBack.hidden=false;giveBack.disabled=false;
-    giveBack.textContent='归还《'+RECORD_TRACKS[loan.track].name+'》和唱机';
+    hudValue(giveBack,'hidden',false);hudValue(giveBack,'disabled',false);
+    hudValue(giveBack,'textContent','归还《'+RECORD_TRACKS[loan.track].name+'》和唱机');
    }else if(record.last){
-    borrow.hidden=false;borrow.textContent='借《'+RECORD_TRACKS[record.last].name+'》回家';
+    hudValue(borrow,'hidden',false);hudValue(borrow,'textContent','借《'+RECORD_TRACKS[record.last].name+'》回家');
     const other=alternate();
-    if(other){borrowOther.hidden=false;borrowOther.textContent='借《'+RECORD_TRACKS[other].name+'》回家';}
+    if(other){hudValue(borrowOther,'hidden',false);hudValue(borrowOther,'textContent','借《'+RECORD_TRACKS[other].name+'》回家');}
    }
   }
   if(s?.busy){
-   stop.hidden=false;
+   hudValue(stop,'hidden',false);
    if(s.rhythm){
     goal='唱片亮起时敲拍 · 已敲中 '+s.rhythm.count+'/'+RECORD_BEATS;
    }else goal=s.track?'唱机正在播放《'+RECORD_TRACKS[s.track].name+'》。两个人可以在这里听完。':'正在放下唱针…';
   }else if(!near){
-   approach.hidden=false;approach.disabled=player.moving||!!player.target;marker=q.deck;
+   hudValue(approach,'hidden',false);hudValue(approach,'disabled',player.moving||!!player.target);marker=q.deck;
    goal='木柜上有两张唱片。先去唱机旁。';
   }else if(waiting){
    marker=q.guest;
    goal=invite.phase==='asking'?'同伴还在想。可以等，也可以取消。':'同伴正往试听位走。到齐后再放唱片。';
   }else if(!together||!invited){
-   guest.hidden=false;
-   guest.textContent=role?'问同伴要不要一起听':'请同伴到试听位';
-   guest.disabled=role?!rolePort.available()||!canInviteRecord(f.view,0)||!canInviteRecord(f.view,guestMeters(f.view)):companion.moving||!!companion.target;
+   hudValue(guest,'hidden',false);
+   hudValue(guest,'textContent',role?'问同伴要不要一起听':'请同伴到试听位');
+   hudValue(guest,'disabled',role?!rolePort.available()||!canInviteRecord(f.view,0)||!canInviteRecord(f.view,guestMeters(f.view)):companion.moving||!!companion.target);
    marker=q.guest;
    goal=role?(guest.disabled?'等同伴走到唱片铺附近、两人停稳，就能当面问。':'同伴可以答应，也可以说这次先不听。'):
     '给同伴留了另一块试听位。两人到齐再开唱机。';
   }else{
-   glow.hidden=train.hidden=toggle.hidden=!!exitPlan;
-   blindStart.hidden=!!exitPlan||!canBlind();blindStart.textContent='蒙住标签猜唱片';
+   hudValue(glow,'hidden',hudValue(train,'hidden',hudValue(toggle,'hidden',!!exitPlan)));
+   hudValue(blindStart,'hidden',!!exitPlan||!canBlind());hudValue(blindStart,'textContent','蒙住标签猜唱片');
    goal=rhythmMode?'选一张唱片。唱片每次亮起时敲一下，一共八拍。':(closingSong?.guidance()||'唱机旁的纸条画了八个拍点。可以普通试听，也可以跟着亮光试试。');
   }
  }};

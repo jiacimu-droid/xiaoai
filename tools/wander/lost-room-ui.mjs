@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {insideLost,lostAt,LOST,LOST_TITLE,LOST_SIGNS,LOST_ORDER,LOST_KEY,LOST_HELP,canAskLostHelp,stillLostHelp,readLost,saveLost,LOAN_UMBRELLA_KEY,readUmbrellaLocation,atUmbrellaHook,changeLoanUmbrella,SHARED_UMBRELLA_KEY} from './lost-room.mjs';
 
 import {HOME,inHome} from './home-room.mjs';
@@ -41,8 +42,8 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  function paint(){
   tagOnly=false;
   if(count!==null)runtime.lostCount(count);
-  note.hidden=!count;
-  note.textContent=count?'地铁西厅的雨伞招领：我们核对过挂牌，把 '+count+' 把伞放回了对应的格子。':'';
+  hudValue(note,'hidden',!count);
+  hudValue(note,'textContent',count?'地铁西厅的雨伞招领：我们核对过挂牌，把 '+count+' 把伞放回了对应的格子。':'');
  }
  paint();
  function cancelInvite(message){
@@ -150,29 +151,29 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  leavePair.onclick=()=>{if(allowed(leavePair))go('companion',LOST.points.exitCompanion);};
  function refresh(f){
   gate=f;point=goal=null;
-  for(const b of [move,exit,leavePair,cancel,cancelHelp,loan,hook,useUmb,shareUmb,reread,labelMode,...keys])b.hidden=true;
-  route.hidden=!(f?.chapter===4&&f.ticket);
+  for(const b of [move,exit,leavePair,cancel,cancelHelp,loan,hook,useUmb,shareUmb,reread,labelMode,...keys])hudValue(b,'hidden',true);
+  hudValue(route,'hidden',!(f?.chapter===4&&f.ticket));
   if(route.hidden||doc.hidden){if(focus)pause();return;}
   const v=runtime.snapshot(),s=runtime.status(),h=s.lostState;
   if(f.visible&&count===3&&s.lostReady&&(lostAt(v)&1)){
-   loan.hidden=false;loan.disabled=s.recovering===true||parked;
-   loan.textContent=parked?'公用伞在河畔小屋':borrowed?'归还公用雨伞':'借一把公用雨伞';
+   hudValue(loan,'hidden',false);hudValue(loan,'disabled',s.recovering===true||parked);
+   hudValue(loan,'textContent',parked?'公用伞在河畔小屋':borrowed?'归还公用雨伞':'借一把公用雨伞');
   }
   if(f.visible&&borrowed&&s.homeReady&&inHome(v.player)){
-   hook.hidden=false;hook.disabled=s.recovering||v.player.moving||!!v.player.target;
-   hook.textContent=!atUmbrellaHook(v)?'走到门边的伞钩':parked?'取下门边的雨伞':'把雨伞挂在门边';
+   hudValue(hook,'hidden',false);hudValue(hook,'disabled',s.recovering||v.player.moving||!!v.player.target);
+   hudValue(hook,'textContent',!atUmbrellaHook(v)?'走到门边的伞钩':parked?'取下门边的雨伞':'把雨伞挂在门边');
   }
   if(f.visible&&borrowed&&!parked&&runtime.weatherStatus().mode==='drizzle'&&s.umbrellaOutside){
-   useUmb.hidden=false;useUmb.disabled=s.recovering===true;
-   useUmb.textContent=s.umbrellaIntent?'收起雨伞':'撑开借来的伞';
+   hudValue(useUmb,'hidden',false);hudValue(useUmb,'disabled',s.recovering===true);
+   hudValue(useUmb,'textContent',s.umbrellaIntent?'收起雨伞':'撑开借来的伞');
   }
   const sharing=runtime.umbrellaShareStatus();
   if(f.visible&&s.umbrellaOpen&&(sharing.near||sharing.offered)){
-   shareUmb.hidden=false;shareUmb.disabled=s.recovering===true;
-   shareUmb.textContent=sharing.offered?'把伞收回自己这边':'把伞往同伴那边偏';
+   hudValue(shareUmb,'hidden',false);hudValue(shareUmb,'disabled',s.recovering===true);
+   hudValue(shareUmb,'textContent',sharing.offered?'把伞收回自己这边':'把伞往同伴那边偏');
   }
-  doc.body.dataset.loanUmbrella=sharing.seconds>=.22?'shared':s.umbrellaOpen?'open':parked?'home':borrowed?'packed':'none';
-  doc.body.dataset.loanUmbrellaModel=s.umbrellaPlacement??'none';
+  hudValue(doc.body.dataset,'loanUmbrella',sharing.seconds>=.22?'shared':s.umbrellaOpen?'open':parked?'home':borrowed?'packed':'none');
+  hudValue(doc.body.dataset,'loanUmbrellaModel',s.umbrellaPlacement??'none');
   if(sharing.seconds===0)sharedWriteAttempt=false;
   if(f.visible&&sharing.seconds>=2.2&&!sharedSaved&&!sharedWriteAttempt){
    sharedWriteAttempt=true;
@@ -197,12 +198,12 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   const person=insideLost(v.player),partner=insideLost(v.companion);
   if(out){
    if(!person&&!partner&&!v.player.moving&&!v.companion.moving&&v.player.target===null&&v.companion.target===null){pause();return;}
-   exit.hidden=!person;exit.disabled=v.player.target===LOST.points.exitPlayer.id;
-   leavePair.hidden=person||!partner;leavePair.disabled=v.companion.target===LOST.points.exitCompanion.id;
+   hudValue(exit,'hidden',!person);hudValue(exit,'disabled',v.player.target===LOST.points.exitPlayer.id);
+   hudValue(leavePair,'hidden',person||!partner);hudValue(leavePair,'disabled',v.companion.target===LOST.points.exitCompanion.id);
    goal='从原来的门走回站厅。已经入柜的雨伞留在原处。';return;
   }
   if(!person&&!v.player.target&&Math.hypot(v.player.x-140.8,v.player.z-19.8)>8){pause();return;}
-  cancel.hidden=false;exit.hidden=!person;exit.disabled=!!v.player.target;
+  hudValue(cancel,'hidden',false);hudValue(exit,'hidden',!person);hudValue(exit,'disabled',!!v.player.target);
   if(count===null){goal='旧招领记录暂时无法读取，这次不会覆盖。';return;}
   if(count===3){goal=person?'三把伞都已回到对应的格子。你们可以走回站厅。':'招领已经完成，可以再进门看看。';return;}
   if(h.receipt){try{
@@ -215,36 +216,36 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   if(h.slot!==null){goal='挡板抬起来了，伞正在滑入格子。两个人先别走开。';return;}
   const pair=lostAt(v);
   if(!(pair&1)){
-   move.hidden=false;move.disabled=!!v.player.target;
-   move.textContent='走到失物托盘旁';goal='穿过木框门，把托盘上的伞认清再归位。';point=LOST.points.player;return;
+   hudValue(move,'hidden',false);hudValue(move,'disabled',!!v.player.target);
+   hudValue(move,'textContent','走到失物托盘旁');goal='穿过木框门，把托盘上的伞认清再归位。';point=LOST.points.player;return;
   }
   if(!s.lostReady){goal='等站厅装好，再检查伞柄。';return;}
   if(!h.inspected){
    tagOnly=false;
-   move.hidden=false;move.disabled=false;move.textContent=count?'看看下一把伞的挂牌':'看看伞柄挂牌';
+   hudValue(move,'hidden',false);hudValue(move,'disabled',false);hudValue(move,'textContent',count?'看看下一把伞的挂牌':'看看伞柄挂牌');
    goal='先看伞柄的小铜牌，它跟柜子上一格的符号一样。';return;
   }
   const clue=labels?'伞柄挂牌：'+LOST_SIGNS[LOST_ORDER[count]]+'。':'';
-  labelMode.hidden=false;labelMode.textContent=labels?'收起文字提示':'显示符号文字';
+  hudValue(labelMode,'hidden',false);hudValue(labelMode,'textContent',labels?'收起文字提示':'显示符号文字');
   if(invite?.phase==='asking'||invite?.phase==='walking'){
-   cancelHelp.hidden=false;goal=clue+(invite.phase==='asking'?'等同伴决定要不要帮忙。':'同伴正在走向右边的踏板。');
+   hudValue(cancelHelp,'hidden',false);goal=clue+(invite.phase==='asking'?'等同伴决定要不要帮忙。':'同伴正在走向右边的踏板。');
    point=LOST.points.companion;return;
   }
   if(rolePort?.role()&&invite?.phase!=='ready'){
-   move.hidden=false;move.disabled=!rolePort.available()||!canAskLostHelp(v);
-   move.textContent='问同伴要不要帮忙';goal=clue+(move.disabled?'等同伴在附近站稳再问。':'问同伴愿不愿意去扶住柜门。');
+   hudValue(move,'hidden',false);hudValue(move,'disabled',!rolePort.available()||!canAskLostHelp(v));
+   hudValue(move,'textContent','问同伴要不要帮忙');goal=clue+(move.disabled?'等同伴在附近站稳再问。':'问同伴愿不愿意去扶住柜门。');
    point=LOST.points.companion;return;
   }
   if(!(pair&2)){
-   move.hidden=false;move.disabled=!!v.companion.target;move.textContent='请同伴到踏板旁';
+   hudValue(move,'hidden',false);hudValue(move,'disabled',!!v.companion.target);hudValue(move,'textContent','请同伴到踏板旁');
    goal=clue+'请同伴到右边踏板。';point=LOST.points.companion;return;
   }
   if(!h.open){
-   move.hidden=false;move.disabled=false;move.textContent='请同伴踩住开柜踏板';
+   hudValue(move,'hidden',false);hudValue(move,'disabled',false);hudValue(move,'textContent','请同伴踩住开柜踏板');
    goal=clue+'请同伴抬开柜门。';return;
   }
-  reread.hidden=false;reread.textContent=tagOnly?'回到柜子':'再看挂牌';
-  if(labels&&!tagOnly)for(const b of keys){b.hidden=false;b.disabled=false;}
+  hudValue(reread,'hidden',false);hudValue(reread,'textContent',tagOnly?'回到柜子':'再看挂牌');
+  if(labels&&!tagOnly)for(const b of keys){hudValue(b,'hidden',false);hudValue(b,'disabled',false);}
   goal=clue+(tagOnly?'记住铜牌的形状，再回到格子前。':'点一下柜子上图案相同的格子。');
  }
  doc.defaultView?.addEventListener('storage',e=>{

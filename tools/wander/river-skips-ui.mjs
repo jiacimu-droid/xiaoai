@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {SKIP_KEY,SKIP_PADS,skipTarget,SKIP_CHALLENGE_KEY,SKIP_CHALLENGE_ROUNDS,readSkipChallenge,saveSkipChallenge,nearSkipBank,atSkipPad,skipPair,skipCharge,readSkips,saveSkips} from './river-skips.mjs';
 
 export function mountRiverSkips(doc,{runtime,walk,notice,prepare,storage=localStorage}){
@@ -99,16 +100,16 @@ export function mountRiverSkips(doc,{runtime,walk,notice,prepare,storage=localSt
   frame=f;
   const v=f.view,ok=visible()&&f.status.ready&&!f.status.recovering&&!f.status.teaCupBusy;
   if(active&&(!ok||!skipPair(v)||!runtime.riverSkipsActive()))stop();
-  start.hidden=!ok||!nearSkipBank(v.player)||active&&!finished;
-  hit.hidden=!active||finished;bar.hidden=hit.hidden;close.hidden=!active;
-  start.textContent=finished?(round===null?'再练一轮':'回到两投练习'):!atSkipPad(v.player,'player')?'到河边打水漂':
-   atSkipPad(v.companion,'companion')?'一起打水漂':'请同伴到栏杆边';
-  start.disabled=!!v.player.target||v.player.moving||atSkipPad(v.player,'player')&&
-   (!nearSkipBank(v.companion,10)||!!v.companion.target||v.companion.moving);
-  challenge.hidden=!ok||!practicePlayed||!skipPair(v)||active&&!finished;
-  challenge.disabled=!skipPair(v);
-  challenge.textContent=finished&&round!==null?'再来一局连投':'玩双人连投';
-  hit.disabled=pending;
+  hudValue(start,'hidden',!ok||!nearSkipBank(v.player)||active&&!finished);
+  hudValue(hit,'hidden',!active||finished);hudValue(bar,'hidden',hit.hidden);hudValue(close,'hidden',!active);
+  hudValue(start,'textContent',finished?(round===null?'再练一轮':'回到两投练习'):!atSkipPad(v.player,'player')?'到河边打水漂':
+   atSkipPad(v.companion,'companion')?'一起打水漂':'请同伴到栏杆边');
+  hudValue(start,'disabled',!!v.player.target||v.player.moving||atSkipPad(v.player,'player')&&
+   (!nearSkipBank(v.companion,10)||!!v.companion.target||v.companion.moving));
+  hudValue(challenge,'hidden',!ok||!practicePlayed||!skipPair(v)||active&&!finished);
+  hudValue(challenge,'disabled',!skipPair(v));
+  hudValue(challenge,'textContent',finished&&round!==null?'再来一局连投':'玩双人连投');
+  hudValue(hit,'disabled',pending);
   if(!active||!pending)return;
   const receipt=runtime.riverSkipResult();
   if(!receipt)return;

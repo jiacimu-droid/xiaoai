@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {THEATRE_KEY,THEATRE_PHOTO_KEY,THEATRE_POINTS,THEATRE_INVITATION,canInviteTheatre,onTheatrePad,theatreInvitationDecision,theatreMask,theatrePhotoFrame,theatreReceipt,THEATRE_WIND_KEY,readTheatreWind,saveTheatreWind} from './river-theatre.mjs';
 import {parsePhoto,photoRecord} from './street-photo.mjs';
 
@@ -30,7 +31,7 @@ export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,noti
  doc.querySelector('#bookStory').append(bestLine);
  let windBest=null;
  function showBest(s){
-  windBest=s;bestLine.hidden=!s;bestLine.textContent=s?'纸船穿风 · 最少错调 '+s.mistakes+' 次。':'';
+  windBest=s;hudValue(bestLine,'hidden',!s);hudValue(bestLine,'textContent',s?'纸船穿风 · 最少错调 '+s.mistakes+' 次。':'');
  }
  try{showBest(readTheatreWind(storage.getItem(THEATRE_WIND_KEY)));}catch{}
  const picture=doc.createElement('figure'),photoImage=doc.createElement('img'),caption=doc.createElement('figcaption');
@@ -130,14 +131,14 @@ export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,noti
   }
  }
  function refresh(f){
-  frame=f;route.hidden=wind.hidden=!(f?.chapter===4&&f?.status?.homeReady);
-  step.hidden=stop.hidden=shutter.hidden=low.hidden=high.hidden=true;goal=marker=null;
+  frame=f;hudValue(route,'hidden',hudValue(wind,'hidden',!(f?.chapter===4&&f?.status?.homeReady)));
+  hudValue(step,'hidden',hudValue(stop,'hidden',hudValue(shutter,'hidden',hudValue(low,'hidden',hudValue(high,'hidden',true)))));goal=marker=null;
   try{
   if(route.hidden||!f.visible||doc.hidden){if(focus)reset();return;}
   if(!focus)return;
   if(!f.view.player.target&&Math.hypot(f.view.player.x-THEATRE_POINTS.player.x,f.view.player.z-THEATRE_POINTS.player.z)>5){reset();return;}
   if(!f.status.theatre.active&&!failed){reset();return;}
-  stop.hidden=false;
+  hudValue(stop,'hidden',false);
   const v=f.view,p=onTheatrePad(v.player,'player'),c=onTheatrePad(v.companion,'companion'),s=f.status.theatre;
   if(invite){
    if(c)invite=null;
@@ -152,32 +153,32 @@ export function mountRiverTheatre(doc,{runtime,walk,closeRoutes,pauseOthers,noti
      notice('纸船穿过三段风口。错调 '+s.mistakes+' 次，最好成绩已记入纪念册。');
     }else{
      if(!saved)storage.setItem(THEATRE_KEY,'{"riverTheatre":1}');
-     saved=shown=true;paper.hidden=false;
+     saved=shown=true;hudValue(paper,'hidden',false);
      notice('两扇门打开了，纸船漂到了河的另一边。');
     }
    }catch{
     failed=true;runtime.armTheatre(false);notice('纪念没存住，拉门已经合上，可以再试一次。');
    }
   }
-  step.disabled=false;
-  if(failed){step.hidden=false;step.textContent='重试纸船剧场';goal='纸船收回原位了。重试时，两人要同时站在踏板上。';}
+  hudValue(step,'disabled',false);
+  if(failed){hudValue(step,'hidden',false);hudValue(step,'textContent','重试纸船剧场');goal='纸船收回原位了。重试时，两人要同时站在踏板上。';}
   else if(!p){
    goal=s.broken?'踏板松开，拉门合上了。站回去，再一起等三秒。':'先到暖色踏板上，然后请同伴去另一块。';
-   marker=THEATRE_POINTS.player;step.hidden=false;step.textContent='走到暖色踏板';
-   step.disabled=v.player.target===marker.id;
+   marker=THEATRE_POINTS.player;hudValue(step,'hidden',false);hudValue(step,'textContent','走到暖色踏板');
+   hudValue(step,'disabled',v.player.target===marker.id);
   }else if(!c){
    goal=s.broken?'有一块踏板松开了，拉门已经合上。':'到啦。请同伴站到青色踏板，然后都别走开。';
-   marker=THEATRE_POINTS.companion;step.hidden=false;step.textContent='请同伴踏上青色板';
+   marker=THEATRE_POINTS.companion;hudValue(step,'hidden',false);hudValue(step,'textContent','请同伴踏上青色板');
    if(invite)goal=invite.walking?'同伴正走向青色踏板，先站在暖色踏板等一下。':'在等同伴决定要不要加入。';
-   step.disabled=!!invite||v.companion.target===marker.id;
+   hudValue(step,'disabled',!!invite||v.companion.target===marker.id);
   }else if(s.complete){
    goal=mode==='wind'?'穿风完成。纸船停在对岸，趁两人还站稳可以拍下来。':
     '纸船漂到了河的另一边。还站在踏板上时，可以把这一幕拍下来。';
-   shutter.hidden=!((saved||mode==='wind'&&shown)&&foreground()&&theatrePhotoFrame(v,f.status));
-   shutter.disabled=photoBusy;
+   hudValue(shutter,'hidden',!((saved||mode==='wind'&&shown)&&foreground()&&theatrePhotoFrame(v,f.status)));
+   hudValue(shutter,'disabled',photoBusy);
   }
   else if(mode==='wind'&&foreground()){
-   low.hidden=high.hidden=false;low.disabled=s.sail==='low';high.disabled=s.sail==='high';
+   hudValue(low,'hidden',hudValue(high,'hidden',false));hudValue(low,'disabled',s.sail==='low');hudValue(high,'disabled',s.sail==='high');
    goal='第 '+(s.leg+1)+' / 3 段 · '+s.cue+(s.warning?'。帆调反了，船在原地等。':'。');
   }
   else goal='两块踏板同时压住了。再等 '+Math.max(1,Math.ceil(3*(1-s.ratio)))+' 秒，别松开。';

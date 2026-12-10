@@ -83,5 +83,5 @@ export function mountClearHud(doc,{talk,activities,prepare,openActivities,openMa
   if(dialog.open||doc.querySelector('dialog[open]'))return false;
   openingSeen=true;opening.hidden=true;prepare();dialog.showModal();return true;
  }
- return {dock,open,storyNotes,opening(active){const hidden=!active||openingSeen;if(opening.hidden!==hidden)opening.hidden=hidden;},ready(){original?.classList.add('wander-ready');}};
+ return {dock,open,storyNotes,opening(active){const hidden=!active||openingSeen;if(opening.hidden!==hidden)opening.hidden=hidden;},ready(){if(original&&!original.classList.contains('wander-ready'))original.classList.add('wander-ready');}};
 }

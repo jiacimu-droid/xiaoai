@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {mountRiverRhythm} from './river-rhythm.mjs';
 import {atJogPad,RIVER_JOG} from './river-jog.mjs';
 
@@ -88,9 +89,9 @@ export function mountRiverDuet(doc,{runtime,rolePort,notice,cancelGuidance,canAs
     cancel();notice('同伴没能走到对面的站位，这次没有开始。');
    }
   }
-  button.hidden=!(open()&&inRange);
-  button.disabled=!(op||activeRole)&&!!rolePort?.role()&&!canAsk();
-  button.textContent=activeRole?'结束短舞':op?.walking?'取消会合':op?'取消邀请':'邀请同伴跳舞';
+  hudValue(button,'hidden',!(open()&&inRange));
+  hudValue(button,'disabled',!(op||activeRole)&&!!rolePort?.role()&&!canAsk());
+  hudValue(button,'textContent',activeRole?'结束短舞':op?.walking?'取消会合':op?'取消邀请':'邀请同伴跳舞');
  }
  return {refresh,cancel};
 }

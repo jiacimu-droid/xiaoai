@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {createWalkSurface} from './world-core.mjs';
 
 const roles=['player','companion'];
@@ -86,8 +87,8 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,rol
  let saved=blank;
  try{saved=readJog(storage.getItem(RIVER_JOG_KEY));}catch{}
  const paint=()=>{
-  log.hidden=!saved.rounds;
-  log.textContent=saved.rounds?'河畔并肩跑 · 两个人跑完 '+saved.rounds+' 次。':'';
+  hudValue(log,'hidden',!saved.rounds);
+  hudValue(log,'textContent',saved.rounds?'河畔并肩跑 · 两个人跑完 '+saved.rounds+' 次。':'');
  };
  paint();
  const ready=()=>frame?.chapter===4&&frame.status.jogRigReady&&!frame.status.recovering&&!doc.hidden;
@@ -172,8 +173,8 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,rol
   const s=runtime.riverJogState(),enabled=allowed();
   // The activity sheet is itself a dialog. Keep the outing listed while it
   // is open, but do not let the underlying scene button run behind it.
-  route.hidden=!ready()||!(f.canPlan??f.visible);route.disabled=s.active||!!offer||!still(f.view.player);
-  activity.hidden=true;activity.disabled=false;
+  hudValue(route,'hidden',!ready()||!(f.canPlan??f.visible));hudValue(route,'disabled',s.active||!!offer||!still(f.view.player));
+  hudValue(activity,'hidden',true);hudValue(activity,'disabled',false);
   if(pendingSave&&!onFinishPads(f.view))pendingSave=null;
   // A foreground panel can open after the finish frame and before the
   // HUD samples it. Keep that witnessed finish without permitting a new
@@ -182,7 +183,7 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,rol
    if(validFinish(s.receipt)&&onFinishPads(f.view))commitFinish(s.receipt,f.view);
    runtime.clearRiverJogReceipt();wasRunning=false;focus=false;
   }
-  doc.body.dataset.riverJog=s.active?'running':pendingSave?'unsaved':saved.rounds?'recorded':'idle';
+  hudValue(doc.body.dataset,'riverJog',s.active?'running':pendingSave?'unsaved':saved.rounds?'recorded':'idle');
   if(offer){
    const mate=f.view.companion;
    if(!activeOffer(offer))cancelOffer();
@@ -198,30 +199,30 @@ export function mountRiverJog(doc,{runtime,walk,notice,closeRoutes,beforeRun,rol
    wasRunning=false;focus=false;return;
   }
   if(pendingSave){
-   activity.hidden=false;activity.textContent='重试保存跑步记录';
+   hudValue(activity,'hidden',false);hudValue(activity,'textContent','重试保存跑步记录');
    goal='已经一起跑到了终点，纪念册还没存下。';
    return;
   }
   if(offer){
-   activity.hidden=false;activity.textContent=offer.walking?'取消等候':'取消邀请';
+   hudValue(activity,'hidden',false);hudValue(activity,'textContent',offer.walking?'取消等候':'取消邀请');
    goal=offer.walking?'在起跑线等同伴，或随时取消。':'等同伴自己决定要不要一起跑。';
    marker=offer.walking?target:null;return;
   }
-  if(s.active){activity.hidden=false;activity.textContent='停下跑步';goal='两个人沿不同的线一起跑，想停随时停。';return;}
+  if(s.active){hudValue(activity,'hidden',false);hudValue(activity,'textContent','停下跑步');goal='两个人沿不同的线一起跑，想停随时停。';return;}
   if(wasRunning){wasRunning=false;focus=false;}
   if(!near(f.view.player)){if(focus&&still(f.view.player))focus=false;return;}
   const {player,companion}=f.view;
   if(!focus){
    // A player who found the start on foot can join in directly. Do not
    // replace their active task/waypoint until they take the invitation.
-   if(still(player)){activity.hidden=false;activity.textContent='河畔并肩跑';}
+   if(still(player)){hudValue(activity,'hidden',false);hudValue(activity,'textContent','河畔并肩跑');}
    return;
   }
   const you=atJogPad(player,'player','start'),mate=atJogPad(companion,'companion','start');
   const bound=!!rolePort?.role();
-  activity.hidden=false;activity.disabled=!still(player)||you&&(!still(companion)||
-   bound&&(!validMate(companion)||!rolePort.available()||!canStage?.()));
-  activity.textContent=!you?'走到自己那条线':bound?'问同伴要不要一起跑':!mate?'手动让同伴去另一条线':'开始并肩跑';
+  hudValue(activity,'hidden',false);hudValue(activity,'disabled',!still(player)||you&&(!still(companion)||
+   bound&&(!validMate(companion)||!rolePort.available()||!canStage?.())));
+  hudValue(activity,'textContent',!you?'走到自己那条线':bound?'问同伴要不要一起跑':!mate?'手动让同伴去另一条线':'开始并肩跑');
   goal=!you?'先到河畔的浅绿起跑线。':bound?'同伴答应之后，两个人才会一起出发。':
    !mate?'同伴要在另一条线站好，两个人才一起跑。':'两个人都在起跑线上了。';
   marker=!you?track('player').start:!bound&&!mate?target:null;

@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {TOFU_POSTCARD_KEY,TOFU_FRAME,makeTofuCard,readTofuCard,tofuState} from './tofu-postcard.mjs';
 export function mountTofuPostcard({doc,plan,runtime,read,walk,hideRoutes,notice,unlocked}){
  if(!plan)return null;
@@ -53,14 +54,14 @@ export function mountTofuPostcard({doc,plan,runtime,read,walk,hideRoutes,notice,
  };
  function refresh(ok,{view,chapter,status}){
   const s=tofuState(plan,view,{chapter,unlocked:unlocked(),loaded:status.loaded,sign:status.tofuSign});
-  route.hidden=!s;panel.hidden=!active||!ok||!s;
+  hudValue(route,'hidden',!s);hudValue(panel,'hidden',!active||!ok||!s);
   marker=null;goal=null;
   if(panel.hidden){if(active&&(!s||!ok))pause();return;}
   const mark=point(s);marker=mark?.[1]??null;goal='豆腐屋街巷 · '+(s.canPrint?'两人都到了':mark?'沿南街西边走':'等待店面载入');
-  label.textContent=s.canPrint?'两个人都在原招牌下。':mark?(mark[0]==='player'?'走到豆腐屋门外。':'让同伴到你旁边的另一处标记。'):'等真实招牌载入，就能拍了。';
-  toward.hidden=!mark;toward.textContent=mark?.[0]==='companion'?'让同伴走到招牌下':'去豆腐屋门外';
-  take.hidden=!s.canPrint;take.disabled=pending;
-  viewCard.hidden=!record;take.textContent=pending?'正在取景…':'做成明信片';
+  hudValue(label,'textContent',s.canPrint?'两个人都在原招牌下。':mark?(mark[0]==='player'?'走到豆腐屋门外。':'让同伴到你旁边的另一处标记。'):'等真实招牌载入，就能拍了。');
+  hudValue(toward,'hidden',!mark);hudValue(toward,'textContent',mark?.[0]==='companion'?'让同伴走到招牌下':'去豆腐屋门外');
+  hudValue(take,'hidden',!s.canPrint);hudValue(take,'disabled',pending);
+  hudValue(viewCard,'hidden',!record);hudValue(take,'textContent',pending?'正在取景…':'做成明信片');
  }
  return {refresh,pause,marker:()=>marker,goal:()=>goal,done:()=>!!record};
 }

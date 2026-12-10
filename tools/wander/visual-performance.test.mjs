@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {bindOldStreetDetail,keepStreetDetail,paperLanternOpacity,shopWindowGlow} from './old-street-detail.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -130,4 +131,25 @@ test('indexed street clearance keeps boundaries, negative cells, large terrain a
  const survey={walkable,obstacles,sampled};
  assert(createWalkSurface(survey).allowed(64.1,64.1),'surveyed ground still works outside every rectangle');
  assert(!createWalkSurface({...survey,obstacles:[...obstacles,[64,64.25,64,64.25]]}).allowed(64.1,64.1));
+});
+
+test('stable HUD control values do not write DOM, but each real change still publishes immediately',()=>{
+ const writes=[];
+ const control=new Proxy({hidden:true,disabled:false,textContent:'请同伴来',dataset:{state:'idle'}},{
+  set(target,key,value){writes.push([key,value]);target[key]=value;return true;},
+ });
+ for(let i=0;i<20;i++){
+  hudValue(control,'hidden',true);hudValue(control,'disabled',null);
+  hudValue(control,'textContent','请同伴来');
+  hudValue(control.dataset,'state','idle');
+ }
+ assert.deepEqual(writes,[]);
+ hudValue(control,'disabled',hudValue(control,'hidden',false));
+ hudValue(control,'textContent','已经到达');
+ hudValue(control.dataset,'state','arrived');
+ assert.deepEqual(writes,[['hidden',false],['textContent','已经到达']]);
+ assert.equal(control.dataset.state,'arrived');
+ hudValue(control,'hidden',true);hudValue(control,'disabled',{});
+ hudValue(control,'textContent',null);
+ assert.deepEqual(writes.slice(2),[['hidden',true],['disabled',true],['textContent','']]);
 });

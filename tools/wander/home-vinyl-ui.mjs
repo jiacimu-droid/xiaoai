@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {inHome} from './home-room.mjs';
 import {inHomeLounge} from './home-bedroom.mjs';
 import {RECORD_TRACKS} from './record-shop.mjs';
@@ -44,22 +45,22 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
   const show=available()&&!!record.track;
   const room=listeningRoom(),lens=show&&room==='lounge'&&frame.status.deskFocus==='home-vinyl';
   if(doc.body.hasAttribute('data-lounge-vinyl-lens')!==lens)doc.body.toggleAttribute('data-lounge-vinyl-lens',lens);
-  together.hidden=!(show&&record.place==='desk'&&!lens&&!state.busy&&atHomeVinyl(v,room)&&(!planned||planned.phase==='ready'));
-  together.disabled=(!planned&&(!homeListenInvitation(v,room)||!!currentRole()&&!rolePort.available()))||
-   planned?.phase==='ready'&&!homeListenReady(v,room);
-  together.textContent=planned?.phase==='ready'?'一起放《'+RECORD_TRACKS[planned.track].name+'》':
-   currentRole()?'问同伴要不要一起听':'请同伴到'+placeName(room)+'另一侧';
-  cancel.hidden=!(show&&planned&&planned.phase!=='playing');
-  if(doc.body.dataset.homeVinylTogether!==(planned?.phase??'none'))doc.body.dataset.homeVinylTogether=planned?.phase??'none';
+  hudValue(together,'hidden',!(show&&record.place==='desk'&&!lens&&!state.busy&&atHomeVinyl(v,room)&&(!planned||planned.phase==='ready')));
+  hudValue(together,'disabled',(!planned&&(!homeListenInvitation(v,room)||!!currentRole()&&!rolePort.available()))||
+   planned?.phase==='ready'&&!homeListenReady(v,room));
+  hudValue(together,'textContent',planned?.phase==='ready'?'一起放《'+RECORD_TRACKS[planned.track].name+'》':
+   currentRole()?'问同伴要不要一起听':'请同伴到'+placeName(room)+'另一侧');
+  hudValue(cancel,'hidden',!(show&&planned&&planned.phase!=='playing'));
+  if(doc.body.dataset.homeVinylTogether!==(planned?.phase??'none'))hudValue(doc.body.dataset,'homeVinylTogether',planned?.phase??'none');
   const current=record.track&&RECORD_TRACKS[record.track]?.name;
-  main.hidden=!(show&&(reach(v)||state.busy&&(homeVinylRoom(record)==='lounge'?inHomeLounge(v?.player):inHome(v?.player))));
-  look.hidden=!(show&&!planned&&record.place==='desk'&&reach(v)&&!frame.status.deskFocus);
-  pack.hidden=!(show&&!main.hidden&&record.place==='desk'&&!state.busy);
-  if(planned&&planned.phase!=='playing')main.hidden=pack.hidden=true;
+  hudValue(main,'hidden',!(show&&(reach(v)||state.busy&&(homeVinylRoom(record)==='lounge'?inHomeLounge(v?.player):inHome(v?.player)))));
+  hudValue(look,'hidden',!(show&&!planned&&record.place==='desk'&&reach(v)&&!frame.status.deskFocus));
+  hudValue(pack,'hidden',!(show&&!main.hidden&&record.place==='desk'&&!state.busy));
+  if(planned&&planned.phase!=='playing')hudValue(main,'hidden',hudValue(pack,'hidden',true));
   const label=state.busy?'抬起家里唱针':record.place==='packed'?(roomFor(v)==='lounge'?'把借来的唱机摆上客厅茶几':'把借来的唱机摆上书桌'):current?'在家放《'+current+'》':'播放唱片';
-  if(main.textContent!==label)main.textContent=label;
+  if(main.textContent!==label)hudValue(main,'textContent',label);
   const phase=state.playing?'playing':record.place??'none';
-  if(doc.body.dataset.homeVinyl!==phase)doc.body.dataset.homeVinyl=phase;
+  if(doc.body.dataset.homeVinyl!==phase)hudValue(doc.body.dataset,'homeVinyl',phase);
  }
  const currentRole=()=>rolePort?.role()||null;
  function clearPair(text=''){

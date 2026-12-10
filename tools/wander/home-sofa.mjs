@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {HOME_LOUNGE,inBedroom,inHomeLounge} from './home-bedroom.mjs';
 import {inHome} from './home-room.mjs';
 import {createWalkSurface} from './world-core.mjs';
@@ -127,19 +128,19 @@ export function mountHomeSofa(doc,{layout,runtime,walk,notice,remember,rolePort,
  doc.defaultView.addEventListener('pagehide',()=>cancel());
  return {cancel,refresh(visible,status,part){
   allowed=!!visible&&status.homeSofaOK&&status.teaSeat.kind==='idle';chapter=part;
-  if(!allowed){cancel();button.hidden=true;return;}
+  if(!allowed){cancel();hudValue(button,'hidden',true);return;}
   const {player,companion}=runtime.snapshot(),view={player,companion};
   if(offer){
    if(!validOffer(offer))cancel();
    else if(offer.walking){
     const phase=homeSofaInviteTravel(plan,view);
-    if(phase==='arrived'){arrive();button.hidden=true;return;}
+    if(phase==='arrived'){arrive();hudValue(button,'hidden',true);return;}
     if(phase==='left'||(runtime.routeBlockedSeconds?.('companion')??0)>2.5)
      cancel('同伴没到沙发旁，这次没有坐下。');
    }else if(!homeSofaInviteReady(plan,view,0))cancel();
   }
   const state=homeSofaOption(plan,player,companion);
-  button.hidden=!state&&!offer;
+  hudValue(button,'hidden',!state&&!offer);
   if(button.hidden)return;
   const ask=rolePort?.role()&&state?.kind&&state.kind!=='player';
   let label=state?.label??'停下后可以坐沙发',enabled=!!state?.kind;
@@ -148,7 +149,7 @@ export function mountHomeSofa(doc,{layout,runtime,walk,notice,remember,rolePort,
    enabled=permitted(status)&&rolePort.available()&&homeSofaInviteReady(plan,view,0);
    label=!still(companion)||!atHome(companion)?'同伴还没回到小屋':'问同伴要不要一起坐沙发';
   }
-  button.disabled=!enabled;
-  if(button.textContent!==label)button.textContent=label;
+  hudValue(button,'disabled',!enabled);
+  if(button.textContent!==label)hudValue(button,'textContent',label);
  }};
 }

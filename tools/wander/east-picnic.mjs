@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {eastBenchDestination,eastBenchSlots} from './east-bench.mjs';
 import {ORDER_KEY,readCornerOrder,SHOP,shopScope} from './corner-shop.mjs';
 import {photoRecord} from './street-photo.mjs';
@@ -149,9 +150,9 @@ export function mountEastPicnic(doc,{layout,runtime,walk,notice,storage,role}){
   const open=available&&!!row&&row.stage!=='returned'&&canAct();
   for(const [id,b] of shots){
    const show=open&&!!frameForSlots(slots,f.view,f.status,id);
-   if(b.hidden===show)b.hidden=!show;
-   if(b.disabled!==busy)b.disabled=busy;
+   if(b.hidden===show)hudValue(b,'hidden',!show);
+   if(b.disabled!==busy)hudValue(b,'disabled',busy);
   }
-  send.hidden=!(open&&row?.stage==='shot'&&f.status.cornerShopReady&&shopScope(f.view).till);
+  hudValue(send,'hidden',!(open&&row?.stage==='shot'&&f.status.cornerShopReady&&shopScope(f.view).till));
  }};
 }

@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopMealId,shopBalance,canShopSelect,SHIFT_KEY,readShift,changeShift,ORDER_KEY,readCornerOrder,orderDay,cornerOrderMenu,cornerOrderStories,changeCornerOrder,cornerPackingFlavor,cornerPackingCount} from './corner-shop.mjs';
 import {inHome} from './home-room.mjs';
 import {ECONOMY_KEY,cornerWagesDue,claimCornerWages} from './neighborhood-economy.mjs';
@@ -76,8 +77,8 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  function paint(){
   runtime.setCornerShop(record);
   const h=shopHistory(record);
-  journal.hidden=!h.brought;
-  journal.textContent=h.brought?'便利店小食 · 带回家 '+h.brought+' 次。第一份是'+SHOP_ITEMS[h.first]+'。':'';
+  hudValue(journal,'hidden',!h.brought);
+  hudValue(journal,'textContent',h.brought?'便利店小食 · 带回家 '+h.brought+' 次。第一份是'+SHOP_ITEMS[h.first]+'。':'');
  }
  const balance=()=>{try{return shopBalance(storage);}catch{return null;}};
  doc.defaultView.addEventListener('storage',e=>{
@@ -307,12 +308,12 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  return {pickPacking,tapPacking,refresh(f){
   frame=f;guide=goal=null;
   const active=f.visible&&f.chapter===4&&f.status.cornerShopReady,v=f.view,s=shopScope(v);
-  route.hidden=!active;route.textContent=record.stage==='bag'?'便利店：把小食带回家':'暖灯便利店';
-  p.hidden=partner.hidden=kelp.hidden=salmon.hidden=exit.hidden=earn.hidden=true;
-  shiftButton.hidden=shiftA.hidden=shiftB.hidden=shiftStop.hidden=cancelInvite.hidden=true;
-  orderButton.hidden=orderPause.hidden=orderRead.hidden=taskInvite.hidden=collectPay.hidden=true;
-  packOpen.hidden=packClose.hidden=packConfirm.hidden=true;
-  if(packing&&(!active||!orderFocus||!s.shelf||!s.partner||f.status.recovering||doc.hidden||runtime.packingFlavor()!==packing))closePacking();quantities.forEach(b=>{b.hidden=true;});
+  hudValue(route,'hidden',!active);hudValue(route,'textContent',record.stage==='bag'?'便利店：把小食带回家':'暖灯便利店');
+  hudValue(p,'hidden',hudValue(partner,'hidden',hudValue(kelp,'hidden',hudValue(salmon,'hidden',hudValue(exit,'hidden',hudValue(earn,'hidden',true))))));
+  hudValue(shiftButton,'hidden',hudValue(shiftA,'hidden',hudValue(shiftB,'hidden',hudValue(shiftStop,'hidden',hudValue(cancelInvite,'hidden',true)))));
+  hudValue(orderButton,'hidden',hudValue(orderPause,'hidden',hudValue(orderRead,'hidden',hudValue(taskInvite,'hidden',hudValue(collectPay,'hidden',true)))));
+  hudValue(packOpen,'hidden',hudValue(packClose,'hidden',hudValue(packConfirm,'hidden',true)));
+  if(packing&&(!active||!orderFocus||!s.shelf||!s.partner||f.status.recovering||doc.hidden||runtime.packingFlavor()!==packing))closePacking();quantities.forEach(b=>{hudValue(b,'hidden',true);});
   if(checkout){
    const t=checkout;
    if(!canRespond(t)||!s.till)dropCheckout();
@@ -325,7 +326,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
     }else if(next==='blocked'||next==='left')dropCheckout(t.kind==='checkout'?'同伴还没到柜台，体验券没扣。':'同伴还没走到冷柜，店里的进度没有变。');
    }
   }
-  doc.body.dataset.cornerShop=s.inside?'inside':'outside';doc.body.dataset.shopSnack=record.stage;
+  hudValue(doc.body.dataset,'cornerShop',s.inside?'inside':'outside');hudValue(doc.body.dataset,'shopSnack',record.stage);
   if(resumingWork){
    const resume=resumingWork;
    if(!active||f.status.recovering||pendingWork()?.id!==resume.id)resumingWork=null;
@@ -339,78 +340,78 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   const far=record.stage==='bag'&&!s.inside&&!inHome(v.player);
   if(far){
    if(focus){
-    p.hidden=false;p.disabled=v.player.moving||!!v.player.target||f.status.recovering;
-    p.textContent='带饭团回河畔小屋';
+    hudValue(p,'hidden',false);hudValue(p,'disabled',v.player.moving||!!v.player.target||f.status.recovering);
+    hudValue(p,'textContent','带饭团回河畔小屋');
     goal='饭团在背包里，沿路回河畔小屋。';guide=SHOP.points.home;
    }
    return;
   }
   if(!(s.inside||record.stage==='bag'&&inHome(v.player)))return;
-  exit.hidden=!s.inside;exit.disabled=!!v.player.target||v.player.moving;
-  collectPay.hidden=!s.till||f.status.recovering||doc.hidden||wages<=0||!!checkout;
-  if(!collectPay.hidden)collectPay.textContent='领订单工钱 '+wages+' 枚';
+  hudValue(exit,'hidden',!s.inside);hudValue(exit,'disabled',!!v.player.target||v.player.moving);
+  hudValue(collectPay,'hidden',!s.till||f.status.recovering||doc.hidden||wages<=0||!!checkout);
+  if(!collectPay.hidden)hudValue(collectPay,'textContent','领订单工钱 '+wages+' 枚');
   const workPartner=(button,list='')=>{
    const bound=!!rolePort?.role();
-   if(!bound){button.textContent='请同伴站到冷柜旁';goal='等同伴在冷柜旁站好。'+list;guide=SHOP.points.guest;return;}
-   if(!s.till){button.textContent='回柜台和同伴碰头';goal='回柜台，再问同伴想不想帮忙。'+list;guide=SHOP.points.till;return;}
-   button.hidden=true;
-   cancelInvite.hidden=!checkout;
-   taskInvite.hidden=!!checkout;
-   taskInvite.disabled=!rolePort.available()||!checkoutCanAsk(v);
+   if(!bound){hudValue(button,'textContent','请同伴站到冷柜旁');goal='等同伴在冷柜旁站好。'+list;guide=SHOP.points.guest;return;}
+   if(!s.till){hudValue(button,'textContent','回柜台和同伴碰头');goal='回柜台，再问同伴想不想帮忙。'+list;guide=SHOP.points.till;return;}
+   hudValue(button,'hidden',true);
+   hudValue(cancelInvite,'hidden',!checkout);
+   hudValue(taskInvite,'hidden',!!checkout);
+   hudValue(taskInvite,'disabled',!rolePort.available()||!checkoutCanAsk(v));
    goal=(checkout?'等同伴回应或走到冷柜旁。':'你可以问同伴想不想一起来；他可以拒绝。')+list;
   };
   if(s.inside&&order&&shift?.stage==='done'&&record.stage!=='selected'&&!f.status.recovering){
    const day=orderDay(),work=order.work,kind=pendingFlavor();
-   orderButton.hidden=!work&&!!order.finished&&day<=order.finished;
-   orderButton.disabled=exit.disabled||!!(orderFocus&&work&&!s.partner&&(v.companion.moving||v.companion.target));
-   orderButton.textContent=work?'继续便利店订单':'接便利店今日订单';
+   hudValue(orderButton,'hidden',!work&&!!order.finished&&day<=order.finished);
+   hudValue(orderButton,'disabled',exit.disabled||!!(orderFocus&&work&&!s.partner&&(v.companion.moving||v.companion.target)));
+   hudValue(orderButton,'textContent',work?'继续便利店订单':'接便利店今日订单');
    if(orderFocus&&!orderButton.hidden){
-    orderPause.hidden=false;orderRead.hidden=!work;
+    hudValue(orderPause,'hidden',false);hudValue(orderRead,'hidden',!work);
     const menu=cornerOrderMenu(work?.day??day);
     const list=menu?' 订单：昆布 '+menu.kelp+' 份，三文鱼 '+menu.salmon+' 份。':'';
     if(!work){
      goal=(menu?.note??'今日订单')+list;
-     orderButton.textContent=s.till?'接单':'到柜台接单';guide=s.till?null:SHOP.points.till;
+     hudValue(orderButton,'textContent',s.till?'接单':'到柜台接单');guide=s.till?null:SHOP.points.till;
     }else if(!s.partner){
      workPartner(orderButton,list);
     }else if(kind&&!s.shelf){
-     orderButton.textContent='走到木货架';goal='同伴到了，你去木架核对数量。'+list;guide=SHOP.points.aisle;
+     hudValue(orderButton,'textContent','走到木货架');goal='同伴到了，你去木架核对数量。'+list;guide=SHOP.points.aisle;
     }else if(kind){
-     orderButton.hidden=true;
+     hudValue(orderButton,'hidden',true);
      if(packing===kind){
-      packClose.hidden=packConfirm.hidden=false;
-      const n=cornerPackingCount(mask);packConfirm.disabled=!n;
-      const text='装入订单 · '+n+' 份';if(packConfirm.textContent!==text)packConfirm.textContent=text;
+      hudValue(packClose,'hidden',hudValue(packConfirm,'hidden',false));
+      const n=cornerPackingCount(mask);hudValue(packConfirm,'disabled',!n);
+      const text='装入订单 · '+n+' 份';if(packConfirm.textContent!==text)hudValue(packConfirm,'textContent',text);
       goal=SHOP_ITEMS[kind]+'：点选饭团，再装入订单。'+list;
      }else{
-      packOpen.hidden=false;quantities.forEach(b=>{b.hidden=false;});
+      hudValue(packOpen,'hidden',false);quantities.forEach(b=>{hudValue(b,'hidden',false);});
       goal=(kind==='kelp'?'你这格放几份昆布饭团？':'冷柜这格需要核对：三文鱼放几份？')+list;
      }
     }else{
-     orderButton.textContent=s.till?'核对完毕，交单':'回柜台交单';
+     hudValue(orderButton,'textContent',s.till?'核对完毕，交单':'回柜台交单');
      goal='两格饭团都按单装好了。回柜台交单，别漏了体验券。';guide=s.till?null:SHOP.points.till;
     }
     return;
    }
   }
   if(s.inside&&shift&&shift.stage!=='done'&&record.stage!=='selected'&&!f.status.recovering){
-   shiftButton.hidden=false;shiftButton.disabled=exit.disabled||(shiftFocus&&shift.stage==='sorting'&&!s.partner&&
-    (!!v.companion.target||v.companion.moving));
-   shiftButton.textContent=shift.stage==='sorting'?'继续两人补货':'两人帮忙补货';
+   hudValue(shiftButton,'hidden',false);hudValue(shiftButton,'disabled',exit.disabled||(shiftFocus&&shift.stage==='sorting'&&!s.partner&&
+    (!!v.companion.target||v.companion.moving)));
+   hudValue(shiftButton,'textContent',shift.stage==='sorting'?'继续两人补货':'两人帮忙补货');
    if(shiftFocus){
-    shiftStop.hidden=false;
+    hudValue(shiftStop,'hidden',false);
     if(shift.stage==='off'){
-     shiftButton.textContent=s.till?'接下这次补货':'到柜台接活';
+     hudValue(shiftButton,'textContent',s.till?'接下这次补货':'到柜台接活');
      guide=s.till?null:SHOP.points.till;goal='店里有两格空架。你们可以一起整理，交班后领一张店内体验券。';
     }else if(!s.partner){
      workPartner(shiftButton);
     }else if(shift.stock<3&&!s.shelf){
-     shiftButton.textContent='你去木架';guide=SHOP.points.aisle;goal='同伴已在冷柜，你到木架前分货。';
+     hudValue(shiftButton,'textContent','你去木架');guide=SHOP.points.aisle;goal='同伴已在冷柜，你到木架前分货。';
     }else if(shift.stock<3){
-     shiftButton.hidden=true;shiftA.hidden=shiftB.hidden=false;
+     hudValue(shiftButton,'hidden',true);hudValue(shiftA,'hidden',hudValue(shiftB,'hidden',false));
      goal=shift.stock&1?'木架已补齐。你来核对冷柜粉标签：该放哪种？':'轮到你：木架绿标签放哪种？';
     }else{
-     shiftButton.textContent=s.till?'核对两格，交班领券':'回柜台交班';
+     hudValue(shiftButton,'textContent',s.till?'核对两格，交班领券':'回柜台交班');
      guide=s.till?null:SHOP.points.till;goal='两格都补好了。你到柜台核对，同伴留在冷柜旁。';
     }
     return;
@@ -421,26 +422,26 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    if(credits===null){goal='读不到体验券记录。这次不会扣券，也不会动之前的小食。';return;}
    if(credits===0){
     const offer=arcadeOffer?.();
-    earn.hidden=!offer;earn.textContent=offer?.label??'去双人街机赢体验券';
+    hudValue(earn,'hidden',!offer);hudValue(earn,'textContent',offer?.label??'去双人街机赢体验券');
     goal=shiftButton.hidden?'没有体验券了。和同伴在双人街机完整接通三组灯，就能拿一张。':
      '没有体验券了。可以在店里一起补货领一张，也可以去双人街机赢。';return;
    }
    const bound=!!rolePort?.role();
-   partner.hidden=s.partner||!selected||!!checkout||bound&&!s.till;
-   partner.disabled=bound?(!rolePort.available()||!checkoutCanAsk(v)):!!v.companion.target||v.companion.moving;
-   partner.textContent=bound?'问同伴要不要来柜台':'请同伴进店';
-   cancelInvite.hidden=!checkout;
-   kelp.hidden=salmon.hidden=!s.shelf;
-   p.hidden=!selected&&s.shelf;
-   p.disabled=!!v.player.target||v.player.moving||selected&&s.till&&!s.partner;
-   p.textContent=!selected?'走到饭团货架':!s.till?'带'+SHOP_ITEMS[record.choice]+'去柜台':
-    !s.partner?'等同伴到柜台旁':'用一张店内体验券';
+   hudValue(partner,'hidden',s.partner||!selected||!!checkout||bound&&!s.till);
+   hudValue(partner,'disabled',bound?(!rolePort.available()||!checkoutCanAsk(v)):!!v.companion.target||v.companion.moving);
+   hudValue(partner,'textContent',bound?'问同伴要不要来柜台':'请同伴进店');
+   hudValue(cancelInvite,'hidden',!checkout);
+   hudValue(kelp,'hidden',hudValue(salmon,'hidden',!s.shelf));
+   hudValue(p,'hidden',!selected&&s.shelf);
+   hudValue(p,'disabled',!!v.player.target||v.player.moving||selected&&s.till&&!s.partner);
+   hudValue(p,'textContent',!selected?'走到饭团货架':!s.till?'带'+SHOP_ITEMS[record.choice]+'去柜台':
+    !s.partner?'等同伴到柜台旁':'用一张店内体验券');
    goal=(!selected?'在货架旁挑一种饭团。':!s.till?'饭团在柜台，和同伴到齐后结账。':
     !s.partner?'请同伴到柜台旁陪你。':'可以用一张体验券把饭团带走。')+' 还剩 '+credits+' 张。';
    guide=!selected&&!s.shelf?SHOP.points.aisle:selected&&!s.till?SHOP.points.till:null;
   }else if(record.stage==='bag'){
-   p.hidden=false;p.disabled=v.player.moving||!!v.player.target;
-   p.textContent=s.home?'把饭团放到书桌上':s.inside?'带饭团回河畔小屋':'走到书桌另一端';
+   hudValue(p,'hidden',false);hudValue(p,'disabled',v.player.moving||!!v.player.target);
+   hudValue(p,'textContent',s.home?'把饭团放到书桌上':s.inside?'带饭团回河畔小屋':'走到书桌另一端');
    goal=s.home?'把买来的小食放到桌上吧。':'把背包里的饭团带回小屋。';
    guide=s.home?null:SHOP.points.home;
   }else if(s.inside)goal='小屋还留着上次的饭团。吃完桌上那份，再来挑新的。';

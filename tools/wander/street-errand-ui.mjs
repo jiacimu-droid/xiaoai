@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {ERRAND_KEY,changePlates,platesState,readPlates} from './street-errand.mjs';
 export function mountStreetErrand(doc,{plan,runtime,walk,notice,closeRoutes,pauseOthers,storage=localStorage}){
  if(!plan)return null;
@@ -36,38 +37,38 @@ export function mountStreetErrand(doc,{plan,runtime,walk,notice,closeRoutes,paus
  function show(){
   const visible=frame?.visible&&frame.chapter===4, status=frame?.status,
    state=visible&&platesState(plan,record,frame.view,context(status));
-  route.hidden=!visible;primary.hidden=true;partner.hidden=true;take.hidden=true;close.hidden=true;hint=null;guide=null;
+  hudValue(route,'hidden',!visible);hudValue(primary,'hidden',true);hudValue(partner,'hidden',true);hudValue(take,'hidden',true);hudValue(close,'hidden',true);hint=null;guide=null;
   if(!visible||!state?.yourSpot)runtime.closePlateLens();
   if(!state)return;
   const p=frame.view.player, anchor=plan.playerReturn,near=Math.hypot(p.x-anchor.x,p.z-anchor.z)<12;
   if(record.phase==='new'){
-   if(state.canStart){primary.hidden=false;primary.textContent='听小花说灯牌的事';}
+   if(state.canStart){hudValue(primary,'hidden',false);hudValue(primary,'textContent','听小花说灯牌的事');}
    if(focus){guide=state.here?null:anchor;hint='先去老街找小花，听听她遇到了什么事。';}
   }else if(record.phase==='search'&&(focus||near)){
-   primary.hidden=false;
+   hudValue(primary,'hidden',false);
    if(record.mask===3){
-    primary.textContent=state.canFinish?'还给小花两块灯牌':state.here?'等伙伴回小花身边':'带两块灯牌回小花身边';
-    primary.disabled=state.here&&!state.canFinish;
-    partner.hidden=!state.canCallReturn;partner.textContent='请伙伴也回小花身边';
+    hudValue(primary,'textContent',state.canFinish?'还给小花两块灯牌':state.here?'等伙伴回小花身边':'带两块灯牌回小花身边');
+    hudValue(primary,'disabled',state.here&&!state.canFinish);
+    hudValue(partner,'hidden',!state.canCallReturn);hudValue(partner,'textContent','请伙伴也回小花身边');
     hint=state.canFinish?'两个人都到了，把灯牌装回街坊的木牌。':
      !state.here?'先回小花身边，把路口让出来。':'现在让伙伴走过来，在小花身边会合。';
     guide=!state.here?anchor:!state.otherHome?plan.partnerReturn:null;
    }else{
-    primary.hidden=Boolean(record.mask&1);primary.disabled=false;
+    hudValue(primary,'hidden',Boolean(record.mask&1));hudValue(primary,'disabled',false);
     const looking=state.yourSpot&&runtime.streetPlateFocus();
-    if(looking){primary.hidden=true;take.hidden=false;close.hidden=false;}
-    primary.textContent=state.yourSpot?'低头看看灯牌':'去找暖色灯牌';
-    partner.hidden=Boolean(record.mask&2);
-    partner.textContent=state.otherSpot?'请伙伴捡起青色灯牌':'请伙伴去找青色灯牌';
+    if(looking){hudValue(primary,'hidden',true);hudValue(take,'hidden',false);hudValue(close,'hidden',false);}
+    hudValue(primary,'textContent',state.yourSpot?'低头看看灯牌':'去找暖色灯牌');
+    hudValue(partner,'hidden',Boolean(record.mask&2));
+    hudValue(partner,'textContent',state.otherSpot?'请伙伴捡起青色灯牌':'请伙伴去找青色灯牌');
     hint=looking?'就在脚边，点暖色灯牌把它捡起来。':'暖色牌在老街左边，青色牌在另一侧。你们一人去取一块。';
     guide=looking?null:!(record.mask&1)?plan.playerPick:plan.partnerPick;
    }
   }else if(record.phase==='done'&&focus){
    hint='两块灯牌已经装回小花的木牌上。';guide=state.here?null:anchor;
   }
-  if(record.phase==='new')primary.disabled=false;
+  if(record.phase==='new')hudValue(primary,'disabled',false);
   if(!focus){hint=null;guide=null;}
-  doc.body.dataset.streetPlates=record.phase+':'+record.mask;
+  hudValue(doc.body.dataset,'streetPlates',record.phase+':'+record.mask);
  }
  route.onclick=()=>{
   if(route.hidden||doc.hidden)return;

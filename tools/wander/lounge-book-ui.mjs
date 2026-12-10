@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {RETURN_RIVER_KEY,isRiverTurned,returnRiverPorts,returnRiverSolved,readReturnRiver,changeReturnRiver} from './lounge-return-puzzle.mjs';
 import {inHomeLounge} from './home-bedroom.mjs';
 import {BOOK_PAGES,BOOK_STAND,LOUNGE_BOOK_TITLE,LOUNGE_BOOK_KEY,atLoungeBook,
@@ -209,8 +210,8 @@ body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
   else if(route&&at){route=false;open();}
   else if(route&&p.target!==BOOK_STAND.id&&!(p.target===null&&p.moving&&Math.hypot(p.x-BOOK_STAND.x,p.z-BOOK_STAND.z)<.055))route=false;
   if(dialog.open&&(!at||runtime.status().loungeBook===null))finish();
-  opener.hidden=!valid;opener.disabled=!!p.target||p.moving||dialog.open;
+  hudValue(opener,'hidden',!valid);hudValue(opener,'disabled',!!p.target||p.moving||dialog.open);
   const label=at?'读《'+LOUNGE_BOOK_TITLE+'》':'到茶几边看书';
-  if(opener.textContent!==label)opener.textContent=label;
+  if(opener.textContent!==label)hudValue(opener,'textContent',label);
  },pause(){route=false;finish();}};
 }

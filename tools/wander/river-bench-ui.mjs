@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {createRainAudio} from './street-rain-audio.mjs';
 import {createRiverbankLoop,riverbankMix} from './riverbank-audio.mjs';
 import {RIVER_BENCH,atBenchReady,nearRiverBench} from './river-bench.mjs';
@@ -25,7 +26,7 @@ export function mountRiverBench(doc,{runtime,walk,closeRoutes,notice,rolePort,ca
  }
  function paintWater(){
   const playing=stream.playing(),label=playing?'关闭水声':stream.busy()?'水声正在启动…':'听河水';
-  if(water.textContent!==label)water.textContent=label;
+  if(water.textContent!==label)hudValue(water,'textContent',label);
   if(water.getAttribute('aria-pressed')!==String(playing))water.setAttribute('aria-pressed',String(playing));
  }
  water.onclick=async()=>{
@@ -142,29 +143,29 @@ export function mountRiverBench(doc,{runtime,walk,closeRoutes,notice,rolePort,ca
    stream.update(live);
   }
   const hidden=!stream.supported||!audible;
-  if(water.hidden!==hidden)water.hidden=hidden;
+  if(water.hidden!==hidden)hudValue(water,'hidden',hidden);
   paintWater();
   const phase=f.status.teaSeat?.site==='river'?f.status.teaSeat.kind:'idle';
-  doc.body.dataset.riverBench=phase;
+  hudValue(doc.body.dataset,'riverBench',phase);
   const {player,companion}=f.view,local=nearRiverBench(player);
   if(offer){
    if(!canContinue(offer))cancel();
    else if(offer.walking){
     const progress=benchInviteTravel(f.view);
-    if(progress==='arrived'){sit();action.hidden=route.hidden=readNote.hidden=true;return;}
+    if(progress==='arrived'){sit();hudValue(action,'hidden',hudValue(route,'hidden',hudValue(readNote,'hidden',true)));return;}
     if(progress==='left'||(runtime.routeBlockedSeconds?.('companion')??0)>2.5)cancel('同伴没到长椅旁，这次没有坐下。');
    }else if(!canInviteBench(f.view,0))cancel();
   }
-  route.hidden=!listed()||phase!=='idle';
-  readNote.hidden=route.hidden||!canReadRiverNote(riverNoteUnlocked?.(),noteScene(player,f.status));
+  hudValue(route,'hidden',!listed()||phase!=='idle');
+  hudValue(readNote,'hidden',route.hidden||!canReadRiverNote(riverNoteUnlocked?.(),noteScene(player,f.status)));
   if(card.open&&!canReadRiverNote(riverNoteUnlocked?.(),noteScene(player,f.status)))card.close();
-  action.hidden=route.hidden||!local;
+  hudValue(action,'hidden',route.hidden||!local);
   if(action.hidden)return;
   const you=atBenchReady(player,'player'),mate=atBenchReady(companion,'companion');
   const bound=!!rolePort?.role(),near=nearBenchMate(companion);
-  action.disabled=!offer&&(player.moving||player.target!==null||you&&(!near||companion.moving||companion.target!==null||
-   bound&&(!rolePort.available()||!canStage?.())));
-  action.textContent=offer?(offer.walking?'取消等候':'取消邀请'):
-   !you?'走到长椅旁':!near?'同伴还没走到附近':bound?'问同伴要不要坐一会儿':mate?'并排坐下':'手动让同伴到长椅另一侧';
+  hudValue(action,'disabled',!offer&&(player.moving||player.target!==null||you&&(!near||companion.moving||companion.target!==null||
+   bound&&(!rolePort.available()||!canStage?.()))));
+  hudValue(action,'textContent',offer?(offer.walking?'取消等候':'取消邀请'):
+   !you?'走到长椅旁':!near?'同伴还没走到附近':bound?'问同伴要不要坐一会儿':mate?'并排坐下':'手动让同伴到长椅另一侧');
  }};
 }

@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {ORIENTEER_KEY,readOrienteer,createOrienteer,orienteerAt} from './south-orienteer.mjs';
 export function mountOrienteer({doc,plan,runtime,read,walk,hold,lead,hideRoutes,notice,unlocked}){
  if(!plan)return null;
@@ -59,9 +60,9 @@ export function mountOrienteer({doc,plan,runtime,read,walk,hold,lead,hideRoutes,
   return ' · '+heading+'方约 '+Math.round(range)+' 米';
  }
  function refresh(ok,{view,chapter,loaded,selection,yaw}){
-  route.hidden=chapter!==4||!unlocked();
+  hudValue(route,'hidden',chapter!==4||!unlocked());
   if(active&&(!ok||route.hidden)){pause();return;}
-  panel.hidden=!active;mark=null;dynamicGoal=null;
+  hudValue(panel,'hidden',!active);mark=null;dynamicGoal=null;
   if(!active)return;
   const have=loaded.includes(plan.chunk);
   game.observe(view,selection,performance.now(),have);
@@ -84,9 +85,9 @@ export function mountOrienteer({doc,plan,runtime,read,walk,hold,lead,hideRoutes,
   }else if(current==='receipt'){op='receipt';label='重试保存';text='两段都已到终点，本轮 '+secs(pending)+'。';}
   else{op='restart';label='再跑一轮';text='两人走完整条街了 · 本轮 '+secs(pending)+' · 最好 '+secs(game.state().record.best);}
   dynamicGoal='南街双人定向 · '+(current==='leg'?(index<3?'去程':'返程'):current==='done'?'本轮完成':current==='handover'?'交棒':current==='receipt'?'记录成绩':'各就位');
-  if(tip.textContent!==text)tip.textContent=text;
-  currentButton=op;next.hidden=!op;if(label&&next.textContent!==label)next.textContent=label;
-  panel.dataset.phase=current;panel.dataset.marker=mark?.id??'';
+  if(tip.textContent!==text)hudValue(tip,'textContent',text);
+  currentButton=op;hudValue(next,'hidden',!op);if(label&&next.textContent!==label)hudValue(next,'textContent',label);
+  hudValue(panel.dataset,'phase',current);hudValue(panel.dataset,'marker',mark?.id??'');
  }
  return {refresh,pause,active:()=>active,done:()=>game.state().record.rounds>0,marker:()=>mark,goal:()=>dynamicGoal};
 }

@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {HOME_LOUNGE,inHomeLounge} from './home-bedroom.mjs';
 import {atShelfTicket} from './shelf-ticket.mjs';
 import {mountHomeVinyl} from './home-vinyl-ui.mjs';
@@ -115,44 +116,44 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   const person=frame?.view?.player,other=frame?.view?.companion;
   const inside=inHome(person),otherIn=inHome(other),switchHere=inside&&at(person,p.lamp);
   const porch=!!person&&Math.hypot(person.x-p.branch.x,person.z-p.branch.z)<2.6;
-  route.hidden=!ready;lamp.hidden=!can||!inside;
-  lamp.disabled=!!(person?.moving||person?.target);lamp.textContent=!switchHere?'去台灯边':record.lit?'关掉台灯':'点亮台灯';
+  hudValue(route,'hidden',!ready);hudValue(lamp,'hidden',!can||!inside);
+  hudValue(lamp,'disabled',!!(person?.moving||person?.target));hudValue(lamp,'textContent',!switchHere?'去台灯边':record.lit?'关掉台灯':'点亮台灯');
   const inLounge=frame?.status.loungeTicketReady&&inHomeLounge(person),shelfHere=inLounge&&atShelfTicket(person),siteForTicket=inLounge?'lounge':'desk';
   const ticketHere=record.stationTicket===siteForTicket;
-  ticketButton.hidden=!can||!(inside||shelfHere||inLounge&&frame.status.loungeTicketRoute)||frame.chapter!==4||!ticket.earned||
-   !!doc.querySelector('dialog[open]')||!!record.stationTicket&&!ticketHere;
-  ticketButton.disabled=lamp.disabled;
-  ticketView.hidden=!can||!(switchHere||shelfHere)||frame.chapter!==4||!ticket.earned||!ticketHere||
-   !!doc.querySelector('dialog[open]');
+  hudValue(ticketButton,'hidden',!can||!(inside||shelfHere||inLounge&&frame.status.loungeTicketRoute)||frame.chapter!==4||!ticket.earned||
+   !!doc.querySelector('dialog[open]')||!!record.stationTicket&&!ticketHere);
+  hudValue(ticketButton,'disabled',lamp.disabled);
+  hudValue(ticketView,'hidden',!can||!(switchHere||shelfHere)||frame.chapter!==4||!ticket.earned||!ticketHere||
+   !!doc.querySelector('dialog[open]'));
   const ticketLabel=!switchHere&&!shelfHere?(inLounge?'到书架旁看车票':'到书桌旁看车票'):ticketHere?'把车票收回纪念册':
    shelfHere?'把车票摆在客厅书架上':'把车票放上书桌';
-  if(ticketButton.textContent!==ticketLabel)ticketButton.textContent=ticketLabel;
+  if(ticketButton.textContent!==ticketLabel)hudValue(ticketButton,'textContent',ticketLabel);
   const ticketState=ticket.earned?record.stationTicket??'album':'none';
-  if(doc.body.dataset.homeTicket!==ticketState)doc.body.dataset.homeTicket=ticketState;
+  if(doc.body.dataset.homeTicket!==ticketState)hudValue(doc.body.dataset,'homeTicket',ticketState);
   const site=where(frame?.view,frame?.status);
   const room=site??nearbyFrame(frame?.view,frame?.status),slot=room?display[room]:null;
   const choices=slot&&!slot.photo?photosNow():[],photo=slot?.photo??choices[0];
   if(photoPicker?.open&&(!can||pickerSite!==site))photoPicker.close();
-  photoButton.hidden=!can||!room||!photo||!!doc.querySelector('dialog[open]');
+  hudValue(photoButton,'hidden',!can||!room||!photo||!!doc.querySelector('dialog[open]'));
   if(photoBusy&&(photoButton.hidden||site!==pendingPhotoSite))photoEpoch++;
-  photoButton.disabled=photoBusy||(!site&&!!(person?.target||person?.moving));
-  photoView.hidden=photoButton.hidden||!site||!slot?.drawn;
+  hudValue(photoButton,'disabled',photoBusy||(!site&&!!(person?.target||person?.moving)));
+  hudValue(photoView,'hidden',photoButton.hidden||!site||!slot?.drawn);
   const requestedCloseup=frame?.status?.wallPhotoFocus===true;
   const focused=requestedCloseup&&!photoView.hidden&&frame.status.wallPhotoSite===site;
   if(requestedCloseup&&!focused)runtime.showWallPhoto(false);
   doc.body.toggleAttribute('data-home-photo-lens',focused);
-  photoView.textContent=focused?'回到原视角':site==='lounge'?'近看书架照片':'近看照片';
-  photoButton.textContent=photoBusy?'正在放进相框…':!site?
+  hudValue(photoView,'textContent',focused?'回到原视角':site==='lounge'?'近看书架照片':'近看照片');
+  hudValue(photoButton,'textContent',photoBusy?'正在放进相框…':!site?
    (room==='lounge'?'走到书架相框旁':'走到书桌相框旁'):slot?.photo?'更换'+noun(site)+'的照片':
-   site==='lounge'?'在客厅书架摆照片':choices.length>1?'选一张照片挂上':'挂上'+wallPhotoTitle(photo?.kind);
+   site==='lounge'?'在客厅书架摆照片':choices.length>1?'选一张照片挂上':'挂上'+wallPhotoTitle(photo?.kind));
   const study=display.study,lounge=display.lounge;
-  doc.body.dataset.homeWallPhoto=study.drawn?study.photo.kind:'none';
-  doc.body.dataset.loungeShelfPhoto=lounge.drawn?lounge.photo.kind:'none';
-  invite.hidden=!can||!inside||otherIn;
-  invite.disabled=!!(other?.moving||other?.target);
-  leave.hidden=!can||!(inside||porch&&otherIn);
-  leave.disabled=!!(inside&&!otherIn&&other?.target===p.companion.id);
-  leave.textContent=leave.disabled?'等同伴进门':inside?'走回步道':'请同伴出来';
+  hudValue(doc.body.dataset,'homeWallPhoto',study.drawn?study.photo.kind:'none');
+  hudValue(doc.body.dataset,'loungeShelfPhoto',lounge.drawn?lounge.photo.kind:'none');
+  hudValue(invite,'hidden',!can||!inside||otherIn);
+  hudValue(invite,'disabled',!!(other?.moving||other?.target));
+  hudValue(leave,'hidden',!can||!(inside||porch&&otherIn));
+  hudValue(leave,'disabled',!!(inside&&!otherIn&&other?.target===p.companion.id));
+  hudValue(leave,'textContent',leave.disabled?'等同伴进门':inside?'走回步道':'请同伴出来');
   if(!can){hint=null;aim=null;}
   else{
    if(inside||inside===false&&at(person,p.branch))active=false;
@@ -161,9 +162,9 @@ body[data-home-photo-lens] #chromeContent #speechDock{
        otherIn?'两个人都到了。台灯在书桌旁。':'可以在这里歇歇，也可以请同伴进小屋。'):
        active?'沿步道走过门廊，进亮木门的小屋。':porch?'木门后是河畔小屋。书桌旁有一盏台灯。':null;
   }
-  doc.body.dataset.homeInside=String(!!(ready&&inside));
-  doc.body.dataset.homeShared=String(record.shared);
-  doc.body.dataset.homeLamp=record.lit?'on':'off';
+  hudValue(doc.body.dataset,'homeInside',String(!!(ready&&inside)));
+  hudValue(doc.body.dataset,'homeShared',String(record.shared));
+  hudValue(doc.body.dataset,'homeLamp',record.lit?'on':'off');
  }
  function go(role,node){
   if(!walk(role,node.id)){notice('这里暂时走不过去，先挪到空处。');return false;}

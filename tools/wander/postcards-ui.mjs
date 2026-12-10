@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {POSTCARD_CHUNK,postcardAt,readPostcard,savePostcard} from './postcards.mjs';
 
 export function mountPostcards(doc,{plan,runtime,canvas,stop,notice,storage=localStorage}){
@@ -64,7 +65,7 @@ export function mountPostcards(doc,{plan,runtime,canvas,stop,notice,storage=loca
  return {choices:()=>plan.flatMap(({spec})=>cards.has(spec.id)?[{kind:spec.id,record:cards.get(spec.id)}]:[]),
   refresh(f){
    frame=f;
-   const t=selected(f.view);shot.hidden=!t;
-   if(t){const label=cards.has(t.spec.id)?'重拍'+t.spec.label:'拍下'+t.spec.label;if(shot.textContent!==label)shot.textContent=label;}
+   const t=selected(f.view);hudValue(shot,'hidden',!t);
+   if(t){const label=cards.has(t.spec.id)?'重拍'+t.spec.label:'拍下'+t.spec.label;if(shot.textContent!==label)hudValue(shot,'textContent',label);}
   }};
 }

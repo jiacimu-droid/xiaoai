@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {parcelOpportunity,parcelDecision,parcelTrip} from './parcel-invite.mjs';
 import {RELAY_KEY,readRelay,relayState,relayAction,relayProp} from './parcel-relay.mjs';
 
@@ -93,7 +94,7 @@ export function mountParcelRelay({doc,plan,runtime,read,hideRoutes,walk,notice,r
  function refresh(visible=available,frame=null){
   available=visible;
   const {s,view,chapter,loaded}=frame?{...frame,s:relayState(plan,record,frame.view,frame)}:state();
-  route.hidden=!s;
+  hudValue(route,'hidden',!s);
   if(!available||doc.hidden||!s){interrupt();}
   if(pending&&(!parcelOpportunity(plan,record,view,{chapter,loaded})||pending.role!==roleChoice?.role()))pending=null;
   let tripState=null;
@@ -108,22 +109,22 @@ export function mountParcelRelay({doc,plan,runtime,read,hideRoutes,walk,notice,r
     }catch{notice('未保存送达，布包还在同伴手上。可以手动重试。');}
    }
   }
-  panel.hidden=!active||!s||!available;
+  hudValue(panel,'hidden',!active||!s||!available);
   runtime.setRelayParcel((active||record.step>0||record.count>0)?relayProp(plan,record,chapter,loaded):null);
-  doc.body.dataset.parcelStep=s?String(record.step):'unavailable';
-  doc.body.dataset.parcelReady=String(!!s?.can);
+  hudValue(doc.body.dataset,'parcelStep',s?String(record.step):'unavailable');
+  hudValue(doc.body.dataset,'parcelReady',String(!!s?.can));
   worldMarker=!panel.hidden?s.point:null;
   if(panel.hidden)return;
   const text=(s.yielding?'你先往路口边上让一步，同伴才能走过去。':steps[record.step])+(record.step===4?' · 已完成 '+record.count+' 单':record.step===0?' · 由你分段操作两人':'');
-  if(hint.textContent!==text)hint.textContent=text;
-  next.disabled=!!pending||tripState==='travel'||s.travelling;
-  next.hidden=!s.next;
-  ask.hidden=!roleChoice?.role()||!parcelOpportunity(plan,record,view,{chapter,loaded});
-  ask.disabled=!!pending;
-  ask.textContent=pending?'等同伴决定…':'问同伴要不要接力';
-  next.textContent=s.yielding?'先给同伴让路':s.next==='companion'?'让同伴先走到标记处':'走到标记处';
-  act.disabled=!!pending;act.hidden=!s.can;act.textContent=verbs[record.step]??'';
-  retry.hidden=record.step!==4;
+  if(hint.textContent!==text)hudValue(hint,'textContent',text);
+  hudValue(next,'disabled',!!pending||tripState==='travel'||s.travelling);
+  hudValue(next,'hidden',!s.next);
+  hudValue(ask,'hidden',!roleChoice?.role()||!parcelOpportunity(plan,record,view,{chapter,loaded}));
+  hudValue(ask,'disabled',!!pending);
+  hudValue(ask,'textContent',pending?'等同伴决定…':'问同伴要不要接力');
+  hudValue(next,'textContent',s.yielding?'先给同伴让路':s.next==='companion'?'让同伴先走到标记处':'走到标记处');
+  hudValue(act,'disabled',!!pending);hudValue(act,'hidden',!s.can);hudValue(act,'textContent',verbs[record.step]??'');
+  hudValue(retry,'hidden',record.step!==4);
  }
  return {refresh,pause(){interrupt();active=false;panel.hidden=true;worldMarker=null;},interrupt,cancelChoice(){pending=null;},marker:()=>worldMarker,goal:()=>panel.hidden?null:'街角接力 · '+steps[record.step]+'。',
   done:()=>record.count>0};

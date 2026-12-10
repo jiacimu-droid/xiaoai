@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {RIVER_STARS_KEY,RIVER_STARS_TITLE,readRiverStars,riverStarStep,saveRiverStars} from './river-stars.mjs';
 
 export function mountRiverStars(doc,{runtime,canvas,notice,storage=localStorage}){
@@ -72,7 +73,7 @@ export function mountRiverStars(doc,{runtime,canvas,notice,storage=localStorage}
  return {refresh(visible){
   frame=visible;
   if(active&&(!visible||!runtime.riverStarsActive()))stop();
-  open.hidden=!visible||active;
-  close.hidden=help.hidden=!active;
+  hudValue(open,'hidden',!visible||active);
+  hudValue(close,'hidden',hudValue(help,'hidden',!active));
  },active:()=>active,stop};
 }

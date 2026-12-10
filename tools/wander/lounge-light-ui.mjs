@@ -1,3 +1,4 @@
+import {hudValue} from './hud-value.mjs';
 import {inHomeLounge} from './home-bedroom.mjs';
 import {LOUNGE_LIGHTS as modes,LOUNGE_LIGHT_KEY as key,LOUNGE_SWITCH,
  atLoungeSwitch,changeLoungeLight,nextLoungeLight,readLoungeLight} from './lounge-light.mjs';
@@ -104,13 +105,13 @@ export function mountLoungeLight(doc,{runtime,go,notice,storage}){
   if(!enabled||!at||dialog.open)runtime.closeLoungeSwitch();
   const focused=runtime.loungeSwitchFocused();
   const hidden=!enabled||!at||dialog.open;
-  if(zoom.hidden!==hidden)zoom.hidden=hidden;
+  if(zoom.hidden!==hidden)hudValue(zoom,'hidden',hidden);
   const action=focused?'离开墙边开关':'近看墙上开关';
-  if(zoom.textContent!==action)zoom.textContent=action;
-  trigger.hidden=!enabled;trigger.disabled=!!v.player.target||v.player.moving||dialog.open;
+  if(zoom.textContent!==action)hudValue(zoom,'textContent',action);
+  hudValue(trigger,'hidden',!enabled);hudValue(trigger,'disabled',!!v.player.target||v.player.moving||dialog.open);
   const label=at?'客厅吊灯 · '+modes[record.mode].label:'到门边调客厅灯';
-  if(trigger.textContent!==label)trigger.textContent=label;
-  if(doc.body.dataset.loungeLight!==record.mode)doc.body.dataset.loungeLight=record.mode;
+  if(trigger.textContent!==label)hudValue(trigger,'textContent',label);
+  if(doc.body.dataset.loungeLight!==record.mode)hudValue(doc.body.dataset,'loungeLight',record.mode);
  },goal:()=>shown?'临水客厅 · '+modes[record.mode].label:null,
  pause(){route=false;runtime.closeLoungeSwitch();if(dialog.open)dialog.close();}};
 }
