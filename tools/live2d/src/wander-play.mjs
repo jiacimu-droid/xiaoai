@@ -2203,7 +2203,8 @@ if(config)try{
 
  const streetCameraAllowed=(status=runtime.status())=>viewState==='ready'&&!document.hidden&&!document.querySelector('dialog[open]')&&
    !runtime.arcadeFocused()&&status.ready&&!status.vendingFocus&&!riverSkips?.active()&&!riverStars.active();
- streetCamera=mountStreetCamera(document,{runtime,isAllowed:streetCameraAllowed,
+ streetCamera=mountStreetCamera(document,{runtime,isAllowed:streetCameraAllowed,layout:config.layout,
+  visit:point=>guideTo({id:point.id,name:'拍摄地'}),
   prepare(){cleanScreen();$('#restore').hidden=true;},
   restore(){$('#chrome').classList.remove('clean');$('#restore').hidden=true;jarHeld=false;jar.focus();},
  });
