@@ -119,6 +119,19 @@ export function changeCornerOrder(storage,{action,day,quantity,view,chapter,read
  if(!next)return null;
  storage.setItem(ORDER_KEY,JSON.stringify(next));return next;
 }
+// Selected servings are transient. Only changeCornerOrder can write an order.
+export function cornerPackingFlavor(order,view){
+ if(!order?.work||!cornerOrderMenu(order.work.day))return null;
+ const here=shopScope(view);
+ return here.shelf&&here.partner?(!order.work.kelp?'kelp':!order.work.salmon?'salmon':null):null;
+}
+export function cornerPackingCount(mask){
+ return Number.isInteger(mask)&&mask>=0&&mask<8?(mask&1)+((mask>>1)&1)+((mask>>2)&1):0;
+}
+export const CORNER_PACKING_VIEW=Object.freeze({
+ kelp:{eye:[56.94,1.78,19.78],aim:[56.03,1.45,19.56]},
+ salmon:{eye:[58.89,1.80,19.28],aim:[59.89,1.45,19.83]},
+});
 export const SHOP_ITEMS=Object.freeze({kelp:'昆布饭团',salmon:'三文鱼饭团'});
 const good=k=>typeof k==='string'&&Object.hasOwn(SHOP_ITEMS,k);
 const empty=Object.freeze({version:1,choice:null,stage:'empty'});

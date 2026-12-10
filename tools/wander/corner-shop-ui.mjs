@@ -1,4 +1,4 @@
-import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopMealId,shopBalance,canShopSelect,SHIFT_KEY,readShift,changeShift,ORDER_KEY,readCornerOrder,orderDay,cornerOrderMenu,cornerOrderStories,changeCornerOrder} from './corner-shop.mjs';
+import {SHOP,SHOP_ITEMS,SHOP_KEY,shopScope,readShop,changeShop,shopHistory,shopMealId,shopBalance,canShopSelect,SHIFT_KEY,readShift,changeShift,ORDER_KEY,readCornerOrder,orderDay,cornerOrderMenu,cornerOrderStories,changeCornerOrder,cornerPackingFlavor,cornerPackingCount} from './corner-shop.mjs';
 import {inHome} from './home-room.mjs';
 import {ECONOMY_KEY,cornerWagesDue,claimCornerWages} from './neighborhood-economy.mjs';
 import {CHECKOUT_INVITATION,shopWorkInvitation,checkoutCanAsk,checkoutReachable,checkoutChoice,checkoutProgress} from './checkout-invite.mjs';
@@ -24,6 +24,9 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  const orderButton=button('.chapterControls','cornerDailyOrder','接便利店订单');
  const orderPause=button('.chapterControls','cornerDailyOrderPause','暂停这单');
  const orderRead=button('.chapterControls','cornerDailyOrderRead','看订单');
+ const packOpen=button('.chapterControls','cornerPackingOpen','逐个装饭团');
+ const packClose=button('.chapterControls','cornerPackingClose','回到原视角');
+ const packConfirm=button('.chapterControls','cornerPackingConfirm','装入订单');
  const collectPay=button('.chapterControls','cornerCollectWages','领订单工钱');
  const quantities=[1,2,3].map(n=>button('.chapterControls','cornerDailyOrderQty'+n,n+' 份'));
  const journal=doc.createElement('p'),pay=doc.createElement('p'),orderJournal=doc.createElement('p');
@@ -48,11 +51,13 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   letters.hidden=!stories.length;
  }
 
- let order=readCornerOrder(null),orderFocus=false,resumingWork=null,wages=0;
+ let order=readCornerOrder(null),orderFocus=false,resumingWork=null,wages=0,packing=null,mask=0;
+ function closePacking(){if(packing){packing=null;mask=0;runtime.clearPacking();}}
+
  const refreshWages=()=>{try{wages=cornerWagesDue(storage);}catch{wages=0;}};
  try{order=readCornerOrder(storage.getItem(ORDER_KEY));}catch{order=null;}
  function paintOrder(){
-  runtime.setCornerOrder(order);
+  closePacking();runtime.setCornerOrder(order);
   orderJournal.hidden=!order?.total;
   orderJournal.textContent=order?.total?'暖灯便利店 · 你们一起交了 '+order.total+' 单饭团订单，最近一次是 '+order.finished+'。':'';
   paintLetters();refreshWages();
@@ -162,6 +167,29 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
  }
  orderRead.onclick=()=>{if(allowed(orderRead)&&orderFocus)showOrder();};
  const pendingFlavor=()=>order?.work?(!order.work.kelp?'kelp':!order.work.salmon?'salmon':null):null;
+ const packingKind=()=>orderFocus&&frame?.visible&&frame.chapter===4&&!doc.hidden&&!doc.querySelector('dialog[open]')?
+  cornerPackingFlavor(order,runtime.snapshot()):null;
+ packOpen.onclick=()=>{
+  const kind=packingKind();
+  if(allowed(packOpen)&&kind&&runtime.setPacking(kind,0)){
+   packing=kind;mask=0;
+   notice(kind==='kelp'?'点一个饭团就拿起一份，再点就放回。':'镜头切到同伴旁边的冷柜。点选需要的三文鱼饭团。');
+  }
+ };
+ packClose.onclick=()=>{if(allowed(packClose))closePacking();};
+ packConfirm.onclick=()=>{
+  if(allowed(packConfirm)&&packing&&packingKind()===packing&&runtime.packingFlavor()===packing)
+   orderAct(packing,cornerPackingCount(mask));
+ };
+ function pickPacking(x,y){
+  return packing&&packingKind()===packing?runtime.pickPacking(x,y):null;
+ }
+ function tapPacking(index,x,y){
+  if(!Number.isInteger(index)||index<0||index>2||index!==pickPacking(x,y))return false;
+  const next=mask^(1<<index);
+  if(!runtime.setPacking(packing,next))return false;
+  mask=next;return true;
+ }
  quantities.forEach((b,i)=>b.onclick=()=>{
   const kind=pendingFlavor();
   if(kind&&allowed(b)&&orderFocus)orderAct(kind,i+1);
@@ -176,7 +204,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   else if(!s.till)go('player',SHOP.points.till);
   else orderAct('finish');
  };
- orderPause.onclick=()=>{if(allowed(orderPause)){dropCheckout();orderFocus=false;notice('订单进度留在店里，下回来可以接着做。');}};
+ orderPause.onclick=()=>{if(allowed(orderPause)){dropCheckout();orderFocus=false;closePacking();notice('订单进度留在店里，下回来可以接着做。');}};
  shiftButton.onclick=()=>{
   if(!allowed(shiftButton)||!shift)return;
   const s=shopScope(runtime.snapshot());
@@ -276,13 +304,15 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    else if(s.partner)advance('buy');
   }else if(canShopSelect(record)&&!s.shelf)go('player',SHOP.points.aisle);
  };
- return {refresh(f){
+ return {pickPacking,tapPacking,refresh(f){
   frame=f;guide=goal=null;
   const active=f.visible&&f.chapter===4&&f.status.cornerShopReady,v=f.view,s=shopScope(v);
   route.hidden=!active;route.textContent=record.stage==='bag'?'便利店：把小食带回家':'暖灯便利店';
   p.hidden=partner.hidden=kelp.hidden=salmon.hidden=exit.hidden=earn.hidden=true;
   shiftButton.hidden=shiftA.hidden=shiftB.hidden=shiftStop.hidden=cancelInvite.hidden=true;
-  orderButton.hidden=orderPause.hidden=orderRead.hidden=taskInvite.hidden=collectPay.hidden=true;quantities.forEach(b=>{b.hidden=true;});
+  orderButton.hidden=orderPause.hidden=orderRead.hidden=taskInvite.hidden=collectPay.hidden=true;
+  packOpen.hidden=packClose.hidden=packConfirm.hidden=true;
+  if(packing&&(!active||!orderFocus||!s.shelf||!s.partner||f.status.recovering||doc.hidden||runtime.packingFlavor()!==packing))closePacking();quantities.forEach(b=>{b.hidden=true;});
   if(checkout){
    const t=checkout;
    if(!canRespond(t)||!s.till)dropCheckout();
@@ -346,8 +376,16 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
     }else if(kind&&!s.shelf){
      orderButton.textContent='走到木货架';goal='同伴到了，你去木架核对数量。'+list;guide=SHOP.points.aisle;
     }else if(kind){
-     orderButton.hidden=true;quantities.forEach(b=>{b.hidden=false;});
-     goal=(kind==='kelp'?'你这格放几份昆布饭团？':'冷柜这格需要核对：三文鱼放几份？')+list;
+     orderButton.hidden=true;
+     if(packing===kind){
+      packClose.hidden=packConfirm.hidden=false;
+      const n=cornerPackingCount(mask);packConfirm.disabled=!n;
+      const text='装入订单 · '+n+' 份';if(packConfirm.textContent!==text)packConfirm.textContent=text;
+      goal=SHOP_ITEMS[kind]+'：点选饭团，再装入订单。'+list;
+     }else{
+      packOpen.hidden=false;quantities.forEach(b=>{b.hidden=false;});
+      goal=(kind==='kelp'?'你这格放几份昆布饭团？':'冷柜这格需要核对：三文鱼放几份？')+list;
+     }
     }else{
      orderButton.textContent=s.till?'核对完毕，交单':'回柜台交单';
      goal='两格饭团都按单装好了。回柜台交单，别漏了体验券。';guide=s.till?null:SHOP.points.till;
@@ -410,5 +448,5 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
   return record.stage==='selected'?{id:record.choice+':'+shopMealId(record),name:SHOP_ITEMS[record.choice],node:SHOP.points.till.id}:null;
  },pendingCarry(){
   return record.stage==='bag'?{id:shopMealId(record),name:SHOP_ITEMS[record.choice],node:SHOP.points.home.id}:null;
- },pendingWork,resumeWork,sync(next){dropCheckout();record=next;paint();},pause(){dropCheckout();resumingWork=null;focus=shiftFocus=orderFocus=false;},working:()=>!!resumingWork||shiftFocus||orderFocus,done:()=>shopHistory(record).brought>0,goal:()=>goal,marker:()=>guide};
+ },pendingWork,resumeWork,sync(next){dropCheckout();record=next;paint();},pause(){closePacking();dropCheckout();resumingWork=null;focus=shiftFocus=orderFocus=false;},working:()=>!!resumingWork||shiftFocus||orderFocus,done:()=>shopHistory(record).brought>0,goal:()=>goal,marker:()=>guide};
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {SHOP,SHIFT_KEY,SHOP_KEY,ORDER_KEY,shopBalance,cornerOrderMenu,cornerOrderStories,readCornerOrder,changeCornerOrder} from './corner-shop.mjs';
+import {SHOP,SHIFT_KEY,SHOP_KEY,ORDER_KEY,shopBalance,cornerOrderMenu,cornerOrderStories,readCornerOrder,changeCornerOrder,cornerPackingCount,cornerPackingFlavor} from './corner-shop.mjs';
 import {buildCornerShop} from './corner-shop-scene.mjs';
 import {ECONOMY_KEY,readEconomy,cornerWagesDue,claimCornerWages,economyAction} from "./neighborhood-economy.mjs";
 import {HOME} from "./home-room.mjs";
@@ -128,4 +128,30 @@ test('one genuinely handed-off order pays the shared wallet once and buys and pl
  assert.equal(records.get(ORDER_KEY),order);
  assert.equal(shopBalance(storage),balance,'shop vouchers are not the furniture wallet');
  assert.equal(pay(),null);
+});
+
+test('real tray picks separate servings and leaves the saved count untouched until explicitly confirmed',()=>{
+ const {act,records}=fixture(),m=cornerOrderMenu(day),scene=buildCornerShop(T);
+ scene.frame(p.aisle);scene.setShift(JSON.parse(prior));
+ const order=act('start',p.till),before=records.get(ORDER_KEY);
+ assert.equal(cornerPackingFlavor(order,where(p.aisle)), 'kelp');
+ assert.equal(cornerPackingFlavor(order,where(p.aisle,p.porch)), null);
+ scene.setOrder(order);scene.setPacking('kelp',5);
+ const cam=new T.PerspectiveCamera(49,1.7,.1,50);
+ assert(scene.packingLens(cam));cam.updateMatrixWorld();
+ const tray=scene.group.getObjectByName('RestockedKelp');
+ tray.updateWorldMatrix(true,true);
+ for(const i of [0,1,2]){
+  const screen=tray.children[i*3].getWorldPosition(new T.Vector3()).project(cam);
+  assert.equal(scene.pickServing(cam,screen.x,screen.y),i);
+ }
+ assert.equal(scene.pickServing(cam,.94,.94),null);
+ assert.equal(cornerPackingCount(5),2);assert.equal(cornerPackingCount(9),0);
+ assert.equal(records.get(ORDER_KEY),before);
+ scene.setPacking(null);
+ assert.equal(scene.packingLens(cam),false);
+ const saved=act('kelp',p.aisle,{quantity:m.kelp});
+ assert.equal(cornerPackingFlavor(saved,where(p.aisle)), 'salmon');
+ assert.equal(cornerPackingFlavor(saved,where(p.till)), null);
+ scene.dispose();
 });

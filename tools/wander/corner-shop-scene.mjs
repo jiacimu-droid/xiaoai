@@ -1,4 +1,4 @@
-import {SHOP as S,inShop,readShop,cornerOrderMenu} from './corner-shop.mjs';
+import {SHOP as S,inShop,readShop,cornerOrderMenu,CORNER_PACKING_VIEW} from './corner-shop.mjs';
 import {giftStyles} from './bedside-gift.mjs';
 import {buildGiftLamp} from './bedside-gift-scene.mjs';
 import {inHome} from './home-room.mjs';
@@ -114,17 +114,52 @@ export function buildCornerShop(T,giftReady=false){
   }
   const food=new T.Group();food.name=taste==='kelp'?'RestockedKelp':'RestockedSalmon';bin.add(food);
   const servings=[-.163,0,.163].map(x=>{
-   const from=food.children.length;snack(food,x,.099,-.018,taste);return food.children.slice(from);
+   const from=food.children.length;snack(food,x,.099,-.018,taste);
+   const serving=food.children.slice(from);
+   // These shelf bays face positive local Z. Reuse the original wrapper
+   // and filling mark on the visible side, past the extruded rice face.
+   serving[1].position.z=.037;serving[2].position.z=.038;
+   return serving;
   });
-  return {food,servings};
+  return {food,servings,positions:servings.map(meshes=>meshes.map(o=>[o.position.y,o.position.z]))};
  });
- let shift=null,order=null;
+ let shift=null,order=null,packing=null,mask=0,ray,screen;
+ function setPacking(flavor,value=0){
+  const next=Object.hasOwn(CORNER_PACKING_VIEW,flavor)?flavor:null;
+  const bits=Number.isInteger(value)&&value>=0&&value<8?value:0;
+  if(packing===next&&mask===bits)return;
+  packing=next;mask=bits;stockBays();
+ }
+ function packingLens(camera){
+  const shot=CORNER_PACKING_VIEW[packing];
+  if(!shot||!group.visible||!bays.visible)return false;
+  camera.position.set(...shot.eye);camera.lookAt(...shot.aim);return true;
+ }
+ function pickServing(camera,x,y){
+  if(!group.visible||!bays.visible||!packing||!Number.isFinite(x)||!Number.isFinite(y)||
+     Math.abs(x)>1||Math.abs(y)>1)return null;
+  const {food,servings}=cartons[packing==='kelp'?0:1];
+  if(!food.visible)return null;
+  ray??=new T.Raycaster();screen??=new T.Vector2();
+  food.updateWorldMatrix(true,true);
+  ray.setFromCamera(screen.set(x,y),camera);
+  const hit=ray.intersectObjects(food.children,false)[0]?.object;
+  const index=servings.findIndex(items=>items.includes(hit));
+  return index<0?null:index;
+ }
  function stockBays(){
   bays.visible=!!order?.work||shift?.stage==='sorting'||shift?.stage==='done';
   const counts=order?.work??cornerOrderMenu(order?.last);
-  cartons.forEach(({food,servings},i)=>{
-   const n=counts?(i===0?counts.kelp:counts.salmon):shift?.stock&(1<<i)?3:0;
-   food.visible=n>0;servings.forEach((meshes,j)=>meshes.forEach(o=>{o.visible=j<n;}));
+  cartons.forEach(({food,servings,positions},i)=>{
+   const preview=packing===(i===0?'kelp':'salmon');
+   const n=preview?3:counts?(i===0?counts.kelp:counts.salmon):shift?.stock&(1<<i)?3:0;
+   food.visible=n>0;
+   servings.forEach((meshes,j)=>{
+    const raised=preview&&(mask&(1<<j))!==0;
+    meshes.forEach((o,k)=>{
+     const [y,z]=positions[j][k];o.position.y=y+(raised?.055:0);o.position.z=z+(raised?.115:0);o.visible=j<n;
+    });
+   });
   });
  }
  function setShift(next){shift=next;stockBays();}
@@ -155,7 +190,7 @@ export function buildCornerShop(T,giftReady=false){
    o.computeBoundingSphere();instances.push(o);parent.add(o);
   }
  }
- return {group,homeSnack,set,setShift,setOrder,frame(p){
+ return {group,homeSnack,set,setShift,setOrder,setPacking,packingLens,pickServing,frame(p){
    group.visible=p.x>36&&p.x<81&&p.z>-1&&p.z<40;
    roof.visible=!inShop(p,-.07);homeSnack.visible=record.stage==='home'&&inHome(p);
   },dispose(){group.removeFromParent();homeSnack.removeFromParent();sesameBatch.dispose();samples.forEach(o=>o.dispose());instances.forEach(o=>o.dispose());box.dispose();triangular.dispose();signTex?.dispose();labels.forEach(t=>t.dispose());mats.forEach(m=>m.dispose());}};
