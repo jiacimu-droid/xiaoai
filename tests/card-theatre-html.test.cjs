@@ -228,3 +228,37 @@ test('retry sends only corrected prefix; cancel, network loss and failed storage
  assert.equal(exec('stgSess.msgs.at(-1).text'),'最终回复');
  assert.equal(data.stageSessionsV1.one[0].msgs.at(-1).text,'最终回复');
 });
+
+test('theatre state compatibility accepts known JSON variants without consuming prose or HTML',()=>{
+ ctx.keys=['ai填充心情','进度百分比'];
+ ctx.msg='正文\n'+String.fromCharCode(96).repeat(3)+'json\n{"心情":"安静","进度百分比":0}\n'+String.fromCharCode(96).repeat(3);
+ assert.equal(run('stgCompatibleState(msg,keys).text'),'正文');
+ assert.equal(run('stgCompatibleState(msg,keys).state["ai填充心情"]'),'安静');
+ assert.equal(run('stgCompatibleState(msg,keys).state["进度百分比"]'),0);
+ ctx.msg='正文\n{"心情":"开心"}';
+ assert.equal(run('stgCompatibleState(msg,keys).state["ai填充心情"]'),'开心');
+ ctx.msg='正文\n~~~state\n{"心情":"平静"}\n~~~';
+ assert.equal(run('stgCompatibleState(msg,keys).state["ai填充心情"]'),'平静');
+ ctx.msg='正文\n'+String.fromCharCode(96).repeat(3)+'json\n{"unrelated":"keep"}\n'+String.fromCharCode(96).repeat(3);
+ assert.equal(run('stgCompatibleState(msg,keys).text'),ctx.msg);
+ ctx.msg='正文\n'+String.fromCharCode(96).repeat(3)+'html\n<div>{"心情":"保留"}</div>\n'+String.fromCharCode(96).repeat(3);
+ assert.equal(run('stgCompatibleState(msg,keys).text'),ctx.msg);
+});
+test('missing beauty fields receive one same-model repair without replacing the story',async()=>{
+ const local=vm.createContext({document:{addEventListener(){},getElementById(){return null;}},console,setTimeout,clearTimeout});
+ vm.runInContext(src,local);
+ const exec=s=>vm.runInContext(s,local);
+ const requests=[];
+ local.window={sendChat:async(cfg,mm)=>{requests.push(mm);return requests.length===1?'正文保持原样':'{"mood":"平静"}';}};
+ local.activeApi=()=>({model:'3.1'});
+ exec('stgSafeRender=()=>{};stgPersistSession=()=>{};stgCurT={id:"card",name:"卡",card:{components:[{html:"<p>{{mood}}</p>"}]}};stgSess={id:"one",msgs:[{role:"me",text:"继续"}]};stgAsk()');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(requests.length,2);
+ assert.equal(exec('stgSess.msgs.at(-1).text'),'正文保持原样');
+ assert.equal(exec('stgSess.msgs.at(-1).templateState.mood'),'平静');
+});
+test('offscreen theatre iframe is evicted without deleting saved message or collapsing layout',()=>{
+ assert.match(src,/getBoundingClientRect\(\)\.height/);
+ assert.match(src,/if\(height>0\)e\.style\.minHeight=height\+'px';\s*e\.replaceChildren\(\)/);
+ assert.doesNotMatch(src,/stgObserver\?\.unobserve\(entry\.target\)/);
+});

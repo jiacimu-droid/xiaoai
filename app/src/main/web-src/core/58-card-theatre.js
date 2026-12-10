@@ -231,10 +231,27 @@ function stgAsk(replaceFrom=null){
    if(openingFields.length)options.maxTokens=Math.min(8192,Math.max(1536,openingFields.length*128));
    const r=await Promise.race([window.sendChat(cfg,mm,options),cancelled,timeout]);
    if(stgRequest!==request||stgSess!==session)return;
-   const txt=String(r==null?'':r).trim();
+   let txt=String(r==null?'':r).trim();
    if(!txt)throw new Error('TA 這一輪沒有回話');
+   const card={...session.card,...t.card};
+   const fields=openingFields.length?openingFields:[...new Set([...stgCardFieldsForModel(card).flatMap(b=>b.keys),...promptMessages.slice(-2).flatMap(m=>stgMessageFields(m?.text)),...stgMessageFields(t.opening),...stgMessageFields(txt)])];
+   const extracted=stgCompatibleState(txt,fields);
+   txt=extracted.text;
+   const response=extracted.state;
+   const previous=Object.assign(Object.create(null),...promptMessages.filter(m=>m?.role==='ai').map(stgMessageState));
+   const missing=fields.filter(key=>stgFieldValue(response,key)===undefined);
+   const needed=missing.length===fields.length||openingFields.length?missing:missing.filter(key=>stgFieldValue(previous,key)===undefined);
+   if(needed.length){
+    try{
+     const repairMessages=[...mm,{role:'assistant',content:String(r)},{role:'user',content:'仅补充本轮美化状态，不重写剧情。只输出一个 JSON 对象，必须包含这些字段：'+needed.join('、')+'。每个值为符合本轮剧情的非空字符串、数字或布尔值；不要输出 HTML、占位符或解释。'}];
+     const repaired=await Promise.race([window.sendChat(cfg,repairMessages,{noDigest:true,maxTokens:Math.min(4096,Math.max(1024,needed.length*128))}),cancelled,timeout]);
+     if(stgRequest!==request||stgSess!==session)return;
+     const extra=stgCompatibleState(String(repaired??''),needed).state;
+     for(const key of needed){const value=stgFieldValue(extra,key);if(value!==undefined)response[key]=value;}
+    }catch(e){console.warn('[剧场美化补全]',e?.message||e);}
+   }
+   if(stgRequest!==request||stgSess!==session)return;
    if(openingFields.length){
-    const response=stgStateOf(txt)||stgParseState(txt.replace(/^\x60{3}json\s*|\s*\x60{3}$/gi,''));
     const filled=Object.create(null);
     for(const key of openingFields){
      const value=stgFieldValue(response,key);
@@ -245,6 +262,8 @@ function stgAsk(replaceFrom=null){
     opening.templateState={...opening.templateState,...filled};
    }else{
     const reply={role:'ai',text:stgHasHTML(txt)?txt:stgStripPre(t,txt),ts:Date.now()};
+    if(Object.keys(response).length)reply.templateState=response;
+    if(!reply.text.trim())throw new Error('AI 只返回了美化字段，没有剧情正文，请重新生成');
     if(retry){
      const next={...session,msgs:[...promptMessages,reply]};
      request.writing=true;
@@ -744,6 +763,7 @@ function stgCardPrompt(t){
   const fields=[...new Set(blocks.flatMap(block=>block.keys))];
   if(fields.length){
    p+='\n【动态组件】正文后必须附一个独立的 theatre-state 围栏，内含合法 JSON 对象。按当前剧情填写下方字段，保留完整字段名（包括中文和 AI 填充前缀）。第一次为各字段给出实际内容；之后更新本轮变化的内容。只用字符串、数字或布尔值。百分比用 0 到 100 的数字。页面负责渲染，勿复述已有组件的 HTML 或原样输出占位符。\n';
+   p+='格式示例（值须按本轮实际剧情填写）：\n'+ '\x60\x60\x60theatre-state\n'+JSON.stringify(Object.fromEntries(fields.map(key=>[key,key.endsWith('百分比')?50:'实际内容'])))+'\n\x60\x60\x60\n';
   }else p+='\n【组件说明】\n';
   p+=blocks.map(block=>block.name+'：'+(block.hint||'根据剧情更新字段')+(block.keys.length?'；字段：'+block.keys.join('、'):'')).join('\n');
   const known=stgFirstSceneState(stgSess?.msgs||[]);
@@ -773,6 +793,36 @@ function stgStateOf(s){
  return match?stgParseState(match[1]):null;
 }
 function stgStripState(s){return String(s||'').replace(/\x60{3}theatre-state[ \t]*\r?\n([\s\S]*?)\x60{3}/gi,all=>stgStateOf(all)?'':all);}
+// Accept alternate wrappers only when their keys match this card; preserve unrelated JSON and HTML.
+function stgCompatibleState(input,fields=[]){
+ const raw=String(input??''),state=Object.create(null);
+ const keys=[...new Set(fields.map(stgFieldKey))];
+ function take(body,explicit=false){
+  const parsed=stgParseState(body.trim());
+  if(!parsed||!Object.keys(parsed).length)return false;
+  if(!keys.length){if(!explicit)return false;Object.assign(state,parsed);return true;}
+  const matched=keys.filter(key=>stgFieldValue(parsed,key)!==undefined);
+  if(!matched.length)return false;
+  if(!explicit&&Object.keys(parsed).some(k=>!keys.some(key=>key===k||(key.startsWith('ai填充')&&key.slice(4)===k))))return false;
+  for(const key of matched)state[key]=stgFieldValue(parsed,key);
+  return true;
+ }
+ let text=raw.replace(/(\x60{3}|~{3})([a-z_-]*)[ \t]*(?:\r?\n)?([\s\S]*?)\1/gi,(all,fence,label,body)=>{
+  const type=label.toLowerCase();
+  if(!['theatre-state','theater-state','state','json',''].includes(type))return all;
+  return take(body,type==='theatre-state'||type==='theater-state')?'':all;
+ });
+ const tail=text.trimEnd();
+ if(keys.length&&tail.endsWith('}')){
+  const starts=[];
+  if(tail.trimStart().startsWith('{'))starts.push(tail.length-tail.trimStart().length);
+  for(const match of tail.matchAll(/\n[ \t]*\{/g))starts.push(match.index+match[0].length-1);
+  for(const start of starts.slice(-32)){
+   if(take(tail.slice(start))){text=tail.slice(0,start);break;}
+  }
+ }
+ return {text:text.trim(),state};
+}
 function stgMessageState(message){
  return {...stgStateOf(message?.text),...stgStateValues(message?.templateState)};
 }
@@ -902,17 +952,21 @@ function stgMountPreviews(root){
   }catch(err){e.textContent='HTML 预览失败，原文仍保留';console.error('[剧场]',err);}
  }
  if(typeof IntersectionObserver!=='function'){slots.forEach((e,i)=>{if(e.querySelector('iframe,button'))return;if(data[Number(e.dataset.stgPreview)]?.component||i>=slots.length-6)mount(e);else{const b=document.createElement('button');b.textContent='显示 HTML';b.onclick=()=>mount(e);e.append(b);}});return;}
+ // Preserve measured layout while releasing expensive isolated frames offscreen.
  stgObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{
-  if(!entry.isIntersecting)return;
-  mount(entry.target);stgObserver?.unobserve(entry.target);
- }),{rootMargin:'100px'});
+  const e=entry.target;
+  if(entry.isIntersecting){mount(e);return;}
+  if(e.closest('.stg-fixed-components')||!e.querySelector('iframe'))return;
+  const height=Math.ceil(e.getBoundingClientRect().height);
+  if(height>0)e.style.minHeight=height+'px';
+  e.replaceChildren();
+ }),{rootMargin:'300px'});
  slots.forEach(e=>{
-  if(e.querySelector('iframe'))return;
   const p=data[Number(e.dataset.stgPreview)];
   if(!p)return;
-  e.style.minHeight=stgInitialFrameHeight(p.height,p.component)+'px';
-  if(e.closest('.stg-fixed-components'))mount(e);
-  else stgObserver.observe(e);
+  if(e.closest('.stg-fixed-components')){mount(e);return;}
+  if(!e.querySelector('iframe')&&!e.style.minHeight)e.style.minHeight=stgInitialFrameHeight(p.height,p.component)+'px';
+  stgObserver.observe(e);
  });
 }
 function stgComponentDirective(html){const raw=String(html||'');const m=/^\s*(\$?\s*每(?:轮|次)正文(?:之后|后|之前|前)必须输出以下(?:代码)?状态栏\s*[:：])\s*(?=<|\x60{3}html)/i.exec(raw);return m?{instruction:m[1].replace(/^\s*\$/,'').trim(),html:raw.slice(m[0].length)}:{instruction:'',html:raw};}
