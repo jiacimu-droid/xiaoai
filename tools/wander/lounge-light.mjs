@@ -9,6 +9,12 @@ export const LOUNGE_LIGHTS=Object.freeze({
 });
 const initial=Object.freeze({version:1,mode:'ambient',shared:false});
 export const isLoungeLightMode=mode=>typeof mode==='string'&&Object.hasOwn(LOUNGE_LIGHTS,mode);
+// On the inside face of the original divider just west of the opening.
+export const LOUNGE_ROCKER=Object.freeze({point:Object.freeze([-34.97,1.32,HOME_LOUNGE.south+.027]),
+ eye:Object.freeze([-34.59,1.49,HOME_LOUNGE.south+1.04])});
+export function nextLoungeLight(mode){
+ return mode==='ambient'?'reading':mode==='reading'?'off':mode==='off'?'ambient':null;
+}
 export const atLoungeSwitch=p=>inHomeLounge(p)&&atBedroom(p,LOUNGE_SWITCH,.52);
 export function readLoungeLight(raw){
  if(raw===null)return initial; // Old saves keep the original, always-on warm appearance.

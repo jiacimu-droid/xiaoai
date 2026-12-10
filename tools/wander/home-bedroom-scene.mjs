@@ -5,7 +5,7 @@ import {cabinetCenter,drawerPose} from './bedroom-decor.mjs';
 import {GIFT_STYLES,giftStyles} from './bedside-gift.mjs';
 import {buildGiftLamp} from './bedside-gift-scene.mjs';
 import {WINDOW,curtainShape,windowLight} from './bedroom-window.mjs';
-import {LOUNGE_LIGHTS,isLoungeLightMode} from './lounge-light.mjs';
+import {LOUNGE_LIGHTS,LOUNGE_ROCKER,isLoungeLightMode} from './lounge-light.mjs';
 import {buildLoungeBook} from './lounge-book-scene.mjs';
 import {BOOK_POINT} from './lounge-book.mjs';
 
@@ -164,6 +164,12 @@ export function buildBedroom(T){
  roomBounce.name='BedroomDiffuseBounce';roomBounce.position.set(-36.85,2.20,mz);
  roomBounce.visible=false;group.add(roomBounce);
  const lounge=buildHomeLounge(T);group.add(lounge.group);
+ const rocker=new T.Group();rocker.name='LoungeWallSwitch';group.add(rocker);
+ const [sx,sy,sz]=LOUNGE_ROCKER.point;
+ part(walnut,sx,sy,sz-.009,.138,.188,.026,rocker);
+ const paddle=part(linen,sx,sy,sz+.008,.083,.124,.021,rocker);
+ // The spring surface changes angle with the existing three lighting states.
+ const paintMode=mode=>{paddle.rotation.x=mode==='off'?-.19:mode==='reading'?.20:0;};
  const glow=new T.PointLight(0xffd6ab,.95,2.8,2);glow.position.set(-.07,.82,0);cabinet.add(glow);
  function setGift(record){
   const installed=record?.spot==='cabinet'&&gifts.has(record.style);
@@ -177,7 +183,7 @@ export function buildBedroom(T){
  function set(slot){const c=cabinetCenter(slot);if(c)cabinet.position.set(c[0],0,c[1]);}
  set('south');
  let bedRay=null;
- function pickOwnBed(camera,x,y){
+ function pickRoomPart(camera,x,y,target){
   if(!group.visible||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return false;
   bedRay??=new T.Raycaster();
   bedRay.setFromCamera({x,y},camera);
@@ -187,15 +193,19 @@ export function buildBedroom(T){
    let own=false,visible=true;
    for(let obj=hit.object;obj;obj=obj.parent){
     if(!obj.visible){visible=false;break;}
-    if(obj===yourBed)own=true;
+    if(obj===target)own=true;
     if(obj===group)break;
    }
    if(visible)return own;
   }
   return false;
  }
- return {group,vaseMouth,loungePhoto:lounge.photo,setLoungeLight:lounge.setLight,loungeLampObservation:lounge.lampObservation,
- loungeBook:lounge.book,loungeBookObservation:lounge.bookObservation,pickOwnBed,windowObservation(){
+ return {group,vaseMouth,loungePhoto:lounge.photo,setLoungeLight(mode){
+  if(!isLoungeLightMode(mode))return;
+  lounge.setLight(mode);paintMode(mode);
+ },loungeLampObservation:lounge.lampObservation,loungeBook:lounge.book,loungeBookObservation:lounge.bookObservation,
+ pickOwnBed:(camera,x,y)=>pickRoomPart(camera,x,y,yourBed),
+ pickLoungeSwitch:(camera,x,y)=>pickRoomPart(camera,x,y,rocker),windowObservation(){
   if(!group.visible||!Number.isFinite(lastOpening)||lastOpening<0)return null;
   return {point:[WINDOW.east-.30,1.50,WINDOW.middle],
    curtain:lastOpening<.04?'closed':lastOpening>=.96?'open':'partial'};

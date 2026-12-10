@@ -1409,7 +1409,7 @@ if(config)try{
  runtime.orbit(cameraYaw,-.06);
  // A stick finger never enters this pointer map, so the other hand can orbit
  // during movement, and a third finger can pinch without commandeering the stick.
- let cabinetTap=null,bedTap=null,lostTap=null,plateTap=null,vinylTap=null,parcelFoodTap=null;
+ let cabinetTap=null,bedTap=null,lostTap=null,plateTap=null,vinylTap=null,parcelFoodTap=null,lightTap=null;
  canvas.onpointerdown=e=>{
   if(runtime.status().vendingFocus){
    if(e.isPrimary&&e.button===0){pickupTap={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);}
@@ -1431,6 +1431,9 @@ if(config)try{
   const vinyl=!side&&e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&
     !$('#chrome').classList.contains('clean')?houseUI?.pickVinyl(e.clientX,e.clientY):null;
   vinylTap=vinyl?{id:e.pointerId,x:e.clientX,y:e.clientY,part:vinyl}:null;
+  lightTap=!side&&e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&
+    !$('#chrome').classList.contains('clean')&&houseUI?.pickLoungeSwitch(e.clientX,e.clientY)?
+    {id:e.pointerId,x:e.clientX,y:e.clientY}:null;
   const serving=!side&&e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&
     !$('#chrome').classList.contains('clean')?shopUI?.pickPacking(e.clientX,e.clientY):null;
   parcelFoodTap=Number.isInteger(serving)?{id:e.pointerId,x:e.clientX,y:e.clientY,index:serving}:null;
@@ -1448,6 +1451,10 @@ if(config)try{
   if(lostTap&&Math.hypot(e.clientX-lostTap.x,e.clientY-lostTap.y)>9)lostTap=null;
   if(plateTap&&Math.hypot(e.clientX-plateTap.x,e.clientY-plateTap.y)>9)plateTap=null;
   if(bedTap&&Math.hypot(e.clientX-bedTap.x,e.clientY-bedTap.y)>9)bedTap=null;
+  if(lightTap){
+   if(lightTap.id===e.pointerId&&points.size===1&&Math.hypot(e.clientX-lightTap.x,e.clientY-lightTap.y)<=9)return;
+   lightTap=null;
+  }
   if(parcelFoodTap){
    if(parcelFoodTap.id===e.pointerId&&points.size===1&&Math.hypot(e.clientX-parcelFoodTap.x,e.clientY-parcelFoodTap.y)<=9)return;
    parcelFoodTap=null;
@@ -1475,9 +1482,12 @@ if(config)try{
    }
    return;
   }
-  const tap=cabinetTap,bed=bedTap,found=lostTap,plate=plateTap,vinyl=vinylTap,food=parcelFoodTap;
-  cabinetTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;
+  const tap=cabinetTap,bed=bedTap,found=lostTap,plate=plateTap,vinyl=vinylTap,food=parcelFoodTap,wall=lightTap;
+  cabinetTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;
   const wasSingle=points.size===1;endCamera(e);
+  if(wall&&wasSingle&&wall.id===e.pointerId&&Math.hypot(e.clientX-wall.x,e.clientY-wall.y)<=9&&
+     !isMoving()&&viewState==='ready'&&actor==='player'&&!$('#chrome').classList.contains('clean')&&
+     houseUI?.tapLoungeSwitch(e.clientX,e.clientY)){updateHUD();return;}
   if(food&&wasSingle&&food.id===e.pointerId&&Math.hypot(e.clientX-food.x,e.clientY-food.y)<=9&&
      !isMoving()&&viewState==='ready'&&actor==='player'&&!$('#chrome').classList.contains('clean')&&
      shopUI?.tapPacking(food.index,e.clientX,e.clientY)){updateHUD();return;}
@@ -1502,7 +1512,7 @@ if(config)try{
   const key=runtime.pickArcade(tap.side,e.clientX,e.clientY);
   if(key!==null)pressArcade(tap.side,key,tap.turn);
  };
- canvas.onpointercancel=canvas.onlostpointercapture=e=>{cabinetTap=null;pickupTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;endCamera(e);};
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{cabinetTap=null;pickupTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;endCamera(e);};
  canvas.addEventListener('wheel',e=>{e.preventDefault();if(!runtime.status().vendingFocus)runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
  stick.onpointerdown=e=>{
   if(e.button!==0||stickId!==null||book.open||vending.open||envelope.open||consent.open)return;

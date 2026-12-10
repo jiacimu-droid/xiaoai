@@ -4,7 +4,7 @@ import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {HOME,homeLayout} from './home-room.mjs';
 import {BEDROOM,HOME_LOUNGE as L,bedroomLayout,readBedroom,cabinFurnitureBlocks,inHomeLounge} from './home-bedroom.mjs';
 import {WINDOW} from './bedroom-window.mjs';
-import {LOUNGE_LIGHT_KEY as key,LOUNGE_SWITCH,readLoungeLight,changeLoungeLight} from './lounge-light.mjs';
+import {LOUNGE_LIGHT_KEY as key,LOUNGE_SWITCH,LOUNGE_ROCKER,nextLoungeLight,readLoungeLight,changeLoungeLight} from './lounge-light.mjs';
 import {createHomeSight,homeSceneFacts} from './home-scene-facts.mjs';
 import {BOOK_PAGES,BOOK_POINT,BOOK_STAND,LOUNGE_BOOK_KEY,readLoungeBook,changeLoungeBook,loungeBookLook} from './lounge-book.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
@@ -297,4 +297,32 @@ test('a half-turn changes the original 3D tile and leaves the earlier river boar
   book.setPuzzle({slots:['spring','bridge','mouth']});
   assert.equal(mouth.rotation.y,0);assert.notEqual(mouth.position.z,z);
  }finally{bedroom.dispose();}
+});
+
+test('the wall rocker is an actual pickable fixture, not a broad tap zone or a click through the wall',()=>{
+ const house=buildBedroom(T),camera=new T.PerspectiveCamera(49,568/320,.1,135);
+ const pad=still(LOUNGE_SWITCH);
+ const aim=new T.Vector3(...LOUNGE_ROCKER.point);
+ try{
+  house.frame(pad);
+  house.group.updateMatrixWorld(true);
+  camera.position.set(...LOUNGE_ROCKER.eye);
+  camera.lookAt(aim);camera.updateMatrixWorld(true);
+  assert.equal(house.pickLoungeSwitch(camera,0,0),true);
+  assert.equal(house.pickLoungeSwitch(camera,.34,.37),false);
+  camera.position.set(aim.x,1.34,L.south-.8);
+  camera.lookAt(aim);camera.updateMatrixWorld(true);
+  assert.equal(house.pickLoungeSwitch(camera,0,0),false);
+  assert.equal(house.pickLoungeSwitch(camera,NaN,0),false);
+  const s=store(),view={player:pad,companion:still(L.points.companion)};
+  for(const mode of ['reading','off','ambient']){
+   const old=readLoungeLight(s.getItem(key));
+   assert.equal(nextLoungeLight(old.mode),mode);
+   const rec=changeLoungeLight(s,{mode,view,ready:true});
+   house.setLoungeLight(rec.mode);
+   assert.equal(house.loungeLampObservation().mode,mode);
+   assert.equal(rec.shared,true);
+  }
+  assert.equal(nextLoungeLight('constructor'),null);
+ }finally{house.dispose();}
 });

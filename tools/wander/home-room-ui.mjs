@@ -270,6 +270,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   frame=next;vinyl?.refresh(next);loungeLight?.refresh(next);loungeBook?.refresh(next);
   if(active&&next.view?.player?.target!==p.player.id&&!inHome(next.view?.player))active=false;
   show();
- },shared:()=>record.shared,ticketPlace:()=>ticket.earned?record.stationTicket??null:null,stationCompleted(){syncTicket();show();},
+ },pickLoungeSwitch:(x,y)=>loungeLight?.pick(x,y)===true,
+ tapLoungeSwitch:(x,y)=>loungeLight?.tap(x,y)===true,shared:()=>record.shared,ticketPlace:()=>ticket.earned?record.stationTicket??null:null,stationCompleted(){syncTicket();show();},
   pause(){active=false;vinyl?.pause();loungeLight?.pause();loungeBook?.pause();if(photoPicker?.open)photoPicker.close();runtime.showWallPhoto(false);if(photoBusy)photoEpoch++;show();},marker:()=>aim,goal:()=>loungeLight?.goal()??hint};
 }
