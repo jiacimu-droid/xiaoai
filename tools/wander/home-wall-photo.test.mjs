@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {lookPhotos,wardrobeLookPhotoChoices,wardrobeLooks} from "./wardrobe-looks.mjs";
 import {PROGRAMME_KEY,PROGRAMME_CHANGED,observeProgrammeFrame,PROGRAMME_FRAME_KIND} from './poster-programme.mjs';
 import {postcardKey} from './postcards.mjs';
 import {HOME} from './home-room.mjs';
 import {PerspectiveCamera,Vector3} from '../live2d/node_modules/three/build/three.module.js';
-import {atWallPhoto,wallPhotoRecord,readWallPhoto,chooseWallPhoto,wallPhotoChoices,buildWallPhoto,HOME_FRAME_POINT,WALL_PHOTO_LENS,LOUNGE_FRAME_POINT,LOUNGE_PHOTO_LENS,atPhotoDisplay,PHOTO_DISPLAY} from './home-wall-photo.mjs';
+import {atWallPhoto,wallPhotoRecord,readWallPhoto,chooseWallPhoto,wallPhotoChoices,buildWallPhoto,HOME_FRAME_POINT,WALL_PHOTO_LENS,LOUNGE_FRAME_POINT,LOUNGE_PHOTO_LENS,atPhotoDisplay,PHOTO_DISPLAY,wallPhotoTitle,wallPhotoURL} from './home-wall-photo.mjs';
 
 const sofa={kind:'sofa',version:1,jpeg:'/9j/UVAA'};
 const river={...sofa,kind:'river',jpeg:'/9j/RkAA'};
@@ -119,4 +120,24 @@ test('only approved programme cover is frameable, even after the postcard is ret
  assert.deepEqual(observeProgrammeFrame(new EventTarget(),storage)(),selected);
  values.set(PROGRAMME_KEY,'broken');events.dispatchEvent(new Event(PROGRAMME_CHANGED));
  assert.equal(choice(),null);
+});
+
+test('wardrobe snapshots from both slots can be displayed independently without tracking live closet changes',()=>{
+ const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+ const closet=wardrobeLooks(storage),photos=lookPhotos(storage);
+ const uniform={style:'uniform',hair:'original',color:'tea',accessories:{}};
+ const casual={...uniform,style:'casual',casualColor:'rose'};
+ assert(closet.save(0,uniform));assert(closet.save(1,casual));
+ assert(photos.save(0,uniform,wallPhotoURL({jpeg:'/9j/AAAA'})));
+ assert(photos.save(1,casual,wallPhotoURL({jpeg:'/9j/AAAB'})));
+ const [a,b]=wardrobeLookPhotoChoices(storage);
+ assert.notEqual(a.kind,b.kind);
+ const mounted=wallPhotoRecord(a.kind,a.record);
+ assert.equal(wallPhotoTitle(a.kind),'搭配一的留影');
+ assert.equal(wallPhotoTitle(b.kind),'搭配二的留影');
+ assert(a.available());assert(b.available());
+ assert(closet.save(0,{...uniform,color:'navy'}));
+ assert(!a.available());assert(b.available());
+ assert.deepEqual(wardrobeLookPhotoChoices(storage).map(x=>x.kind),[b.kind]);
+ assert.deepEqual(readWallPhoto(JSON.stringify(mounted)),mounted);
 });

@@ -4,6 +4,17 @@ import {photoRecord} from './street-photo.mjs';
 
 export const LOOKS_KEY='wander-wardrobe-looks-v1';
 export const LOOK_NAMES=Object.freeze(['搭配一','搭配二']);
+export const LOOK_PHOTO_KINDS=Object.freeze(['wardrobe-look-1','wardrobe-look-2']);
+export const LOOK_PHOTO_TITLES=Object.freeze(Object.fromEntries(
+ LOOK_PHOTO_KINDS.map((kind,i)=>[kind,LOOK_NAMES[i]+'的留影'])));
+export const isLookPhotoStorageKey=key=>key===null||key===LOOKS_KEY||[0,1].some(i=>photoKey(i)===key);
+export function wardrobeLookPhotoChoices(storage){
+ const photos=lookPhotos(storage);
+ return LOOK_PHOTO_KINDS.flatMap((kind,i)=>{
+  const record=photos.read(i);
+  return record?[{kind,record,available:()=>photos.read(i)?.jpeg===record.jpeg}]:[];
+ });
+}
 const empty=()=>({version:1,slots:[null,null],active:null});
 function readLook(value){
  if(!value||!['uniform','casual'].includes(value.style)||!['original','swept','tucked'].includes(value.hair)||

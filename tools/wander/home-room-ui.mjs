@@ -30,6 +30,8 @@ body[data-home-photo-lens] #chromeContent #speechDock{
  let photoBusy=false,photoEpoch=0,photoPicker=null,pickerSite=null,pendingPhotoSite=null;
  const where=(view,status)=>Object.keys(display).find(site=>readyAt(site,status)&&atPhotoDisplay(view,site));
  const readyAt=(site,status)=>site==='study'?status?.homeReady===true:status?.bedroomReady===true;
+ const nearbyFrame=(view,status)=>inHome(view?.player)&&readyAt('study',status)?'study':
+  status?.loungeTicketRoute&&readyAt('lounge',status)&&inHomeLounge(view?.player)?'lounge':null;
  const noun=site=>site==='lounge'?'客厅书架':'书房墙上';
  const thumbURLs=new Set();
  function freeThumbs(){
@@ -48,7 +50,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
 #homePhotoPicker section{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-top:10px}
 #homePhotoPicker section button{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;background:#524045;white-space:normal;overflow-wrap:anywhere;line-height:1.3;text-align:left;justify-content:flex-start}
 #homePhotoPicker img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:5px;background:#221c21}
-#homePhotoPicker #homePhotoPick-wardrobe-portrait img{object-fit:contain}
+#homePhotoPicker button[data-photo-portrait] img{object-fit:contain}
 #homePhotoPicker section p{grid-column:1/-1;margin:6px 0}
 #homePhotoPicker footer{display:flex;justify-content:flex-end;margin-top:12px}
 #homePhotoPickerRemove{background:transparent;color:#efd3c9;border-color:#866a6b}
@@ -65,6 +67,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
    if(!record||(record.kind===current?.kind&&record.jpeg===current.jpeg))continue;
    const button=make('homePhotoPick-'+(choice.key??choice.kind),(site==='study'?'挂上':'摆上')+(choice.label??wallPhotoTitle(choice.kind)),options);
    button.hidden=false;
+   if(choice.kind.startsWith('wardrobe-'))button.dataset.photoPortrait='';
    try{
     const url=wallPhotoObjectURL(record),img=doc.createElement('img');thumbURLs.add(url);
     img.src=url;img.alt='';button.prepend(img);
@@ -126,19 +129,21 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   if(ticketButton.textContent!==ticketLabel)ticketButton.textContent=ticketLabel;
   const ticketState=ticket.earned?record.stationTicket??'album':'none';
   if(doc.body.dataset.homeTicket!==ticketState)doc.body.dataset.homeTicket=ticketState;
-  const site=where(frame?.view,frame?.status),slot=site?display[site]:null;
+  const site=where(frame?.view,frame?.status);
+  const room=site??nearbyFrame(frame?.view,frame?.status),slot=room?display[room]:null;
   const choices=slot&&!slot.photo?photosNow():[],photo=slot?.photo??choices[0];
   if(photoPicker?.open&&(!can||pickerSite!==site))photoPicker.close();
-  photoButton.hidden=!can||!site||!photo||!!doc.querySelector('dialog[open]');
+  photoButton.hidden=!can||!room||!photo||!!doc.querySelector('dialog[open]');
   if(photoBusy&&(photoButton.hidden||site!==pendingPhotoSite))photoEpoch++;
-  photoButton.disabled=photoBusy;
-  photoView.hidden=photoButton.hidden||!slot?.drawn;
+  photoButton.disabled=photoBusy||(!site&&!!(person?.target||person?.moving));
+  photoView.hidden=photoButton.hidden||!site||!slot?.drawn;
   const requestedCloseup=frame?.status?.wallPhotoFocus===true;
   const focused=requestedCloseup&&!photoView.hidden&&frame.status.wallPhotoSite===site;
   if(requestedCloseup&&!focused)runtime.showWallPhoto(false);
   doc.body.toggleAttribute('data-home-photo-lens',focused);
   photoView.textContent=focused?'回到原视角':site==='lounge'?'近看书架照片':'近看照片';
-  photoButton.textContent=photoBusy?'正在放进相框…':slot?.photo?'更换'+noun(site)+'的照片':
+  photoButton.textContent=photoBusy?'正在放进相框…':!site?
+   (room==='lounge'?'走到书架相框旁':'走到书桌相框旁'):slot?.photo?'更换'+noun(site)+'的照片':
    site==='lounge'?'在客厅书架摆照片':choices.length>1?'选一张照片挂上':'挂上'+wallPhotoTitle(photo?.kind);
   const study=display.study,lounge=display.lounge;
   doc.body.dataset.homeWallPhoto=study.drawn?study.photo.kind:'none';
@@ -252,8 +257,15 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   notice('照片已从相框收起，衣柜和纪念册没有改动。');show();
  }
  photoButton.onclick=()=>{
-  const site=where(runtime.snapshot(),runtime.status());
-  if(!site||photoButton.hidden||photoBusy||!mayHang(site))return;
+  const view=runtime.snapshot(),status=runtime.status(),site=where(view,status);
+  if(photoButton.hidden||photoButton.disabled||photoBusy||!frame?.visible||doc.hidden||
+      status.recovering||status.deskFocus||status.wallPhotoFocus||doc.querySelector('dialog[open]'))return;
+  if(!site){
+   const room=nearbyFrame(view,status),person=view.player;
+   if(room&&person.target===null&&!person.moving)go('player',room==='study'?p.lamp:HOME_LOUNGE.shelf);
+   return;
+  }
+  if(!mayHang(site))return;
   const choices=photosNow();
   if(display[site].photo||choices.length>1){showPhotoPicker(choices,site);return;}
   const only=choices[0];

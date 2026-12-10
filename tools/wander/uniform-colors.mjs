@@ -39,7 +39,7 @@ export function createUniformColors(root,config){
   return true;
  };
 }
-export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
+export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait,onLookPhotos){
  const add=(tag,parent,text)=>{
   const el=doc.createElement(tag);if(text)el.textContent=text;parent.append(el);return el;
  };
@@ -407,13 +407,14 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait){
    try{
     if(!looks.save(i,look))throw Error('Look not saved');
    }catch{feedbackText('没有存住，原来的搭配还在。');return;}
-   refreshLooks();feedbackText('已存入'+LOOK_NAMES[i]+'。');
+   refreshLooks();onLookPhotos?.();feedbackText('已存入'+LOOK_NAMES[i]+'。');
    if(dialog.dataset.preview!=='true')return;
    try{
     // Capture takes its own pixels immediately; JPEG encoding may finish
     // after another button was pressed or the user returned to the street.
     const shot=await runtime.captureWardrobePortrait?.({thumbnail:true});
     if(serial!==photoSerial[i]||!photos.save(i,look,shot?.url))return;
+    onLookPhotos?.();
     if(dialog.open&&!doc.hidden&&!fitting)refreshLooks();
    }catch{/* Clothes are already saved; a thumbnail is optional. */}
   };
