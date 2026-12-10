@@ -1,5 +1,9 @@
 name: Build XiaoAi APK
 on:
+  # Explicit request file updates queue builds without enabling ordinary push builds.
+  push:
+    branches: [main]
+    paths: ['.github/apk-build-request']
   workflow_dispatch:
     inputs:
       wander_pack_sha256:
