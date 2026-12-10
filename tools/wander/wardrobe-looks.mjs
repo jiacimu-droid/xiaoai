@@ -44,9 +44,10 @@ export function wardrobeLooks(storage){
    if(!record?.active||!v)return false;
    write({...record,active:v});return true;
   },
-  wear(slot,current,available,paint){
+  wear(slot,current,available,paint,expected){
    const record=latest(),next=record?.slots[slot],before=readLook(current);
-   if(!next||!before||!available(next))return false;
+   if(!next||!before||!available(next)||
+    (expected!==undefined&&JSON.stringify(readLook(expected))!==JSON.stringify(next)))return false;
    let committed=false;
    try{
     if(!paint(next))return false;

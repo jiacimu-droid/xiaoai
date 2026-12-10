@@ -121,7 +121,7 @@ test('casual choices persist independently, survive named outfit restore, and ro
  storage.setItem('wander-player-outfit-v1','casual');
  storage.setItem('wander-uniform-color-v1','tea');
  const shown={style:'uniform',casual:'original',uniform:'original'};
- const runtime={playerOutfits:()=>true,setPlayerOutfit:id=>{shown.style=id;return true;},
+ const runtime={playerOutfits:()=>true,wardrobePreview:()=>true,setPlayerOutfit:id=>{shown.style=id;return true;},
   setCasualColor:id=>{shown.casual=id;return true;},setUniformColor:id=>{shown.uniform=id;return true;}};
  function mount(){const d=makeDoc(),ui=mountUniformColors(d,runtime,storage);ui.open();
   return id=>d.body.walk().find(n=>n.id===id);}
@@ -141,8 +141,27 @@ test('casual choices persist independently, survive named outfit restore, and ro
  assert.equal(row.attrs['aria-label'],'校服配色');
  assert(row.children.find(b=>b.dataset.uniform==='tea'&&b.attrs['aria-pressed']==='true'));
  switchTo('casual');assert(row.children.find(b=>b.dataset.casualColor==='rose'&&b.attrs['aria-pressed']==='true'));
- chooseCasual('moss');locate('wanderLookWear0').onclick();
+ chooseCasual('moss');
+ const durable=storage.getItem(LOOKS_KEY),n=storage.writes.length;
+ locate('wanderLookWear0').onclick();assert.equal(shown.casual,'rose');
+ assert.equal(storage.getItem(LOOKS_KEY),durable);
+ locate('lookCompare').onclick();assert.equal(shown.casual,'moss');assert(locate('lookConfirm').disabled);
+ locate('lookCompare').onclick();assert.equal(shown.casual,'rose');
+ locate('lookCancel').onclick();assert.equal(shown.casual,'moss');
+ assert.equal(storage.writes.length,n);
+ locate('wanderLookWear0').onclick();locate('lookConfirm').onclick();
  assert.equal(shown.casual,'rose');
+ assert.deepEqual(storage.writes.slice(n),[LOOKS_KEY]);
  storage.fail();chooseCasual('ink');assert.equal(shown.casual,'rose');
  assert.equal(wardrobeLooks(storage).read().active.casualColor,'rose');
+});
+
+test('commit refuses a preset edited after opening the 3D comparison',()=>{
+ const storage=fakeStorage(),looks=wardrobeLooks(storage);
+ assert(looks.save(0,lookA));
+ const opened=looks.read().slots[0];
+ assert(looks.save(0,{...lookA,color:'navy'}));
+ let paints=0;const n=storage.writes.length;
+ assert.equal(looks.wear(0,lookB,()=>true,()=>{paints++;return true;},opened),false);
+ assert.equal(paints,0);assert.equal(storage.writes.length,n);assert.equal(looks.read().active,null);
 });
