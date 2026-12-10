@@ -4,7 +4,7 @@ const names=['player','companion'];
 const point=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const smooth=t=>{const n=Math.max(0,Math.min(1,t));return n*n*(3-2*n);};
-export function readTeaSeats(layout,v=layout?.teaSeats){
+export function readTeaSeats(layout,v=layout?.teaSeats,minimumGap=1.3){
  if(v?.version!==1||!Array.isArray(layout.nodes))return null;
  const ids=new Map(layout.nodes.map(n=>[n.id,n]));
  const pair={};
@@ -15,7 +15,7 @@ export function readTeaSeats(layout,v=layout?.teaSeats){
   pair[name]={ready,spot};
  }
  if(pair.player.ready.id===pair.companion.ready.id||
-    Math.min(...[pair.player.ready,pair.player.spot].flatMap(a=>[pair.companion.ready,pair.companion.spot].map(b=>distance(a,b))))<1.3)return null;
+    Math.min(...[pair.player.ready,pair.player.spot].flatMap(a=>[pair.companion.ready,pair.companion.spot].map(b=>distance(a,b))))<minimumGap)return null;
  return pair;
 }
 export function atSeatReady(actor,slot){

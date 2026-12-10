@@ -390,7 +390,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
     }
     return true;
   }
-  const seatSites={tea:readTeaSeats(layout),river:readTeaSeats(layout,layout.riverBenchSeats??null),sofa:readTeaSeats(layout,layout.homeSofaSeats??null)};
+  const seatSites={tea:readTeaSeats(layout),river:readTeaSeats(layout,layout.riverBenchSeats??null),sofa:readTeaSeats(layout,layout.homeSofaSeats??null),eastBench:readTeaSeats(layout,layout.eastBenchSeats??null,.97)};
   let seated=null;
   function beginTeaSeats(site="tea"){
     const teaSeats=Object.hasOwn(seatSites,site)?seatSites[site]:null;

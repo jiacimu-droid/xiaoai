@@ -1,6 +1,6 @@
 // A reversible seated overlay for the two calibrated rig topologies.
 export function bindTeaSeatPose(T,actor,site="tea"){
- const bench=site==="river"||site==="sofa",sofa=site==="sofa";
+ const bench=site==="river"||site==="sofa"||site==="eastBench",sofa=site==="sofa";
  const {root,legs,arms}=actor;
  if(!root||!legs?.length||!arms?.length)return null;
  const V=()=>new T.Vector3(),Q=()=>new T.Quaternion();
