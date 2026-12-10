@@ -24,52 +24,60 @@ function stgNoBar(){return false;}
 function stgModeLbl(m){return m==='offline'?'線下':(m==='online'?'線上':'未選')}
 function stgMdCls(m){return m==='offline'?'mf':(m==='online'?'mo':'mn')}
 function stgMinMsgs(t){return stgIsRule(t)?1:((t&&t.mode==='offline')?1:2)}
-function stgPatch(id,fn){
- var a=stgAll(),hit=null;
- for(var i=0;i<a.length;i++){if(a[i]&&a[i].id===id){hit=a[i];break}}
- if(!hit)return false;
- try{fn(hit)}catch(e){return false}
- hit.updatedAt=Date.now();stgPutAll(a);
- if(stgCurT&&stgCurT.id===id)stgCurT=hit;
+async function stgPatch(id,edit){
+ const all=stgAll(),index=all.findIndex(card=>card?.id===id);
+ if(index<0)return false;
+ const changed={...all[index],updatedAt:Date.now()};
+ edit(changed);
+ const cards=all.slice();
+ cards[index]=changed;
+ if(!await DB.set(STG_KEY,cards,true))return false;
+ if(stgCurT?.id===id)stgCurT=changed;
  return true;
 }
 function stgIsCurChar(){return false;}
 function stgAutoChar(){return null;}
 function stgCastArr(){return [];}
 /* ---- 主列表 ---- */
+let stgCardFilter='';
+function stgFilterCards(button){
+ stgCardFilter=button.dataset.type;
+ stgField('stgVList').querySelectorAll('.stg-filters button').forEach(el=>el.setAttribute('aria-pressed',String(el===button)));
+ stgRenderList();
+}
 function stgRenderList(){
- var a=stgAll(),box=document.getElementById('stgList'),ct=document.getElementById('stgCount');
+ const all=stgAll(),box=stgField('stgList'),count=stgField('stgCount');
  if(!box)return;
- if(ct)ct.textContent=a.length?('全部劇場 · '+a.length+' 部'):'全部劇場';
- if(!a.length){
-  box.innerHTML='<div class="stg-empty">'
-   +'<svg viewBox="0 0 24 24"><path d="M3 4.6h18"/><path d="M5.4 4.6c0 5.6 2.6 8.8 6.6 8.8s6.6-3.2 6.6-8.8"/><path d="M12 13.4V20"/><path d="M8 20h8"/><path d="M8.4 7.2c1 .9 2.2 1.4 3.6 1.4s2.6-.5 3.6-1.4"/></svg>'
-   +'<b>还没有角色卡</b><p>新建单人卡或群卡，填写独立人设与世界观即可开启剧情。</p>'
-   +'<button class="btn ghost sm" onclick="stgEditNew()">新建角色卡</button></div>';
+ const cards=all.filter(t=>t&&(!stgCardFilter||(t.card?.type==='group'?'group':'single')===stgCardFilter));
+ if(count)count.textContent=cards.length+' 张角色卡';
+ if(!cards.length){
+  box.innerHTML='<div class="stg-empty">'+(all.length?'<b>没有这种类型的角色卡</b>':
+   '<b>还没有角色卡</b><p>新建单人卡或群卡，从角色介绍开始一段对话。</p><button type="button" class="btn ghost sm" onclick="stgEditNew()">新建角色卡</button>')+'</div>';
   return;
  }
- box.innerHTML=a.map(function(t){
-  var cast=(t.cast||[]).map(stgChar).filter(Boolean);
-  var inner=stgCover(t)|| (cast.length?(cast[0].avatar?('<img src="'+cast[0].avatar+'" alt="">'):stgEsc(String(stgNM(cast[0])).slice(0,1))):stgEsc(String(t.name||'劇').slice(0,1)));
-  var badge=t.card?.type==='group'?'<u>群</u>':'';
-  var sub=(t.intro||'').trim()||((t.opening||'').trim()?String(t.opening).replace(/\s+/g,' ').slice(0,26):'還沒有寫簡介');
-  return '<div class="stg-row" onclick="stgOpenIntro(\''+t.id+'\')">'
-   +'<div class="stg-cov">'+inner+badge+'</div>'
-   +'<div class="stg-mi"><div class="stg-nm">'+stgEsc(t.name||'未命名劇場')+'</div><div class="stg-sub">'+stgEsc(sub)+'</div></div>'
-   +'<div class="stg-rt2"><span class="stg-md '+stgMdCls(t.mode)+'">'+stgModeLbl(t.mode)+'</span><span class="stg-ar"></span></div>'
-   +'</div>';
+ box.innerHTML=cards.map(t=>{
+  const name=t.name||'未命名角色', card=t.card||{};
+  const cover=stgCover(t,'gallery')||'<span class="stg-cover-fallback">'+stgEsc(Array.from(name)[0]||'猫')+'</span>';
+  const type=card.type==='group'?'群卡':'单人卡';
+  const summary=String(t.intro||'').trim()||String(t.opening||'').trim().replace(/\s+/g,' ')||'查看角色介绍';
+  return '<article class="stg-gallery-card stg-effect-'+stgCoverEffect(card.coverEffect)+'">'
+   +'<div class="stg-gallery-cover">'+cover+'</div><span class="stg-gallery-badge">'+type+'</span>'
+   +'<div class="stg-gallery-caption"><strong>'+stgEsc(name)+'</strong><p>'+stgEsc(summary)+'</p></div>'
+   +'<button type="button" class="stg-card-open" aria-label="查看 '+stgAttr(name)+' 的角色介绍" data-card="'+stgAttr(t.id)+'" onclick="stgOpenIntro(this.dataset.card)"></button>'
+   +(card.coverType==='video'&&stgMedia(card.cover,true)?'<button type="button" class="stg-cover-sound" aria-pressed="false" onclick="stgToggleCoverSound(this)">播放声音</button>':'')+'</article>';
  }).join('');
 }
 
 /* ---- 編輯 ---- */
-function stgEditNew(){stgEditId=null;stgFillEdit({name:'',intro:'',opening:'',cast:[],mode:'offline'});var ti=document.getElementById('stgEditTi');if(ti)ti.textContent='新建劇場';stgShow('stgVEdit')}
-function stgEditOf(t){if(!t)return;stgEditId=t.id;stgFillEdit(t);var ti=document.getElementById('stgEditTi');if(ti)ti.textContent='編輯劇場';stgShow('stgVEdit')}
+function stgEditNew(){stgEditId=null;stgFillEdit({name:'',intro:'',opening:'',literalOpening:true,cast:[],mode:'offline'});var ti=document.getElementById('stgEditTi');if(ti)ti.textContent='新建角色卡';stgShow('stgVEdit')}
+function stgEditOf(t){if(!t)return;stgEditId=t.id;stgFillEdit(t);var ti=document.getElementById('stgEditTi');if(ti)ti.textContent='编辑角色卡';stgShow('stgVEdit')}
 function stgFillEdit(t){
  stgCardDraft=JSON.parse(JSON.stringify(t.card||{}));stgCardFields();
  stgEditCast=(t.cast||[]).slice();stgEditMode=(t.mode==='offline')?'offline':'online';
  var f=document.getElementById('stgFName');if(f)f.value=t.name||'';
  f=document.getElementById('stgFIntro');if(f)f.value=t.intro||'';
  f=document.getElementById('stgFOpen');if(f)f.value=t.opening||'';
+ stgField('stgLiteralOpening').checked=t.literalOpening===true;
  stgRenderOpenN();stgRenderMode();
 }
 function stgRenderMode(){
@@ -80,19 +88,20 @@ function stgRenderMode(){
 function stgSetMode(m){stgEditMode=m;stgRenderMode()}
 async function stgSaveEdit(){
  if(stgSaving)return;
+ if([...stgMediaReads.values()].some(read=>read.draft===stgCardDraft))return stgTip('媒体正在读取，请稍候再保存');
  var name=(document.getElementById('stgFName').value||'').trim();
  if(!name)return stgTip('先給劇場取個名字');
  var intro=(document.getElementById('stgFIntro').value||'').trim();
  var open=(document.getElementById('stgFOpen').value||'').trim();
  var card=stgReadCard();if(!card.persona)return stgTip('请填写独立角色卡人设');
- var a=stgAll().slice(),old=stgEditId?stgFind(stgEditId):null,obj=Object.assign({},old||{},{id:stgEditName(),name:name,intro:intro,opening:open,mode:stgEditMode,card:card,updatedAt:Date.now()});
+ var a=stgAll().slice(),old=stgEditId?stgFind(stgEditId):null,obj=Object.assign({},old||{},{id:stgEditName(),name:name,intro:intro,opening:open,literalOpening:stgField('stgLiteralOpening').checked,mode:stgEditMode,card:card,updatedAt:Date.now()});
  if(stgEditId){
   var hit=false;
   a=a.map(function(t){if(t&&t.id===stgEditId){hit=true;obj.createdAt=t.createdAt||obj.updatedAt;return obj}return t});
   if(!hit)a.unshift(obj);
  }else{obj.createdAt=Date.now();a.unshift(obj)}
  const theme=stgCompile(card.css,undefined,card.remoteTheme);if(theme.errors.length)stgTip('部分美化未应用：'+theme.errors.slice(0,2).join('；'));
- stgSaving=true;try{if(!await DB.set(STG_KEY,a,true))return stgTip('保存失败，请检查存储空间');}catch(e){console.error('[剧场保存]',e);return stgTip('保存失败：'+(e?.message||'未知错误'));}finally{stgSaving=false;}stgTip(stgEditId?'劇場已更新':'劇場已保存');
+ stgSaving=true;try{if(!await DB.set(STG_KEY,a,true))return stgTip('保存失败，请检查存储空间');}catch(e){console.error('[剧场保存]',e);return stgTip('保存失败：'+(e?.message||'未知错误'));}finally{stgSaving=false;}stgTip(stgEditId?'角色卡已更新':'角色卡已保存');
  var id=obj.id;stgEditId=null;
  stgOpenIntro(id);
 }
@@ -104,10 +113,11 @@ function stgCloseEdit(){
 /* ---- 簡介頁 ---- */
 function stgOpenIntro(id){
  var t=stgFind(id);if(!t)return stgShow('stgVList');
+ if(stgCurT?.id!==id)stgOpFull=false;
  stgCurT=t;
  var box=document.getElementById('stgIntroBody');if(!box)return;
- var cast=(t.cast||[]).map(stgChar).filter(Boolean);
- var cov=stgCover(t).replace('<video ','<video controls ')||(cast.length?(cast[0].avatar?'<img src="'+cast[0].avatar+'" alt="">':stgEsc(String(stgNM(cast[0])).slice(0,1))):stgEsc(String(t.name||'劇').slice(0,1)));
+ const members=t.card?.type==='group'?(t.card.members||[]):[];
+ const cov=stgCover(t)||'<span class="stg-cover-fallback">'+stgEsc(Array.from(t.name||'猫')[0])+'</span>';
  var op=String(t.opening||'').trim();
  var recs=stgRecsOf(t.id);
  var rule=stgIsRule(t),nb=stgNoBar(t),full=stgOpFull;
@@ -122,6 +132,7 @@ function stgOpenIntro(id){
   +'<div class="stg-hmeta"><span class="stg-md '+stgMdCls(t.mode)+'">'+stgModeLbl(t.mode)+'互動</span>'
    +'<span style="font-size:11px;color:var(--ink-soft)">'+(recs.length?('演過 '+recs.length+' 場'):'還沒演過')+'</span></div>'
   +'<div class="stg-hmeta">'+(t.card?.type==='group'?'群卡 · 多人剧情':'单人角色卡')+'</div>'
+  +(members.length?'<p class="stg-hi">'+members.map(m=>stgEsc(m.name)).join(' · ')+'</p>':'')
   +'</div>'
   +'<div class="stg-sec"><h4>面具 / 本场身份</h4>'+stgMaskSelect(t)+'</div>'
   +'<div class="stg-sec"><h4>這一場怎麼演</h4>'+mseg+'</div>'
@@ -129,7 +140,7 @@ function stgOpenIntro(id){
    +'<div class="stg-op'+(full?' stg-opx':'')+'">'+(op?stgEsc(op):'（還沒寫。這一整段會原文不減地處理，不會被截短。）')+'</div></div>'
   +(nb?'<div class="stg-note">這一場不顯示任何狀態列／統計列／工具列，也不會寫進記憶區、聊天記錄或主線劇情，只留在「場次記錄」裡。</div>':'')
   +'<div class="stg-acts">'
-   +'<button class="btn full" onclick="stgStartPreset()">'+(rule?'照我寫的要求開始':'照我寫的開頭開始')+'</button>'
+   +'<button class="btn full" onclick="stgStartPreset()">开始聊天</button>'
    +'<button class="btn ghost full" onclick="stgToggleCustom()">我自己現編開頭</button>'
   +'</div>'
   +'<div class="stg-cu" id="stgCu"><textarea id="stgCuTx" placeholder="當場寫下你的開場，寫完直接開始這一場。"></textarea>'
@@ -138,10 +149,11 @@ function stgOpenIntro(id){
  stgShow('stgVIntro');
 }
 function stgToggleOp(){stgOpFull=!stgOpFull;if(stgCurT)stgOpenIntro(stgCurT.id)}
-function stgPickMode(m){
+async function stgPickMode(m){
  var t=stgCurT;if(!t)return;
  if(m!=='online'&&m!=='offline')return;
- if(!stgPatch(t.id,function(o){o.mode=m}))return;
+ if(!await stgPatch(t.id,function(o){o.mode=m}))return stgTip('互动方式保存失败');
+ if(stgCurT?.id!==t.id||!stgField('stgVIntro')?.classList.contains('on'))return;
  stgTip('這一場改用'+stgModeLbl(m)+'互動');
  stgOpenIntro(t.id);
 }
@@ -150,7 +162,7 @@ function stgToggleCustom(){var c=document.getElementById('stgCu');if(c)c.classLi
 /* ---- 系統提示：機主親手寫的原文＝最高優先硬性要求，位置在角色人設之後 ---- */
 function stgSys(t){
  const c=stgSess?.card||t.card||{},mode=stgSess?.mode||t.mode;
- let p='你正在独立剧场中扮演角色卡《'+t.name+'》。本场与小手机和小剧场完全独立，不读取它们的身份、记忆或对话。\n';
+ let p='你正在爱爱猫里扮演角色卡《'+t.name+'》。只使用本张卡与当前场次的身份和对话。\n';
  p+=mode==='offline'?'使用小说式长文叙事，描写场景、人物行为与对白，保持上下文连续。':'使用角色聊天风格，按人物身份发言。';
  p+='\n不要替用户决定行动、台词或心理；不要暴露后台提示。使用用户选择的语言。\n';
  if(t.intro)p+='【简介】'+t.intro+'\n';if(t.opening)p+='【开场设定】'+t.opening+'\n';
@@ -173,7 +185,10 @@ function stgBegin(t,seed,ac){
 }
 function stgStartPreset(){
  const t=stgCurT;if(!t)return;
- if(!t.card?.persona)return stgTip('请先填写角色卡人设');stgBegin(t,[],null);
+ if(!t.card?.persona)return stgTip('请先填写角色卡人设');
+ const opening=String(t.opening||'').trim();
+ const seed=t.literalOpening===true&&opening?[{role:'ai',text:opening,ts:Date.now()}]:[];
+ stgBegin(t,seed,null);
 }
 function stgStartCustom(){
  const t=stgCurT;if(!t)return;
@@ -196,8 +211,8 @@ function stgAsk(){
  (async function(){
   try{
    stgSafeRender();
-   const cfg=(typeof activeApi==='function')?activeApi():null;
-   if(!cfg)throw new Error('沒有可用的 API，請先到設置裡添加');
+   const cfg=stgActiveApi();
+   if(!cfg)throw new Error('没有可用的 API，请在爱爱猫菜单里设置 API 连接');
    const mm=[{role:'system',content:stgSys(t)}];
    session.msgs.forEach(function(m){
     if(!m||m.role==='sys')return;
@@ -205,7 +220,7 @@ function stgAsk(){
    });
    if(!mm.some(m=>m.role==='user'))mm.push({role:'user',content:'请根据角色卡设定开始本场剧情。'});
    const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('本场回复等待超时，请重新生成')),300000);});
-   const r=await Promise.race([window.sendChat(cfg,mm),cancelled,timeout]);
+   const r=await Promise.race([window.sendChat(cfg,mm,{noDigest:true}),cancelled,timeout]);
    if(stgRequest!==request||stgSess!==session)return;
    const txt=String(r==null?'':r).trim();
    if(!txt)throw new Error('TA 這一輪沒有回話');
@@ -218,7 +233,7 @@ function stgAsk(){
    clearTimeout(timer);
    if(stgRequest===request){
     stgRequest=null;
-    if(stgSess===session&&stgField('cardtheatre')?.classList.contains('on')&&stgField('stgVPlay')?.classList.contains('on'))stgSafeRender();
+    if(stgSess===session&&stgField('cardtheatre')?.classList.contains('on')&&stgField('stgVPlay')?.classList.contains('on'))stgSafeRender(true);
    }
   }
  })();
@@ -230,7 +245,7 @@ function stgSend(){
  if(!stgSess)return;
  el.value='';el.style.height='';
  stgSess.msgs.push({role:'me',text:v,ts:Date.now()});stgPersistSession(stgSess);
- stgSafeRender();stgAsk();
+ stgSafeRender(true);stgAsk();
 }
 function stgSplit(t,txt){
  if(t.mode!=='online'||stgHasHTML(txt)||stgStateOf(txt))return [String(txt||'')];
@@ -244,36 +259,70 @@ function stgWho(part,cast){
  }
  return {who:'',text:part};
 }
-function stgBody(s){
- return stgMessageHTML(s);
+function stgBubbleMarkup(html,values){
+ const raw=String(html||'').trim().replace(/^\x60{3}html[ \t]*\r?\n([\s\S]*?)\r?\n?\x60{3}$/i,'$1');
+ return stgTemplate(raw,values)+(stgComponentKeys(raw).includes('message')?'':'<div style="white-space:pre-wrap">'+stgAttr(values.message)+'</div>');
 }
-function stgRenderPlay(){
+function stgBody(text,template,context){
+ if(!String(template||'').trim())return stgMessageHTML(text);
+ return stgParts(text).map(part=>{
+  if(part.html!==undefined)return stgQueuePreview(part.html,300);
+  if(!part.text.trim())return '';
+  return stgQueuePreview(stgBubbleMarkup(template,{...context,message:part.text}),115,true);
+ }).join('');
+}
+function stgTurnValues(t,message,round){
+ return {message:stgStripState(message.text),name:t.name||'角色',user:stgSess?.mask?.name||'你',round,role:message.role==='me'?'user':'assistant'};
+}
+function stgTurnComponents(card,pos,text,values){
+ const content=stgComponents(card,pos,text,values);
+ return content?'<div class="stg-turn-component">'+content+'</div>':'';
+}
+function stgRenderPlay(scroll=false){
  var box=document.getElementById('stgMsgs');if(!box||!stgSess||!stgCurT)return;
- var t=Object.assign({},stgCurT,{mode:stgSess.mode||stgCurT.mode}),cast=[];
- var nb=stgNoBar(t);
- var av=(cast.length&&cast[0].avatar)?('<img src="'+cast[0].avatar+'" alt="">'):stgEsc(String(cast.length?stgNM(cast[0]):'劇').slice(0,1));
- stgDeactivate();var h='';stgPreviewQueue=[];
- var card=Object.assign({},stgSess.card||{},t.card||{});stgActiveTheme=card;
+ var t=Object.assign({},stgCurT,{mode:stgSess.mode||stgCurT.mode});
+ var nb=stgNoBar(t),h='';
+ const card=Object.assign({},stgSess.card||{},t.card||{});
+ const cast=card.type==='group'?(card.members||[]):[];
+ const av=stgEsc(Array.from(t.name||'猫')[0]);
+ const retain=stgRenderedSession===stgSess;
+ stgRenderedSession=stgSess;
+ if(stgObserver){stgObserver.disconnect();stgObserver=null;}
+ stgPreviewQueue=[];stgActiveTheme=card;
  const hidden=Math.max(0,stgSess.msgs.length-stgVisibleCount);
  if(hidden)h+='<button class="btn ghost sm stg-older" onclick="stgLoadOlder()">加载更早的 '+hidden+' 条消息</button>';
  const componentState=Object.create(null);
-  stgSess.msgs.slice(0,hidden).forEach(m=>{if(m?.role==='ai')Object.assign(componentState,stgStateOf(m.text)||{});});
-  stgSess.msgs.slice(hidden).forEach(function(m){
+ let round=0;
+ stgSess.msgs.slice(0,hidden).forEach(m=>{
+  if(m?.role==='ai')Object.assign(componentState,stgStateOf(m.text)||{});
+  else if(m?.role==='me')round++;
+ });
+ stgSess.msgs.slice(hidden).forEach(m=>{
   if(!m)return;
-  if(m.role==='sys'){if(nb&&!m.err)return;h+='<div class="stg-sys">'+stgEsc(m.text)+'</div>';return}
-  if(m.role==='me'){h+='<div class="stg-m me'+(stgHasHTML(m.text)?' stg-rich':'')+'"><div class="stg-mb mufy_user_message_bubble">'+stgBody(m.text)+'</div></div>';return}
+  if(m.role==='sys'){if(nb&&!m.err)return;h+='<div class="stg-sys">'+stgEsc(m.text)+'</div>';return;}
+  if(m.role==='me'){
+   const ctx=stgTurnValues(t,m,++round),values={...componentState,...ctx};
+   if(!nb)h+=stgTurnComponents(card,'turn',m.text,values);
+   h+='<div class="stg-m me'+(stgHasHTML(m.text)||card.bubbles?.me?' stg-rich':'')+'"><div class="stg-mb mufy_user_message_bubble">'+stgBody(m.text,card.bubbles?.me,ctx)+'</div></div>';
+   if(!nb)h+=stgTurnComponents(card,'user',m.text,values);
+   return;
+  }
   Object.assign(componentState,stgStateOf(m.text)||{});
-   const parts=stgSplit(t,m.text);parts.forEach(function(pt,partIndex){
-   var w=stgWho(pt,cast);
-   var who=(w.who||t.mode==='offline')?'<div class="stg-nm2">'+stgEsc(w.who||(cast[0]?stgNM(cast[0]):t.name||'角色'))+'</div>':'';
-   h+='<div class="stg-m'+(stgHasHTML(w.text)?' stg-rich':'')+'"><div class="stg-mav">'+av+'</div>'
-    +'<div class="stg-mb mufy_ai_message_bubble react-markdown">'+who+(nb||partIndex!==0?'':stgComponents(card,'before',m.text,componentState))+stgBody(w.text)+(nb||partIndex!==parts.length-1?'':stgComponents(card,'after',m.text,componentState))+'</div></div>';
+  const ctx=stgTurnValues(t,m,round),values={...componentState,...ctx};
+  const parts=stgSplit(t,m.text);
+  parts.forEach((pt,i)=>{
+   const w=stgWho(pt,cast),name=w.who||t.name||'角色';
+   const who=(w.who||t.mode==='offline')?'<div class="stg-nm2">'+stgEsc(name)+'</div>':'';
+   h+='<div class="stg-m'+(stgHasHTML(w.text)||card.bubbles?.ai?' stg-rich':'')+'"><div class="stg-mav">'+av+'</div>'
+    +'<div class="stg-mb mufy_ai_message_bubble react-markdown">'+who+(nb||i!==0?'':stgComponents(card,'before',m.text,values))
+    +stgBody(w.text,card.bubbles?.ai,{...ctx,name})+(nb||i!==parts.length-1?'':stgComponents(card,'after',m.text,values))+'</div></div>';
   });
  });
  if(stgIsBusy())h+='<div class="stg-m"><div class="stg-mav">'+av+'</div><div class="stg-mb"><div class="stg-typing"><i></i><i></i><i></i></div></div></div>';
- box.innerHTML=h;
- stgDecoratePlay(card,nb);stgMountPreviews(document.getElementById('stgVPlay'));
- box.scrollTop=box.scrollHeight;
+ const pinned=scroll||!retain||box.scrollHeight-box.scrollTop-box.clientHeight<60;
+ stgSyncPlayMarkup(box,h,card,retain);
+ stgDecoratePlay(card,nb,retain);stgMountPreviews(document.getElementById('stgVPlay'));
+ if(pinned)box.scrollTop=box.scrollHeight;
  var bar=document.querySelector('#cardtheatre .stg-bar2');if(bar)bar.style.display=stgRO?'none':'flex';
  var eb=document.getElementById('stgEndBtn');if(eb)eb.style.display=nb?'none':'';
  var cb=document.getElementById('stgResumeBtn');if(cb)cb.hidden=!stgRO;
@@ -345,49 +394,286 @@ function stgRenderOpenN(){
 
 
 /* Theatre card extensions. Raw HTML stays in the theatre transcript, never the host DOM. */
-let stgCardDraft={},stgSaving=false,stgPreviewQueue=[],stgVisibleCount=24,stgObserver=null,stgActiveTheme={};
-const STG_MASKS='stageMasksV1';
+let stgCardDraft={},stgSaving=false,stgPreviewQueue=[],stgVisibleCount=24,stgObserver=null,stgActiveTheme={},stgRenderedSession=null;
+const stgRenderKeys=new WeakMap();
+function stgSyncPlayMarkup(root,markup,card,retain){
+ const template=document.createElement('template');
+ template.innerHTML=markup;
+ const next=Array.from(template.content.children);
+ const theme=[card.css?.global,card.remoteTheme,card.chatColor,card.chatFont];
+ next.forEach((node,i)=>{
+  const current=root.children[i];
+  const previews=Array.from(node.querySelectorAll('[data-stg-preview]'),slot=>stgPreviewQueue[Number(slot.dataset.stgPreview)]);
+  const key=JSON.stringify([node.outerHTML,previews,previews.length?theme:null]);
+  if(retain&&current&&stgRenderKeys.get(current)===key)return;
+  stgRenderKeys.set(node,key);
+  if(current)current.replaceWith(node);
+  else root.append(node);
+ });
+ while(root.children.length>next.length)root.lastElementChild.remove();
+}
+const STG_MASKS='stageMasksV1',STG_DEFAULT_MASK='stageActiveMaskV1',STG_API='stageApiV1';
+const STG_EFFECTS={glass:'磨砂玻璃',clear:'原色渐变',neon:'霓虹边框',film:'复古胶片'};
+const STG_FONTS={default:['跟随系统',''],sans:['无衬线','system-ui, sans-serif'],serif:['衬线','"Songti SC", "SimSun", serif'],mono:['等宽','monospace']};
+const STG_POSITIONS={top:'固定顶部',bottom:'固定底部',turn:'每轮开头',user:'用户消息后',before:'AI 正文前',after:'AI 正文后'};
 const STG_SLOTS={global:'全局 / 正文区',header:'顶部栏',footer:'底部输入栏',ai:'角色气泡',me:'用户气泡'};
 const STG_CSS_PROPS=/^(?:color|background-color|border(?:-(?:color|style|width|radius|top|right|bottom|left)(?:-(?:color|style|width))?)?|box-shadow|text-shadow|font(?:-(?:family|size|weight|style))?|line-height|letter-spacing|text-align|padding(?:-(?:top|right|bottom|left))?|margin(?:-(?:top|right|bottom|left))?|opacity)$/;
 function stgAttr(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function stgMedia(v,video){return (video?/^data:video\/(?:mp4|webm|ogg|quicktime);base64,[A-Za-z0-9+/=\s]+$/:/^data:image\/(?:png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/=\s]+$/i).test(String(v||''));}
-function stgCover(t){const c=t.card||{};if(c.coverType==='video'&&stgMedia(c.cover,true))return '<video src="'+stgAttr(c.cover)+'" muted loop playsinline preload="none"></video>';if(stgMedia(c.cover,false))return '<img src="'+stgAttr(c.cover)+'" alt="">';return '';}
+function stgCoverEffect(value){return Object.hasOwn(STG_EFFECTS,value)?value:'glass';}
+function stgCover(t,context='detail'){
+ const c=t.card||{};
+ if(c.coverType==='video'&&stgMedia(c.cover,true)){
+  const controls=context==='gallery'?' muted loop':' controls';
+  return '<video src="'+stgAttr(c.cover)+'"'+controls+' playsinline preload="metadata"></video>';
+ }
+ return stgMedia(c.cover,false)?'<img src="'+stgAttr(c.cover)+'" alt="">':'';
+}
+async function stgToggleCoverSound(button){
+ const video=button.closest('.stg-gallery-card').querySelector('video');
+ if(!video)return;
+ const play=video.paused||video.muted;
+ stgField('stgList').querySelectorAll('.stg-cover-sound').forEach(control=>{
+  const other=control.closest('.stg-gallery-card').querySelector('video');
+  other.pause();other.muted=true;
+  control.textContent='播放声音';control.setAttribute('aria-pressed','false');
+ });
+ if(!play)return;
+ video.muted=false;
+ try{
+  await video.play();
+  if(video.paused||video.muted)return;
+  button.textContent='关闭声音';button.setAttribute('aria-pressed','true');
+ }catch(_){video.muted=true;stgTip('视频无法播放，请检查格式');}
+}
 function stgField(id){return document.getElementById(id);}
 function stgValue(id){return stgField(id)?.value||'';}
+function stgOptionList(options){return Object.entries(options).map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('');}
 function stgCardFields(){
  const el=stgField('stgCardFields');if(!el)return;const c=stgCardDraft;
- el.innerHTML='<label class="stg-lb">角色卡类型</label><select class="stg-f" id="stgCardType"><option value="single">单人卡</option><option value="group">群卡 / 多人剧情</option></select>'
- +'<label class="stg-lb">独立人设 / 群卡设定</label><textarea class="stg-f" id="stgPersona" placeholder="可直接填写人物姓名、性格、背景、世界观及多人设定；不需要添加小手机好友"></textarea>'
- +'<label class="stg-lb">封面（图片 / 视频）</label><div id="stgCoverPreview" class="stg-cover-preview">'+stgCover({card:c})+'</div><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,video/ogg,video/quicktime" id="stgCoverFile" onchange="stgReadMedia(this,\'cover\')"><button class="btn ghost sm" onclick="stgClearMedia(\'cover\')">清除封面</button>'
- +'<label class="stg-lb">剧场背景</label><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" onchange="stgReadMedia(this,\'background\')"><div id="stgBgStatus"></div><button class="btn ghost sm" onclick="stgClearMedia(\'background\')">清除背景</button>'
- +'<label class="stg-lb">美化工坊 · CSS 样式</label><label class="stg-help"><input type="checkbox" id="stgRemoteTheme"> 允许本卡美化加载 HTTPS 外部图片（会连接图片网站）</label><p class="stg-help">支持 CSS 声明、完整样式表、style 标签、选择器及 CSS 变量。第三方专用选择器需适配；授权后支持 HTTPS 图片，不支持外链脚本或样式表。</p>'
- +Object.keys(STG_SLOTS).map(k=>'<details><summary>'+STG_SLOTS[k]+'</summary><textarea class="stg-f stg-code" id="stgCSS_'+k+'" placeholder="color: #eee;"></textarea></details>').join('')
- +'<button class="btn ghost full" onclick="stgThemePreview()">预览整套美化</button><div id="stgThemeReport" class="stg-help"></div><label class="stg-lb">自定义 HTML 美化组件</label><p class="stg-help">支持多个组件、顶部/底部/正文前后；Mufy 的输出设定 HTML 放在这里，对应 CSS 放入全局美化。正文前后组件随角色回复显示；使用 {{mood}} 等变量获取 AI 的动态状态。组件内容中的 &lt;style&gt; 可定义完整视觉样式。</p><div id="stgComponentEditor"></div><button class="btn ghost full" onclick="stgAddComponent()">＋ 新增组件</button>';
- stgField('stgRemoteTheme').checked=c.remoteTheme===true;stgField('stgCardType').value=c.type==='group'?'group':'single';stgField('stgPersona').value=c.persona||'';
+ el.innerHTML='<label class="stg-lb" for="stgCardType">角色卡类型</label><select class="stg-f" id="stgCardType" onchange="stgShowMembers()"><option value="single">单人卡</option><option value="group">群卡 / 多人剧情</option></select>'
+ +'<label class="stg-lb" for="stgPersona">角色人设 / 群卡设定</label><textarea class="stg-f" id="stgPersona" placeholder="写下性格、背景和说话方式。"></textarea>'
+ +'<div id="stgGroupFields" hidden><div id="stgMembersEditor"></div><button class="btn ghost sm" onclick="stgAddEntry(\'members\')">＋ 添加群成员</button></div>'
+ +'<details><summary>世界书与文风</summary><label class="stg-lb" for="stgWritingStyle">文风</label><textarea class="stg-f" id="stgWritingStyle" placeholder="叙述人称、语气和节奏"></textarea><div id="stgWorldEditor"></div><button class="btn ghost sm" onclick="stgAddEntry(\'world\')">＋ 添加世界书条目</button><p class="stg-help">关键词匹配最近 8 条对话；始终启用的条目每次都会发送给模型。</p></details>'
+ +'<details open><summary>卡面</summary><label class="stg-lb" for="stgCoverEffect">封面效果</label><select class="stg-f" id="stgCoverEffect">'+stgOptionList(STG_EFFECTS)+'</select><label class="stg-file-field">导入图片或视频<input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,video/ogg,video/quicktime" id="stgCoverFile" onchange="stgReadMedia(this,\'cover\')"></label><div id="stgCoverPreview" class="stg-cover-preview">'+stgCover({card:c})+'</div><button class="btn ghost sm" onclick="stgClearMedia(\'cover\')">清除封面</button></details>'
+ +'<details><summary>聊天美化</summary><div class="stg-style-fields"><label>聊天字体<select id="stgChatFont" class="stg-f">'+stgOptionList(Object.fromEntries(Object.entries(STG_FONTS).map(([key,font])=>[key,font[0]])))+'</select></label><div><label class="stg-check"><input type="checkbox" id="stgUseColor"> 自定义文字颜色</label><input type="color" id="stgChatColor" aria-label="聊天文字颜色"></div></div>'
+ +'<label class="stg-file-field">导入聊天背景图<input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" onchange="stgReadMedia(this,\'background\')"></label><div id="stgBgStatus" class="stg-help"></div><button class="btn ghost sm" onclick="stgClearMedia(\'background\')">清除背景</button>'
+ +'<label class="stg-check"><input type="checkbox" id="stgRemoteTheme"> 允许本卡美化加载 HTTPS 图片</label>'
+ +'<p class="stg-help">CSS 可粘贴声明、样式表或带 style 标签的 HTML。HTML 模板用 {{message}} 插入消息，用 {{name}}、{{user}} 和 {{round}} 显示本场信息。</p>'
+ +'<label class="stg-file-field">导入整套 HTML / CSS 样式<input type="file" accept=".html,.htm,.css,text/html,text/css" onchange="stgImportHTML(this,\'stgCSS_global\')"></label>'
+ +Object.keys(STG_SLOTS).map(k=>'<details><summary>'+STG_SLOTS[k]+' CSS</summary><textarea class="stg-f stg-code" id="stgCSS_'+k+'" aria-label="'+STG_SLOTS[k]+' CSS" placeholder="color: #eee;"></textarea></details>').join('')
+ +[['ai','角色'],['me','用户']].map(([key,title])=>'<details><summary>'+title+'气泡 HTML</summary><textarea class="stg-f stg-code" id="stgBubble_'+key+'" aria-label="'+title+'气泡 HTML" placeholder="<p>{{message}}</p>"></textarea><label class="stg-file-field">导入 HTML 文件<input type="file" accept=".html,.htm,text/html" onchange="stgImportHTML(this,\'stgBubble_'+key+'\')"></label></details>').join('')
+ +'<button class="btn ghost full" onclick="stgThemePreview()">预览整套美化</button><div id="stgThemeReport" class="stg-help"></div>'
+ +'<p class="stg-help">同一位置可添加多个组件，上下移动可改变顺序。{{mood}} 等自定义字段由模型更新。</p><div id="stgComponentEditor"></div><button class="btn ghost sm" onclick="stgAddComponent()">＋ 新增组件</button></details>';
+ stgField('stgRemoteTheme').checked=c.remoteTheme===true;
+ stgField('stgCardType').value=c.type==='group'?'group':'single';stgField('stgPersona').value=c.persona||'';
+ stgField('stgWritingStyle').value=c.writingStyle||'';
+ stgField('stgCoverEffect').value=stgCoverEffect(c.coverEffect);
+ stgField('stgChatFont').value=Object.hasOwn(STG_FONTS,c.chatFont)?c.chatFont:'default';
+ stgField('stgUseColor').checked=stgValidColor(c.chatColor);
+ stgField('stgChatColor').value=stgValidColor(c.chatColor)?c.chatColor:'#302922';
  Object.keys(STG_SLOTS).forEach(k=>stgField('stgCSS_'+k).value=(c.css||{})[k]||'');
- stgField('stgBgStatus').textContent=c.background?'已设置背景':'未设置背景';stgRenderComponentEditor();
+ for(const key of ['ai','me'])stgField('stgBubble_'+key).value=c.bubbles?.[key]||'';
+ stgField('stgBgStatus').textContent=c.background?'已设置背景':'未设置背景';
+ stgRenderEntries('members',c.members||[]);stgShowMembers();stgRenderEntries('world',c.world||[]);
+ stgRenderComponentEditor();
 }
-async function stgReadMedia(input,key){const f=input.files?.[0],draft=stgCardDraft;if(!f)return;const video=key==='cover'&&f.type.startsWith('video/');if(f.size>12*1024*1024){input.value='';return stgTip('请选择 12 MB 以内的媒体');}const reader=new FileReader();reader.onload=()=>{if(draft!==stgCardDraft)return;const v=String(reader.result||'');if(!stgMedia(v,video))return stgTip('暂不支持该媒体格式');draft[key]=v;if(key==='cover'){draft.coverType=video?'video':'image';stgField('stgCoverPreview').innerHTML=stgCover({card:draft});}else stgField('stgBgStatus').textContent='已设置背景';};reader.onerror=()=>stgTip('媒体读取失败');reader.readAsDataURL(f);}
-function stgClearMedia(key){delete stgCardDraft[key];if(key==='cover'){delete stgCardDraft.coverType;stgField('stgCoverPreview').textContent='';stgField('stgCoverFile').value='';}else stgField('stgBgStatus').textContent='未设置背景';}
+function stgValidColor(color){return /^#[a-f0-9]{6}$/i.test(color||'');}
+function stgShowMembers(){stgField('stgGroupFields').hidden=stgValue('stgCardType')!=='group';}
+const STG_ENTRY_FIELDS={
+ members:{root:'stgMembersEditor',label:'群成员',fields:{name:'名称',bio:'角色人设'}},
+ world:{root:'stgWorldEditor',label:'世界书条目',fields:{name:'名称',mode:'触发方式',keywords:'关键词（逗号或换行分隔）',content:'条目正文'}},
+};
+function stgEntryValues(kind){
+ const {root,fields}=STG_ENTRY_FIELDS[kind];
+ return Array.from(stgField(root).children,row=>Object.fromEntries(Object.keys(fields).map(key=>[key,row.querySelector('[data-field="'+key+'"]').value.trim()])));
+}
+function stgRenderEntries(kind,entries){
+ const {root,label,fields}=STG_ENTRY_FIELDS[kind];
+ stgField(root).innerHTML=entries.map((entry,i)=>'<details open><summary>'+label+' '+(i+1)+'</summary><div class="stg-entry-fields">'+
+  Object.entries(fields).map(([key,title])=>{
+   const attr='class="stg-f" data-field="'+key+'"';
+   const value=stgAttr(entry[key]||'');
+   let field;
+   if(key==='mode')field='<select '+attr+'><option value="keyword">关键词触发</option><option value="always"'+(entry.mode==='always'?' selected':'')+'>始终启用</option></select>';
+   else if(key==='name')field='<input '+attr+' value="'+value+'" maxlength="70">';
+   else field='<textarea '+attr+' rows="2">'+value+'</textarea>';
+   return '<label>'+title+field+'</label>';
+  }).join('')+'<button type="button" class="btn ghost sm" onclick="stgRemoveEntry(\''+kind+'\','+i+')">移除此项</button></div></details>').join('');
+}
+function stgAddEntry(kind){stgRenderEntries(kind,[...stgEntryValues(kind),{}]);}
+function stgRemoveEntry(kind,i){const entries=stgEntryValues(kind);entries.splice(i,1);stgRenderEntries(kind,entries);}
+async function stgImportHTML(input,field){
+ const file=input.files?.[0];if(!file)return;
+ const target=field?stgField(field):input.closest('.stg-component-edit')?.querySelector('.xc-html');
+ input.value='';
+ if(!target)return;
+ if(file.size>300000)return stgTip('请选择 300 KB 以内的 HTML 或 CSS 文件');
+ try{const text=await file.text();if(target.isConnected)target.value=text;}
+ catch(_){stgTip('无法读取文件');}
+}
+const stgMediaReads=new Map();
+function stgReadMedia(input,key){
+ const file=input.files?.[0],draft=stgCardDraft;
+ if(!file)return;
+ if(file.size>12*1024*1024){input.value='';return stgTip('请选择 12 MB 以内的媒体');}
+ const video=key==='cover'&&file.type.startsWith('video/');
+ const reader=new FileReader(),read={draft};
+ stgMediaReads.set(key,read);
+ reader.onload=()=>{
+  if(draft!==stgCardDraft||stgMediaReads.get(key)!==read)return;
+  const value=String(reader.result||'');
+  if(!stgMedia(value,video))return stgTip('暂不支持该媒体格式');
+  draft[key]=value;
+  if(key==='cover'){draft.coverType=video?'video':'image';stgField('stgCoverPreview').innerHTML=stgCover({card:draft});}
+  else stgField('stgBgStatus').textContent='已设置背景';
+ };
+ reader.onerror=()=>stgTip('媒体读取失败');
+ reader.onloadend=()=>{if(stgMediaReads.get(key)===read)stgMediaReads.delete(key);};
+ reader.readAsDataURL(file);
+}
+function stgClearMedia(key){
+ stgMediaReads.delete(key);
+ delete stgCardDraft[key];
+ if(key==='cover'){delete stgCardDraft.coverType;stgField('stgCoverPreview').textContent='';stgField('stgCoverFile').value='';}
+ else stgField('stgBgStatus').textContent='未设置背景';
+}
 function stgReadComponents(){return Array.from(document.querySelectorAll('#stgComponentEditor .stg-component-edit')).map(el=>({name:el.querySelector('.xc-name').value,position:el.querySelector('.xc-pos').value,html:el.querySelector('.xc-html').value,instruction:el.querySelector('.xc-instruction').value,enabled:el.querySelector('.xc-enabled').checked,height:Number(el.querySelector('.xc-height').value)||240}));}
-function stgReadCard(){return Object.assign({},stgCardDraft,{remoteTheme:!!stgField('stgRemoteTheme')?.checked,type:stgValue('stgCardType'),persona:stgValue('stgPersona').trim(),css:Object.fromEntries(Object.keys(STG_SLOTS).map(k=>[k,stgValue('stgCSS_'+k)])),components:stgReadComponents()});}
-function stgRenderComponentEditor(){const root=stgField('stgComponentEditor');if(!root)return;root.textContent='';(stgCardDraft.components||[]).forEach((c,i)=>{const d=document.createElement('details');d.className='stg-component-edit';d.innerHTML='<summary>组件 '+(i+1)+' · '+stgAttr(c.name||'未命名')+'</summary><input class="stg-f xc-name" placeholder="组件名称"><label><input type="checkbox" class="xc-enabled"> 启用</label><select class="stg-f xc-pos"><option value="top">固定顶部</option><option value="bottom">固定底部</option><option value="before">每轮正文前</option><option value="after">每轮正文后</option></select><textarea class="stg-f stg-code xc-html" placeholder="HTML / CSS"></textarea><textarea class="stg-f xc-instruction" placeholder="告诉 AI 应更新哪些字段及含义（如 mood：角色心情）"></textarea><label>预览高度 px <input class="xc-height" type="number" min="80" max="1200"></label><div class="stg-comp-actions"><button class="btn ghost sm" onclick="stgPreviewComponent('+i+')">预览</button><button class="btn ghost sm" onclick="stgMoveComponent('+i+',-1)">上移</button><button class="btn ghost sm" onclick="stgMoveComponent('+i+',1)">下移</button><button class="btn ghost sm" onclick="stgRemoveComponent('+i+')">删除</button></div><div class="xc-preview"></div>';d.querySelector('.xc-name').value=c.name||'';d.querySelector('.xc-pos').value=c.position||'after';d.querySelector('.xc-html').value=c.html||'';d.querySelector('.xc-instruction').value=c.instruction||'';d.querySelector('.xc-enabled').checked=c.enabled!==false;d.querySelector('.xc-height').value=c.height||240;root.append(d);});}
+function stgReadCard(){return Object.assign({},stgCardDraft,{remoteTheme:!!stgField('stgRemoteTheme')?.checked,type:stgValue('stgCardType'),persona:stgValue('stgPersona').trim(),
+ coverEffect:stgValue('stgCoverEffect'),chatFont:stgValue('stgChatFont'),chatColor:stgField('stgUseColor').checked?stgValue('stgChatColor'):'',
+ writingStyle:stgValue('stgWritingStyle').trim(),members:stgEntryValues('members').filter(m=>m.name),world:stgEntryValues('world').filter(w=>w.content),
+ bubbles:{ai:stgValue('stgBubble_ai'),me:stgValue('stgBubble_me')},css:Object.fromEntries(Object.keys(STG_SLOTS).map(k=>[k,stgValue('stgCSS_'+k)])),components:stgReadComponents()});}
+function stgRenderComponentEditor(){const root=stgField('stgComponentEditor');if(!root)return;root.textContent='';(stgCardDraft.components||[]).forEach((c,i)=>{const d=document.createElement('details');d.className='stg-component-edit';d.innerHTML='<summary>组件 '+(i+1)+' · '+stgAttr(c.name||'未命名')+'</summary><input class="stg-f xc-name" placeholder="组件名称"><label><input type="checkbox" class="xc-enabled"> 启用</label><select class="stg-f xc-pos">'+stgOptionList(STG_POSITIONS)+'</select><textarea class="stg-f stg-code xc-html" placeholder="HTML / CSS"></textarea><label class="stg-file-field">导入组件 HTML<input type="file" accept=".html,.htm,text/html" onchange="stgImportHTML(this)"></label><textarea class="stg-f xc-instruction" placeholder="告诉 AI 应更新哪些字段及含义（如 mood：角色心情）"></textarea><label>预览高度 px <input class="xc-height" type="number" min="80" max="1200"></label><div class="stg-comp-actions"><button class="btn ghost sm" onclick="stgPreviewComponent('+i+')">预览</button><button class="btn ghost sm" onclick="stgMoveComponent('+i+',-1)">上移</button><button class="btn ghost sm" onclick="stgMoveComponent('+i+',1)">下移</button><button class="btn ghost sm" onclick="stgRemoveComponent('+i+')">删除</button></div><div class="xc-preview"></div>';d.querySelector('.xc-name').value=c.name||'';d.querySelector('.xc-pos').value=c.position||'after';d.querySelector('.xc-html').value=c.html||'';d.querySelector('.xc-instruction').value=c.instruction||'';d.querySelector('.xc-enabled').checked=c.enabled!==false;d.querySelector('.xc-height').value=c.height||240;root.append(d);});}
 function stgAddComponent(){stgCardDraft.components=stgReadComponents();stgCardDraft.components.push({name:'人物状态栏',position:'after',html:'<section style="padding:16px;border:1px solid #85786a;border-radius:12px"><h3>人物手记</h3><p>心情：{{mood}}</p><p>心声：{{thought}}</p></section>',instruction:'mood: 当前心情；thought: 当前心声',height:180,enabled:true});stgRenderComponentEditor();stgField('stgComponentEditor').lastElementChild.open=true;}
 function stgRemoveComponent(i){stgCardDraft.components=stgReadComponents();stgCardDraft.components.splice(i,1);stgRenderComponentEditor();}
 function stgMoveComponent(i,delta){const a=stgReadComponents(),j=i+delta;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];stgCardDraft.components=a;stgRenderComponentEditor();}
-function stgPreviewComponent(i){const c=stgReadComponents()[i],p=stgField('stgComponentEditor').children[i]?.querySelector('.xc-preview');if(!c||!p)return;const remote=stgField('stgRemoteTheme')?.checked===true;p.textContent='';p.append(stgFrame(stgComponentMarkup(c.html,{mood:'示例心情',thought:'示例心声'}),c.height,stgComponentCSS(stgValue('stgCSS_global'),remote),remote,true));}
+function stgPreviewComponent(i){const c=stgReadComponents()[i],p=stgField('stgComponentEditor').children[i]?.querySelector('.xc-preview');if(!c||!p)return;const remote=stgField('stgRemoteTheme')?.checked===true;p.textContent='';p.append(stgFrame(stgComponentMarkup(c.html,{mood:'示例心情',thought:'示例心声'}),c.height,stgComponentCSS(stgValue('stgCSS_global'),remote)+stgTypography(stgReadCard()),remote,true));}
+function stgMenu(){
+ modal('<h3>爱爱猫</h3><button class="btn ghost full" onclick="stgMaskEditor()">面具</button>'
+  +'<button class="btn ghost full" onclick="stgOpenApi()">API 连接</button>'
+  +'<button class="btn ghost full" onclick="closeModal();home()">返回小爱机桌面</button>'
+  +'<button class="btn full" onclick="closeModal()">关闭</button>');
+}
+function stgActiveApi(){
+ const api=typeof DB!=='undefined'?DB.get(STG_API,null):null;
+ return api?.url&&!api.useShared?api:(typeof activeApi==='function'?activeApi():null);
+}
+function stgOpenApi(){
+ const api=DB.get(STG_API,null)||{},shared=typeof activeApi==='function'?activeApi():null;
+ modal('<h3>爱爱猫 · API 连接</h3>'
+  +'<label class="lbl" for="stgApiURL">API 地址</label><input type="url" id="stgApiURL" value="'+stgAttr(api.url)+'" placeholder="https://api.example.com/v1">'
+  +'<label class="lbl" for="stgApiKey">API Key</label><input type="password" id="stgApiKey" value="'+stgAttr(api.key)+'" autocomplete="off">'
+  +'<label class="lbl" for="stgApiModel">模型名称</label><input id="stgApiModel" value="'+stgAttr(api.model)+'" placeholder="拉取后选择，或手动输入">'
+  +'<label class="lbl" for="stgApiModels">可用模型</label><select id="stgApiModels" onchange="if(this.value)stgField(\'stgApiModel\').value=this.value" hidden></select>'
+  +'<button type="button" class="btn ghost full" onclick="stgPullModels(this)">拉取模型列表</button><p id="stgApiStatus" role="status"></p>'
+  +'<button type="button" class="btn full" onclick="stgSaveApi(false,this)">保存爱爱猫连接</button>'
+  +'<button type="button" class="btn ghost full" onclick="stgSaveApi(true,this)">使用小爱机当前 API'+(shared?.model?' · '+stgAttr(shared.model):'')+'</button>'
+  +'<button type="button" class="btn ghost full" onclick="stgMenu()">返回菜单</button>');
+ stgField('stgApiStatus').textContent=api.url&&!api.useShared?'使用爱爱猫连接':'使用小爱机当前 API';
+}
+function stgApiConfig(){
+ const u=new URL(stgValue('stgApiURL').trim());
+ if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.search||u.hash)throw new Error('请填写完整的 HTTP(S) API 地址');
+ const url=u.href.replace(/\/+$/,'').replace(/\/(?:models|chat\/completions)$/,'');
+ return {url,key:stgValue('stgApiKey').trim(),model:stgValue('stgApiModel').trim()};
+}
+async function stgPullModels(button){
+ const status=stgField('stgApiStatus'),select=stgField('stgApiModels');
+ button.disabled=true;status.textContent='正在拉取模型…';
+ try{
+  const api=stgApiConfig();
+  const models=[...new Set((await fetchModels(api.url,api.key)).filter(model=>typeof model==='string'&&model.trim()))];
+  if(!button.isConnected)return;
+  if(!models.length)throw new Error('没有找到模型，可手动输入');
+  select.replaceChildren(new Option('选择模型',''), ...models.map(name=>new Option(name,name)));
+  select.hidden=false;
+  if(!stgValue('stgApiModel'))stgField('stgApiModel').value=models[0];
+  select.value=models.includes(stgValue('stgApiModel'))?stgValue('stgApiModel'):'';
+  status.textContent='已拉取 '+models.length+' 个模型';
+ }catch(e){status.textContent='拉取失败：'+(e?.message||'请检查地址和密钥');}
+ finally{button.disabled=false;}
+}
+async function stgSaveApi(useShared,button){
+ const status=stgField('stgApiStatus');
+ button.disabled=true;
+ try{
+  const api=useShared?DB.get(STG_API,null)||{}:stgApiConfig();
+  if(!useShared&&!api.model)throw new Error('请选择或手动输入模型');
+  if(!await DB.set(STG_API,{...api,useShared},true))throw new Error('连接保存失败');
+  if(button.isConnected)stgMenu();
+  stgTip('API 连接已保存');
+ }catch(e){status.textContent=e?.message||'连接保存失败';}
+ finally{button.disabled=false;}
+}
 function stgMasks(){const a=DB.get(STG_MASKS,[]);return Array.isArray(a)?a:[];}
-function stgGetMask(t){return stgMasks().find(m=>m.id===t.maskId)||null;}
-function stgMaskSelect(t){return '<select class="stg-f" onchange="stgChooseMask(this.value)"><option value="">使用默认身份</option>'+stgMasks().map(m=>'<option value="'+stgAttr(m.id)+'" '+(m.id===t.maskId?'selected':'')+'>'+stgAttr(m.name)+'</option>').join('')+'</select><button class="btn ghost sm" onclick="stgMaskEditor()">管理 / 新建面具</button>';}
-function stgChooseMask(id){if(stgCurT)stgPatch(stgCurT.id,t=>t.maskId=id);}
-function stgMaskEditor(id){const m=stgMasks().find(x=>x.id===id)||{};modal('<h3>我的面具</h3><div>'+stgMasks().map(x=>'<button class="btn ghost sm" data-mask="'+stgAttr(x.id)+'" onclick="stgMaskEditor(this.dataset.mask)">'+stgAttr(x.name)+'</button>').join('')+'</div><button class="btn ghost sm" onclick="stgMaskEditor()">＋ 新建面具</button><input id="stgMaskName" placeholder="姓名 / 身份名称"><textarea id="stgMaskSetting" placeholder="外貌、性格、身份、背景故事、关系等"></textarea><button class="btn full" data-mask="'+stgAttr(m.id||'')+'" onclick="stgSaveMask(this.dataset.mask)">保存并使用</button>'+(m.id?'<button class="btn ghost full" data-mask="'+stgAttr(m.id)+'" onclick="stgDeleteMask(this.dataset.mask)">删除此面具</button>':'')+'<button class="btn ghost full" onclick="closeModal()">取消</button>');stgField('stgMaskName').value=m.name||'';stgField('stgMaskSetting').value=m.setting||'';}
-async function stgSaveMask(id){const name=stgValue('stgMaskName').trim();if(!name)return stgTip('请填写面具名称');const m={id:id||('mask_'+Date.now()+'_'+Math.random().toString(36).slice(2)),name,setting:stgValue('stgMaskSetting')};const a=stgMasks().filter(x=>x.id!==m.id);a.push(m);if(!await DB.set(STG_MASKS,a,true))return stgTip('面具保存失败');stgChooseMask(m.id);closeModal();if(stgCurT)stgOpenIntro(stgCurT.id);}
-async function stgDeleteMask(id){if(!await DB.set(STG_MASKS,stgMasks().filter(m=>m.id!==id),true))return stgTip('删除失败');if(stgCurT&&stgCurT.maskId===id)stgChooseMask('');stgMaskEditor();}
-function stgCardPrompt(t){const c=Object.assign({},stgSess?.card||{},t.card||{}),mask=stgSess&&stgSess.mask;let p='\n\n【剧场 HTML 消息】用户和角色都可发送普通文字、完整 HTML 或混排的 HTML 代码块。需要视觉内容时使用独立的 \x60\x60\x60html 围栏代码块，正文可写在围栏外；HTML 会直接预览，支持内嵌 CSS，不需要为普通回复强制生成 HTML，不使用脚本、外链或表单。';
+function stgMaskId(t){return t?.maskId??DB.get(STG_DEFAULT_MASK,'');}
+function stgGetMask(t){return stgMasks().find(m=>m.id===stgMaskId(t))||null;}
+function stgMaskSelect(t){
+ const id=stgMaskId(t);
+ return '<select class="stg-f" aria-label="本场面具" onchange="stgChooseMask(this.value)"><option value="">使用默认身份</option>'+stgMasks().map(m=>'<option value="'+stgAttr(m.id)+'" '+(m.id===id?'selected':'')+'>'+stgAttr(m.name)+'</option>').join('')+'</select><button class="btn ghost sm" onclick="stgMaskEditor()">管理 / 新建面具</button>';
+}
+function stgMaskCard(){return stgField('stgVIntro')?.classList.contains('on')?stgCurT:null;}
+async function stgChooseMask(id){
+ const card=stgMaskCard();
+ const saved=card?await stgPatch(card.id,t=>t.maskId=id):await DB.set(STG_DEFAULT_MASK,id,true);
+ if(!saved){
+  stgTip('面具选择保存失败');
+  if(card&&stgMaskCard()?.id===card.id)stgOpenIntro(card.id);
+ }
+ return saved;
+}
+function stgMaskEditor(id){
+ const m=stgMasks().find(x=>x.id===id)||{},current=stgGetMask(stgMaskCard());
+ modal('<h3>我的面具</h3><p class="sub">当前使用：'+stgAttr(current?.name||'默认身份')+'</p>'
+  +'<div>'+stgMasks().map(x=>'<button class="btn ghost sm" data-mask="'+stgAttr(x.id)+'" onclick="stgMaskEditor(this.dataset.mask)">'+stgAttr(x.name)+'</button>').join('')+'</div>'
+  +'<button class="btn ghost sm" onclick="stgMaskEditor()">＋ 新建面具</button>'
+  +'<label class="lbl" for="stgMaskName">面具名称</label><input id="stgMaskName" placeholder="姓名 / 身份名称">'
+  +'<label class="lbl" for="stgMaskSetting">用户人设</label><textarea id="stgMaskSetting" placeholder="外貌、性格、身份、背景故事、关系等"></textarea>'
+  +'<button class="btn full" data-mask="'+stgAttr(m.id||'')+'" onclick="stgSaveMask(this.dataset.mask)">保存并使用</button>'
+  +(m.id?'<button class="btn ghost full" data-mask="'+stgAttr(m.id)+'" onclick="stgUseMask(this.dataset.mask)">使用这个面具</button><button class="btn ghost full" data-mask="'+stgAttr(m.id)+'" onclick="stgDeleteMask(this.dataset.mask)">删除此面具</button>':'')
+  +(current?'<button class="btn ghost full" onclick="stgUseMask(\'\')">不使用面具</button>':'')
+  +'<button class="btn ghost full" onclick="closeModal()">关闭</button>');
+ stgField('stgMaskName').value=m.name||'';stgField('stgMaskSetting').value=m.setting||'';
+}
+async function stgUseMask(id){
+ if(!await stgChooseMask(id))return;
+ closeModal();
+ if(stgMaskCard())stgOpenIntro(stgCurT.id);
+}
+async function stgSaveMask(id){
+ const name=stgValue('stgMaskName').trim();if(!name)return stgTip('请填写面具名称');
+ const m={id:id||('mask_'+Date.now()+'_'+Math.random().toString(36).slice(2)),name,setting:stgValue('stgMaskSetting')};
+ const a=stgMasks().filter(x=>x.id!==m.id);
+ if(!await DB.set(STG_MASKS,[...a,m],true))return stgTip('面具保存失败');
+ stgUseMask(m.id);
+}
+async function stgDeleteMask(id){
+ const current=stgMaskId(stgMaskCard());
+ if(!await DB.set(STG_MASKS,stgMasks().filter(m=>m.id!==id),true))return stgTip('删除失败');
+ if(DB.get(STG_DEFAULT_MASK,'')===id)DB.set(STG_DEFAULT_MASK,'');
+ if(current===id)await stgChooseMask('');
+ stgMaskEditor();
+}
+function stgWorldEntries(entries,messages,opening=''){
+ const recent=messages.filter(m=>m?.role==='ai'||m?.role==='me').slice(-8).map(m=>stgStripState(m.text));
+ const text=(recent.length?recent.join('\n'):opening).toLocaleLowerCase();
+ return (entries||[]).filter(entry=>entry?.content&&(entry.mode==='always'||
+  String(entry.keywords||'').split(/[,，、;；\n]/).map(k=>k.trim().toLocaleLowerCase()).some(k=>k&&text.includes(k))));
+}
+const STG_CONTEXT_KEYS=new Set(['message','name','user','round','role']);
+function stgCardPrompt(t){
+ const c=Object.assign({},stgSess?.card||{},t.card||{}),mask=stgSess?.mask;
+ let p='\n\n【HTML 消息】用户和角色都可发送普通文字、完整 HTML 或混排的 HTML 代码块。需要视觉内容时使用独立的 \x60\x60\x60html 围栏代码块，正文可写在围栏外；HTML 会直接预览，支持内嵌 CSS。普通回复无需 HTML，不使用脚本、外链或表单。';
  if(c.persona)p+='\n【角色卡人设 / 世界观】\n'+c.persona+'\n按'+(c.type==='group'?'群卡中的各角色分别演出':'单人角色设定演出')+'，不要替用户行动。';
+ if(c.type==='group'&&c.members?.length)p+='\n【群卡角色】请在各自的台词开头标注“角色名：”。\n'+c.members.map(m=>m.name+'：'+m.bio).join('\n');
+ if(c.writingStyle)p+='\n【世界书文风】'+c.writingStyle;
+ for(const entry of stgWorldEntries(c.world,stgSess?.msgs||[],t.opening||''))p+='\n【世界书：'+(entry.name||'已触发条目')+'】\n'+entry.content;
  if(mask)p+='\n【用户本场面具】名称：'+mask.name+'\n'+mask.setting+'\n该身份取代其他用户身份设定，仅本场有效，不代替用户发言。';
- const comps=(c.components||[]).filter(x=>x.enabled!==false&&(x.instruction||stgComponentDirective(x.html).instruction||stgComponentKeys(x.html).length));
- if(comps.length&&!stgNoBar(t))p+='\n【动态组件】正常正文之后可附一个独立的 theatre-state 围栏 JSON 对象，只包含本轮更新字段，不要重发组件 HTML。字段说明：\n'+comps.map(x=>x.name+'：'+([x.instruction,stgComponentDirective(x.html).instruction].filter(Boolean).join('；')||'根据剧情更新字段')+'；字段：'+stgComponentKeys(x.html).join(', ')).join('\n');
+ const comps=(c.components||[]).filter(x=>x.enabled!==false).map(x=>({
+  name:x.name,instruction:[x.instruction,stgComponentDirective(x.html).instruction].filter(Boolean).join('；'),
+  keys:stgComponentKeys(x.html).filter(key=>!STG_CONTEXT_KEYS.has(key))
+ })).filter(x=>x.instruction||x.keys.length);
+ if(comps.length&&!stgNoBar(t))p+='\n【动态组件】正常正文之后可附一个独立的 theatre-state 围栏 JSON 对象，只包含本轮更新字段，不要重发组件 HTML。字段说明：\n'+comps.map(x=>x.name+'：'+(x.instruction||'根据剧情更新字段')+'；字段：'+x.keys.join(', ')).join('\n');
  return p;
 }
 function stgStateOf(s){const m=/\x60{3}theatre-state[ \t]*\r?\n([\s\S]*?)\x60{3}/i.exec(String(s||''));if(!m)return null;try{const v=JSON.parse(m[1]);return v&&typeof v==='object'&&!Array.isArray(v)?v:null;}catch(_){return null;}}
@@ -401,19 +687,42 @@ function stgProse(text){const s=String(text||'').replace(/\[表情[:：]\s*([^\]
 // Inert template sanitization and a separate opaque-origin iframe. No scripts, bridges, network, forms or top navigation.
 // Default surface for isolated components; author CSS is applied afterwards.
 function stgComponentSurface(raw,css){const all=String(raw||'')+'\n'+String(css||'');return /(?:^|[;{\s])color\s*:\s*(?:white\b|#(?:fff(?:fff)?|eee(?:eee)?|f[0-9a-f]{5}|e[0-9a-f]{5})(?![0-9a-f])|rgba?\(\s*2[0-5]\d\s*,\s*2[0-5]\d\s*,\s*2[0-5]\d)/i.test(all)?'dark':'light';}
+function stgDocumentAttributes(raw,tag){
+ // Parsing a wrapper in a template keeps attributes inert before copying the styling hooks.
+ const match=new RegExp('<'+tag+'(?=[\\s>])((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>','i').exec(raw);
+ if(!match)return '';
+ const template=document.createElement('template');
+ template.innerHTML='<div'+match[1]+'></div>';
+ return Array.from(template.content.firstElementChild?.attributes||[])
+  .filter(a=>/^(?:id|class|style|lang|dir|data-[a-z0-9_-]+)$/i.test(a.name))
+  .map(a=>' '+a.name+'="'+stgAttr(a.value)+'"').join('');
+}
 function stgPreviewDocument(raw,themeCSS='',remotePreview=false,surface=''){
- const t=document.createElement('template');t.innerHTML=String(raw||'').replace(/\u00a0/g,' ');
- t.content.querySelectorAll('script,iframe,frame,frameset,object,embed,applet,base,link,meta,form,input,textarea,select,button,portal,foreignObject,animate,set,animateTransform,animateMotion').forEach(e=>e.remove());
+ const source=String(raw||'').replace(/\u00a0/g,' ');
+ const t=document.createElement('template');t.innerHTML=source;
+ t.content.querySelectorAll('script,iframe,frame,frameset,object,embed,applet,base,link,meta,form,input,textarea,select,button,portal,foreignObject,animate,set,animateTransform,animateMotion,template').forEach(e=>e.remove());
  t.content.querySelectorAll('*').forEach(e=>{for(const a of Array.from(e.attributes)){const n=a.name.toLowerCase();if(n.startsWith('on')||['href','xlink:href','srcdoc','srcset','action','formaction','ping','target','autofocus','download','background','poster'].includes(n)||(n==='src'&&!stgMedia(a.value,false)&&!(remotePreview&&e.tagName==='IMG'&&/^https:\/\/[a-z0-9.-]+(?::443)?\/[^\s<>]+$/i.test(a.value))))e.removeAttribute(a.name);}});
- return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:'+ (remotePreview?' https:':'') +'; font-src data:; base-uri \'none\'; form-action \'none\'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html{color-scheme:normal;background:transparent}body{margin:0;padding:6px;overflow-wrap:anywhere;font:15px/1.6 system-ui,sans-serif;'+(surface==='dark'?'color:#f4f5f7;background:rgba(20,25,32,.78);':surface==='light'?'color:#20242b;background:rgba(255,255,255,.90);':'color:#20242b;background:transparent;')+'}*{box-sizing:border-box}img,svg,video{max-width:100%}pre{white-space:pre-wrap}a{color:inherit}</style><style>'+themeCSS.replace(/<\/style/gi,'')+'</style></head><body>'+t.innerHTML+'</body></html>';
+ return '<!doctype html><html'+stgDocumentAttributes(source,'html')+'><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:'+ (remotePreview?' https:':'') +'; font-src data:; base-uri \'none\'; form-action \'none\'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html{color-scheme:normal;background:transparent}body{margin:0;padding:6px;overflow-wrap:anywhere;font:15px/1.6 system-ui,sans-serif;'+(surface==='dark'?'color:#f4f5f7;background:rgba(20,25,32,.78);':surface==='light'?'color:#20242b;background:rgba(255,255,255,.90);':'color:#20242b;background:transparent;')+'}*{box-sizing:border-box}img,svg,video{max-width:100%}pre{white-space:pre-wrap}a{color:inherit}</style><style>'+themeCSS.replace(/<\/style/gi,'')+'</style></head><body'+stgDocumentAttributes(source,'body')+'>'+t.innerHTML+'</body></html>';
 }
 function stgFrame(raw,height,themeCSS='',remotePreview=false,component=false){const wrap=document.createElement('div');wrap.className='stg-html-preview';const frame=document.createElement('iframe');frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');frame.title='剧场 HTML 预览';frame.style.height=Math.max(80,Math.min(1200,Number(height)||300))+'px';frame.srcdoc=stgPreviewDocument(raw,themeCSS,remotePreview,component?stgComponentSurface(raw,themeCSS):'');const tools=document.createElement('div');tools.className='stg-preview-tools';const expand=document.createElement('button');expand.type='button';expand.textContent='展开 / 收起';expand.onclick=()=>{frame.style.height=frame.style.height==='900px'?Math.max(80,Math.min(1200,Number(height)||300))+'px':'900px';};const source=document.createElement('button');source.type='button';source.textContent='源码';source.onclick=()=>{const pre=wrap.querySelector('pre');if(pre)pre.remove();else{const p=document.createElement('pre');p.textContent=raw;wrap.append(p);}};tools.append(expand,source);wrap.append(frame,tools);return wrap;}
 function stgMountPreviews(root){
  const data=stgPreviewQueue.slice(),slots=Array.from(root?.querySelectorAll('[data-stg-preview]')||[]);
- function mount(e){const p=data[Number(e.dataset.stgPreview)];if(!p||e.querySelector('iframe'))return;try{const remote=p.component&&stgActiveTheme.remoteTheme===true;e.replaceChildren(stgFrame(p.html,p.height,stgComponentCSS(stgActiveTheme.css?.global,remote),remote,p.component));}catch(err){e.textContent='HTML 预览失败，原文仍保留';console.error('[剧场]',err);}}
- if(typeof IntersectionObserver!=='function'){slots.forEach((e,i)=>{if(data[Number(e.dataset.stgPreview)]?.component||i>=slots.length-6)mount(e);else{const b=document.createElement('button');b.textContent='显示 HTML';b.onclick=()=>mount(e);e.append(b);}});return;}
- stgObserver=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting)mount(x.target);else if(!x.target.closest('.stg-fixed-components')&&x.target.querySelector('iframe'))x.target.replaceChildren();}),{rootMargin:'100px'});
- slots.forEach(e=>{const p=data[Number(e.dataset.stgPreview)];e.style.minHeight=Math.max(80,Math.min(1200,Number(p?.height)||300))+'px';if(e.closest('.stg-fixed-components'))mount(e);else stgObserver.observe(e);});
+ function mount(e){
+  const p=data[Number(e.dataset.stgPreview)];
+  if(!p||e.querySelector('iframe'))return;
+  try{
+   const box=e.closest('#stgMsgs'),pinned=box&&box.scrollHeight-box.scrollTop-box.clientHeight<60;
+   const remote=p.component&&stgActiveTheme.remoteTheme===true;
+   e.replaceChildren(stgFrame(p.html,p.height,stgComponentCSS(stgActiveTheme.css?.global,remote)+stgTypography(stgActiveTheme),remote,p.component));
+   if(pinned)box.scrollTop=box.scrollHeight;
+  }catch(err){e.textContent='HTML 预览失败，原文仍保留';console.error('[剧场]',err);}
+ }
+ if(typeof IntersectionObserver!=='function'){slots.forEach((e,i)=>{if(e.querySelector('iframe,button'))return;if(data[Number(e.dataset.stgPreview)]?.component||i>=slots.length-6)mount(e);else{const b=document.createElement('button');b.textContent='显示 HTML';b.onclick=()=>mount(e);e.append(b);}});return;}
+ stgObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{
+  if(!entry.isIntersecting)return;
+  mount(entry.target);stgObserver?.unobserve(entry.target);
+ }),{rootMargin:'100px'});
+ slots.forEach(e=>{const p=data[Number(e.dataset.stgPreview)];e.style.minHeight=Math.max(80,Math.min(1200,Number(p?.height)||300))+'px';if(e.closest('.stg-fixed-components'))mount(e);else if(!e.querySelector('iframe'))stgObserver.observe(e);});
 }
 function stgComponentKeys(html){return [...new Set(Array.from(String(html||'').matchAll(/\{\{([\w.-]+)\}\}/g),m=>m[1]))];}
 function stgComponentDirective(html){const raw=String(html||'');const m=/^\s*(\$?\s*每(?:轮|次)正文(?:之后|后|之前|前)必须输出以下(?:代码)?状态栏\s*[:：])\s*(?=<|\x60{3}html)/i.exec(raw);return m?{instruction:m[1].replace(/^\s*\$/,'').trim(),html:raw.slice(m[0].length)}:{instruction:'',html:raw};}
@@ -426,31 +735,66 @@ function stgComponentMarkup(html,values={}){
  return stgTemplate(raw,state);
 }
 function stgComponents(c,pos,txt,values){const state=values||stgStateOf(txt)||{};return (c.components||[]).filter(x=>x.enabled!==false&&x.position===pos&&String(x.html||'').trim()).map(x=>stgQueuePreview(stgComponentMarkup(x.html,state),x.height,true)).join('');}
-function stgDecoratePlay(c,nb){const root=stgField('stgVPlay'),box=stgField('stgMsgs');if(!root||!box)return;
- const result=stgCompile(c.css,undefined,c.remoteTheme);let style=stgField('stgThemeStyle');if(!style){style=document.createElement('style');style.id='stgThemeStyle';document.head.append(style);}style.textContent=result.css;if(result.errors.length)console.warn('[剧场美化]',result.errors);
- // Move the resolved wallpaper onto the shared play surface, behind fixed components as well as prose.
- box.style.removeProperty('background-image');box.style.removeProperty('background-color');root.style.removeProperty('background-image');
- box.style.backgroundImage=stgMedia(c.background,false)?'url("'+c.background+'")':'';box.style.backgroundSize='cover';box.style.backgroundPosition='center';
- box.style.minHeight='0';const wallpaper=getComputedStyle(box).backgroundImage;if(wallpaper&&wallpaper!=='none'){
-  root.style.backgroundImage=wallpaper;root.style.backgroundSize='cover';root.style.backgroundPosition='center';root.style.backgroundRepeat='no-repeat';
-  box.style.setProperty('background-image','none','important');box.style.setProperty('background-color','transparent','important');
- }
- stgThemeAppearance(c,root,box);
- const values=Object.create(null);(stgSess.msgs||[]).filter(m=>m.role==='ai').forEach(m=>{const s=stgStateOf(m.text);if(s)Object.assign(values,s);});stgField('stgTopComponents').innerHTML=nb?'':stgComponents(c,'top','',values);stgField('stgBottomComponents').innerHTML=nb?'':stgComponents(c,'bottom','',values);
+function stgTypography(c){
+ const font=Object.hasOwn(STG_FONTS,c.chatFont)?STG_FONTS[c.chatFont][1]:'';
+ const color=stgValidColor(c.chatColor)?c.chatColor:'';
+ return font||color?'body{'+(font?'font-family:'+font+';':'')+(color?'color:'+color+';':'')+'}':'';
 }
-function stgPreviewInput(){const text=stgValue('stgInput');if(!stgHasHTML(text))return stgTip('请粘贴完整 HTML 或使用 html 围栏代码块');modal('<h3>HTML 消息预览</h3><div id="stgInputPreview"></div><button class="btn full" onclick="closeModal()">返回编辑</button>');const root=stgField('stgInputPreview');stgParts(text).forEach(p=>{if(p.html!==undefined)root.append(stgFrame(p.html,300,stgComponentCSS(stgActiveTheme.css?.global)));else{const d=document.createElement('p');d.textContent=p.text;root.append(d);}});}
+function stgPicture(c,root,box){
+ for(const prop of ['background-image','background-size','background-position','background-repeat','background-attachment','background-color']){
+  root.style.removeProperty(prop);box.style.removeProperty(prop);
+ }
+ const upload=stgMedia(c.background,false);
+ if(upload)box.style.backgroundImage='url("'+c.background+'")';
+ box.style.minHeight='0';
+ const computed=getComputedStyle(box),wallpaper=computed.backgroundImage;
+ if(!wallpaper||wallpaper==='none')return;
+ root.style.backgroundImage=wallpaper;
+ root.style.backgroundSize=upload?'cover':computed.backgroundSize;
+ root.style.backgroundPosition=upload?'center':computed.backgroundPosition;
+ root.style.backgroundRepeat=upload?'no-repeat':computed.backgroundRepeat;
+ root.style.backgroundAttachment=computed.backgroundAttachment;
+ if(computed.backgroundColor!=='rgba(0, 0, 0, 0)')root.style.backgroundColor=computed.backgroundColor;
+ box.style.setProperty('background-image','none','important');
+ box.style.setProperty('background-color','transparent','important');
+}
+function stgDecoratePlay(c,nb,retain){
+ const root=stgField('stgVPlay'),box=stgField('stgMsgs');if(!root||!box)return;
+ const result=stgCompile(c.css,undefined,c.remoteTheme);
+ let style=stgField('stgThemeStyle');
+ if(!style){style=document.createElement('style');style.id='stgThemeStyle';document.head.append(style);}
+ if(style.textContent!==result.css)style.textContent=result.css;
+ if(result.errors.length)console.warn('[爱爱猫美化]',result.errors);
+ const font=Object.hasOwn(STG_FONTS,c.chatFont)?STG_FONTS[c.chatFont][1]:'';
+ const color=stgValidColor(c.chatColor)?c.chatColor:'';
+ root.style.setProperty('--stg-chat-font',font);root.style.setProperty('--stg-chat-color',color);
+ root.classList.toggle('stg-themed-type',!!(font||color));
+ stgPicture(c,root,box);stgThemeAppearance(c,root,box);
+ const values=Object.create(null);
+ let round=0,last=null;
+ for(const m of stgSess.msgs||[]){
+  if(m.role==='me')round++;
+  if(m.role==='ai')Object.assign(values,stgStateOf(m.text)||{});
+  if(m.role==='ai'||m.role==='me')last=m;
+ }
+ Object.assign(values,stgTurnValues(stgCurT,last||{text:'',role:'ai'},round));
+ stgSyncPlayMarkup(stgField('stgTopComponents'),nb?'':stgComponents(c,'top','',values),c,retain);
+ stgSyncPlayMarkup(stgField('stgBottomComponents'),nb?'':stgComponents(c,'bottom','',values),c,retain);
+}
+function stgPreviewInput(){const text=stgValue('stgInput');if(!stgHasHTML(text))return stgTip('请粘贴完整 HTML 或使用 html 围栏代码块');modal('<h3>HTML 消息预览</h3><div id="stgInputPreview"></div><button class="btn full" onclick="closeModal()">返回编辑</button>');const root=stgField('stgInputPreview');stgParts(text).forEach(p=>{if(p.html!==undefined)root.append(stgFrame(p.html,300,stgComponentCSS(stgActiveTheme.css?.global)+stgTypography(stgActiveTheme)));else{const d=document.createElement('p');d.textContent=p.text;root.append(d);}});}
 function stgPersistSession(s){if(!s||!stgFind(s.tid)||!s.msgs.some(m=>m.role!=='sys'))return;const o=Object.assign({},stgRecAll()),a=(o[s.tid]||[]).filter(x=>x.id!==s.id);a.unshift(JSON.parse(JSON.stringify(s)));o[s.tid]=a;DB.set(STG_REC,o);}
 function stgResume(){if(!stgSess||!stgRO||stgIsBusy())return;stgRO=false;stgSess.endedAt=0;stgSafeRender();}
 function stgRetry(){if(!stgSess||stgRO)return;if(stgIsBusy()){stgCancelRequest();stgSafeRender();return stgTip('已停止等待，可再次点击重新生成');}const a=stgSess.msgs;if(a.at(-1)?.role==='sys'&&a.at(-1)?.err)a.pop();if(a.at(-1)?.role==='ai')a.pop();stgPersistSession(stgSess);stgAsk();}
 
 function stgSnapshot(c){const d=Object.assign({},c||{});delete d.cover;delete d.coverType;delete d.background;return JSON.parse(JSON.stringify(d));}
-function stgDeactivate(){stgThemeEpoch++;if(stgObserver){stgObserver.disconnect();stgObserver=null;}stgField('stgVPlay')?.querySelectorAll('[data-stg-preview]').forEach(e=>e.replaceChildren());stgField('cardtheatre')?.querySelectorAll('video').forEach(v=>v.pause());stgPreviewQueue=[];}
-function stgSafeRender(){try{stgRenderPlay();}catch(e){console.error('[剧场渲染]',e);stgTip('剧场渲染失败，记录未删除');}}
+function stgDeactivate(){stgThemeEpoch++;stgRenderedSession=null;if(stgObserver){stgObserver.disconnect();stgObserver=null;}stgField('stgVPlay')?.querySelectorAll('[data-stg-preview]').forEach(e=>e.replaceChildren());stgField('cardtheatre')?.querySelectorAll('video').forEach(v=>v.pause());stgPreviewQueue=[];}
+function stgSafeRender(scroll=false){try{stgRenderPlay(scroll);}catch(e){console.error('[剧场渲染]',e);stgTip('剧场渲染失败，记录未删除');}}
 function stgLoadOlder(){const box=stgField('stgMsgs');if(!box)return;const old=box.scrollHeight,top=box.scrollTop;stgVisibleCount+=24;stgSafeRender();box.scrollTop=Math.max(0,box.scrollHeight-old+top);}
 const STG_ZONE={global:'',header:'.hd',footer:'.stg-bar2',ai:'.stg-m:not(.me) .stg-mb',me:'.stg-m.me .stg-mb'};
 function stgSelectors(s){let out=[],n=0,start=0,q='';for(let i=0;i<s.length;i++){const c=s[i];if(c==='\\'){i++;continue;}if(q){if(q===c)q='';continue;}if(c==='"'||c==="'"){q=c;continue;}if(c==='('||c==='[')n++;else if(c===')'||c===']')n--;else if(c===','&&n===0){out.push(s.slice(start,i));start=i+1;}}out.push(s.slice(start));return out;}
 
-function stgScope(s,base){
+function stgScope(s,scope,zone){
+ const base=scope+(zone?' '+zone:'');
  s=s.trim();if(!s||/[{};<]/.test(s)||/:host|::slotted|:visited/i.test(s))return '';
  const maps=[
  [/^(?:div)?\[class\*\s*=\s*["']bg-cover["']\]\s*\[style\*\s*=\s*["']background-image["']\]$/i,'.stg-msgs'],
@@ -465,7 +809,8 @@ function stgScope(s,base){
  const pseudo=s.match(/(::(?:before|after|placeholder|first-letter|first-line|selection|marker|-webkit-scrollbar(?:-thumb|-track)?))$/i),suffix=pseudo?pseudo[0]:'';
  if(suffix)s=s.slice(0,-suffix.length).trim();
  if(!s)return base+suffix;if(s.startsWith('>'))return base+' '+s+suffix;
- return base+' :is('+s+')'+suffix;
+ const descendant=base+' :is('+s+')'+suffix;
+ return zone?base+':is('+s+')'+suffix+','+descendant:descendant;
 }
 function stgThemeRaw(raw){const s=String(raw||'').replace(/\u00a0/g,' ').replace(/&apos;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&');const blocks=Array.from(s.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi),m=>m[1]);return (blocks.length?blocks.join('\n'):s.replace(/\x60{3}(?:css|html)?[ \t]*\r?\n([\s\S]*?)\x60{3}/gi,'$1')).trim();}
 function stgThemeURL(v,remote){
@@ -485,13 +830,42 @@ function stgDecl(style,errors,remote=false,frame=false,animNames={}){
 function stgCompile(css,scope='#cardtheatre #stgVPlay',remote=false,frame=false){
  let count=0,errors=[],out=[],selectors=[],sheets=[],names=Object.create(null);
  for(const k of Object.keys(STG_ZONE)){const raw=stgThemeRaw(css?.[k]);if(!raw)continue;if(raw.length>150000){errors.push(k+' 样式过长，原文已保留');continue;}try{const sheet=new CSSStyleSheet();const declarations=!raw.includes('{');sheet.replaceSync(declarations?'x{'+raw+'}':raw);sheets.push({k,sheet,declarations});for(const r of sheet.cssRules)if(r.type===7)names[r.name]=frame?r.name:'stg-theme-'+r.name;}catch(e){errors.push(k+' CSS 解析失败');}}
- function rules(rs,base){let a=[];for(const r of Array.from(rs)){if(count>=400){errors.push('样式规则过多');break;}if(r.type===1){const d=stgDecl(r.style,errors,remote,frame,names),ss=stgSelectors(r.selectorText).map(x=>frame?x.trim():stgScope(x,base)).filter(Boolean);if(d&&ss.length){a.push(ss.join(',')+'{'+d+'}');selectors.push(...ss);count++;}}else if(r.type===7){const n=names[r.name];if(n&&/^[\w-]+$/.test(n)){const steps=Array.from(r.cssRules).map(x=>x.keyText+'{'+stgDecl(x.style,errors,remote,frame,names)+'}');a.push('@keyframes '+n+'{'+steps.join('')+'}');count++;}}else if(r.type===4&&r.conditionText&&!/[{}<>\\]/.test(r.conditionText)){const inner=rules(r.cssRules,base);if(inner)a.push('@media '+r.conditionText+'{'+inner+'}');}else if(errors.length<32)errors.push('不支持的 CSS 规则');}return a.join('\n');}
- for(const {k,sheet,declarations} of sheets){const base=scope+(STG_ZONE[k]?' '+STG_ZONE[k]:'');if(declarations){const d=sheet.cssRules[0]&&stgDecl(sheet.cssRules[0].style,errors,remote,frame,names);if(d){out.push((frame?'body':k==='global'?base+' .stg-msgs':base)+'{'+d+'}');count++;}else errors.push(k+' 无有效属性');}else{const b=rules(sheet.cssRules,base);if(b)out.push(b);else errors.push(k+' 无有效样式规则');}}
+ function rules(rs,zone){let a=[];for(const r of Array.from(rs)){if(count>=400){errors.push('样式规则过多');break;}if(r.type===1){const d=stgDecl(r.style,errors,remote,frame,names),ss=stgSelectors(r.selectorText).map(x=>frame?x.trim():stgScope(x,scope,zone)).filter(Boolean);if(d&&ss.length){a.push(ss.join(',')+'{'+d+'}');selectors.push(...ss);count++;}}else if(r.type===7){const n=names[r.name];if(n&&/^[\w-]+$/.test(n)){const steps=Array.from(r.cssRules).map(x=>x.keyText+'{'+stgDecl(x.style,errors,remote,frame,names)+'}');a.push('@keyframes '+n+'{'+steps.join('')+'}');count++;}}else if(r.type===4&&r.conditionText&&!/[{}<>\\]/.test(r.conditionText)){const inner=rules(r.cssRules,zone);if(inner)a.push('@media '+r.conditionText+'{'+inner+'}');}else if(errors.length<32)errors.push('不支持的 CSS 规则');}return a.join('\n');}
+ for(const {k,sheet,declarations} of sheets){const base=scope+(STG_ZONE[k]?' '+STG_ZONE[k]:'');if(declarations){const d=sheet.cssRules[0]&&stgDecl(sheet.cssRules[0].style,errors,remote,frame,names);if(d){out.push((frame?'body':k==='global'?base+' .stg-msgs':base)+'{'+d+'}');count++;}else errors.push(k+' 无有效属性');}else{const b=rules(sheet.cssRules,STG_ZONE[k]);if(b)out.push(b);else errors.push(k+' 无有效样式规则');}}
  return {css:out.join('\n'),count,selectors,errors:[...new Set(errors)].slice(0,16)};
 }
 let stgLastComponentRaw=null,stgLastComponentRemote=false,stgLastComponentCSS='';
 function stgComponentCSS(raw,remote=false){if(raw!==stgLastComponentRaw||remote!==stgLastComponentRemote){stgLastComponentRaw=raw;stgLastComponentRemote=remote;stgLastComponentCSS=stgCompile({global:raw},'body',remote,true).css;}return stgLastComponentCSS;}
-function stgThemePreview(){const card=stgReadCard(),result=stgCompile(card.css,'#stg-sample',card.remoteTheme);stgField('stgThemeReport').textContent='有效规则 '+result.count+(result.errors.length?' · '+result.errors.join('；'):' · 可预览');modal('<h3>整套美化预览</h3><div id="stgThemePreview"></div><button class="btn full" onclick="closeModal()">返回编辑</button>');stgField('stgThemePreview')?.append(stgFrame('<style>.hd,.stg-bar2{padding:12px;background:#efefef;color:#333}.stg-msgs{padding:12px}.stg-mb{padding:10px;border:1px solid #ccc;border-radius:8px;margin:10px 0}'+result.css+'</style><div id="stg-sample"><div class="hd"><span class="bk">‹</span><span class="ti">剧场 · 示例</span></div><div class="stg-msgs"><div class="stg-m"><div class="stg-mb mufy_ai_message_bubble react-markdown">角色：窗外下雪了。</div></div><div class="stg-m me"><div class="stg-mb mufy_user_message_bubble">用户：一起看雪吧。</div></div></div><div class="stg-bar2"><button title="重新生成">↻</button><textarea placeholder="写下你的动作或话语…"></textarea><button class="stg-go">↑</button></div></div>',360,'',card.remoteTheme===true));const root=stgField('stgThemePreview');for(const c of card.components||[]){if(c.enabled===false||!String(c.html||'').trim())continue;const title=document.createElement('p');title.textContent=(c.name||'未命名组件')+' · '+({top:'固定顶部',bottom:'固定底部',before:'正文前',after:'正文后'}[c.position]||c.position);root?.append(title,stgFrame(stgComponentMarkup(c.html,{}),c.height,stgComponentCSS(card.css?.global,card.remoteTheme===true),card.remoteTheme===true,true));}}
+function stgThemePreview(){
+ const card=stgReadCard(),result=stgCompile(card.css,'#stg-sample',card.remoteTheme),remote=card.remoteTheme;
+ stgField('stgThemeReport').textContent='有效规则 '+result.count+(result.errors.length?' · '+result.errors.join('；'):' · 可预览');
+ modal('<h3>整套美化预览</h3><div id="stg-sample" class="stg-sample">'
+  +'<div class="hd"><span class="bk">‹</span><span class="ti">爱爱猫</span></div><div data-sample="top"></div>'
+  +'<div class="stg-msgs"><div data-sample="turn"></div>'
+  +'<div class="stg-m me"><div class="stg-mb mufy_user_message_bubble" data-bubble="me"></div></div><div data-sample="user"></div>'
+  +'<div class="stg-m"><div class="stg-mb mufy_ai_message_bubble react-markdown"><div data-sample="before"></div><div data-bubble="ai"></div><div data-sample="after"></div></div></div>'
+  +'</div><div data-sample="bottom"></div><div class="stg-bar2"><button title="重新生成">↻</button><textarea placeholder="写下你的动作或话语…"></textarea><button class="stg-go">↑</button></div>'
+  +'</div><button class="btn full" onclick="closeModal()">返回编辑</button>');
+ const sample=stgField('stg-sample');
+ const css=document.createElement('style');
+ css.textContent=stgTypography(card).replace(/^body/,'#stg-sample')+result.css;
+ sample.prepend(css);
+ stgPicture(card,sample,sample.querySelector('.stg-msgs'));
+ const ctx={name:stgValue('stgFName')||'角色',user:'你',round:1,mood:'平静',thought:'窗外下雪了。'};
+ const lines={me:'一起看雪吧。',ai:'窗外下雪了。'};
+ const frameCSS=stgComponentCSS(card.css?.global,remote)+stgTypography(card);
+ for(const [role,message] of Object.entries(lines)){
+  const node=sample.querySelector('[data-bubble="'+role+'"]'),template=card.bubbles[role];
+  if(template.trim())node.append(stgFrame(stgBubbleMarkup(template,{...ctx,message,role:role==='me'?'user':'assistant'}),115,frameCSS,remote,true));
+  else node.textContent=message;
+ }
+ for(const component of card.components){
+  if(component.enabled===false||!component.html.trim()||!Object.hasOwn(STG_POSITIONS,component.position))continue;
+  const userSide=component.position==='turn'||component.position==='user';
+  const values={...ctx,message:userSide?lines.me:lines.ai,role:userSide?'user':'assistant'};
+  sample.querySelector('[data-sample="'+component.position+'"]').append(stgFrame(stgComponentMarkup(component.html,values),component.height,frameCSS,remote,true));
+ }
+}
 
 /* A theme may supply light foregrounds before its wallpaper loads. Keep the source intact
    and give those foregrounds a readable underlay, independently of network permission. */

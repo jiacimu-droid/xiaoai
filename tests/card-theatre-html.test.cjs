@@ -32,7 +32,7 @@ test('legacy and new theatre are separate apps and data stores',()=>{
  assert.doesNotMatch(src,/xjcTheaters|xjcRecords|xjcMasks|userProfile|buildSys\(/);
  assert.match(src,/stageCardsV1/);assert.match(src,/stageSessionsV1/);assert.match(src,/stageMasksV1/);
  assert.match(index,/id="xiaojuchang"/);assert.match(index,/id="cardtheatre"/);
- assert.match(desktop,/xiaojuchang:\{name:'小劇場'/);assert.match(desktop,/cardtheatre:\{name:'劇場'/);
+ assert.match(desktop,/xiaojuchang:\{name:'小劇場'/);assert.match(desktop,/cardtheatre:\{name:'爱爱猫'/);
 });
 
 test('component HTML accepts fenced snippets and displays missing state without blank slots',()=>{
@@ -97,4 +97,30 @@ test('light component typography gets a dark default surface without changing au
  assert.match(src,/component\?stgComponentSurface\(raw,themeCSS\)/);
  assert.match(src,/root\.style\.backgroundImage=wallpaper/);
  assert.match(src,/box\.style\.setProperty\('background-image','none','important'\)/);
+});
+
+test('region CSS can select a bubble itself or its descendants, without crossing the role boundary',()=>{
+ const ai=run("stgScope('.mufy_ai_message_bubble::before','#sample',STG_ZONE.ai)");
+ assert.equal(ai,
+  '#sample .stg-m:not(.me) .stg-mb:is(.mufy_ai_message_bubble)::before,'+
+  '#sample .stg-m:not(.me) .stg-mb :is(.mufy_ai_message_bubble)::before');
+ const me=run("stgScope('body .caption','#sample',STG_ZONE.me)");
+ assert.match(me,/#sample \.stg-m\.me \.stg-mb :is\(\.caption\)/);
+ assert.equal(run("stgScope('body','#sample',STG_ZONE.ai)"),'#sample .stg-m:not(.me) .stg-mb');
+});
+
+test('bubble templates preserve plain messages and encode the text before HTML preview',()=>{
+ assert.equal(run('stgBubbleMarkup("<b>{{message}}</b>",{message:"<img> & text"})'),'<b>&lt;img&gt; &amp; text</b>');
+ assert.equal(run('stgBubbleMarkup("<b>{{name}}</b>",{name:"角色",message:"\u003cx>"})'),'<b>角色</b><div style="white-space:pre-wrap">&lt;x&gt;</div>');
+});
+
+test('world book keeps always-on entries and matches only the recent scene turns',()=>{
+ ctx.entries=[
+  {name:'地理',mode:'always',content:'海岸线'},
+  {name:'灯塔',mode:'keyword',keywords:'灯塔、灯笼',content:'暗门'},
+  {name:'旧话题',mode:'keyword',keywords:'乌云',content:'气象'},
+ ];
+ ctx.history=[{role:'me',text:'有乌云'},...Array.from({length:7},()=>({role:'ai',text:'天气晴朗'})),{role:'me',text:'看到灯笼'}];
+ assert.deepEqual(Array.from(run('stgWorldEntries(entries,history).map(x=>x.name)')),['地理','灯塔']);
+ assert.deepEqual(Array.from(run('stgWorldEntries(entries,[],"有灯塔").map(x=>x.name)')),['地理','灯塔']);
 });

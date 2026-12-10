@@ -330,21 +330,22 @@ html[data-xa-starting] #phone{visibility:hidden}
   </div>
 </div>
 <div id="cardtheatre" class="page stg">
-
-  <!-- 1. 主列表 -->
   <div class="stg-v on" id="stgVList">
-    <div class="hd">
-      <div class="bk" onclick="home()"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></div>
-      <div class="ti">劇場</div>
-      <div class="rt" onclick="stgEditNew()" style="font-size:15px;color:var(--ink-soft)"><svg viewBox="0 0 24 24" style="width:21px;height:21px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round"><path d="M12 6v12M6 12h12"/></svg></div>
+    <div class="hd stg-gallery-header">
+      <button type="button" class="stg-act" aria-label="打开爱爱猫菜单" onclick="stgMenu()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <div class="ti">爱爱猫</div>
+      <button type="button" class="stg-act stg-gallery-add" aria-label="新建角色卡" onclick="stgEditNew()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
-    <div class="stg-bd">
-      <div class="stg-new" onclick="stgEditNew()">
-        <i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i>
-        <div><b>新建角色卡</b><u>独立角色卡、长文剧情与 HTML 美化</u></div>
+    <div class="stg-bd stg-gallery-body">
+      <div class="stg-gallery-toolbar">
+        <div class="stg-filters" aria-label="卡片类型">
+          <button type="button" data-type="" aria-pressed="true" onclick="stgFilterCards(this)">全部</button>
+          <button type="button" data-type="single" aria-pressed="false" onclick="stgFilterCards(this)">单人卡</button>
+          <button type="button" data-type="group" aria-pressed="false" onclick="stgFilterCards(this)">群卡</button>
+        </div>
+        <span id="stgCount"></span>
       </div>
-      <div class="stg-grp"><span id="stgCount">全部角色卡</span><em onclick="stgMaskEditor()">我的面具</em></div>
-      <div class="stg-list" id="stgList"></div>
+      <div class="stg-gallery" id="stgList"></div>
     </div>
   </div>
 
@@ -352,16 +353,17 @@ html[data-xa-starting] #phone{visibility:hidden}
   <div class="stg-v" id="stgVEdit">
     <div class="hd">
       <div class="bk" onclick="stgCloseEdit()"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></div>
-      <div class="ti" id="stgEditTi">新建劇場</div>
+      <div class="ti" id="stgEditTi">新建角色卡</div>
       <div class="rt"></div>
     </div>
     <div class="stg-form">
-      <label class="stg-lb">劇場名稱</label>
+      <label class="stg-lb">卡片名称</label>
       <input class="stg-f" id="stgFName" maxlength="30" placeholder="例：他和你的相見">
-      <label class="stg-lb">簡介<u>顯示在列表那行</u></label>
+      <label class="stg-lb">角色介绍</label>
       <input class="stg-f" id="stgFIntro" maxlength="60" placeholder="一句話告訴自己這場在演什麼">
-      <label class="stg-lb">開頭<u id="stgOpenN">0 字</u><i>選「照我寫的開頭」時會變成第一句</i></label>
+      <label class="stg-lb">开场白<u id="stgOpenN">0 字</u></label>
       <textarea class="stg-f" id="stgFOpen" placeholder="把你想好的開場寫在這裡，可以是 TA 說的第一句話，也可以是一段場景描述。"></textarea>
+      <label class="stg-check"><input type="checkbox" id="stgLiteralOpening"> 直接显示开场白原文</label>
       <div id="stgCardFields"></div>
       
       <label class="stg-lb">互動方式</label>
@@ -377,7 +379,7 @@ html[data-xa-starting] #phone{visibility:hidden}
           <span class="ptag">未選</span>
         </div>
       </div>
-      <button class="btn full" onclick="stgSaveEdit()">保存劇場</button>
+      <button class="btn full" onclick="stgSaveEdit()">保存角色卡</button>
     </div>
   </div>
 
@@ -385,7 +387,7 @@ html[data-xa-starting] #phone{visibility:hidden}
   <div class="stg-v" id="stgVIntro">
     <div class="hd">
       <div class="bk" onclick="stgShow('stgVList');stgRenderList()"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></div>
-      <div class="ti">劇場簡介</div>
+      <div class="ti">角色介绍</div>
       <div class="stg-act" onclick="stgEditOf(stgCurT)" style="margin-right:2px"><svg viewBox="0 0 24 24"><path d="M4 20h4L20 8l-4-4L4 16v4z"/></svg></div>
     </div>
     <div class="stg-bd" id="stgIntroBody"></div>
@@ -395,7 +397,7 @@ html[data-xa-starting] #phone{visibility:hidden}
   <div class="stg-v stg-play" id="stgVPlay" data-mode="online">
     <div class="hd">
       <div class="bk" onclick="stgLeavePlay()"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></div>
-      <div class="ti" id="stgPlayTi">劇場</div>
+      <div class="ti" id="stgPlayTi">爱爱猫</div>
       <div class="stg-tx" id="stgEndBtn" onclick="stgEndShow()" style="color:var(--rose-deep);font-size:12.5px">結束本場</div>
     </div>
     <div id="stgThemeNotice" hidden role="status"></div>
