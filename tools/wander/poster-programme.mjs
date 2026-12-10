@@ -2,6 +2,8 @@ import {POSTCARDS,readPostcard} from './postcards.mjs';
 import {parsePhoto} from './street-photo.mjs';
 
 export const PROGRAMME_KEY='wander-yeyan-matinee-programme-v1';
+export const PROGRAMME_CHANGED='wander-poster-programme-changed';
+export const PROGRAMME_FRAME_KIND='matinee-programme';
 export const programmeTitle='叶言的午场节目单';
 export const programmes=Object.freeze({
  posterEast:Object.freeze({title:'循着箭头来',reply:'用蓝色那张吧。小时候我去看午场，总跟着箭头走。总有人不知道剧场的门在哪，我想让他们一眼就找到。',memo:'叶言选了蓝色箭头那张，想让第一次来小剧场的人也找得到门。'}),
@@ -17,6 +19,21 @@ export function readProgramme(raw){
   if(v.stage!=='done'||typeof v.poster!=='string'||!Object.hasOwn(programmes,v.poster))return null;
   const photo=parsePhoto(JSON.stringify(v.photo));return photo?{version:1,stage:'done',poster:v.poster,photo}:null;
  }catch{return null;}
+}
+// Reuse the approved immutable JPEG, never the current editable postcard.
+export function observeProgrammeFrame(window,storage){
+ let choice=null;
+ function read(){
+  try{
+   const saved=readProgramme(storage.getItem(PROGRAMME_KEY));
+   choice=saved?.stage==='done'?{kind:PROGRAMME_FRAME_KIND,
+    label:'节目单封面 · '+programmes[saved.poster].title,record:saved.photo}:null;
+  }catch{choice=null;}
+ }
+ read();
+ window.addEventListener(PROGRAMME_CHANGED,read);
+ window.addEventListener('storage',event=>{if(event.storageArea===storage&&event.key===PROGRAMME_KEY)read();});
+ return ()=>choice;
 }
 export function createPosterProgramme(storage){
  const state=()=>readProgramme(storage.getItem(PROGRAMME_KEY));

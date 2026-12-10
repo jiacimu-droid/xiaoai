@@ -44,7 +44,7 @@ body[data-home-photo-lens] #chromeContent #speechDock{
 #homePhotoPicker header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #homePhotoPicker h2{font-size:17px;margin:0;line-height:1.25}
 #homePhotoPicker section{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-top:10px}
-#homePhotoPicker section button{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;background:#524045}
+#homePhotoPicker section button{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;background:#524045;white-space:normal;overflow-wrap:anywhere;line-height:1.3;text-align:left;justify-content:flex-start}
 #homePhotoPicker img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:5px;background:#221c21}
 #homePhotoPicker section p{grid-column:1/-1;margin:6px 0}
 #homePhotoPicker footer{display:flex;justify-content:flex-end;margin-top:12px}

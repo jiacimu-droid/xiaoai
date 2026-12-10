@@ -1,6 +1,7 @@
 import {inHomeLounge} from './home-bedroom.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {POSTCARDS} from './postcards.mjs';
+import {PROGRAMME_FRAME_KIND} from './poster-programme.mjs';
 import {photoRecord} from './street-photo.mjs';
 
 // Shared with the physical prop; this is the front face of the actual frame.
@@ -29,7 +30,7 @@ export function atLoungePhoto(view){
 }
 export const atPhotoDisplay=(view,site)=>site==='study'?atWallPhoto(view):site==='lounge'&&atLoungePhoto(view);
 export const STREET_SNAPSHOT_KIND='street-snapshot';
-const titles=Object.freeze({sofa:'客厅合影',river:'河畔合影',street:'街灯合影',[STREET_SNAPSHOT_KIND]:'街景随拍',...Object.fromEntries(POSTCARDS.map(p=>[p.id,p.label]))});
+const titles=Object.freeze({sofa:'客厅合影',river:'河畔合影',street:'街灯合影',[PROGRAMME_FRAME_KIND]:'午场节目单封面',[STREET_SNAPSHOT_KIND]:'街景随拍',...Object.fromEntries(POSTCARDS.map(p=>[p.id,p.label]))});
 export const wallPhotoTitle=kind=>titles[kind]??'合影';
 export const wallPhotoURL=record=>'data:image/jpeg;base64,'+record.jpeg;
 

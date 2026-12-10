@@ -16,6 +16,7 @@ import {RIVER_PHOTO_KEY,SOFA_PHOTO_KEY,riverPortraitFrame,sofaPortraitFrame} fro
 import {mountRiverStars} from '../../wander/river-stars-ui.mjs';
 import {skipLayout} from '../../wander/river-skips.mjs';
 import {mountRiverSkips} from '../../wander/river-skips-ui.mjs';
+import {observeProgrammeFrame} from '../../wander/poster-programme.mjs';
 import {wallPhotoChoices} from '../../wander/home-wall-photo.mjs';
 import {mallLayout,inMall,MALL,MALL_NAME} from '../../wander/mall.mjs';
 import {mountMiniMap} from '../../wander/minimap.mjs';
@@ -1757,8 +1758,13 @@ if(config)try{
   canAsk:()=>activityRolePort?.available()===true&&!isMoving()&&!conversations?.isOpen,
  }):null;
  let streetCamera=null;
+ const programmeFrame=config.layout.riverHome&&postcardUI?observeProgrammeFrame(window,localStorage):()=>null;
  const houseUI=config.layout.riverHome?mountHomeRoom(document,{
-  runtime,notice:roleNotice,rolePort:activityRolePort,photos:()=>[...wallPhotoChoices(sofaPhoto,riverPhoto,album),...(postcardUI?.choices()??[]),...(streetCamera?.photoChoices()??[])],
+  runtime,notice:roleNotice,rolePort:activityRolePort,photos:()=>{
+   const programme=programmeFrame();
+   return [...wallPhotoChoices(sofaPhoto,riverPhoto,album),...(programme?[programme]:[]),
+    ...(postcardUI?.choices()??[]),...(streetCamera?.photoChoices()??[])];
+  },
   pause(){parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();streetUI?.pause();},
   walk(role,id){
    stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);metroIntent=false;

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {PROGRAMME_KEY,PROGRAMME_CHANGED,observeProgrammeFrame,PROGRAMME_FRAME_KIND} from './poster-programme.mjs';
+import {postcardKey} from './postcards.mjs';
 import {HOME} from './home-room.mjs';
 import {PerspectiveCamera,Vector3} from '../live2d/node_modules/three/build/three.module.js';
 import {atWallPhoto,wallPhotoRecord,readWallPhoto,chooseWallPhoto,wallPhotoChoices,buildWallPhoto,HOME_FRAME_POINT,WALL_PHOTO_LENS,LOUNGE_FRAME_POINT,LOUNGE_PHOTO_LENS,atPhotoDisplay,PHOTO_DISPLAY} from './home-wall-photo.mjs';
@@ -94,4 +96,27 @@ test('the shelf is a separate saved frame at the real lounge bookcase',()=>{
   const bounds=[-.334,.334].flatMap(dx=>[-.225,.225].map(dy=>new Vector3(x+dx,y+dy,z).project(camera)));
   assert(bounds.every(p=>Math.abs(p.x)<.75&&p.y>-.47&&p.y<.86&&p.z<1));
  }
+});
+
+test('only approved programme cover is frameable, even after the postcard is retaken',()=>{
+ const values=new Map([[PROGRAMME_KEY,'{"version":1,"stage":"asked","poster":null,"photo":null}']]);
+ let reads=0;
+ const storage={getItem:k=>{reads++;return values.get(k)??null;}};
+ const events=new EventTarget();
+ const choice=observeProgrammeFrame(events,storage);
+ assert.equal(choice(),null);
+ const photo={version:1,jpeg:'/9j/UVAA'};
+ values.set(PROGRAMME_KEY,JSON.stringify({version:1,stage:'done',poster:'posterEast',photo}));
+ values.set(postcardKey('posterEast'),JSON.stringify({...photo,jpeg:'/9j/RkAA'}));
+ events.dispatchEvent(new Event(PROGRAMME_CHANGED));
+ const selected=choice();
+ assert.equal(selected.label,'节目单封面 · 循着箭头来');
+ assert.deepEqual(selected.record,photo);
+ assert.equal(selected.kind,PROGRAMME_FRAME_KIND);
+ assert.equal(choice(),selected);assert.equal(reads,2);
+ assert.deepEqual(readWallPhoto(JSON.stringify(wallPhotoRecord(selected.kind,selected.record))),
+  {...photo,kind:PROGRAMME_FRAME_KIND});
+ assert.deepEqual(observeProgrammeFrame(new EventTarget(),storage)(),selected);
+ values.set(PROGRAMME_KEY,'broken');events.dispatchEvent(new Event(PROGRAMME_CHANGED));
+ assert.equal(choice(),null);
 });

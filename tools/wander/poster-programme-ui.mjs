@@ -1,4 +1,4 @@
-import {createPosterProgramme,programmeTitle,programmes} from './poster-programme.mjs';
+import {createPosterProgramme,PROGRAMME_CHANGED,programmeTitle,programmes} from './poster-programme.mjs';
 import {wallPhotoObjectURL} from './home-wall-photo.mjs';
 
 export function mountPosterProgramme(doc,{storage,go,notice,openBook}){
@@ -63,7 +63,9 @@ export function mountPosterProgramme(doc,{storage,go,notice,openBook}){
      if(!store.choose(person.id,spec.id,current.reviewed)){
       error.textContent='照片刚刚有变动，关掉这页再对一次。';return;
      }
-     modal.close();viewMemo();reply(words.reply);
+     modal.close();viewMemo();
+     doc.defaultView.dispatchEvent(new doc.defaultView.Event(PROGRAMME_CHANGED));
+     reply(words.reply+' 封面留了一张给你，回小屋可以放进相框。');
     }catch{error.textContent='节目单没存住，原来的明信片都还在。';}
    });
    b.id='programme-'+spec.id;b.disabled=true;current.buttons.push(b);
