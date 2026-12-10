@@ -158,7 +158,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   if(data!==JSON.stringify(latest))storage.setItem(NEIGHBOR_KEY,data);
   record=next;renderMemo();return true;
  }
- function render(person,reply=null){
+ function render(person,reply=null,restartChoices=false){
   closingPlayer?.stop();
   if(person.visitor){
    name.textContent=person.name;line.textContent=reply??person.line;
@@ -182,7 +182,37 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    showWrap&&wrapUpMemo(wrap)?WRAP_UP_TITLE+' · 便笺已记下':
    record.ending?'试拍方案已收进纪念册。':
    next?nightMapNotes(record).length+' / 3 项确认 · 下一位 '+next.name:'初见话题 '+opening.length+' / 5');
-  const scroll=actions.scrollTop;actions.replaceChildren();
+  const scroll=restartChoices?0:actions.scrollTop;
+  actions.replaceChildren();
+  // Keep the in-person film task and its next stop above optional small talk.
+  // Already answered questions remain available to reread further down.
+  const primary=talk.choices.filter(choice=>choice.id==='start'||choice.id==='lit'||choice.id==='wait'||
+   choice.id==='clue'&&!nightMapNotes(record).includes(neighbors[person.id].clue.note));
+  function drawTalkChoice(choice){
+   const b=button(choice.ask,actions);
+   if(choice.id!=='everyday')b.dataset.story='';
+   b.dataset.residentAction=choice.id;
+   if(opening.some(o=>o.ask===choice.ask))b.setAttribute('aria-label',choice.ask+'（已聊过）');
+   b.onclick=()=>{
+    if(!dialog.open||active?.id!==person.id||nearby(person.id)?.id!==person.id){if(dialog.open)dialog.close();return;}
+    try{
+     error.hidden=true;
+     if(save(person,choice.id)){
+      render(person,choice.reply,primary.includes(choice));
+      if(choice.id==='clue'||choice.id==='lit'||choice.id==='wait'||choice.id==='start')runtime.greetResident?.(person.id,'story');
+      line.focus({preventScroll:true});
+     }else render(person);
+    }catch{error.textContent='这句话还没存进纪念册，可以再试一次。';error.hidden=false;}
+   };
+  }
+  for(const choice of primary)drawTalkChoice(choice);
+  if(next&&next.id!==person.id){
+   const go=button('去找'+next.name,actions);go.dataset.residentNext=next.id;
+   go.onclick=()=>{
+    if(!dialog.open||!storyAvailable()||active?.id!==person.id||nearby(person.id)?.id!==person.id)return;
+    dialog.close();move(next);
+   };
+  }
   if(online){
    const chat=button('和'+person.name+'自由聊天',actions);
    chat.dataset.residentChat=person.id;
@@ -327,23 +357,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
     };
    }
   }
-  for(const choice of talk.choices){
-   const b=button(choice.ask,actions);
-   if(choice.id!=='everyday')b.dataset.story='';
-   b.dataset.residentAction=choice.id;
-   if(opening.some(o=>o.ask===choice.ask))b.setAttribute('aria-label',choice.ask+'（已聊过）');
-   b.onclick=()=>{
-    if(active?.id!==person.id||nearby()?.id!==person.id){dialog.close();return;}
-    try{
-     error.hidden=true;
-     if(save(person,choice.id)){
-      render(person,choice.reply);
-      if(choice.id==='clue'||choice.id==='lit'||choice.id==='wait'||choice.id==='start')runtime.greetResident?.(person.id,'story');
-      line.focus({preventScroll:true});
-     }else render(person);
-    }catch{error.textContent='这句话还没存进纪念册，可以再试一次。';error.hidden=false;}
-   };
-  }
+  for(const choice of talk.choices)if(!primary.includes(choice))drawTalkChoice(choice);
   for(const choice of wrapUpChoices(wrap,person.id,showWrap)){
    const b=button(choice.ask,actions);b.dataset.story='';b.dataset.residentAction=choice.id;
    b.onclick=()=>{
@@ -388,10 +402,6 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
     if(runtime.inviteResident(person.id)){dialog.close();notice(person.name+'：'+WALKING_RESIDENTS[person.id]);}
     else{error.textContent='这里暂时走不开，过一会儿再邀请。';error.hidden=false;}
    };
-  }
-  if(next&&next.id!==person.id){
-   const go=button('去找'+next.name,actions);go.dataset.residentNext=next.id;
-   go.onclick=()=>{dialog.close();move(next);};
   }
   if(record.ending){
    if(person.id==='xiaohua'&&report&&!report.reported){

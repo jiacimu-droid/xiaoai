@@ -103,7 +103,7 @@ test('epilogue has two distinct routes, neither can skip the in-person confirmat
  }
 });
 
-test('resident UI leads to the next physical encounter and safely resumes after reload or failed storage',()=>{
+function residentUIFixture(blob){
  class Node{
   constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.handlers={};this.classList={add(){},toggle(){}};this.scrollTop=0;}
   setAttribute(){}
@@ -117,8 +117,6 @@ test('resident UI leads to the next physical encounter and safely resumes after 
   all(){return [this,...this.children.flatMap(n=>n.all())];}
   querySelector(q){return this.all().find(n=>q==='[data-wrap-next]'&&n.dataset.wrapNext);}
  }
- const blob=new Map([[NEIGHBOR_KEY,JSON.stringify({version:1,met:15,found:7,started:true,ending:'lit',heard:[31,31,31,31]})],
-  [REHEARSAL_KEY,'{"version":1,"mask":1,"last":"lit"}']]);
  let fail=false;
  const storage={getItem:k=>blob.get(k)??null,setItem(k,v){if(fail&&k===WRAP_UP_KEY)throw Error('full');blob.set(k,v);}};
  const plan=['xiaohua','xiaoyan','ximen','yeyan'].map(id=>({id,name:id,area:'街道',meet:{id:id+'-meet'}}));
@@ -141,26 +139,59 @@ test('resident UI leads to the next physical encounter and safely resumes after 
   return {ui,doc,refresh,act:key=>ui.dialog.all().find(n=>n.dataset.residentAction===key),
    byId:id=>body.all().find(n=>n.id===id)};
  };
+ return {mount,walks,person(id){here=id;},failWrite(on){fail=on;}};
+}
+
+test('film objectives stay on top and only a currently open nearby conversation can start travel',()=>{
+ const blob=new Map(),fixture=residentUIFixture(blob);
+ const actions=v=>v.ui.dialog.all().find(n=>n.tag==='div'&&n.children.some(c=>c.dataset.residentAction));
+ let v=fixture.mount();
+ assert(v.ui.greet('xiaohua'));
+ assert.equal(actions(v).children[0].dataset.residentAction,'start');
+ assert(v.act('everyday'),'ordinary topics still exist');
+ actions(v).scrollTop=95;
+ v.act('start').onclick();
+ const next=actions(v).children[0];
+ assert.equal(next.dataset.residentNext,'xiaoyan');
+ assert.equal(actions(v).scrollTop,0);
+ v.doc.hidden=true;next.onclick();
+ assert.deepEqual(fixture.walks,[]);
+ v.doc.hidden=false;next.onclick();
+ assert.deepEqual(fixture.walks,['xiaoyan-meet']);
+ next.onclick();
+ assert.deepEqual(fixture.walks,['xiaoyan-meet'],'a detached action cannot restart travel');
+ fixture.person('xiaoyan');v=fixture.mount();assert(v.ui.greet('xiaoyan'));
+ assert.equal(actions(v).children[0].dataset.residentAction,'clue');
+ v.act('clue').onclick();
+ assert.equal(actions(v).children[0].dataset.residentNext,'ximen');
+ assert(v.act('clue'),'a completed clue remains readable');
+ assert.equal(readNeighbors(blob.get(NEIGHBOR_KEY)).found,1);
+});
+
+test('resident UI leads to the next physical encounter and safely resumes after reload or failed storage',()=>{
+ const blob=new Map([[NEIGHBOR_KEY,JSON.stringify({version:1,met:15,found:7,started:true,ending:'lit',heard:[31,31,31,31]})],
+  [REHEARSAL_KEY,'{"version":1,"mask":1,"last":"lit"}']]);
+ const {mount,walks,person,failWrite}=residentUIFixture(blob);
  let v=mount();
  assert(v.ui.greet('xiaohua'));
  assert(!v.act('wrap-return'),'rehearsal alone does not unlock the epilogue');
  v.act('rehearsal-debrief').onclick();
  assert.equal(blob.get(DEBRIEF_KEY),'lit');
  assert(v.act('wrap-return'));
- fail=true;v.act('wrap-return').onclick();assert.equal(blob.has(WRAP_UP_KEY),false);
- fail=false;v.act('wrap-return').onclick();
+ failWrite(true);v.act('wrap-return').onclick();assert.equal(blob.has(WRAP_UP_KEY),false);
+ failWrite(false);v.act('wrap-return').onclick();
  assert.equal(readWrapUp(blob.get(WRAP_UP_KEY)).stage,1);
  v.ui.dialog.querySelector('[data-wrap-next]').onclick();
  assert.deepEqual(walks,['yeyan-meet']);
  assert(!v.ui.greet('yeyan'),'cannot reply from the other side of the map');
- here='yeyan';v=mount();assert(v.ui.greet('yeyan'));
+ person('yeyan');v=mount();assert(v.ui.greet('yeyan'));
  const meet=v.act('wrap-confirm');
  v.doc.hidden=true;meet.onclick();
  assert.equal(readWrapUp(blob.get(WRAP_UP_KEY)).stage,1);
  v.doc.hidden=false;meet.onclick();
  assert.equal(readWrapUp(blob.get(WRAP_UP_KEY)).stage,2);
  assert(!v.byId('residentWrapUpMemo').textContent);
- v.ui.dialog.close();here='xiaohua';v=mount();assert(v.ui.greet('xiaohua'));
+ v.ui.dialog.close();person('xiaohua');v=mount();assert(v.ui.greet('xiaohua'));
  v.act('wrap-finish').onclick();
  assert.match(v.byId('residentWrapUpMemo').textContent,/叶言自己归还/);
  assert.equal(readWrapUp(blob.get(WRAP_UP_KEY)).stage,3);
