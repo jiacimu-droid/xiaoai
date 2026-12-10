@@ -146,7 +146,7 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  const drafts=createWanderDrafts();
  // A closed scene no longer accepts its in-flight result. Keep a one-time
  // notice for that exact conversation, not a fake message or a retry.
- const interrupted=new Set();
+ const interrupted=new Map();
  const history=createWanderConversationHistory(storage);
  const historyStatus=add('p',dialoguePanel);historyStatus.id='gameChatHistoryStatus';
  historyStatus.className='talkStatus';historyStatus.setAttribute('role','status');
@@ -188,9 +188,12 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
  function closeChat(){
   const turn=openChat;openChat=null;autoPlaying=null;chatVoice.clear();
   if(turn){
-   if(turn.sending){
-    if(interrupted.size>=24)interrupted.delete(interrupted.values().next().value);
-    interrupted.add(turn.key);
+   if(turn.pending){
+    // A scene opening has no typed message, but it can lose its reply
+    // on the same foreground boundary as a player-submitted turn.
+    interrupted.delete(turn.key);
+    if(interrupted.size>=24)interrupted.delete(interrupted.keys().next().value);
+    interrupted.set(turn.key,turn.sending?'message':'arrival');
    }
    drafts.park(turn.key,input.value,turn.submitted);input.value='';
   }
@@ -347,8 +350,11 @@ export function mountGameConversations(doc,{native,session,storage=localStorage,
    openChat={speaker,person,role,name,persona,seed,scene,current,key,openingLines,lines,pending:false,choices,enact,onClose,localAction,visuals,performVisual};
    chat.toggleAttribute('data-companion-chat',speaker==='companion');
    names.textContent=name;input.value=drafts.take(key);
-   const wasInterrupted=!arrival&&interrupted.delete(key);
-   status.textContent=arrival?'等'+name+'开口…':wasInterrupted?'刚才离开了对话，没能确认上一句的结果。游戏没有自动重发。':'';
+   const unfinished=interrupted.get(key);
+   interrupted.delete(key);
+   status.textContent=arrival?'等'+name+'开口…':unfinished==='arrival'?
+    '刚才切出了对话，开场没能确认。你也可以先开口。':unfinished==='message'?
+    '刚才离开了对话，没能确认上一句的结果。游戏没有自动重发。':'';
    input.placeholder='发给'+name;
    input.setAttribute('aria-label',input.placeholder);
    render(openChat);form.hidden=false;compose.setAttribute('aria-expanded','true');

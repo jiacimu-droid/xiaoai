@@ -140,6 +140,16 @@ test('interrupted chat warns only its original recipient and does not resend or 
  assert.deepEqual(JSON.parse(disk.get('wander-game-chat-v1:resident:ximen:r1')),[
   {role:'user',text:'新草稿'},{role:'assistant',text:'这一句已回复'},
  ]);
+
+ const openCompanion=(role,arrival)=>api.open({speaker:'companion',role,name:'同名同伴',arrival,scene:()=>'',current:()=>true});
+ api.close();openCompanion('a',{id:'newstreet',current:()=>true});
+ assert.equal(outbound[2].request.arrival,'newstreet');
+ api.close();openCompanion('b');assert.equal(status().textContent,'');
+ api.close();openCompanion('a');assert.match(status().textContent,/开场没能确认/);
+ outbound[2].resolve({speech:'迟到的开场'});await Promise.resolve();
+ assert.equal(disk.has('wander-game-chat-v1:companion:a'),false);
+ assert.equal(outbound.length,3);api.close();openCompanion('a');
+ assert.equal(status().textContent,'');
 });
 
 test('progress never resolves the current voice request or affects a non-voice request',async()=>{
