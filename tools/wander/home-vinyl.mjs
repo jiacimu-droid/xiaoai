@@ -1,4 +1,5 @@
 import {HOME,inHome} from './home-room.mjs';
+import {HOME_LOUNGE,inHomeLounge} from './home-bedroom.mjs';
 import {RECORD_KEY,RECORD_TRACKS,atRecordDeck,knownRecord,readRecord,recordBit} from './record-shop.mjs';
 
 export const HOME_VINYL_KEY='wander-home-vinyl-v1';
@@ -11,17 +12,19 @@ function parse(raw){
   const v=JSON.parse(raw);
   if(v?.version===1&&v.track===null&&v.place===null)return empty;
   return v?.version===1&&knownRecord(v.track)&&(v.place==='packed'||v.place==='desk')?
-   {version:1,track:v.track,place:v.place}:null;
+   {version:1,track:v.track,place:v.place,...(v.place==='desk'&&v.room==='lounge'?{room:'lounge'}:{})}:null;
  }catch{return null;}
 }
 export const readHomeVinyl=raw=>parse(raw)??empty;
 
-export function atHomeVinyl(view){
- const p=view?.player,q=HOME.points.lamp;
- return inHome(p)&&!p.moving&&p.target===null&&Math.hypot(p.x-q.x,p.z-q.z)<.55;
+export function atHomeVinyl(view,room='study'){
+ const p=view?.player,lounge=room==='lounge',q=lounge?HOME_LOUNGE.points.player:HOME.points.lamp;
+ return (lounge?inHomeLounge(p):inHome(p))&&!p.moving&&p.target===null&&
+  Math.hypot(p.x-q.x,p.z-q.z)<(lounge?.75:.55);
 }
+export const homeVinylRoom=record=>record?.room==='lounge'?'lounge':'study';
 
-export function homeVinylAction({storage,view,action,track,ready,active}){
+export function homeVinylAction({storage,view,action,track,ready,active,room='study',loungeReady=false}){
  if(ready!==true||active!==true)return null;
  const prev=parse(storage.getItem(HOME_VINYL_KEY));
  if(!prev)return null;
@@ -34,9 +37,9 @@ export function homeVinylAction({storage,view,action,track,ready,active}){
   if(!atRecordDeck(view)||prev.place!=='packed'||prev.track!==track)return null;
   next=empty;
  }else{
-  if(!atHomeVinyl(view)||!knownRecord(prev.track))return null;
-  if(action==='place'&&prev.place==='packed')next={...prev,place:'desk'};
-  else if(action==='pack'&&prev.place==='desk')next={...prev,place:'packed'};
+  if(!['study','lounge'].includes(room)||room==='lounge'&&!loungeReady||!atHomeVinyl(view,room)||!knownRecord(prev.track))return null;
+  if(action==='place'&&prev.place==='packed')next={...prev,place:'desk',...(room==='lounge'?{room}:{})};
+  else if(action==='pack'&&prev.place==='desk'&&homeVinylRoom(prev)===room)next={version:1,track:prev.track,place:'packed'};
   else return null;
  }
  storage.setItem(HOME_VINYL_KEY,JSON.stringify(next));
@@ -45,19 +48,21 @@ export function homeVinylAction({storage,view,action,track,ready,active}){
 
 // A scene hit is only a request, never an audio receipt.
 export function homeVinylTouch(part,view,focus,record,busy){
- if(focus!=='home-vinyl'||!atHomeVinyl(view)||record?.place!=='desk'||!knownRecord(record.track))return null;
+ if(focus!=='home-vinyl'||!atHomeVinyl(view,homeVinylRoom(record))||record?.place!=='desk'||!knownRecord(record.track))return null;
  if(part==='disc'&&!busy)return 'start';
  if(part==='arm'&&busy)return 'stop';
  return null;
 }
 
 export function canStartHomeVinyl(track,record,view,active){
- return active===true&&knownRecord(track)&&record?.track===track&&record.place==='desk'&&atHomeVinyl(view);
+ return active===true&&knownRecord(track)&&record?.track===track&&record.place==='desk'&&atHomeVinyl(view,homeVinylRoom(record));
 }
 
 /** Sits on an unused stretch of the real study desk, between ticket and right keepsake. */
 export const HOME_VINYL_DESK=Object.freeze({x:-40.415,y:.838,z:12.314,scale:.46});
 
+// On the existing tea table's southwest edge, clear of its book, cups and display.
+export const HOME_VINYL_LOUNGE=Object.freeze({x:-36.55,y:.58,z:15.329,scale:.34});
 export const HOME_LISTEN_KEY='wander-home-listen-v1';
 export const HOME_LISTEN_PAD=HOME.points.companion;
 const still=p=>!!p&&p.target===null&&!p.moving&&inHome(p);
@@ -90,7 +95,7 @@ export const readHomeListen=raw=>parseListen(raw)??{version:1,heard:0,last:null}
 export function saveHomeListen(storage,view,receipt,expected){
  if(!receipt||receipt.id!==expected||!knownRecord(receipt.track)||!homeListenReady(view))return null;
  const loan=readHomeVinyl(storage.getItem(HOME_VINYL_KEY));
- if(loan.track!==receipt.track||loan.place!=='desk')return null;
+ if(loan.track!==receipt.track||loan.place!=='desk'||homeVinylRoom(loan)!=='study')return null;
  const old=parseListen(storage.getItem(HOME_LISTEN_KEY));
  if(!old)return null;
  const next={version:1,heard:old.heard|recordBit(receipt.track),last:receipt.track};

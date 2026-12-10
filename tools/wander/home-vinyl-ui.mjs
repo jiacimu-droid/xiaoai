@@ -1,10 +1,14 @@
 import {inHome} from './home-room.mjs';
+import {inHomeLounge} from './home-bedroom.mjs';
 import {RECORD_TRACKS} from './record-shop.mjs';
-import {HOME_VINYL_KEY,HOME_LISTEN_KEY,HOME_LISTEN_PAD,atHomeVinyl,homeVinylAction,homeVinylTouch,readHomeVinyl,homeListenReady,homeListenSame,homeListenInvitation,homeListenOptions,saveHomeListen,readHomeListen} from './home-vinyl.mjs';
+import {HOME_VINYL_KEY,HOME_LISTEN_KEY,HOME_LISTEN_PAD,atHomeVinyl,homeVinylAction,homeVinylTouch,homeVinylRoom,readHomeVinyl,homeListenReady,homeListenSame,homeListenInvitation,homeListenOptions,saveHomeListen,readHomeListen} from './home-vinyl.mjs';
 
 export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
  if(!runtime.homeVinylStatus?.().ready)return null;
  const bar=doc.querySelector('.chapterControls');
+ const closeupStyle=doc.createElement('style');
+ closeupStyle.textContent='body[data-lounge-vinyl-lens] .chapterControls > :not(#homeVinylAction):not(#deskInspectBack){display:none}';
+ doc.head.append(closeupStyle);
  function action(id){
   const b=doc.createElement('button');b.id=id;b.type='button';b.hidden=true;bar.append(b);return b;
  }
@@ -26,10 +30,19 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
  load();
  const available=()=>frame?.chapter===4&&frame.visible&&!frame.blocked&&!doc.hidden&&!doc.querySelector('dialog[open]')&&
   !frame.status.recovering&&(!frame.status.deskFocus||frame.status.deskFocus==='home-vinyl')&&!frame.status.wallPhotoFocus;
+ function roomAt(v){
+  if(runtime.homeVinylStatus().loungeReady&&inHomeLounge(v?.player))return 'lounge';
+  return 'study';
+ }
+ const roomFor=v=>record.place==='packed'?roomAt(v):homeVinylRoom(record);
+ const lensFor=()=>homeVinylRoom(record)==='lounge'?'lounge-vinyl':'vinyl';
+ const reach=v=>atHomeVinyl(v,roomFor(v));
  function show(){
   const state=runtime.homeVinylStatus(),v=frame?.view;
   const show=available()&&!!record.track;
-  together.hidden=!(show&&record.place==='desk'&&!state.busy&&atHomeVinyl(v)&&(!planned||planned.phase==='ready'));
+  const lens=show&&homeVinylRoom(record)==='lounge'&&frame.status.deskFocus==='home-vinyl';
+  if(doc.body.hasAttribute('data-lounge-vinyl-lens')!==lens)doc.body.toggleAttribute('data-lounge-vinyl-lens',lens);
+  together.hidden=!(show&&record.place==='desk'&&homeVinylRoom(record)==='study'&&!state.busy&&atHomeVinyl(v)&&(!planned||planned.phase==='ready'));
   together.disabled=(!planned&&(!homeListenInvitation(v)||!!currentRole()&&!rolePort.available()))||
    planned?.phase==='ready'&&!homeListenReady(v);
   together.textContent=planned?.phase==='ready'?'一起放《'+RECORD_TRACKS[planned.track].name+'》':
@@ -37,11 +50,11 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
   cancel.hidden=!(show&&planned&&planned.phase!=='playing');
   if(doc.body.dataset.homeVinylTogether!==(planned?.phase??'none'))doc.body.dataset.homeVinylTogether=planned?.phase??'none';
   const current=record.track&&RECORD_TRACKS[record.track]?.name;
-  main.hidden=!(show&&(atHomeVinyl(v)||state.busy&&inHome(v?.player)));
-  look.hidden=!(show&&!planned&&record.place==='desk'&&atHomeVinyl(v)&&!frame.status.deskFocus);
+  main.hidden=!(show&&(reach(v)||state.busy&&(homeVinylRoom(record)==='lounge'?inHomeLounge(v?.player):inHome(v?.player))));
+  look.hidden=!(show&&!planned&&record.place==='desk'&&reach(v)&&!frame.status.deskFocus);
   pack.hidden=!(show&&!main.hidden&&record.place==='desk'&&!state.busy);
   if(planned&&planned.phase!=='playing')main.hidden=pack.hidden=true;
-  const label=state.busy?'抬起家里唱针':record.place==='packed'?'把借来的唱机摆上书桌':current?'在家放《'+current+'》':'播放唱片';
+  const label=state.busy?'抬起家里唱针':record.place==='packed'?(roomFor(v)==='lounge'?'把借来的唱机摆上客厅茶几':'把借来的唱机摆上书桌'):current?'在家放《'+current+'》':'播放唱片';
   if(main.textContent!==label)main.textContent=label;
   const phase=state.playing?'playing':record.place??'none';
   if(doc.body.dataset.homeVinyl!==phase)doc.body.dataset.homeVinyl=phase;
@@ -100,7 +113,8 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
  function change(action){
   if(!available())return;
   try{
-   const next=homeVinylAction({storage,view:runtime.snapshot(),action,ready:runtime.homeVinylStatus().ready,active:true});
+   const view=runtime.snapshot(),status=runtime.homeVinylStatus(),room=roomFor(view);
+   const next=homeVinylAction({storage,view,action,ready:status.ready,active:true,room,loungeReady:status.loungeReady});
    if(!next)return;
    record=next;runtime.setHomeVinyl(next);
    doc.defaultView.dispatchEvent(new doc.defaultView.Event('wander-vinyl-changed'));
@@ -110,7 +124,7 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
  }
  look.onclick=()=>{
   if(look.hidden||!available())return;
-  if(runtime.inspectDesk('vinyl','home-vinyl'))notice('点唱片放歌，点唱针停下。');
+  if(runtime.inspectDesk(lensFor(),'home-vinyl'))notice('点唱片放歌，点唱针停下。');
  };
  const canControl=()=>!main.hidden&&available();
  async function operate(intent){
@@ -122,8 +136,8 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
   const turn=++epoch;
   const started=await runtime.startHomeRecord(record.track);
   if(turn!==epoch||!available())return;
-  if(started)runtime.inspectDesk('vinyl','home-vinyl');
-  else notice('没能放出音乐。站在书桌旁，再点一次试试。');
+  if(started)runtime.inspectDesk(lensFor(),'home-vinyl');
+  else notice('没能放出音乐。靠近唱机，再点一次试试。');
   show();
  }
  main.onclick=()=>void operate();
@@ -142,8 +156,8 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
  },refresh(next){
   frame=next;
   // Local writes at the shop share this storage object; StorageEvent only
-  // covers other tabs. Read again only after crossing into the study.
-  const nowInside=inHome(next.view?.player);
+  // covers other tabs. Read again when entering an interior that can hold the deck.
+  const nowInside=inHome(next.view?.player)||inHomeLounge(next.view?.player);
   if(nowInside&&!inside)load();
   inside=nowInside;
   if(planned){

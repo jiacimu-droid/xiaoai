@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HOME} from './home-room.mjs';
+import {HOME_LOUNGE,inHomeLounge} from "./home-bedroom.mjs";
+import {BOOK_POINT} from "./lounge-book.mjs";
+import {LOUNGE_DISPLAY} from "./lounge-display.mjs";
+import {deskLook} from "./desk-look.mjs";
 import {RECORD,RECORD_KEY} from './record-shop.mjs';
-import {HOME_VINYL_KEY,HOME_VINYL_DESK,atHomeVinyl,homeVinylTouch,canStartHomeVinyl,homeVinylAction,readHomeVinyl,homeListenInvitation,homeListenReady,homeListenSame,homeListenOptions,HOME_LISTEN_PAD,HOME_LISTEN_KEY,saveHomeListen,readHomeListen} from './home-vinyl.mjs';
+import {HOME_VINYL_KEY,HOME_VINYL_DESK,HOME_VINYL_LOUNGE,atHomeVinyl,homeVinylTouch,canStartHomeVinyl,homeVinylAction,readHomeVinyl,homeListenInvitation,homeListenReady,homeListenSame,homeListenOptions,HOME_LISTEN_PAD,HOME_LISTEN_KEY,saveHomeListen,readHomeListen} from './home-vinyl.mjs';
 const memory=(obj={})=>{
  const data=new Map(Object.entries(obj));
  return {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
@@ -105,4 +109,42 @@ test('the in-scene disc only starts and the tonearm only stops at the reachable 
  assert.equal(touch('disc',false,view,'lantern'),null);
  assert.equal(touch('disc',false,view,'home-vinyl',{...record,place:'packed'}),null);
  assert.equal(touch('disc',false,view,'home-vinyl',{...record,track:'other'}),null);
+});
+
+test('the same loan can be carried to the living-room tea table, replayed, and returned without duplicating it',()=>{
+ const storage=memory({[RECORD_KEY]:heard});
+ const lounge=pose(HOME_LOUNGE.points.player),view={player:lounge};
+ const room={room:'lounge',loungeReady:true};
+ assert.ok(inHomeLounge(lounge)&&atHomeVinyl(view,'lounge'));
+ assert.equal(commit(storage,shop,'take').place,'packed');
+ assert.equal(commit(storage,lounge,'place'),null,'study slot is physically out of reach');
+ assert.equal(commit(storage,lounge,'place','glow',{room:'lounge'}),null,'older map without room');
+ assert.throws(()=>commit({...storage,setItem(){throw Error('storage full');}},lounge,'place','glow',room),/storage full/);
+ assert.equal(readHomeVinyl(storage.getItem(HOME_VINYL_KEY)).place,'packed');
+ const table=commit(storage,lounge,'place','glow',room);
+ assert.deepEqual(table,{version:1,track:'glow',place:'desk',room:'lounge'});
+ assert.deepEqual(readHomeVinyl(storage.getItem(HOME_VINYL_KEY)),table,'cold reload');
+ assert.equal(commit(storage,home,'pack'),null,'no second copy in study');
+ assert.equal(commit(storage,shop,'return'),null,'still on the table');
+ assert.equal(canStartHomeVinyl('glow',table,view,true),true);
+ assert.equal(canStartHomeVinyl('glow',table,{player:home},true),false);
+ assert.equal(homeVinylTouch('disc',view,'home-vinyl',table,false),'start');
+ assert.equal(homeVinylTouch('arm',view,'home-vinyl',table,true),'stop');
+ assert.equal(saveHomeListen(storage,{player:home,companion:pose(HOME_LISTEN_PAD)},{id:1,track:'glow'},1),null);
+ assert.deepEqual(commit(storage,lounge,'pack','glow',room),{version:1,track:'glow',place:'packed'});
+ assert.equal(commit(storage,shop,'return').track,null);
+ assert.equal(storage.getItem(RECORD_KEY),heard);
+});
+
+test('the living-room deck fits the existing table and its close camera cannot see across a companion',()=>{
+ const p=HOME_VINYL_LOUNGE,[w,e,s,n]=HOME_LOUNGE.table,hx=1.02*p.scale/2,hz=.62*p.scale/2;
+ const v={player:pose(HOME_LOUNGE.points.player)};
+ assert(p.x-hx>w&&p.x+hx<e&&p.z-hz>s&&p.z+hz<n);
+ for(const [x,z] of [[(w+e)/2-.30,(s+n)/2+.14],[(w+e)/2+.36,(s+n)/2-.14],[BOOK_POINT[0],BOOK_POINT[2]],[LOUNGE_DISPLAY.x,LOUNGE_DISPLAY.z]])
+  assert(Math.abs(x-p.x)>hx+.17||Math.abs(z-p.z)>hz+.13);
+ const shot=deskLook(v,'lounge-vinyl');
+ assert(shot&&shot.aim[0]===p.x&&shot.aim[2]===p.z);
+ assert.equal(deskLook({...v,player:{...v.player,moving:true}},'lounge-vinyl'),null);
+ const blocked={...v,companion:{x:(shot.eye[0]+p.x)/2,y:.05,z:(shot.eye[2]+p.z)/2}};
+ assert.equal(deskLook(blocked,'lounge-vinyl',shot.side),null);
 });
