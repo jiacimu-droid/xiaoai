@@ -237,15 +237,18 @@ function stgRenderPlay(){
  var card=Object.assign({},stgSess.card||{},t.card||{});stgActiveTheme=card;
  const hidden=Math.max(0,stgSess.msgs.length-stgVisibleCount);
  if(hidden)h+='<button class="btn ghost sm stg-older" onclick="stgLoadOlder()">加载更早的 '+hidden+' 条消息</button>';
- stgSess.msgs.slice(hidden).forEach(function(m){
+ const componentState=Object.create(null);
+  stgSess.msgs.slice(0,hidden).forEach(m=>{if(m?.role==='ai')Object.assign(componentState,stgStateOf(m.text)||{});});
+  stgSess.msgs.slice(hidden).forEach(function(m){
   if(!m)return;
   if(m.role==='sys'){if(nb&&!m.err)return;h+='<div class="stg-sys">'+stgEsc(m.text)+'</div>';return}
   if(m.role==='me'){h+='<div class="stg-m me'+(stgHasHTML(m.text)?' stg-rich':'')+'"><div class="stg-mb mufy_user_message_bubble">'+stgBody(m.text)+'</div></div>';return}
-  stgSplit(t,m.text).forEach(function(pt){
+  Object.assign(componentState,stgStateOf(m.text)||{});
+   const parts=stgSplit(t,m.text);parts.forEach(function(pt,partIndex){
    var w=stgWho(pt,cast);
    var who=(w.who||t.mode==='offline')?'<div class="stg-nm2">'+stgEsc(w.who||(cast[0]?stgNM(cast[0]):t.name||'角色'))+'</div>':'';
    h+='<div class="stg-m'+(stgHasHTML(w.text)?' stg-rich':'')+'"><div class="stg-mav">'+av+'</div>'
-    +'<div class="stg-mb mufy_ai_message_bubble react-markdown">'+who+(nb?'':stgComponents(card,'before',m.text))+stgBody(w.text)+(nb?'':stgComponents(card,'after',m.text))+'</div></div>';
+    +'<div class="stg-mb mufy_ai_message_bubble react-markdown">'+who+(nb||partIndex!==0?'':stgComponents(card,'before',m.text,componentState))+stgBody(w.text)+(nb||partIndex!==parts.length-1?'':stgComponents(card,'after',m.text,componentState))+'</div></div>';
   });
  });
  if(stgBusy)h+='<div class="stg-m"><div class="stg-mav">'+av+'</div><div class="stg-mb"><div class="stg-typing"><i></i><i></i><i></i></div></div></div>';
@@ -338,9 +341,9 @@ function stgCardFields(){
  +'<label class="stg-lb">独立人设 / 群卡设定</label><textarea class="stg-f" id="stgPersona" placeholder="可直接填写人物姓名、性格、背景、世界观及多人设定；不需要添加小手机好友"></textarea>'
  +'<label class="stg-lb">封面（图片 / 视频）</label><div id="stgCoverPreview" class="stg-cover-preview">'+stgCover({card:c})+'</div><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,video/ogg,video/quicktime" id="stgCoverFile" onchange="stgReadMedia(this,\'cover\')"><button class="btn ghost sm" onclick="stgClearMedia(\'cover\')">清除封面</button>'
  +'<label class="stg-lb">剧场背景</label><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" onchange="stgReadMedia(this,\'background\')"><div id="stgBgStatus"></div><button class="btn ghost sm" onclick="stgClearMedia(\'background\')">清除背景</button>'
- +'<label class="stg-lb">美化工坊 · CSS 样式</label><label class="stg-help"><input type="checkbox" id="stgRemoteTheme"> 允许本卡美化加载 HTTPS 外部图片（会连接图片网站）</label><p class="stg-help">支持 CSS 声明、完整样式表、style 标签、选择器及 CSS 变量。第三方专用选择器需适配；不支持外链资源。</p>'
+ +'<label class="stg-lb">美化工坊 · CSS 样式</label><label class="stg-help"><input type="checkbox" id="stgRemoteTheme"> 允许本卡美化加载 HTTPS 外部图片（会连接图片网站）</label><p class="stg-help">支持 CSS 声明、完整样式表、style 标签、选择器及 CSS 变量。第三方专用选择器需适配；授权后支持 HTTPS 图片，不支持外链脚本或样式表。</p>'
  +Object.keys(STG_SLOTS).map(k=>'<details><summary>'+STG_SLOTS[k]+'</summary><textarea class="stg-f stg-code" id="stgCSS_'+k+'" placeholder="color: #eee;"></textarea></details>').join('')
- +'<button class="btn ghost full" onclick="stgThemePreview()">预览整套美化</button><div id="stgThemeReport" class="stg-help"></div><label class="stg-lb">自定义 HTML 美化组件</label><p class="stg-help">支持多个组件、顶部/底部/正文前后；使用 {{mood}} 等变量获取 AI 的动态状态。组件内容中的 &lt;style&gt; 可定义完整视觉样式。</p><div id="stgComponentEditor"></div><button class="btn ghost full" onclick="stgAddComponent()">＋ 新增组件</button>';
+ +'<button class="btn ghost full" onclick="stgThemePreview()">预览整套美化</button><div id="stgThemeReport" class="stg-help"></div><label class="stg-lb">自定义 HTML 美化组件</label><p class="stg-help">支持多个组件、顶部/底部/正文前后；Mufy 的输出设定 HTML 放在这里，对应 CSS 放入全局美化。正文前后组件随角色回复显示；使用 {{mood}} 等变量获取 AI 的动态状态。组件内容中的 &lt;style&gt; 可定义完整视觉样式。</p><div id="stgComponentEditor"></div><button class="btn ghost full" onclick="stgAddComponent()">＋ 新增组件</button>';
  stgField('stgRemoteTheme').checked=c.remoteTheme===true;stgField('stgCardType').value=c.type==='group'?'group':'single';stgField('stgPersona').value=c.persona||'';
  Object.keys(STG_SLOTS).forEach(k=>stgField('stgCSS_'+k).value=(c.css||{})[k]||'');
  stgField('stgBgStatus').textContent=c.background?'已设置背景':'未设置背景';stgRenderComponentEditor();
@@ -353,7 +356,7 @@ function stgRenderComponentEditor(){const root=stgField('stgComponentEditor');if
 function stgAddComponent(){stgCardDraft.components=stgReadComponents();stgCardDraft.components.push({name:'人物状态栏',position:'after',html:'<section style="padding:16px;border:1px solid #85786a;border-radius:12px"><h3>人物手记</h3><p>心情：{{mood}}</p><p>心声：{{thought}}</p></section>',instruction:'mood: 当前心情；thought: 当前心声',height:180,enabled:true});stgRenderComponentEditor();stgField('stgComponentEditor').lastElementChild.open=true;}
 function stgRemoveComponent(i){stgCardDraft.components=stgReadComponents();stgCardDraft.components.splice(i,1);stgRenderComponentEditor();}
 function stgMoveComponent(i,delta){const a=stgReadComponents(),j=i+delta;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];stgCardDraft.components=a;stgRenderComponentEditor();}
-function stgPreviewComponent(i){const c=stgReadComponents()[i],p=stgField('stgComponentEditor').children[i]?.querySelector('.xc-preview');if(!c||!p)return;p.textContent='';p.append(stgFrame(stgTemplate(c.html,{mood:'示例心情',thought:'示例心声'}),c.height,stgComponentCSS(stgValue('stgCSS_global'))));}
+function stgPreviewComponent(i){const c=stgReadComponents()[i],p=stgField('stgComponentEditor').children[i]?.querySelector('.xc-preview');if(!c||!p)return;const remote=stgField('stgRemoteTheme')?.checked===true;p.textContent='';p.append(stgFrame(stgComponentMarkup(c.html,{mood:'示例心情',thought:'示例心声'}),c.height,stgComponentCSS(stgValue('stgCSS_global'),remote),remote));}
 function stgMasks(){const a=DB.get(STG_MASKS,[]);return Array.isArray(a)?a:[];}
 function stgGetMask(t){return stgMasks().find(m=>m.id===t.maskId)||null;}
 function stgMaskSelect(t){return '<select class="stg-f" onchange="stgChooseMask(this.value)"><option value="">使用默认身份</option>'+stgMasks().map(m=>'<option value="'+stgAttr(m.id)+'" '+(m.id===t.maskId?'selected':'')+'>'+stgAttr(m.name)+'</option>').join('')+'</select><button class="btn ghost sm" onclick="stgMaskEditor()">管理 / 新建面具</button>';}
@@ -361,11 +364,11 @@ function stgChooseMask(id){if(stgCurT)stgPatch(stgCurT.id,t=>t.maskId=id);}
 function stgMaskEditor(id){const m=stgMasks().find(x=>x.id===id)||{};modal('<h3>我的面具</h3><div>'+stgMasks().map(x=>'<button class="btn ghost sm" data-mask="'+stgAttr(x.id)+'" onclick="stgMaskEditor(this.dataset.mask)">'+stgAttr(x.name)+'</button>').join('')+'</div><button class="btn ghost sm" onclick="stgMaskEditor()">＋ 新建面具</button><input id="stgMaskName" placeholder="姓名 / 身份名称"><textarea id="stgMaskSetting" placeholder="外貌、性格、身份、背景故事、关系等"></textarea><button class="btn full" data-mask="'+stgAttr(m.id||'')+'" onclick="stgSaveMask(this.dataset.mask)">保存并使用</button>'+(m.id?'<button class="btn ghost full" data-mask="'+stgAttr(m.id)+'" onclick="stgDeleteMask(this.dataset.mask)">删除此面具</button>':'')+'<button class="btn ghost full" onclick="closeModal()">取消</button>');stgField('stgMaskName').value=m.name||'';stgField('stgMaskSetting').value=m.setting||'';}
 async function stgSaveMask(id){const name=stgValue('stgMaskName').trim();if(!name)return stgTip('请填写面具名称');const m={id:id||('mask_'+Date.now()+'_'+Math.random().toString(36).slice(2)),name,setting:stgValue('stgMaskSetting')};const a=stgMasks().filter(x=>x.id!==m.id);a.push(m);if(!await DB.set(STG_MASKS,a,true))return stgTip('面具保存失败');stgChooseMask(m.id);closeModal();if(stgCurT)stgOpenIntro(stgCurT.id);}
 async function stgDeleteMask(id){if(!await DB.set(STG_MASKS,stgMasks().filter(m=>m.id!==id),true))return stgTip('删除失败');if(stgCurT&&stgCurT.maskId===id)stgChooseMask('');stgMaskEditor();}
-function stgCardPrompt(t){const c=(stgSess&&stgSess.card)||t.card||{},mask=stgSess&&stgSess.mask;let p='\n\n【剧场 HTML 消息】用户和角色都可发送普通文字、完整 HTML 或混排的 HTML 代码块。需要视觉内容时使用独立的 \x60\x60\x60html 围栏代码块，正文可写在围栏外；HTML 会直接预览，支持内嵌 CSS，不需要为普通回复强制生成 HTML，不使用脚本、外链或表单。';
+function stgCardPrompt(t){const c=Object.assign({},stgSess?.card||{},t.card||{}),mask=stgSess&&stgSess.mask;let p='\n\n【剧场 HTML 消息】用户和角色都可发送普通文字、完整 HTML 或混排的 HTML 代码块。需要视觉内容时使用独立的 \x60\x60\x60html 围栏代码块，正文可写在围栏外；HTML 会直接预览，支持内嵌 CSS，不需要为普通回复强制生成 HTML，不使用脚本、外链或表单。';
  if(c.persona)p+='\n【角色卡人设 / 世界观】\n'+c.persona+'\n按'+(c.type==='group'?'群卡中的各角色分别演出':'单人角色设定演出')+'，不要替用户行动。';
  if(mask)p+='\n【用户本场面具】名称：'+mask.name+'\n'+mask.setting+'\n该身份取代其他用户身份设定，仅本场有效，不代替用户发言。';
- const comps=(c.components||[]).filter(x=>x.enabled!==false&&x.instruction);
- if(comps.length&&!stgNoBar(t))p+='\n【动态组件】正常正文之后可附一个独立的 theatre-state 围栏 JSON 对象，只包含本轮更新字段，不要重发组件 HTML。字段说明：\n'+comps.map(x=>x.name+'：'+x.instruction).join('\n');
+ const comps=(c.components||[]).filter(x=>x.enabled!==false&&(x.instruction||stgComponentKeys(x.html).length));
+ if(comps.length&&!stgNoBar(t))p+='\n【动态组件】正常正文之后可附一个独立的 theatre-state 围栏 JSON 对象，只包含本轮更新字段，不要重发组件 HTML。字段说明：\n'+comps.map(x=>x.name+'：'+(x.instruction||'根据剧情更新字段')+'；字段：'+stgComponentKeys(x.html).join(', ')).join('\n');
  return p;
 }
 function stgStateOf(s){const m=/\x60{3}theatre-state[ \t]*\r?\n([\s\S]*?)\x60{3}/i.exec(String(s||''));if(!m)return null;try{const v=JSON.parse(m[1]);return v&&typeof v==='object'&&!Array.isArray(v)?v:null;}catch(_){return null;}}
@@ -373,25 +376,34 @@ function stgStripState(s){return String(s||'').replace(/\x60{3}theatre-state[ \t
 function stgTemplate(h,values){return String(h||'').replace(/\{\{([\w.-]+)\}\}/g,(_,k)=>stgAttr(Object.hasOwn(values,k)?values[k]??'':'').replace(/\x60/g,'&#96;'));}
 function stgParts(s){const a=[],raw=stgStripState(s),re=/\x60{3}html[ \t]*\r?\n([\s\S]*?)\x60{3}/gi;let end=0,m;while((m=re.exec(raw))){if(m.index>end)a.push({text:raw.slice(end,m.index)});a.push({html:m[1]});end=re.lastIndex;}if(end<raw.length){const v=raw.slice(end);if(!a.length&&/^\s*(?:<!doctype\s+html\b|<!--|<(?:html|head|body|style|div|section|article|main|aside|header|footer|p|h[1-6]|table|ul|ol|figure|details|span|img|svg)\b)/i.test(v))a.push({html:v});else a.push({text:v});}return a;}
 function stgHasHTML(s){return stgParts(s).some(p=>p.html!==undefined);}
-function stgQueuePreview(html,height){const id=stgPreviewQueue.push({html,height})-1;return '<div class="stg-html-slot mufy_code_block" data-stg-preview="'+id+'"></div>';}
+function stgQueuePreview(html,height,component=false){const id=stgPreviewQueue.push({html,height,component})-1;return '<div class="stg-html-slot mufy_code_block" data-stg-preview="'+id+'"></div>';}
 function stgMessageHTML(s){return stgParts(s).map(p=>p.html!==undefined?stgQueuePreview(p.html,300):stgProse(p.text)).join('');}
 function stgProse(text){const s=String(text||'').replace(/\[表情[:：]\s*([^\]]+)\]/g,'〔$1〕');return s.split(/(\*[^*\r\n]+\*)/g).map((v,i)=>i%2?'<span class="mufy_message_narration">'+stgAttr(v.slice(1,-1))+'</span>':stgAttr(v)).join('');}
 // Inert template sanitization and a separate opaque-origin iframe. No scripts, bridges, network, forms or top navigation.
 function stgPreviewDocument(raw,themeCSS='',remotePreview=false){
  const t=document.createElement('template');t.innerHTML=String(raw||'').replace(/\u00a0/g,' ');
  t.content.querySelectorAll('script,iframe,frame,frameset,object,embed,applet,base,link,meta,form,input,textarea,select,button,portal,foreignObject,animate,set,animateTransform,animateMotion').forEach(e=>e.remove());
- t.content.querySelectorAll('*').forEach(e=>{for(const a of Array.from(e.attributes)){const n=a.name.toLowerCase();if(n.startsWith('on')||['href','xlink:href','srcdoc','srcset','action','formaction','ping','target','autofocus','download','background','poster'].includes(n)||(n==='src'&&!stgMedia(a.value,false)))e.removeAttribute(a.name);}});
+ t.content.querySelectorAll('*').forEach(e=>{for(const a of Array.from(e.attributes)){const n=a.name.toLowerCase();if(n.startsWith('on')||['href','xlink:href','srcdoc','srcset','action','formaction','ping','target','autofocus','download','background','poster'].includes(n)||(n==='src'&&!stgMedia(a.value,false)&&!(remotePreview&&e.tagName==='IMG'&&/^https:\/\/[a-z0-9.-]+(?::443)?\/[^\s<>]+$/i.test(a.value))))e.removeAttribute(a.name);}});
  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:'+ (remotePreview?' https:':'') +'; font-src data:; base-uri \'none\'; form-action \'none\'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html{color-scheme:light dark}body{margin:0;padding:6px;overflow-wrap:anywhere;font:15px/1.6 system-ui,sans-serif}*{box-sizing:border-box}img,svg,video{max-width:100%}pre{white-space:pre-wrap}a{color:inherit}</style><style>'+themeCSS.replace(/<\/style/gi,'')+'</style></head><body>'+t.innerHTML+'</body></html>';
 }
 function stgFrame(raw,height,themeCSS='',remotePreview=false){const wrap=document.createElement('div');wrap.className='stg-html-preview';const frame=document.createElement('iframe');frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');frame.title='剧场 HTML 预览';frame.style.height=Math.max(80,Math.min(1200,Number(height)||300))+'px';frame.srcdoc=stgPreviewDocument(raw,themeCSS,remotePreview);const tools=document.createElement('div');tools.className='stg-preview-tools';const expand=document.createElement('button');expand.type='button';expand.textContent='展开 / 收起';expand.onclick=()=>{frame.style.height=frame.style.height==='900px'?Math.max(80,Math.min(1200,Number(height)||300))+'px':'900px';};const source=document.createElement('button');source.type='button';source.textContent='源码';source.onclick=()=>{const pre=wrap.querySelector('pre');if(pre)pre.remove();else{const p=document.createElement('pre');p.textContent=raw;wrap.append(p);}};tools.append(expand,source);wrap.append(frame,tools);return wrap;}
 function stgMountPreviews(root){
  const data=stgPreviewQueue.slice(),slots=Array.from(root?.querySelectorAll('[data-stg-preview]')||[]);
- function mount(e){const p=data[Number(e.dataset.stgPreview)];if(!p||e.querySelector('iframe'))return;try{e.replaceChildren(stgFrame(p.html,p.height,stgComponentCSS(stgActiveTheme.css?.global)));}catch(err){e.textContent='HTML 预览失败，原文仍保留';console.error('[剧场]',err);}}
- if(typeof IntersectionObserver!=='function'){slots.forEach((e,i)=>{if(i>=slots.length-6)mount(e);else{const b=document.createElement('button');b.textContent='显示 HTML';b.onclick=()=>mount(e);e.append(b);}});return;}
- stgObserver=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting)mount(x.target);else if(x.target.querySelector('iframe'))x.target.replaceChildren();}),{rootMargin:'100px'});
- slots.forEach(e=>{const p=data[Number(e.dataset.stgPreview)];e.style.minHeight=Math.max(80,Math.min(1200,Number(p?.height)||300))+'px';stgObserver.observe(e);});
+ function mount(e){const p=data[Number(e.dataset.stgPreview)];if(!p||e.querySelector('iframe'))return;try{const remote=p.component&&stgActiveTheme.remoteTheme===true;e.replaceChildren(stgFrame(p.html,p.height,stgComponentCSS(stgActiveTheme.css?.global,remote),remote));}catch(err){e.textContent='HTML 预览失败，原文仍保留';console.error('[剧场]',err);}}
+ if(typeof IntersectionObserver!=='function'){slots.forEach((e,i)=>{if(data[Number(e.dataset.stgPreview)]?.component||i>=slots.length-6)mount(e);else{const b=document.createElement('button');b.textContent='显示 HTML';b.onclick=()=>mount(e);e.append(b);}});return;}
+ stgObserver=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting)mount(x.target);else if(!x.target.closest('.stg-fixed-components')&&x.target.querySelector('iframe'))x.target.replaceChildren();}),{rootMargin:'100px'});
+ slots.forEach(e=>{const p=data[Number(e.dataset.stgPreview)];e.style.minHeight=Math.max(80,Math.min(1200,Number(p?.height)||300))+'px';if(e.closest('.stg-fixed-components'))mount(e);else stgObserver.observe(e);});
 }
-function stgComponents(c,pos,txt,values){const state=values||stgStateOf(txt)||{};return (c.components||[]).filter(x=>x.enabled!==false&&x.position===pos&&x.html).map(x=>stgQueuePreview(stgTemplate(x.html,state),x.height)).join('');}
+function stgComponentKeys(html){return [...new Set(Array.from(String(html||'').matchAll(/\{\{([\w.-]+)\}\}/g),m=>m[1]))];}
+function stgComponentMarkup(html,values={}){
+ let raw=String(html||'').trim().replace(/^\x60{3}(?:html|css)?[ \t]*\r?\n([\s\S]*?)\r?\n?\x60{3}$/i,'$1').trim();
+ const body=raw.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi,'').replace(/<!--[\s\S]*?-->/g,'').trim();
+ if(!body||(!/<[a-z][^>]*>/i.test(body)&&/\{[^{}]*:[^{}]*\}/.test(body)))return '<p style="color:#777;background:#fff;padding:8px">此组件只有 CSS 样式，尚无 HTML 内容。请把 CSS 放入全局美化，并在组件中粘贴对应 HTML（输出设定）。</p>';
+ const state=Object.assign(Object.create(null),values);
+ for(const k of stgComponentKeys(raw))if(!Object.hasOwn(state,k)||state[k]==null)state[k]='待更新';
+ return stgTemplate(raw,state);
+}
+function stgComponents(c,pos,txt,values){const state=values||stgStateOf(txt)||{};return (c.components||[]).filter(x=>x.enabled!==false&&x.position===pos&&String(x.html||'').trim()).map(x=>stgQueuePreview(stgComponentMarkup(x.html,state),x.height,true)).join('');}
 function stgDecoratePlay(c,nb){const root=stgField('stgVPlay'),box=stgField('stgMsgs');if(!root||!box)return;
  const result=stgCompile(c.css,undefined,c.remoteTheme);let style=stgField('stgThemeStyle');if(!style){style=document.createElement('style');style.id='stgThemeStyle';document.head.append(style);}style.textContent=result.css;if(result.errors.length)console.warn('[剧场美化]',result.errors);
  box.style.backgroundImage=stgMedia(c.background,false)?'url("'+c.background+'")':'';box.style.backgroundSize='cover';box.style.backgroundPosition='center';
@@ -449,9 +461,9 @@ function stgCompile(css,scope='#cardtheatre #stgVPlay',remote=false,frame=false)
  for(const {k,sheet,declarations} of sheets){const base=scope+(STG_ZONE[k]?' '+STG_ZONE[k]:'');if(declarations){const d=sheet.cssRules[0]&&stgDecl(sheet.cssRules[0].style,errors,remote,frame,names);if(d){out.push((frame?'body':k==='global'?base+' .stg-msgs':base)+'{'+d+'}');count++;}else errors.push(k+' 无有效属性');}else{const b=rules(sheet.cssRules,base);if(b)out.push(b);else errors.push(k+' 无有效样式规则');}}
  return {css:out.join('\n'),count,selectors,errors:[...new Set(errors)].slice(0,16)};
 }
-let stgLastComponentRaw=null,stgLastComponentCSS='';
-function stgComponentCSS(raw){if(raw!==stgLastComponentRaw){stgLastComponentRaw=raw;stgLastComponentCSS=stgCompile({global:raw},'body',false,true).css;}return stgLastComponentCSS;}
-function stgThemePreview(){const card=stgReadCard(),result=stgCompile(card.css,'#stg-sample',card.remoteTheme);stgField('stgThemeReport').textContent='有效规则 '+result.count+(result.errors.length?' · '+result.errors.join('；'):' · 可预览');modal('<h3>整套美化预览</h3><div id="stgThemePreview"></div><button class="btn full" onclick="closeModal()">返回编辑</button>');stgField('stgThemePreview')?.append(stgFrame('<style>.hd,.stg-bar2{padding:12px;background:#efefef;color:#333}.stg-msgs{padding:12px}.stg-mb{padding:10px;border:1px solid #ccc;border-radius:8px;margin:10px 0}'+result.css+'</style><div id="stg-sample"><div class="hd"><span class="bk">‹</span><span class="ti">剧场 · 示例</span></div><div class="stg-msgs"><div class="stg-m"><div class="stg-mb mufy_ai_message_bubble react-markdown">角色：窗外下雪了。</div></div><div class="stg-m me"><div class="stg-mb mufy_user_message_bubble">用户：一起看雪吧。</div></div></div><div class="stg-bar2"><button title="重新生成">↻</button><textarea placeholder="写下你的动作或话语…"></textarea><button class="stg-go">↑</button></div></div>',360,'',card.remoteTheme===true));}
+let stgLastComponentRaw=null,stgLastComponentRemote=false,stgLastComponentCSS='';
+function stgComponentCSS(raw,remote=false){if(raw!==stgLastComponentRaw||remote!==stgLastComponentRemote){stgLastComponentRaw=raw;stgLastComponentRemote=remote;stgLastComponentCSS=stgCompile({global:raw},'body',remote,true).css;}return stgLastComponentCSS;}
+function stgThemePreview(){const card=stgReadCard(),result=stgCompile(card.css,'#stg-sample',card.remoteTheme);stgField('stgThemeReport').textContent='有效规则 '+result.count+(result.errors.length?' · '+result.errors.join('；'):' · 可预览');modal('<h3>整套美化预览</h3><div id="stgThemePreview"></div><button class="btn full" onclick="closeModal()">返回编辑</button>');stgField('stgThemePreview')?.append(stgFrame('<style>.hd,.stg-bar2{padding:12px;background:#efefef;color:#333}.stg-msgs{padding:12px}.stg-mb{padding:10px;border:1px solid #ccc;border-radius:8px;margin:10px 0}'+result.css+'</style><div id="stg-sample"><div class="hd"><span class="bk">‹</span><span class="ti">剧场 · 示例</span></div><div class="stg-msgs"><div class="stg-m"><div class="stg-mb mufy_ai_message_bubble react-markdown">角色：窗外下雪了。</div></div><div class="stg-m me"><div class="stg-mb mufy_user_message_bubble">用户：一起看雪吧。</div></div></div><div class="stg-bar2"><button title="重新生成">↻</button><textarea placeholder="写下你的动作或话语…"></textarea><button class="stg-go">↑</button></div></div>',360,'',card.remoteTheme===true));const root=stgField('stgThemePreview');for(const c of card.components||[]){if(c.enabled===false||!String(c.html||'').trim())continue;const title=document.createElement('p');title.textContent=(c.name||'未命名组件')+' · '+({top:'固定顶部',bottom:'固定底部',before:'正文前',after:'正文后'}[c.position]||c.position);root?.append(title,stgFrame(stgComponentMarkup(c.html,{}),c.height,stgComponentCSS(card.css?.global,card.remoteTheme===true),card.remoteTheme===true));}}
 
 /* A theme may supply light foregrounds before its wallpaper loads. Keep the source intact
    and give those foregrounds a readable underlay, independently of network permission. */
