@@ -65,22 +65,24 @@ export const HOME_VINYL_DESK=Object.freeze({x:-40.415,y:.838,z:12.314,scale:.46}
 export const HOME_VINYL_LOUNGE=Object.freeze({x:-36.55,y:.58,z:15.329,scale:.34});
 export const HOME_LISTEN_KEY='wander-home-listen-v1';
 export const HOME_LISTEN_PAD=HOME.points.companion;
-const still=p=>!!p&&p.target===null&&!p.moving&&inHome(p);
-export function homeListenReady(view){
- const p=view?.companion,s=HOME_LISTEN_PAD;
- return atHomeVinyl(view)&&still(p)&&Math.hypot(p.x-s.x,p.y-s.y,p.z-s.z)<.25;
+export const homeListenPad=room=>room==='lounge'?HOME_LOUNGE.points.companion:HOME_LISTEN_PAD;
+const still=(p,room)=>!!p&&p.target===null&&!p.moving&&(room==='lounge'?inHomeLounge(p):inHome(p));
+export function homeListenReady(view,room='study'){
+ const p=view?.companion,s=homeListenPad(room);
+ return atHomeVinyl(view,room)&&still(p,room)&&Math.hypot(p.x-s.x,p.y-s.y,p.z-s.z)<.25;
 }
-export function homeListenInvitation(view){
- return atHomeVinyl(view)&&still(view.companion)&&
+export function homeListenInvitation(view,room='study'){
+ return atHomeVinyl(view,room)&&still(view.companion,room)&&
   Math.hypot(view.player.x-view.companion.x,view.player.z-view.companion.z)<4.5;
 }
-export function homeListenSame(before,now){
- return homeListenInvitation(now)&&['player','companion'].every(role=>before?.[role]&&
+export function homeListenSame(before,now,room='study'){
+ return homeListenInvitation(now,room)&&['player','companion'].every(role=>before?.[role]&&before[role].node===now[role].node&&
   Math.hypot(before[role].x-now[role].x,before[role].y-now[role].y,before[role].z-now[role].z)<.16);
 }
-export const homeListenOptions=track=>knownRecord(track)?[
+export const homeListenActionId=room=>room==='lounge'?'roam0':'homeListen';
+export const homeListenOptions=(track,room='study')=>knownRecord(track)?[
  {id:'wait',label:'这次先不听，留在原地'},
- {id:'homeListen',label:'走到河畔小屋书桌另一侧，和玩家一起听《'+RECORD_TRACKS[track].name+'》'},
+ {id:homeListenActionId(room),label:(room==='lounge'?'走到河畔小屋客厅茶几另一侧，和玩家一起听《':'走到河畔小屋书桌另一侧，和玩家一起听《')+RECORD_TRACKS[track].name+'》'},
 ]:[];
 function parseListen(raw){
  if(raw===null)return {version:1,heard:0,last:null};
@@ -93,9 +95,12 @@ function parseListen(raw){
 }
 export const readHomeListen=raw=>parseListen(raw)??{version:1,heard:0,last:null};
 export function saveHomeListen(storage,view,receipt,expected){
- if(!receipt||receipt.id!==expected||!knownRecord(receipt.track)||!homeListenReady(view))return null;
+ if(!receipt||receipt.id!==expected||!knownRecord(receipt.track)||
+    (receipt.room!==undefined&&receipt.room!=='lounge'))return null;
+ const room=receipt.room??'study';
+ if(!homeListenReady(view,room))return null;
  const loan=readHomeVinyl(storage.getItem(HOME_VINYL_KEY));
- if(loan.track!==receipt.track||loan.place!=='desk'||homeVinylRoom(loan)!=='study')return null;
+ if(loan.track!==receipt.track||loan.place!=='desk'||homeVinylRoom(loan)!==room)return null;
  const old=parseListen(storage.getItem(HOME_LISTEN_KEY));
  if(!old)return null;
  const next={version:1,heard:old.heard|recordBit(receipt.track),last:receipt.track};

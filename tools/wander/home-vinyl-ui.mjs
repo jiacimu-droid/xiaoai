@@ -1,7 +1,7 @@
 import {inHome} from './home-room.mjs';
 import {inHomeLounge} from './home-bedroom.mjs';
 import {RECORD_TRACKS} from './record-shop.mjs';
-import {HOME_VINYL_KEY,HOME_LISTEN_KEY,HOME_LISTEN_PAD,atHomeVinyl,homeVinylAction,homeVinylTouch,homeVinylRoom,readHomeVinyl,homeListenReady,homeListenSame,homeListenInvitation,homeListenOptions,saveHomeListen,readHomeListen} from './home-vinyl.mjs';
+import {HOME_VINYL_KEY,HOME_LISTEN_KEY,homeListenPad,homeListenActionId,atHomeVinyl,homeVinylAction,homeVinylTouch,homeVinylRoom,readHomeVinyl,homeListenReady,homeListenSame,homeListenInvitation,homeListenOptions,saveHomeListen,readHomeListen} from './home-vinyl.mjs';
 
 export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
  if(!runtime.homeVinylStatus?.().ready)return null;
@@ -35,18 +35,20 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
   return 'study';
  }
  const roomFor=v=>record.place==='packed'?roomAt(v):homeVinylRoom(record);
+ const listeningRoom=()=>homeVinylRoom(record);
+ const placeName=room=>room==='lounge'?'茶几':'书桌';
  const lensFor=()=>homeVinylRoom(record)==='lounge'?'lounge-vinyl':'vinyl';
  const reach=v=>atHomeVinyl(v,roomFor(v));
  function show(){
   const state=runtime.homeVinylStatus(),v=frame?.view;
   const show=available()&&!!record.track;
-  const lens=show&&homeVinylRoom(record)==='lounge'&&frame.status.deskFocus==='home-vinyl';
+  const room=listeningRoom(),lens=show&&room==='lounge'&&frame.status.deskFocus==='home-vinyl';
   if(doc.body.hasAttribute('data-lounge-vinyl-lens')!==lens)doc.body.toggleAttribute('data-lounge-vinyl-lens',lens);
-  together.hidden=!(show&&record.place==='desk'&&homeVinylRoom(record)==='study'&&!state.busy&&atHomeVinyl(v)&&(!planned||planned.phase==='ready'));
-  together.disabled=(!planned&&(!homeListenInvitation(v)||!!currentRole()&&!rolePort.available()))||
-   planned?.phase==='ready'&&!homeListenReady(v);
+  together.hidden=!(show&&record.place==='desk'&&!lens&&!state.busy&&atHomeVinyl(v,room)&&(!planned||planned.phase==='ready'));
+  together.disabled=(!planned&&(!homeListenInvitation(v,room)||!!currentRole()&&!rolePort.available()))||
+   planned?.phase==='ready'&&!homeListenReady(v,room);
   together.textContent=planned?.phase==='ready'?'一起放《'+RECORD_TRACKS[planned.track].name+'》':
-   currentRole()?'问同伴要不要一起听':'请同伴到书桌另一侧';
+   currentRole()?'问同伴要不要一起听':'请同伴到'+placeName(room)+'另一侧';
   cancel.hidden=!(show&&planned&&planned.phase!=='playing');
   if(doc.body.dataset.homeVinylTogether!==(planned?.phase??'none'))doc.body.dataset.homeVinylTogether=planned?.phase??'none';
   const current=record.track&&RECORD_TRACKS[record.track]?.name;
@@ -62,20 +64,20 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
  const currentRole=()=>rolePort?.role()||null;
  function clearPair(text=''){
   const turn=planned;planned=null;
-  if(turn?.phase==='walking'&&runtime.snapshot().companion.target===HOME_LISTEN_PAD.id)
+  if(turn?.phase==='walking'&&runtime.snapshot().companion.target===homeListenPad(turn.room).id)
    runtime.command('companion',{type:'halt'});
   if(turn?.phase==='playing')runtime.stopHomeRecord();
   if(text)notice(text);
  }
  function pairValid(t){
   const status=runtime.status();
-  return t===planned&&currentRole()===t.role&&record.track===t.track&&record.place==='desk'&&
-   frame?.visible&&frame.chapter===4&&!doc.hidden&&!status.recovering&&atHomeVinyl(runtime.snapshot());
+  return t===planned&&currentRole()===t.role&&record.track===t.track&&record.place==='desk'&&listeningRoom()===t.room&&
+   frame?.visible&&frame.chapter===4&&!doc.hidden&&!status.recovering&&atHomeVinyl(runtime.snapshot(),t.room);
  }
  function arrive(t,v){
-  if(homeListenReady(v)){t.phase='ready';notice('同伴已经到书桌边，点一下就可以一起听。');return true;}
-  const meters=runtime.routeMeters('companion',HOME_LISTEN_PAD.id);
-  if(!Number.isFinite(meters)||meters>9||!walk?.('companion',HOME_LISTEN_PAD.id)){
+  if(homeListenReady(v,t.room)){t.phase='ready';notice('同伴已经到'+placeName(t.room)+'边，点一下就可以一起听。');return true;}
+  const pad=homeListenPad(t.room),meters=runtime.routeMeters('companion',pad.id);
+  if(!Number.isFinite(meters)||meters<0||meters>9||!walk?.('companion',pad.id)){
    clearPair('桌边暂时走不过来。这次还没开始听。');return false;
   }
   Object.assign(t,{phase:'walking',last:v.companion,when:performance.now()});
@@ -85,26 +87,27 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
   if(together.hidden||together.disabled||!available())return;
   const view=runtime.snapshot();
   if(planned?.phase==='ready'){
-   const t=planned;if(!pairValid(t)||!homeListenReady(view))return;
+   const t=planned;if(!pairValid(t)||!homeListenReady(view,t.room))return;
    t.phase='playing';
    if(!await runtime.startHomeRecord(t.track,t.id)&&pairValid(t)){
     clearPair('没能放出音乐，唱片还在桌上。');
    }
    show();return;
   }
-  if(planned||!homeListenInvitation(view))return;
-  const role=currentRole(),turn={id:++sequence,track:record.track,role,phase:'asking'};
+  const room=listeningRoom();
+  if(planned||!homeListenInvitation(view,room))return;
+  const role=currentRole(),turn={id:++sequence,track:record.track,role,room,phase:'asking'};
   planned=turn;
   if(!role){arrive(turn,view);show();return;}
   notice('问问同伴想不想一起听。');show();
   try{
-   const answer=await rolePort.ask(role,view,homeListenOptions(turn.track),{interaction:'homeListen',track:turn.track});
+   const answer=await rolePort.ask(role,view,homeListenOptions(turn.track,room),room==='study'?{interaction:'homeListen',track:turn.track}:undefined);
    if(!pairValid(turn))return;
    const now=runtime.snapshot();
-   if(!homeListenSame(view,now)){clearPair('位置变了，这次邀请没继续。');return;}
+   if(!homeListenSame(view,now,room)){clearPair('位置变了，这次邀请没继续。');return;}
    const line=typeof answer?.speech==='string'?answer.speech.trim().slice(0,100):'';
    if(answer?.actionId==='wait'){clearPair(line||'同伴想先不听，唱片还在桌上。');return;}
-   if(answer?.actionId!=='homeListen'){clearPair('没有选出可执行的行动。');return;}
+   if(answer?.actionId!==homeListenActionId(room)){clearPair('没有选出可执行的行动。');return;}
    if(arrive(turn,now)&&line)notice(line);
   }catch{if(pairValid(turn))clearPair('这次没有连上同伴，唱片还在桌上。');}
   finally{show();}
@@ -164,15 +167,15 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
    const t=planned,v=next.view,state=runtime.homeVinylStatus();
    if(!pairValid(t))clearPair();
    else if(t.phase==='walking'){
-    if(homeListenReady(v)){t.phase='ready';notice('同伴已经到书桌边，点一下就可以一起听。');}
-    else if(v.companion.target!==HOME_LISTEN_PAD.id&&!v.companion.moving)clearPair('同伴没有到桌边，这次没开始听。');
+    if(homeListenReady(v,t.room)){t.phase='ready';notice('同伴已经到'+placeName(t.room)+'边，点一下就可以一起听。');}
+    else if(v.companion.target!==homeListenPad(t.room).id&&!v.companion.moving)clearPair('同伴没有到桌边，这次没开始听。');
     else if(Math.hypot(v.companion.x-t.last.x,v.companion.z-t.last.z)>.045){t.last=v.companion;t.when=performance.now();}
     else if(performance.now()-t.when>9000)clearPair('过道有点挤，之后再一起听。');
-   }else if(t.phase==='ready'&&!homeListenReady(v))clearPair();
+   }else if(t.phase==='ready'&&!homeListenReady(v,t.room))clearPair();
    else if(t.phase==='playing'&&state.receipt){
     try{
      const next=saveHomeListen(storage,runtime.snapshot(),state.receipt,t.id);
-     if(next){memoText(next);notice('你们在小屋一起听完了《'+RECORD_TRACKS[next.last].name+'》。');}
+     if(next){memoText(next);notice('你们在'+(t.room==='lounge'?'客厅':'小屋书房')+'一起听完了《'+RECORD_TRACKS[next.last].name+'》。');}
     }catch{notice('已经听完了，这次没能存进纪念册。');}
     clearPair();
    }else if(t.phase==='playing'&&!state.busy)clearPair();

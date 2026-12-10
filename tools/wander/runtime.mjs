@@ -221,10 +221,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   const homeAudible=p=>!closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&(homeVinylRoom(homeRecord)==='lounge'?manifest.layout.riverHomeLounge===true&&inHomeLounge(p,-.02):inHome(p,-.04));
   async function startHomeRecord(track,sharedId=null){
     if(!homeAudio||homeBusy||!canStartHomeVinyl(track,homeRecord,world.snapshot(),homeAudible(world.snapshot().player)))return false;
-    if(sharedId!==null&&(!Number.isSafeInteger(sharedId)||sharedId<1||homeVinylRoom(homeRecord)!=='study'||!homeListenReady(world.snapshot())))return false;
+    if(sharedId!==null&&(!Number.isSafeInteger(sharedId)||sharedId<1||!homeListenReady(world.snapshot(),homeVinylRoom(homeRecord))))return false;
     homeReceipt=null;homeDrawn=false;homePair=sharedId;
     const version=++homeAudioVersion;homeBusy=true;
-    const allowed=()=>version===homeAudioVersion&&homeAudible(world.snapshot().player)&&homeRecord?.place==='desk'&&homeRecord.track===track&&(homePair===null||homeListenReady(world.snapshot()));
+    const allowed=()=>version===homeAudioVersion&&homeAudible(world.snapshot().player)&&homeRecord?.place==='desk'&&homeRecord.track===track&&(homePair===null||homeListenReady(world.snapshot(),homeVinylRoom(homeRecord)));
     const starts=await homeAudio.start(track,allowed);
     if(version!==homeAudioVersion)return false;
     if(!starts||!allowed()||!(homeClock=homeAudio.clock())){stopHomeRecord();return false;}
@@ -475,11 +475,11 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       rehearsalScene.frame(snapshot?.player??pose,state,rehearsalPlan);
     }
     if(homeBusy){
-      if(!homeAudible(snapshot?.player??pose)||homePair!==null&&!homeListenReady(snapshot??world.snapshot()))stopHomeRecord();
+      if(!homeAudible(snapshot?.player??pose)||homePair!==null&&!homeListenReady(snapshot??world.snapshot(),homeVinylRoom(homeRecord)))stopHomeRecord();
       else if(homeClock){
         homeClock=homeAudio.clock();
         if(homeClock?.finished){
-          const done=homePair!==null&&homeDrawn?Object.freeze({id:homePair,track:homeRecord.track}):null;
+          const done=homePair!==null&&homeDrawn?Object.freeze({id:homePair,track:homeRecord.track,...(homeVinylRoom(homeRecord)==='lounge'?{room:'lounge'}:{})}):null;
           stopHomeRecord();homeReceipt=done;
         }else if(!homeClock)stopHomeRecord();
         else{homeDeck.frame(homeClock,homeRecord.track);homeDrawn=true;}

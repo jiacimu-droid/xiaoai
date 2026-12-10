@@ -148,3 +148,25 @@ test('the living-room deck fits the existing table and its close camera cannot s
  const blocked={...v,companion:{x:(shot.eye[0]+p.x)/2,y:.05,z:(shot.eye[2]+p.z)/2}};
  assert.equal(deskLook(blocked,'lounge-vinyl',shot.side),null);
 });
+
+test('living-room listening invites only the co-present body, and only a room-matched finish records it',()=>{
+ const storage=memory({[RECORD_KEY]:heard});
+ const study={player:home,companion:pose(HOME_LISTEN_PAD)},p=pose(HOME_LOUNGE.points.player),c=pose(HOME_LOUNGE.points.companion);
+ const view={player:p,companion:c};
+ assert.equal(commit(storage,shop,'take','train').place,'packed');
+ assert.equal(commit(storage,p,'place','train',{room:'lounge',loungeReady:true}).room,'lounge');
+ assert(homeListenReady(view,'lounge')&&homeListenSame(view,view,'lounge'));
+ assert(!homeListenSame(view,{...view,companion:{...c,node:'wrong'}},'lounge'));
+ assert(!homeListenInvitation({...view,companion:study.companion},'lounge'));
+ assert(!homeListenReady({...view,companion:{...c,target:'leaving'}},'lounge'));
+ assert(!homeListenReady({...view,player:{...p,target:'leaving'}},'lounge'));
+ assert.deepEqual(homeListenOptions('train','lounge').map(o=>o.id),['wait','roam0']);
+ assert.match(homeListenOptions('train','lounge')[1].label,/客厅茶几.*末班之前/);
+ assert.equal(saveHomeListen(storage,study,{id:2,track:'train'},2),null);
+ assert.equal(saveHomeListen(storage,view,{id:2,track:'train'},2),null);
+ assert.equal(saveHomeListen(storage,view,{id:2,track:'train',room:'bedroom'},2),null);
+ assert.equal(storage.getItem(HOME_LISTEN_KEY),null);
+ assert.deepEqual(saveHomeListen(storage,view,{id:2,track:'train',room:'lounge'},2),{version:1,heard:2,last:'train'});
+ commit(storage,p,'pack','train',{room:'lounge',loungeReady:true});
+ assert.equal(saveHomeListen(storage,view,{id:2,track:'train',room:'lounge'},2),null);
+});
