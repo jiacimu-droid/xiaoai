@@ -1,3 +1,5 @@
+import {createRainAudio} from './street-rain-audio.mjs';
+import {createRiverbankLoop,riverbankMix} from './riverbank-audio.mjs';
 import {RIVER_BENCH,atBenchReady,nearRiverBench} from './river-bench.mjs';
 import {RIVER_NOTE_KEY,RIVER_NOTE_TEXT,riverNoteChoices,riverNoteEnding,readRiverNote,canReadRiverNote,leaveRiverNote} from './river-note.mjs';
 
@@ -12,6 +14,30 @@ export function mountRiverBench(doc,{runtime,walk,closeRoutes,notice,rolePort,ca
  const route=make('.routeButtons','riverBenchRoute','河畔长椅');
  const action=make('.chapterControls','riverBenchAction','走到长椅旁');
  const readNote=make('.chapterControls','riverNoteAction','看看椅背的纸条');
+ const water=make('.chapterControls','riverWaterSound','听河水');
+ const stream=createRainAudio({makeLoop:createRiverbankLoop,readMix:riverbankMix});
+ water.setAttribute('aria-pressed','false');
+ let soundEpoch=0;
+ function streamScope(status=runtime.status(),player=runtime.snapshot().player){
+  if(!frame?.audioVisible||!status.riverBenchOK||doc.hidden||doc.querySelector('dialog[open]'))return null;
+  const scope={player};
+  return riverbankMix(scope)?{...scope,active:true}:null;
+ }
+ function paintWater(){
+  const playing=stream.playing(),label=playing?'关闭水声':stream.busy()?'水声正在启动…':'听河水';
+  if(water.textContent!==label)water.textContent=label;
+  if(water.getAttribute('aria-pressed')!==String(playing))water.setAttribute('aria-pressed',String(playing));
+ }
+ water.onclick=async()=>{
+  if(water.hidden||!streamScope())return;
+  const own=++soundEpoch;
+  if(stream.busy()){stream.stop();paintWater();return;}
+  const starting=stream.start(streamScope);paintWater();
+  if(!await starting&&own===soundEpoch&&streamScope())notice('这次没播出水声，可以再试一次。');
+  paintWater();
+ };
+ doc.defaultView.addEventListener('pagehide',()=>{stream.stop();paintWater();});
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden){stream.stop();paintWater();}});
  const memo=doc.createElement('section');memo.id='riverNoteMemo';memo.hidden=true;
  const title=doc.createElement('h3'),quote=doc.createElement('blockquote'),receipt=doc.createElement('p');
  title.textContent='河畔纸条 · 明天见';quote.textContent='「'+RIVER_NOTE_TEXT+'」';memo.append(title,quote,receipt);
@@ -109,6 +135,15 @@ export function mountRiverBench(doc,{runtime,walk,closeRoutes,notice,rolePort,ca
  };
  return {refresh(f){
   frame=f;
+  const audible=f.audioVisible&&!doc.hidden&&f.status.riverBenchOK&&riverbankMix({player:f.view.player})!==null;
+  if(stream.busy()){
+   const live=streamScope(f.status,f.view.player);
+   if(!live)++soundEpoch;
+   stream.update(live);
+  }
+  const hidden=!stream.supported||!audible;
+  if(water.hidden!==hidden)water.hidden=hidden;
+  paintWater();
   const phase=f.status.teaSeat?.site==='river'?f.status.teaSeat.kind:'idle';
   doc.body.dataset.riverBench=phase;
   const {player,companion}=f.view,local=nearRiverBench(player);

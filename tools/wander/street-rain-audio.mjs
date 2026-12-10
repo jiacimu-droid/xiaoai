@@ -23,7 +23,8 @@ export function createRainLoop(sampleRate){
 export function rainMix({inside=false,quiet=false}={}){
  return {frequency:inside?680:3950,gain:(inside ? .085 : .175)*(quiet ? .12 : 1)};
 }
-export function createRainAudio({Context=globalThis.AudioContext??globalThis.webkitAudioContext}={}){
+export function createRainAudio({Context=globalThis.AudioContext??globalThis.webkitAudioContext,
+ makeLoop=createRainLoop,readMix=rainMix}={}){
  let run=null,disposed=false;
  function stop(){
   const old=run;run=null;if(!old)return;
@@ -35,7 +36,8 @@ export function createRainAudio({Context=globalThis.AudioContext??globalThis.web
   if(!run||!scope?.active){if(run)stop();return false;}
   if(!run.source)return false;
   if(run.ctx.state!=='running'){stop();return false;}
-  const mix=rainMix(scope);
+  const mix=readMix(scope);
+  if(!mix){stop();return false;}
   if(run.mix?.gain!==mix.gain||run.mix?.frequency!==mix.frequency){
    const t=run.ctx.currentTime;
    run.gain.gain.setTargetAtTime(mix.gain,t,.13);
@@ -54,7 +56,7 @@ export function createRainAudio({Context=globalThis.AudioContext??globalThis.web
    if(run!==r||disposed)return false;
    const scope=readScope();
    if(!scope?.active||ctx.state!=='running'){stop();return false;}
-   const {rate,samples}=createRainLoop(ctx.sampleRate);
+   const {rate,samples}=makeLoop(ctx.sampleRate);
    const buffer=ctx.createBuffer(1,samples.length,rate);buffer.copyToChannel(samples,0);
    r.source=ctx.createBufferSource();r.source.buffer=buffer;r.source.loop=true;
    r.filter=ctx.createBiquadFilter();r.filter.type='lowpass';r.filter.Q.value=.35;

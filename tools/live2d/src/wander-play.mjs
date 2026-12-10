@@ -2745,7 +2745,10 @@ if(config)try{
   const ordinaryStreet=!sitting&&!arcadeOn&&!status.vendingFocus&&!book.open&&!document.hidden;
   riverSkips?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!conversations?.isOpen&&
    !$('#chrome').classList.contains('clean')});
-  riverBenchUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!riverSkips?.active()&&!document.querySelector('dialog[open]')});
+  riverBenchUI?.refresh({view:snap,status,chapter:part?.index,
+   visible:ordinaryStreet&&!riverSkips?.active()&&!document.querySelector('dialog[open]'),
+   audioVisible:part?.index===4&&status.ready&&!arcadeOn&&!status.vendingFocus&&!status.recovering&&!riverSkips?.active()&&
+    !riverStars.active()&&!conversations?.isOpen&&!document.querySelector('dialog[open]')});
   const jogCanPlan=ordinaryStreet&&!southUI?.isOpen()&&!conversations?.isOpen&&!$('#chrome').classList.contains('clean');
   duetUI?.refresh({view:snap,status,chapter:part?.index,visible:jogCanPlan&&actor==='player'});
   if(duetUI&&document.body.dataset.riverDuet!==(status.riverDuet?'playing':'idle'))document.body.dataset.riverDuet=status.riverDuet?'playing':'idle';
