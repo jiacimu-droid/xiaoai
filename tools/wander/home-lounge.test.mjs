@@ -250,3 +250,51 @@ test('lounge river inlays move in the actual tray and close back into the existi
  assert.equal(find('ClosedBookCover').visible,true);
  book.dispose();
 });
+
+test('reversing the river is a separate, physically present challenge with no early reward or overwritten first board',async()=>{
+ const {RIVER_PUZZLE_KEY}=await import('./lounge-book.mjs');
+ const {RETURN_RIVER_KEY,isRiverTurned,readReturnRiver,changeReturnRiver,returnRiverSolved}=await import('./lounge-return-puzzle.mjs');
+ const items=new Map(),storage={getItem:k=>items.get(k)??null,setItem:(k,v)=>items.set(k,v)};
+ const view={player:{...BOOK_STAND,moving:false,target:null}};
+ const go=(action,slot,tile,extra={})=>changeReturnRiver(storage,{action,slot,tile,view,ready:true,...extra});
+ assert.equal(go('place',0,'mouth'),null);
+ items.set(LOUNGE_BOOK_KEY,'{"version":1,"page":2,"finished":true}');
+ assert.equal(go('place',0,'mouth'),null);
+ const original=JSON.stringify({version:1,slots:['spring','bridge','mouth'],finished:true});
+ items.set(RIVER_PUZZLE_KEY,original);
+ assert.equal(go('place',0,'mouth',{view:{player:{...BOOK_STAND,x:BOOK_STAND.x-2,moving:false,target:null}}}),null);
+ assert.equal(go('turn',0),null);
+ assert.equal(go('place',0,'mouth').slots[0],'mouth');
+ assert.equal(go('place',1,'mouth'),null);
+ go('place',1,'bridge');go('place',2,'spring');
+ assert.equal(go('finish'),null);
+ const first=go('turn',0);assert(isRiverTurned(first,'mouth'));
+ assert.deepEqual(readReturnRiver(items.get(RETURN_RIVER_KEY)),first);
+ assert.equal(go('finish'),null);
+ assert.throws(()=>changeReturnRiver({...storage,setItem(){throw Error('quota');}},{action:'turn',slot:2,view,ready:true}),/quota/);
+ assert.deepEqual(readReturnRiver(items.get(RETURN_RIVER_KEY)),first);
+ const flipped=go('turn',2);
+ assert(returnRiverSolved(flipped),'the symmetric bridge does not require a gratuitous half-turn');
+ const both=go('turn',1);assert(returnRiverSolved(both));
+ const spare=go('remove',1);assert(!isRiverTurned(spare,'bridge'));assert(!returnRiverSolved(spare));
+ go('place',1,'bridge');
+ assert(go('finish').finished);
+ assert.equal(go('turn',0),null);
+ assert.equal(items.get(RIVER_PUZZLE_KEY),original);
+ assert.equal(readReturnRiver('{"version":1,"slots":[null,null,null],"turned":2,"finished":false}'),null);
+ assert.equal(readReturnRiver('{"version":1,"slots":["mouth","bridge","spring"],"turned":0,"finished":true}'),null);
+});
+
+test('a half-turn changes the original 3D tile and leaves the earlier river board upright',()=>{
+ const bedroom=buildBedroom(T),book=bedroom.loungeBook;
+ try{
+  assert(book.choose(2,1));
+  const mouth=bedroom.group.getObjectByName('RiverTile_mouth');
+  const bridge=bedroom.group.getObjectByName('RiverTile_bridge');
+  book.setPuzzle({slots:['mouth','bridge','spring'],turned:5});
+  assert.equal(mouth.rotation.y,Math.PI);assert.equal(bridge.rotation.y,0);
+  const z=mouth.position.z;
+  book.setPuzzle({slots:['spring','bridge','mouth']});
+  assert.equal(mouth.rotation.y,0);assert.notEqual(mouth.position.z,z);
+ }finally{bedroom.dispose();}
+});

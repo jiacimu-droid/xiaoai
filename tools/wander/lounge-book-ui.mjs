@@ -1,3 +1,4 @@
+import {RETURN_RIVER_KEY,isRiverTurned,returnRiverPorts,returnRiverSolved,readReturnRiver,changeReturnRiver} from './lounge-return-puzzle.mjs';
 import {inHomeLounge} from './home-bedroom.mjs';
 import {BOOK_PAGES,BOOK_STAND,LOUNGE_BOOK_TITLE,LOUNGE_BOOK_KEY,atLoungeBook,
  readLoungeBook,changeLoungeBook,RIVER_PUZZLE_KEY,RIVER_TILES,readRiverPuzzle,riverSolved,changeRiverPuzzle} from './lounge-book.mjs';
@@ -14,6 +15,7 @@ export function mountLoungeBook(doc,{runtime,go,notice,storage}){
  const opener=el(doc.querySelector('.chapterControls'),'button','loungeBookOpen','翻开茶几上的书');
  const memo=el(doc.querySelector('#bookStory'),'p','loungeBookMemo','临水客厅 · 读完了《等灯的人》。');
  const puzzleMemo=el(doc.querySelector('#bookStory'),'p','loungeRiverMemo','临水客厅 · 拼回了《等灯的人》里的木片河图。');
+ const returnMemo=el(doc.querySelector('#bookStory'),'p','loungeReturnMemo','临水客厅 · 沿木片河图从河口找回了山泉。');
  const dialog=el(doc.body,'dialog','loungeBookReader');
  dialog.setAttribute('aria-labelledby','loungeBookTitle');
  const header=el(dialog,'header');
@@ -24,11 +26,13 @@ export function mountLoungeBook(doc,{runtime,go,notice,storage}){
  const footer=el(dialog,'footer'),prev=el(footer,'button','loungeBookPrev','上一页'),
   count=el(footer,'span','loungeBookPage'),next=el(footer,'button','loungeBookNext','下一页');
  const openPuzzle=el(footer,'button','loungeRiverOpen','拼木片河图');
+ const returnOpen=el(footer,'button','loungeReturnOpen','挑战逆向河图');
  const puzzle=el(dialog,'section','loungeRiver');
  puzzle.hidden=true;
  const instructions=el(puzzle,'p','loungeRiverHint');
  instructions.setAttribute('aria-live','polite');
  const slots=el(puzzle,'div','loungeRiverSlots'),rack=el(puzzle,'div','loungeRiverRack');
+ const turns=el(puzzle,'div','loungeRiverTurns');
  const controls=el(puzzle,'footer'),back=el(controls,'button','loungeRiverBack','回到书页'),
   verify=el(controls,'button','loungeRiverVerify','看河水能否接通');
  el(doc.head,'style',null,`
@@ -36,6 +40,7 @@ export function mountLoungeBook(doc,{runtime,go,notice,storage}){
 #loungeBookReader::backdrop{background:#211b232a}
 body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
 #loungeBookReader :is(header,footer){display:flex;align-items:center;justify-content:space-between;gap:7px}
+#loungeBookReader > footer{flex-wrap:wrap}
 #loungeBookReader :is(h2,h3,p){margin:0}#loungeBookReader h2{font-size:19px}#loungeBookReader h3{font-size:13px;margin-top:9px}
 #loungeBookReader p{font-size:14px;line-height:1.6;padding:7px 0;min-height:4em}
 #loungeBookReader button{min-height:38px;background:#f3dcac;color:#2c2118;border:1px solid #947754;border-radius:8px}
@@ -48,15 +53,22 @@ body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
 #loungeRiver #loungeRiverSlots>button[data-tile]{border-style:solid}
 #loungeRiver button[aria-pressed="true"]{outline:2px solid #25576a;outline-offset:-1px;background:#ddece2}
 #loungeRiver svg{display:block;width:100%;height:15px}
+#loungeRiverTurns:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0}
+#loungeRiverTurns button{min-width:0;padding:2px;font-size:11px}
 #loungeRiver footer{margin-top:9px}
 
 @media(max-width:490px){#loungeBookReader{width:min(370px,calc(100vw - 24px));}}
  `);
  let record=readLoungeBook(null),inlay=readRiverPuzzle(null),frame=null,route=false,
-  puzzling=false,selected=null,puzzleStatus='';
- function syncPuzzle(){
-  try{inlay=readRiverPuzzle(storage.getItem(RIVER_PUZZLE_KEY));}catch{inlay=null;}
-  puzzleMemo.hidden=!inlay?.finished;
+  puzzling=false,selected=null,puzzleStatus='',advanceReady=false,returnDone=false;
+ function syncPuzzle(mode='river'){
+  try{
+   const first=readRiverPuzzle(storage.getItem(RIVER_PUZZLE_KEY));
+   const other=readReturnRiver(storage.getItem(RETURN_RIVER_KEY));
+   advanceReady=first?.finished===true;returnDone=advanceReady&&other?.finished===true;
+   inlay=mode==='return'&&advanceReady?other:mode==='river'?first:null;
+  }catch{inlay=null;advanceReady=false;returnDone=false;}
+  puzzleMemo.hidden=!advanceReady;returnMemo.hidden=!returnDone;
  }
  function sync(){
   try{record=readLoungeBook(storage.getItem(LOUNGE_BOOK_KEY))??record;}catch{}
@@ -74,42 +86,58 @@ body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
   next.textContent=last?(record.finished?'合上书':'收进纪念册'):'下一页';
   memo.hidden=!record.finished;
   openPuzzle.hidden=!(last&&record.finished);
+  returnOpen.hidden=!(last&&record.finished&&advanceReady);
+  returnOpen.textContent=returnDone?'重看逆向河图':'挑战逆向河图';
  }
- function icon(n,id){
+ function icon(n,id,state){
   const tile=RIVER_TILES.find(t=>t.id===id);
   if(!tile)return;
   const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 60 18');svg.setAttribute('aria-hidden','true');
   const line=doc.createElementNS(svg.namespaceURI,'path');
-  const y1=9+tile.inlet*5,y2=9+tile.outlet*5;
+  const [inlet,outlet]=returnRiverPorts(id,isRiverTurned(state,id));
+  const y1=9+inlet*5,y2=9+outlet*5;
   line.setAttribute('d',`M 0 ${y1} H 12 L 48 ${y2} H 60`);
   line.setAttribute('fill','none');line.setAttribute('stroke','#38738b');line.setAttribute('stroke-width','3');svg.append(line);n.prepend(svg);
  }
  function puzzleDisplay(){
-  title.textContent='夹页 · 木片河图';line.hidden=footer.hidden=true;puzzle.hidden=false;
-  instructions.textContent=inlay.finished?'河流从山泉穿过木桥，流到了河口。纪念册已经留档。':
-   puzzleStatus||'从左到右，让三块木片上的蓝色水线接起来。先选木片，再点空位。';
-  slots.replaceChildren();rack.replaceChildren();
+  const returning=puzzling==='return';
+  title.textContent=returning?'夹页 · 逆向河图':'夹页 · 木片河图';
+  line.hidden=footer.hidden=true;puzzle.hidden=false;
+  instructions.textContent=inlay.finished?
+   (returning?'逆向接通了：河口、木桥、山泉。原来那张河图也还在。':'河流从山泉穿过木桥，流到了河口。纪念册已经留档。'):
+   puzzleStatus||(returning?'左边从河口出发，接到右边的山泉。放好木片，还可以转半圈，让蓝线接起来。':
+    '从左到右，让三块木片上的蓝色水线接起来。先选木片，再点空位。');
+  slots.replaceChildren();rack.replaceChildren();turns.replaceChildren();
+  turns.hidden=!returning||inlay.finished||inlay.slots.every(id=>id===null);
   inlay.slots.forEach((id,i)=>{
-   const label=RIVER_TILES.find(t=>t.id===id)?.label;
+   const label=RIVER_TILES.find(t=>t.id===id)?.label,turned=isRiverTurned(inlay,id);
    const b=el(slots,'button','loungeRiverSlot'+i,label??'空位 '+(i+1));
-   if(id){icon(b,id);b.dataset.tile=id;b.setAttribute('aria-label','第'+(i+1)+'格：'+label);}
+   if(id){
+    icon(b,id,inlay);b.dataset.tile=id;
+    b.setAttribute('aria-label','第'+(i+1)+'格：'+label+(turned?'（已转半圈）':''));
+   }
    b.disabled=inlay.finished||(!id&&!selected);
    b.onclick=()=>applyPuzzle(id?'remove':'place',i);
+   if(returning&&!inlay.finished){
+    const t=el(turns,'button','loungeRiverTurn'+i,'旋转第 '+(i+1)+' 格');
+    t.disabled=!id;t.setAttribute('aria-label',id?'旋转第'+(i+1)+'格的'+label+'半圈':'第'+(i+1)+'格未放木片');
+    t.onclick=()=>{if(!t.disabled)applyPuzzle('turn',i);};
+   }
   });
   for(const id of ['mouth','spring','bridge']){
    const tile=RIVER_TILES.find(t=>t.id===id),placed=inlay.slots.includes(id);
    const b=el(rack,'button','loungeRiverTile-'+id,placed?'已放入':tile.label);
    b.disabled=placed||inlay.finished;
    b.setAttribute('aria-pressed',String(id===selected));
-   if(!placed)icon(b,id);
+   if(!placed)icon(b,id,inlay);
    b.onclick=()=>{selected=id===selected?null:id;puzzleStatus='';puzzleDisplay();};
   }
   verify.hidden=inlay.finished;verify.disabled=inlay.slots.includes(null);
-  puzzleMemo.hidden=!inlay.finished;
+  puzzleMemo.hidden=!advanceReady;returnMemo.hidden=!returnDone;
  }
  function bookMode(){
-  puzzling=false;selected=null;puzzleStatus='';puzzle.hidden=true;line.hidden=footer.hidden=false;
+  syncPuzzle();puzzling=false;selected=null;puzzleStatus='';puzzle.hidden=true;line.hidden=footer.hidden=false;
   if(!runtime.showLoungeBook(record.page)){finish();return;}
   display();
  }
@@ -117,31 +145,37 @@ body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
   const v=runtime.snapshot(),s=runtime.status();
   if(!dialog.open||!puzzling||!validScene(v,s)||!atLoungeBook(v.player)||s.loungeBook!==record.page){finish();return;}
   try{
-   if(action==='finish'&&!riverSolved(inlay.slots)){
-    puzzleStatus='水线没接上。点已放好的木片可以拿下来重拼。';puzzleDisplay();return;
+   const returning=puzzling==='return';
+   const solved=returning?returnRiverSolved(inlay):riverSolved(inlay.slots);
+   if(action==='finish'&&!solved){
+    puzzleStatus=returning?'还没从河口接到山泉。看看哪两块的蓝线没碰上，也可以转半圈。':'水线没接上。点已放好的木片可以拿下来重拼。';
+    puzzleDisplay();return;
    }
-   const out=changeRiverPuzzle(storage,{action,slot,tile:selected,view:v,ready:true});
+   const out=(returning?changeReturnRiver:changeRiverPuzzle)(storage,{action,slot,tile:selected,view:v,ready:true});
    if(!out)return;
    inlay=out;selected=null;puzzleStatus='';
+   if(out.finished){if(returning)returnDone=true;else advanceReady=true;}
    if(!runtime.showLoungeBook(record.page,inlay)){finish();return;}
    puzzleDisplay();
-   if(out.finished)notice('木片河图拼好了，已记进纪念册。');
+   if(out.finished)notice(returning?'从河口接回了山泉，逆向河图也已留档。':'木片河图拼好了，已记进纪念册。');
   }catch{notice('木片没存住，保留原来的摆法。');}
  }
- openPuzzle.onclick=()=>{
+ function openInlay(mode){
   const view=runtime.snapshot(),s=runtime.status();
-  if(!dialog.open||!record.finished||!validScene(view,s)||!atLoungeBook(view.player))return;
-  syncPuzzle();
+  if(!dialog.open||!record.finished||!validScene(view,s)||!atLoungeBook(view.player)||s.loungeBook!==record.page)return;
+  syncPuzzle(mode);
   if(!inlay){notice('没有覆盖原来的木片记录。');return;}
   if(!runtime.showLoungeBook(record.page,inlay))return;
-  puzzling=true;selected=null;puzzleStatus='';puzzleDisplay();
- };
+  puzzling=mode;selected=null;puzzleStatus='';puzzleDisplay();
+ }
+ openPuzzle.onclick=()=>openInlay('river');
+ returnOpen.onclick=()=>openInlay('return');
  back.onclick=bookMode;
  verify.onclick=()=>applyPuzzle('finish');
  function open(){
   const v=runtime.snapshot(),s=runtime.status();
   if(dialog.open||!validScene(v,s)||!atLoungeBook(v.player))return;
-  sync();
+  sync();syncPuzzle();
   if(!runtime.showLoungeBook(record.page)){notice('茶几前有人，等对方让开一点就能看。');return;}
   puzzling=false;puzzle.hidden=true;line.hidden=footer.hidden=false;display();dialog.showModal();
  }

@@ -1,3 +1,4 @@
+import {isRiverTurned} from './lounge-return-puzzle.mjs';
 import {BOOK_POINT,BOOK_PAGES,RIVER_TILES} from './lounge-book.mjs';
 
 // Reuse the original book's place, colors and size on the low table.
@@ -63,6 +64,7 @@ export function buildLoungeBook(T,wood,linen,seam){
   RIVER_TILES.forEach(({id},i)=>{
    const slot=puzzle.slots.indexOf(id),z=(1-(slot<0?spare.indexOf(id):slot))*step;
    parts[i].position.set(slot<0?rx:lx,.043,z);
+   parts[i].rotation.y=slot>=0&&isRiverTurned(puzzle,id)?Math.PI:0;
   });
  }
  let active=null,prior=null,turnAt=0;
