@@ -1,3 +1,4 @@
+import {createRainAudio} from '../../wander/street-rain-audio.mjs';
 import {mountStreetCamera} from '../../wander/street-camera.mjs';
 import {acceptedCloseKiss} from '../../wander/close-kiss.mjs';
 import {comicChoices,comicCue} from '../../wander/comic-rehearsal.mjs';
@@ -1576,6 +1577,33 @@ if(config)try{
  };
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncLight(true);});
  showLight();
+ const rainAudio=createRainAudio(),rainButton=document.createElement('button');
+ rainButton.type='button';rainButton.id='wanderRainSound';rainButton.hidden=!rainAudio.supported;
+ $('#lightProfile').after(rainButton);
+ function rainScope(weather=runtime.weatherStatus(),status=runtime.status()){
+  return {active:!document.hidden&&viewState==='ready'&&status.ready&&status.loaded.length>0&&
+   !status.recovering&&weather.mode==='drizzle',
+   inside:weather.inside,quiet:rainAudio.busy()&&(status.recordSound?.busy||runtime.homeVinylStatus().busy||
+    document.querySelector('.sceneConversation[open]')!==null||listen.getAttribute('aria-pressed')==='true')};
+ }
+ function paintRain(scope){
+  const playing=rainAudio.playing(),label=playing?'环境雨声：开':scope.active?'环境雨声：关':'环境雨声：小雨时可开';
+  if(rainButton.textContent!==label){rainButton.textContent=label;rainButton.setAttribute('aria-pressed',String(playing));}
+  rainButton.disabled=!scope.active&&!rainAudio.busy();
+ }
+ let rainRequest=0;
+ const stopRain=()=>{rainRequest++;rainAudio.stop();paintRain(rainScope());};
+ rainButton.onclick=async()=>{
+  if(rainAudio.busy()){stopRain();return;}
+  if(!rainScope().active)return;
+  const request=++rainRequest;
+  const ok=await rainAudio.start(()=>rainScope());
+  if(request!==rainRequest)return;
+  if(!ok&&rainScope().active)roleNotice('没能播放环境雨声，游戏和对白不受影响。');
+  paintRain(rainScope());
+ };
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRain();});
+ paintRain(rainScope());
  const weatherButton=document.createElement('button');
  weatherButton.type='button';weatherButton.id='streetWeather';lightButton.after(weatherButton);
  const paintWeather=()=>{
@@ -1589,6 +1617,7 @@ if(config)try{
   try{localStorage.setItem(WEATHER_KEY,next);}catch{roleNotice('天气没存住，保持原来的天气。');return;}
   if(runtime.selectWeather(next)){
    streetWeather=next;paintWeather();
+   if(next!=='drizzle')stopRain();else paintRain(rainScope());
    roleNotice(next==='drizzle'?'街上下起了小雨。':next==='cloudy'?'云慢慢遮住了天空。':'街上放晴了。');
   }
  };
@@ -2762,6 +2791,7 @@ if(config)try{
    !document.querySelector('dialog[open]')&&!$('#chrome').classList.contains('clean')});
   if(lostUI?.goal()&&insideLost(snap.player))metroProof.hidden=true;
   const weatherState=runtime.weatherStatus();
+  const ambient=rainScope(weatherState,status);if(rainAudio.busy())rainAudio.update(ambient);paintRain(ambient);
   rainStoryUI?.refresh({view:snap,status,weather:weatherState,visible:part?.index===4&&ordinaryStreet&&
    !conversations?.isOpen&&!$('#chrome').classList.contains('clean')});
   document.body.dataset.streetWeather=weatherState.mode;
@@ -2817,6 +2847,7 @@ if(config)try{
  }
  handleViewState=state=>{
   if(state==='lost'){
+   stopRain();
    streetCamera.exit();document.body.dataset.ready='false';
    stopGuidance();invalidateCompanion();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();
    orienteerUI?.pause();lostUI?.pause();swatchUI?.pause();recordUI?.pause();rehearsalUI?.pause();conversations?.close();
@@ -2831,7 +2862,7 @@ if(config)try{
  };
  if(viewState!=='ready')handleViewState(viewState);
  const painter=setInterval(updateHUD,250);updateHUD();
- addEventListener('pagehide',()=>{clearInterval(painter);saveStandingCheckpoint(runtime.status(),true);cancelHands(true);voice.clear();if(photoUrl)URL.revokeObjectURL(photoUrl);if(riverPhotoUrl)URL.revokeObjectURL(riverPhotoUrl);if(sofaPhotoUrl)URL.revokeObjectURL(sofaPhotoUrl);if(mailUrl)URL.revokeObjectURL(mailUrl);if(teaUrl)URL.revokeObjectURL(teaUrl);native.close();runtime.dispose();},{once:true});
+ addEventListener('pagehide',()=>{rainAudio.dispose();clearInterval(painter);saveStandingCheckpoint(runtime.status(),true);cancelHands(true);voice.clear();if(photoUrl)URL.revokeObjectURL(photoUrl);if(riverPhotoUrl)URL.revokeObjectURL(riverPhotoUrl);if(sofaPhotoUrl)URL.revokeObjectURL(sofaPhotoUrl);if(mailUrl)URL.revokeObjectURL(mailUrl);if(teaUrl)URL.revokeObjectURL(teaUrl);native.close();runtime.dispose();},{once:true});
 }catch(e){$('#fault').hidden=false;$('#fault').textContent='加载失败：'+e.message;}
 }
 playLocalStreet();
