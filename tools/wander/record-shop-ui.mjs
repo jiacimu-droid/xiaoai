@@ -1,5 +1,5 @@
 import {hudValue} from './hud-value.mjs';
-import {HOME_VINYL_KEY,homeVinylAction,readHomeVinyl} from './home-vinyl.mjs';
+import {HOME_VINYL_KEY,homeVinylAction,readHomeVinyl,homeVinylRoom,vinylHomeHeard,vinylRoomsReturned} from './home-vinyl.mjs';
 import {RECORD,RECORD_KEY,RECORD_TRACKS,atRecordDeck,atRecordGuest,inRecordShop,readRecord,recordBit,recordExitStep,saveRecord} from './record-shop.mjs';
 import {readRecordRhythm,RECORD_BEATS,RECORD_RHYTHM_KEY,saveRecordRhythm} from './record-rhythm.mjs';
 import {BLIND_KEY,BLIND_LENGTH,readBlind,recordBlind} from './record-blind.mjs';
@@ -29,8 +29,15 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
  if(tap.style)Object.assign(tap.style,{position:'absolute',right:'calc(var(--right) + 70px)',
   bottom:'calc(var(--bottom) + clamp(78px, 28dvh, 126px))',zIndex:'3',
   minWidth:'112px',minHeight:'46px',touchAction:'manipulation',userSelect:'none'});
- const entry=doc.createElement('p'),loanNote=doc.createElement('p');
- loanNote.id='recordLoanMemo';doc.querySelector('#bookStory').prepend(entry,loanNote);
+ const entry=doc.createElement('p'),loanNote=doc.createElement('p'),loanAlbum=doc.createElement('section');
+ loanNote.id='recordLoanMemo';loanAlbum.id='recordLoanAlbum';
+ doc.querySelector('#bookStory').prepend(entry,loanNote,loanAlbum);
+ const loanStyles=doc.createElement('style');loanStyles.textContent=`
+#recordLoanAlbum:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#recordLoanAlbum h3{grid-column:1/-1;margin:0 0 2px;font-size:15px}
+#recordLoanAlbum div{border-radius:8px;padding:8px;background:#fff3da;color:#392a22;border-left:4px solid var(--record-ink)}
+#bookStory #recordLoanAlbum p{margin:2px 0 0;font-size:12px;line-height:1.45;color:#654b3d}
+ `;doc.head.append(loanStyles);
  const songNote=closingSong?doc.createElement('p'):null;
  if(songNote){songNote.id='closingSongMemo';doc.querySelector('#bookStory').prepend(songNote);}
  const syncSong=()=>{if(songNote){const memo=closingSong.memo();songNote.hidden=!memo;songNote.textContent=memo?'打烊前的最后一首歌 · '+memo:'';}};
@@ -46,10 +53,26 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
   blindMemo.textContent=blindBest?.plays?'唱片盲听 · 最好猜中 '+blindBest.best+'/'+BLIND_LENGTH+' 段。':'';
  }
  syncBlindMemo();
+ const rooms={study:'书房',lounge:'客厅'};
  function syncLoan(){
   loanNote.hidden=!loan.track;
+  const visits=Object.keys(rooms).filter(room=>vinylHomeHeard(loan,room)).map(room=>rooms[room]);
   loanNote.textContent=loan.track?'唱片借用 · 《'+RECORD_TRACKS[loan.track].name+'》'+
-   (loan.place==='desk'?'和唱机在小屋书桌上。归还前先收进借用箱。':'和唱机已收进借用箱。到唱片铺柜台可归还。'):'';
+   (loan.place==='desk'?'和唱机在'+rooms[homeVinylRoom(loan)]+'。归还前先收进借用箱。':'和唱机已收进借用箱。到唱片铺柜台可归还。')+
+   (visits.length?'这次在'+visits.join('、')+'听完了，归还时会留档。':'在家听完再归还，就会在手札里留下一笔。'):'';
+  loanAlbum.hidden=!loan.returned;
+  loanAlbum.replaceChildren();
+  if(!loan.returned)return;
+  const title=doc.createElement('h3');title.textContent='河畔唱片铺 · 借唱手札';loanAlbum.append(title);
+  for(const [id,track] of Object.entries(RECORD_TRACKS)){
+   const saved=vinylRoomsReturned(loan,id),ticket=doc.createElement('div');
+   const name=doc.createElement('strong'),stamp=doc.createElement('p');
+   name.textContent='《'+track.name+'》';
+   stamp.textContent=saved.length?'已归还 · 曾在'+saved.map(room=>rooms[room]).join('、')+'听完':'还没有借回家听完的记录';
+   ticket.style.setProperty('--record-ink','#'+track.color.toString(16).padStart(6,'0'));
+   ticket.dataset.track=id;
+   ticket.append(name,stamp);loanAlbum.append(ticket);
+  }
  }
  function sync(){
   syncLoan();runtime.setLastRecord(record.last);
@@ -78,10 +101,12 @@ export function mountRecordShop(doc,{runtime,walk,pauseOthers,notice,clearNotice
    const next=homeVinylAction({storage,view:runtime.snapshot(),action,track,
     ready:runtime.homeVinylStatus?.().ready===true,active:foreground()});
    if(!next)return;
+   const heardAtHome=loan.homeHeard>0;
    loan=next;syncLoan();
    borrow.hidden=borrowOther.hidden=giveBack.hidden=true;
-   notice(action==='return'?'唱片和唱机都还回来了。纪念册还留着试听记录，想听时可以再借。':
-    '借到《'+RECORD_TRACKS[next.track].name+'》和袖珍唱机。回河畔小屋，走到书桌旁就能摆出来。');
+   notice(action==='return'?(heardAtHome?'唱片和唱机都还回来了。这次在家听完的记录已存进「借唱手札」。':
+    '唱片和唱机都还回来了。在家听完再归还，就可以在手札里留下一笔。'):
+    '借到《'+RECORD_TRACKS[next.track].name+'》和袖珍唱机。在小屋的书桌或茶几上摆好，听完再归还。');
   }catch{notice('这次没有存住，唱片还是留在原处。');}
  }
  borrow.onclick=()=>changeLoan(borrow,'take',record.last);

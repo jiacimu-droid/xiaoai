@@ -5,17 +5,28 @@ import {RECORD_KEY,RECORD_TRACKS,atRecordDeck,knownRecord,readRecord,recordBit} 
 export const HOME_VINYL_KEY='wander-home-vinyl-v1';
 const empty=Object.freeze({version:1,track:null,place:null});
 
+const roomMark=room=>room==='study'?1:room==='lounge'?2:0;
+const returnedMark=(track,mask)=>mask<<(track==='train'?2:0);
+const bounded=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
 function parse(raw){
  if(raw===null)return empty;
- if(typeof raw!=='string'||raw.length>104)return null;
+ if(typeof raw!=='string'||raw.length>256)return null;
  try{
   const v=JSON.parse(raw);
-  if(v?.version===1&&v.track===null&&v.place===null)return empty;
-  return v?.version===1&&knownRecord(v.track)&&(v.place==='packed'||v.place==='desk')?
-   {version:1,track:v.track,place:v.place,...(v.place==='desk'&&v.room==='lounge'?{room:'lounge'}:{})}:null;
+  if(v?.version!==1)return null;
+  const {serial=0,homeHeard=0,returned=0}=v;
+  if(!bounded(serial,Number.MAX_SAFE_INTEGER)||!bounded(homeHeard,3)||!bounded(returned,15))return null;
+  const account={...(serial?{serial}:{}),...(returned?{returned}:{})};
+  if(v.track===null&&v.place===null&&!homeHeard)return {...empty,...account};
+  return knownRecord(v.track)&&(v.place==='packed'||v.place==='desk')?
+   {version:1,track:v.track,place:v.place,...account,...(homeHeard?{homeHeard}:{}),
+    ...(v.place==='desk'&&v.room==='lounge'?{room:'lounge'}:{})}:null;
  }catch{return null;}
 }
 export const readHomeVinyl=raw=>parse(raw)??empty;
+export const vinylHomeHeard=(loan,room)=>!!((loan?.homeHeard??0)&roomMark(room));
+export const vinylRoomsReturned=(loan,track)=>knownRecord(track)?['study','lounge'].filter(room=>
+ !!((loan?.returned??0)&returnedMark(track,roomMark(room)))):[];
 
 export function atHomeVinyl(view,room='study'){
  const p=view?.player,lounge=room==='lounge',q=lounge?HOME_LOUNGE.points.player:HOME.points.lamp;
@@ -31,19 +42,35 @@ export function homeVinylAction({storage,view,action,track,ready,active,room='st
  let next;
  if(action==='take'){
   if(!atRecordDeck(view)||!knownRecord(track)||prev.track!==null||
+     (prev.serial??0)===Number.MAX_SAFE_INTEGER||
      !(readRecord(storage.getItem(RECORD_KEY)).heard&recordBit(track)))return null;
-  next={version:1,track,place:'packed'};
+  next={...prev,track,place:'packed',serial:(prev.serial??0)+1};
  }else if(action==='return'){
   if(!atRecordDeck(view)||prev.place!=='packed'||prev.track!==track)return null;
-  next=empty;
+  const returned=(prev.returned??0)|returnedMark(track,prev.homeHeard??0);
+  // Return and album proof are one write. A full disk cannot leave the
+  // loan checked out while showing a receipt for its return.
+  next={...empty,...(prev.serial?{serial:prev.serial}:{}),...(returned?{returned}:{})};
  }else{
   if(!['study','lounge'].includes(room)||room==='lounge'&&!loungeReady||!atHomeVinyl(view,room)||!knownRecord(prev.track))return null;
   if(action==='place'&&prev.place==='packed')next={...prev,place:'desk',...(room==='lounge'?{room}:{})};
-  else if(action==='pack'&&prev.place==='desk'&&homeVinylRoom(prev)===room)next={version:1,track:prev.track,place:'packed'};
-  else return null;
+  else if(action==='pack'&&prev.place==='desk'&&homeVinylRoom(prev)===room){
+   const {room:_,...packed}=prev;next={...packed,place:'packed'};
+  }else return null;
  }
- storage.setItem(HOME_VINYL_KEY,JSON.stringify(next));
- return next;
+ storage.setItem(HOME_VINYL_KEY,JSON.stringify(next));return next;
+}
+
+// Runtime emits this receipt only after WebAudio finishes while the real deck
+// is visible in the active room. Tie it to the exact checkout, not just a title.
+export function markVinylHomePlay(storage,receipt){
+ const mark=roomMark(receipt?.room);
+ if(!mark||!knownRecord(receipt.track)||!bounded(receipt.serial,Number.MAX_SAFE_INTEGER))return null;
+ const prev=parse(storage.getItem(HOME_VINYL_KEY));
+ if(!prev||prev.place!=='desk'||prev.track!==receipt.track||homeVinylRoom(prev)!==receipt.room||
+    (prev.serial??0)!==receipt.serial||vinylHomeHeard(prev,receipt.room))return null;
+ const next={...prev,homeHeard:(prev.homeHeard??0)|mark};
+ storage.setItem(HOME_VINYL_KEY,JSON.stringify(next));return next;
 }
 
 // A scene hit is only a request, never an audio receipt.

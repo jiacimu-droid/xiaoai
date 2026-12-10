@@ -40,7 +40,7 @@ function harness() {
   stopRecord(){sound={};beat=null;}
  };
  const doc={defaultView:{addEventListener(){},requestAnimationFrame(fn){frames.set(++frameId,fn);return frameId;},cancelAnimationFrame(id){frames.delete(id);}},body:{dataset:{}},hidden:false,
-  createElement:()=>({hidden:true}),querySelector:()=>({append:b=>buttons.set(b.id,b),prepend(){}})};
+  head:{append(){}},createElement:()=>({hidden:true,replaceChildren(){}}),querySelector:()=>({append:b=>buttons.set(b.id,b),prepend(){}})};
  const rolePort={role:()=>role,available:()=>true,ask:(r,w,o)=>new Promise(resolve=>pending.push({r,w,o,resolve}))};
  const ui=mountRecordShop(doc,{runtime,notice:m=>notes.push(m),rolePort,storage,pauseOthers(){},walk:(actor,id)=>runtime.command(actor,{type:'move',node:id})});
  const refresh=extra=>ui.refresh({view:world,visible:true,chapter:4,status:runtime.status(),...extra});

@@ -2,7 +2,7 @@ import {hudValue} from './hud-value.mjs';
 import {inHome} from './home-room.mjs';
 import {inHomeLounge} from './home-bedroom.mjs';
 import {RECORD_TRACKS} from './record-shop.mjs';
-import {HOME_VINYL_KEY,HOME_LISTEN_KEY,homeListenPad,homeListenActionId,atHomeVinyl,homeVinylAction,homeVinylTouch,homeVinylRoom,readHomeVinyl,homeListenReady,homeListenSame,homeListenInvitation,homeListenOptions,saveHomeListen,readHomeListen} from './home-vinyl.mjs';
+import {HOME_VINYL_KEY,HOME_LISTEN_KEY,homeListenPad,homeListenActionId,atHomeVinyl,homeVinylAction,homeVinylTouch,homeVinylRoom,readHomeVinyl,homeListenReady,homeListenSame,homeListenInvitation,homeListenOptions,saveHomeListen,readHomeListen,markVinylHomePlay} from './home-vinyl.mjs';
 
 export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
  if(!runtime.homeVinylStatus?.().ready)return null;
@@ -164,6 +164,17 @@ export function mountHomeVinyl(doc,{runtime,storage,notice,rolePort=null,walk}){
   const nowInside=inHome(next.view?.player)||inHomeLounge(next.view?.player);
   if(nowInside&&!inside)load();
   inside=nowInside;
+  const play=runtime.takeHomeLoanReceipt?.();
+  if(play&&available()){
+   try{
+    const saved=markVinylHomePlay(storage,play);
+    if(saved){
+     record=saved;runtime.setHomeVinyl(saved);
+     doc.defaultView.dispatchEvent(new doc.defaultView.Event('wander-vinyl-changed'));
+     if(!planned)notice('听完了《'+RECORD_TRACKS[play.track].name+'》。归还唱片时，这一笔会记进借唱手札。');
+    }
+   }catch{if(!planned)notice('已经听完了，这次没存下听完的记录。');}
+  }
   if(planned){
    const t=planned,v=next.view,state=runtime.homeVinylStatus();
    if(!pairValid(t))clearPair();
