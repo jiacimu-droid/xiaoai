@@ -30,6 +30,7 @@ import {RIVER_JOG,riverJogLayout,mountRiverJog} from '../../wander/river-jog.mjs
 import {mountRiverBench} from '../../wander/river-bench-ui.mjs';
 import {southLaneLoop,SOUTH_LANE_WALK} from '../../wander/south-lane-loop.mjs';
 import {eastBenchLayout,mountEastBench} from '../../wander/east-bench.mjs';
+import {mountEastPicnic} from '../../wander/east-picnic.mjs';
 import {eastAvenueLayout,EAST_AVENUE} from '../../wander/east-avenue.mjs';
 import {REHEARSAL,rehearsalLayout} from '../../wander/street-rehearsal.mjs';
 import {mountStreetRehearsal} from '../../wander/street-rehearsal-ui.mjs';
@@ -2134,6 +2135,13 @@ if(config)try{
    return runtime.command(role,{type:'move',node:id,requireClear:true});
   },
  }):null;
+ const picnic=mountEastPicnic(document,{layout:config.layout,runtime,notice:roleNotice,storage:localStorage,role:()=>select.value,
+  walk(id){
+   stopDrive();stopMetroGlance();cancelHands(true);showRoutes(false);
+   if(runtime.snapshot().companionMode==='follow')runtime.command('companion',{type:'wait'});
+   return runtime.command('player',{type:'move',node:id,requireClear:true});
+  },
+ });
  const eastBenchUI=mountEastBench(document,{
   layout:config.layout,runtime,notice:roleNotice,canOpen:()=>canRoam(runtime.status())&&!conversations?.isOpen,
   prepare(){stopDrive();stopMetroGlance();invalidateCompanion();showRoutes(false);},
@@ -2811,6 +2819,9 @@ if(config)try{
    audioVisible:part?.index===4&&status.ready&&!arcadeOn&&!status.vendingFocus&&!status.recovering&&!riverSkips?.active()&&
     !riverStars.active()&&!conversations?.isOpen&&!document.querySelector('dialog[open]')});
   eastBenchUI?.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&actor==='player'&&!$('#chrome').classList.contains('clean')});
+  picnic?.refresh({view:snap,status,chapter:part?.index,
+   visible:actor==='player'&&!arcadeOn&&!conversations?.isOpen&&!$('#chrome').classList.contains('clean')},
+   shopUI?.hasOrderLetter('riverside-picnic')===true);
   const jogCanPlan=ordinaryStreet&&!southUI?.isOpen()&&!conversations?.isOpen&&!$('#chrome').classList.contains('clean');
   duetUI?.refresh({view:snap,status,chapter:part?.index,visible:jogCanPlan&&actor==='player'});
   if(duetUI&&document.body.dataset.riverDuet!==(status.riverDuet?'playing':'idle'))document.body.dataset.riverDuet=status.riverDuet?'playing':'idle';

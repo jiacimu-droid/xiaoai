@@ -5,6 +5,8 @@ import {eastAvenueLayout} from './east-avenue.mjs';
 import {EAST_BENCH as b,eastBenchLayout,eastBenchSlots,eastBenchOption,placeEastBench} from './east-bench.mjs';
 import {createWanderWorld,createWalkSurface} from './world-core.mjs';
 import {readTeaSeats} from './tea-seat-motion.mjs';
+import {advancePicnic,picnicFrame,PICNIC_KEY,readPicnic} from './east-picnic.mjs';
+import {SHOP,ORDER_KEY} from './corner-shop.mjs';
 
 function layout(){
  const a={id:'east_test_1_16',x:165.425,y:.17,z:35.575},c={id:'east_test_1_17',x:167.175,y:.17,z:37.325};
@@ -62,4 +64,33 @@ test('east rest requires separate surveyed standing pads and restores ordinary w
  assert.equal(w.teaSeatStatus().kind,'idle');
  assert.equal(w.snapshot().player.z,slots.player.ready.z);
  go('player',p.id);
+});
+
+test('picnic chapter uses a real prior order letter and verified east seating, then the actual shop till',()=>{
+ const l=eastBenchLayout(layout()),seats=eastBenchSlots(l);
+ const p=spot=>({...spot,moving:false,target:null});
+ const actors={player:p(seats.player.spot),companion:p(seats.companion.spot)};
+ const status={ready:true,eastBenchOK:true,teaSeat:{site:'eastBench',kind:'seated',fold:1}};
+ const writes=new Map(),db={getItem:k=>writes.get(k)??null,setItem:(k,v)=>writes.set(k,v)};
+ const day='2026-12-11';
+ const receipt={version:1,total:1,finished:day,last:day,work:null,letters:['riverside-picnic']};
+ const act=(action,opts={})=>advancePicnic({storage:db,action,layout:l,view:actors,status,active:true,mode:'street',photo:{version:1,jpeg:'/9j/YmI='},...opts});
+ assert.equal(act('capture'),null);
+ writes.set(ORDER_KEY,JSON.stringify(receipt));
+ assert.equal(act('capture',{status:{...status,teaSeat:{...status.teaSeat,kind:'lowering'}}}),null);
+ assert.equal(act('capture',{view:{...actors,companion:{...actors.companion,x:0}}}),null);
+ assert.equal(act('capture',{photo:{version:1,jpeg:'unverified'}}),null);
+ assert.notDeepEqual(picnicFrame(l,actors,status,'street'),picnicFrame(l,actors,status,'close'));
+ assert.equal(act('capture').stage,'shot');
+ assert.equal(act('capture',{mode:'close'}).mode,'close');
+ const till={player:p(SHOP.points.till),companion:p(SHOP.points.guest)},shop={cornerShopReady:true,loaded:['new_street_surface']};
+ assert.equal(act('return',{status:shop}),null);
+ assert.equal(act('return',{view:till,status:{...shop,loaded:[]}}),null);
+ assert.equal(act('return',{view:till,status:shop}).stage,'returned');
+ assert.equal(readPicnic(db).mode,'close');
+ assert.equal(act('return',{view:till,status:shop}),null);
+ assert.equal(act('capture'),null);
+ assert.equal(writes.get(ORDER_KEY),JSON.stringify(receipt));
+ writes.set(PICNIC_KEY,'invalid');
+ assert.equal(act('capture'),null);assert.equal(writes.get(PICNIC_KEY),'invalid');
 });
