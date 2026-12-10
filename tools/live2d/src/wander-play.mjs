@@ -1902,6 +1902,7 @@ if(config)try{
   returnToTailor:()=>residentUI?.navigate(config.residentPlan.find(r=>r.id==='xiaohua'))});
  const residentUI=mountResidents(document,{
   plan:config.residentPlan,runtime,neighborhood,notice:roleNotice,closeRoutes:()=>showRoutes(false),
+  rehearsal:{available:()=>!!rehearsalUI,start:()=>{updateHUD();return rehearsalUI?.start()===true;}},
   pauseMovement(){stopDrive();stopMetroGlance();cancelHands(true);},
   benchStory,benchStoryWalk:()=>guideTo({id:'river_bench_you',name:'河畔长椅'}),
   programmeWalk:postcardUI&&((spec)=>guideTo({id:spec.node,name:spec.label})),

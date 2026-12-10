@@ -12,7 +12,7 @@ import {WALKING_RESIDENTS} from './resident-follow.mjs';
 import {NEIGHBOR_KEY,OLD_NEIGHBOR_KEY,NIGHT_MAP_TITLE,neighbors,heardResidentOpening,readNeighbors,residentConversation,
  changeNeighbors,nightMapNext,nightMapNotes,WRAP_UP_KEY,WRAP_UP_TITLE,readWrapUp,wrapUpChoices,advanceWrapUp,wrapUpNext,wrapUpMemo} from './resident-stories.mjs';
 
-export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,recordWalk,closingSong,rainStory,rainWalk,programmeWalk,scoutWalk,stopScoutWalk,storage=localStorage}){
+export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMovement,openBook,openSwatch,online,neighborhood,directions,benchStory,benchStoryWalk,recordWalk,closingSong,rainStory,rainWalk,programmeWalk,scoutWalk,stopScoutWalk,rehearsal,storage=localStorage}){
  if(!plan?.length)return null;
  const keepsake=plan.some(p=>p.id==='xiaoyan')?createRecipeKeepsake(storage):null;
  const recipeMemo=keepsake?doc.createElement('section'):null;
@@ -139,11 +139,14 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   if(nearby(person.id)?.id===person.id)open(person);
   else move(person);
  }
+ const pendingRehearsal=()=>storyAvailable()&&!!record.ending&&
+  rehearsal?.available()&&!rehearsalDebrief(storage);
  story.onclick=()=>{
   if(!storyAvailable())return;
   if(record.ending){
    const report=rehearsalDebrief(storage);
    if(report&&!report.reported){navigate(cast.get('xiaohua'));return;}
+   if(pendingRehearsal()){rehearsal.start();return;}
    const next=wrapUpNext(wrap,report?.reported===true);
    if(next){navigate(cast.get(next));return;}
    renderMemo();closeRoutes();openBook();return;
@@ -169,6 +172,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   }
   const talk=residentConversation(record,person.id,storyAvailable());
   const report=storyAvailable()?rehearsalDebrief(storage):null;
+  const needsRehearsal=person.id==='xiaohua'&&pendingRehearsal();
   const showWrap=report?.reported===true;
   const wrapNext=cast.get(wrapUpNext(wrap,showWrap));
   name.textContent=person.name;line.textContent=reply??talk.intro;
@@ -180,6 +184,8 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    (closingSong.memo()?'打烊唱片已记进纪念册。':closingSong.guidance().replace('回去找西门','可以选一首了')):'';
   progress.textContent=closingProgress||(wrapNext?WRAP_UP_TITLE+' · '+(wrap.stage?'下一位 '+wrapNext.name:'找小花选一件收尾的事'):
    showWrap&&wrapUpMemo(wrap)?WRAP_UP_TITLE+' · 便笺已记下':
+   needsRehearsal?'试拍方案已定 · 下一步去老街试 A、B 机位。':
+   person.id==='xiaohua'&&report&&!report.reported?'两处机位已试完 · 把结果告诉小花。':
    record.ending?'试拍方案已收进纪念册。':
    next?nightMapNotes(record).length+' / 3 项确认 · 下一位 '+next.name:'初见话题 '+opening.length+' / 5');
   const scroll=restartChoices?0:actions.scrollTop;
@@ -212,6 +218,26 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
     if(!dialog.open||!storyAvailable()||active?.id!==person.id||nearby(person.id)?.id!==person.id)return;
     dialog.close();move(next);
    };
+  }
+  if(needsRehearsal){
+   const b=button('去老街试 A、B 机位',actions);
+   b.dataset.residentAction='rehearsal-start';b.dataset.story='';
+   b.onclick=()=>{
+    if(!dialog.open||!pendingRehearsal()||active?.id!==person.id||nearby(person.id)?.id!==person.id)return;
+    dialog.close();rehearsal.start();
+   };
+  }
+  if(person.id==='xiaohua'&&report&&!report.reported){
+    const handoff=button('把两处走位结果告诉小花',actions);
+    handoff.dataset.residentAction='rehearsal-debrief';
+    handoff.onclick=()=>{
+     if(doc.hidden||!dialog.open||!storyAvailable()||active?.id!==person.id||nearby(person.id)?.id!==person.id)return;
+     try{
+      const received=receiveRehearsalDebrief(storage);
+      if(received)doc.dispatchEvent(new Event('wander-rehearsal-debrief'));
+      error.hidden=true;renderMemo();render(person,received?.line,true);line.focus({preventScroll:true});
+     }catch{error.textContent='这段回访没有存住，可以再试一次。';error.hidden=false;}
+    };
   }
   if(online){
    const chat=button('和'+person.name+'自由聊天',actions);
@@ -404,18 +430,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    };
   }
   if(record.ending){
-   if(person.id==='xiaohua'&&report&&!report.reported){
-    const handoff=button('把两处走位结果告诉小花',actions);
-    handoff.dataset.residentAction='rehearsal-debrief';
-    handoff.onclick=()=>{
-     if(doc.hidden||!dialog.open||!storyAvailable()||active?.id!==person.id||nearby()?.id!==person.id)return;
-     try{
-      const received=receiveRehearsalDebrief(storage);
-      if(received)doc.dispatchEvent(new Event('wander-rehearsal-debrief'));
-      error.hidden=true;renderMemo();render(person,received?.line);line.focus({preventScroll:true});
-     }catch{error.textContent='这段回访没有存住，可以再试一次。';error.hidden=false;}
-    };
-   }else if(person.id==='xiaohua'&&report?.reported){
+   if(person.id==='xiaohua'&&report?.reported){
     const again=button('再聊聊走位结果',actions);
     again.dataset.residentAction='rehearsal-debrief-recall';
     again.onclick=()=>{

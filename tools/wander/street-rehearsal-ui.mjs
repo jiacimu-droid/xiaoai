@@ -26,7 +26,14 @@ export function mountStreetRehearsal(doc,{runtime,walk,notice,pauseOthers,storag
  function pause(){focus=false;runtime.stopRehearsal(true);}
  function valid(button){return !button.hidden&&!button.disabled&&!doc.hidden&&context?.visible&&context.chapter===4&&mode&&rehearsalMode(storage)===mode;}
  const go=(role,p)=>{if(!walk(role,p.id)){notice('先让开过道，再去记号的位置。');return false;}return true;};
- route.onclick=()=>{if(valid(route)){pauseOthers();focus=true;go('player',R.left);}};
+ function start(){
+  if(!valid(route)||context.blocked||doc.querySelector('dialog[open]')||
+     !runtime.status().ready||runtime.status().recovering)return false;
+  pauseOthers();focus=go('player',R.left);
+  if(focus)notice('先到老街 A 机位。只试走位，不录影。');
+  return focus;
+ }
+ route.onclick=start;
  spot.onclick=()=>{if(valid(spot)){const s=runtime.status().rehearsal.side;go('player',R[s]);}};
  partner.onclick=()=>{if(valid(partner))go('companion',R.partner);};
  clap.onclick=()=>{if(valid(clap)&&!runtime.beginRehearsal(mode))notice('要等两人都站稳、场记板也加载好，再试。');};
@@ -39,7 +46,7 @@ export function mountStreetRehearsal(doc,{runtime,walk,notice,pauseOthers,storag
   pause();story.click();
  };
  stop.onclick=()=>{if(valid(stop)){pause();notice('这轮先不排了。已写进纪念册的记录仍保留。');}};
- return {pause,done:()=>!!record?.mask,goal:()=>goal,marker:()=>marker,refresh(f){
+ return {start,pause,done:()=>!!record?.mask,goal:()=>goal,marker:()=>marker,refresh(f){
   context=f;goal=marker=null;
   const nextMode=f.chapter===4?rehearsalMode(storage):null;
   if(mode&&mode!==nextMode)runtime.stopRehearsal(true);

@@ -120,7 +120,7 @@ function residentUIFixture(blob){
  let fail=false;
  const storage={getItem:k=>blob.get(k)??null,setItem(k,v){if(fail&&k===WRAP_UP_KEY)throw Error('full');blob.set(k,v);}};
  const plan=['xiaohua','xiaoyan','ximen','yeyan'].map(id=>({id,name:id,area:'街道',meet:{id:id+'-meet'}}));
- let here='xiaohua',focus,walks=[];
+ let here='xiaohua',focus,walks=[],rehearsalStarts=0,bookOpens=0,hasRehearsal=true;
  const mount=()=>{
   const body=new Node('body'),deck=new Node('div'),chrome=new Node('div');
   body.append(deck);body.append(chrome);
@@ -132,14 +132,16 @@ function residentUIFixture(blob){
   const runtime={snapshot:()=>({player:{x:1}}),focusResident:id=>{focus=id;},focusedResident:()=>focus,
    nearbyResident:(_player,id)=>!id||id===here?plan.find(p=>p.id===here):null,
    residentLocations:()=>[],followingResident:()=>null};
-  const ui=mountResidents(doc,{plan,runtime,walk:id=>(walks.push(id),true),notice(){},openBook(){},pauseMovement(){},
-   closeRoutes(){},storage});
+  const ui=mountResidents(doc,{plan,runtime,walk:id=>(walks.push(id),true),notice(){},
+   openBook(){bookOpens++;},pauseMovement(){},closeRoutes(){},storage,
+   rehearsal:{available:()=>hasRehearsal,start(){rehearsalStarts++;return true;}}});
   const refresh=()=>ui.refresh({view:{player:{x:1}},status:{residents:[]},chapter:4,visible:true});
   refresh();
   return {ui,doc,refresh,act:key=>ui.dialog.all().find(n=>n.dataset.residentAction===key),
    byId:id=>body.all().find(n=>n.id===id)};
  };
- return {mount,walks,person(id){here=id;},failWrite(on){fail=on;}};
+ return {mount,walks,person(id){here=id;},failWrite(on){fail=on;},
+  counts:()=>[rehearsalStarts,bookOpens],rehearsalAvailable(value){hasRehearsal=value;}};
 }
 
 test('film objectives stay on top and only a currently open nearby conversation can start travel',()=>{
@@ -171,9 +173,34 @@ test('film objectives stay on top and only a currently open nearby conversation 
 test('resident UI leads to the next physical encounter and safely resumes after reload or failed storage',()=>{
  const blob=new Map([[NEIGHBOR_KEY,JSON.stringify({version:1,met:15,found:7,started:true,ending:'lit',heard:[31,31,31,31]})],
   [REHEARSAL_KEY,'{"version":1,"mask":1,"last":"lit"}']]);
- const {mount,walks,person,failWrite}=residentUIFixture(blob);
+ const {mount,walks,person,failWrite,counts,rehearsalAvailable}=residentUIFixture(blob);
+ // Saving the film agreement does not play the rehearsal or file
+ // the result. Its task and the nearby tailor can lead to real A/B marks.
+ const savedMarks=blob.get(REHEARSAL_KEY);
+ blob.delete(REHEARSAL_KEY);
  let v=mount();
  assert(v.ui.greet('xiaohua'));
+ const cta=v.act('rehearsal-start');
+ assert.equal(cta.parentElement.children[0],cta);
+ assert.equal(v.act('rehearsal-debrief'),undefined);
+ assert.deepEqual(counts(),[0,0]);
+ v.doc.hidden=true;cta.onclick();
+ v.doc.hidden=false;person('yeyan');cta.onclick();
+ assert.deepEqual(counts(),[0,0]);
+ person('xiaohua');cta.onclick();
+ assert.deepEqual(counts(),[1,0]);
+ cta.onclick();
+ assert.deepEqual(counts(),[1,0]);
+ assert.equal(blob.has(DEBRIEF_KEY),false);
+ v.byId('nightMapRoute').onclick();
+ assert.deepEqual(counts(),[2,0]);
+ rehearsalAvailable(false);v=mount();v.byId('nightMapRoute').onclick();
+ assert.deepEqual(counts(),[2,1]);
+ assert(v.ui.greet('xiaohua'));assert.equal(v.act('rehearsal-start'),undefined);
+ rehearsalAvailable(true);blob.set(REHEARSAL_KEY,savedMarks);v=mount();
+ assert(v.ui.greet('xiaohua'));
+ assert.equal(v.act('rehearsal-start'),undefined);
+ assert.equal(v.act('rehearsal-debrief').parentElement.children[0],v.act('rehearsal-debrief'));
  assert(!v.act('wrap-return'),'rehearsal alone does not unlock the epilogue');
  v.act('rehearsal-debrief').onclick();
  assert.equal(blob.get(DEBRIEF_KEY),'lit');
