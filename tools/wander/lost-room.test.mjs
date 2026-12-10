@@ -169,3 +169,31 @@ test('hanging the spare draws its folded cloth at the hook, not an open canopy o
  assert(!cloth.visible);assert(loan.visible());
  loan.dispose();assert.equal(scene.children.length,0);
 });
+
+test('only a visible cabinet close-up picks real shelf positions, never the tag or the gaps',()=>{
+ const scene=new T.Scene(),props=buildLostRoom(T,scene);
+ const a=createLostRoom(),camera=new T.PerspectiveCamera(52,568/320,.1,90);
+ assert(a.room('inspect',null,pair,true));
+ assert(a.room('lever',null,pair,true));
+ const update=(ready,tagOnly)=>{
+  props.frame(pair.player,a.status(),ready);
+  props.lens(camera,pair,a.status(),tagOnly);
+  camera.updateMatrixWorld();
+ };
+ const pick=(x,y,z)=>{
+  const v=new T.Vector3(x,y,z).project(camera);
+  return props.pickSlot(camera,v.x,v.y);
+ };
+ update(true,false);
+ for(const [i,x] of LOST.shelves.entries()){
+  assert.equal(pick(x,1.81,21.735),i);
+  assert.equal(pick(x,1.04,21.735),i);
+ }
+ assert.equal(pick((LOST.shelves[0]+LOST.shelves[1])/2,1.81,21.735),null);
+ assert.equal(pick(LOST.shelves[1],.44,21.735),null);
+ assert.equal(props.pickSlot(camera,NaN,0),null);
+ assert.equal(props.pickSlot(camera,1.01,0),null);
+ update(true,true);assert.equal(pick(LOST.shelves[1],1.81,21.735),null);
+ update(false,false);assert.equal(pick(LOST.shelves[1],1.81,21.735),null);
+ props.dispose();
+});

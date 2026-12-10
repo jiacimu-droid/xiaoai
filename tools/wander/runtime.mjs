@@ -271,12 +271,12 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     for(const role of ['player','companion']){rest.stand(role,true);delete restCommands[role];}
   }
   const lostScene=manifest.layout.lostRoom?buildLostRoom(THREE,scene):null, lostRoom=createLostRoom();
-  let lostLens=false,lostReady=false;
+  let lostLens=false,lostReady=false,lostTagOnly=false;
   function lostAction(action,slot){
     if(!lostScene)return false;
     const out=lostRoom.room(action,slot,world.snapshot(),lostReady&&!closed&&!paused&&!contextLost);
-    if(action==='inspect'&&out)lostLens=true;
-    if(action==='cancel')lostLens=false;
+    if(action==='inspect'&&out){lostLens=true;lostTagOnly=false;}
+    if(action==='cancel'){lostLens=false;lostTagOnly=false;}
     return out;
   }
   let theatreLens=false;
@@ -587,7 +587,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       // turntable in frame. The ordinary orbit/zoom controls take over.
       lens.position.set(-48.76,2.20,36.42);lens.lookAt(-46.55,1.02,38.95);return true;
     }
-    if(lostScene&&lostLens&&lostReady&&lostScene.lens(lens,snapshot,lostRoom.status()))return true;
+    if(lostScene&&lostLens&&lostReady&&lostScene.lens(lens,snapshot,lostRoom.status(),lostTagOnly))return true;
     if(decorLens&&decorFrame&&bedroomScene){bedroomScene.lens(lens);return true;}
     if(bedroomScene&&bedroom.ornament&&performance.now()<bouquetPreviewUntil){bedroomScene.bouquetLens(lens);return true;}
     if(curtainLens&&bedroomScene&&windowReady(snapshot)&&(curtainFrame!==null||performance.now()<curtainUntil)){
@@ -1013,7 +1013,18 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(!bedroomScene||closed||paused||contextLost||recovering||!inBedroom(world.snapshot().player,-.025))return false;
       const rect=canvas.getBoundingClientRect();
       return rect.width>0&&rect.height>0&&bedroomScene.pickOwnBed(camera,(x-rect.left)*2/rect.width-1,1-(y-rect.top)*2/rect.height);
-    },lostAction,lostCount:n=>{lostLens=false;return lostRoom.set(n);},setLoanUmbrella(on,park=false){
+    },lostAction,lostCount:n=>{lostLens=false;lostTagOnly=false;return lostRoom.set(n);},
+    showLostTag(on){
+      const s=lostRoom.status();
+      if(!lostReady||closed||paused||contextLost||recovering||!s.inspected||s.slot!==null)return false;
+      lostLens=true;lostTagOnly=on===true;return true;
+    },
+    pickLostSlot(x,y){
+      const s=lostRoom.status();
+      if(!lostReady||closed||paused||contextLost||recovering||!lostLens||lostTagOnly||!s.open||s.slot!==null)return null;
+      const rect=canvas.getBoundingClientRect();
+      return rect.width>0&&rect.height>0?lostScene.pickSlot(camera,(x-rect.left)*2/rect.width-1,1-(y-rect.top)*2/rect.height):null;
+    },setLoanUmbrella(on,park=false){
       parkedUmbrella=on===true&&park===true;
       borrowedUmbrella=on===true&&!parkedUmbrella;
       if(!borrowedUmbrella){umbrellaIntent=false;resetUmbrellaShare();loanUmbrella?.hide();}

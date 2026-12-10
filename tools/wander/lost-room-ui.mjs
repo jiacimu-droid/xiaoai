@@ -17,6 +17,8 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  const shareUmb=add('.chapterControls','westShareUmbrella','把伞往同伴那边偏');
  const cancel=add('.chapterControls','lostCancel','结束招领');
  const cancelHelp=add('.chapterControls','lostHelpCancel','取消请同伴帮忙');
+ const reread=add('.chapterControls','lostReadTag','再看挂牌');
+ const labelMode=add('.chapterControls','lostLabelMode','显示符号文字');
  const keys=LOST_SIGNS.map((s,i)=>add('.chapterControls','lostSlot'+i,s+'格'));
  // From the aisle, increasing world X appears on the left of the cabinet.
  for(const b of [...keys].reverse())b.parentElement.append(b);
@@ -34,9 +36,10 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   borrowed=place==='carried'||place==='home';parked=place==='home';
  }catch{}
  runtime.setLoanUmbrella?.(borrowed,parked);
- let count=null,focus=false,out=false,gate=null,goal=null,point=null,invite=null;
+ let count=null,focus=false,out=false,gate=null,goal=null,point=null,invite=null,tagOnly=false,labels=false;
  try{count=readLost(storage.getItem(LOST_KEY));}catch{}
  function paint(){
+  tagOnly=false;
   if(count!==null)runtime.lostCount(count);
   note.hidden=!count;
   note.textContent=count?'地铁西厅的雨伞招领：我们核对过挂牌，把 '+count+' 把伞放回了对应的格子。':'';
@@ -49,7 +52,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   if(old)runtime.lostAction('cancel');
   if(message)notice(message);
  }
- const pause=()=>{cancelInvite();focus=out=false;goal=point=null;runtime.lostAction('cancel');for(const b of [move,exit,leavePair,cancel,...keys])b.hidden=true;};
+ const pause=()=>{cancelInvite();focus=out=tagOnly=labels=false;goal=point=null;runtime.lostAction('cancel');for(const b of [move,exit,leavePair,cancel,reread,labelMode,...keys])b.hidden=true;};
  const roleCurrent=turn=>invite===turn&&focus&&gate?.visible&&gate?.ticket&&gate?.chapter===4&&!doc.hidden&&
   !doc.querySelector('dialog[open]')&&!runtime.status().recovering&&rolePort.role()===turn.role;
  async function askHelp(role,view){
@@ -128,11 +131,15 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   else once('lever');
   refresh(gate);
  };
- keys.forEach((b,i)=>{b.onclick=()=>{
-  if(!allowed(b))return;
+ const canChoose=()=>focus&&!tagOnly&&!doc.hidden&&gate?.visible&&gate?.ticket&&!doc.querySelector('dialog[open]')&&runtime.status().lostState.open;
+ function chooseSlot(i){
+  if(!canChoose())return;
   if(once('return',i)==='wrong')notice('这格的铜牌和伞柄挂牌不同。伞还在托盘上，再看一眼。');
   refresh(gate);
- };});
+ }
+ keys.forEach((b,i)=>{b.onclick=()=>{if(allowed(b))chooseSlot(i);};});
+ reread.onclick=()=>{if(allowed(reread)&&runtime.showLostTag(!tagOnly)){tagOnly=!tagOnly;refresh(gate);}};
+ labelMode.onclick=()=>{if(allowed(labelMode)){labels=!labels;refresh(gate);}};
  cancel.onclick=()=>pause();
  exit.onclick=()=>{
   if(!allowed(exit))return;
@@ -143,7 +150,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  leavePair.onclick=()=>{if(allowed(leavePair))go('companion',LOST.points.exitCompanion);};
  function refresh(f){
   gate=f;point=goal=null;
-  for(const b of [move,exit,leavePair,cancel,cancelHelp,loan,hook,useUmb,shareUmb,...keys])b.hidden=true;
+  for(const b of [move,exit,leavePair,cancel,cancelHelp,loan,hook,useUmb,shareUmb,reread,labelMode,...keys])b.hidden=true;
   route.hidden=!(f?.chapter===4&&f.ticket);
   if(route.hidden||doc.hidden){if(focus)pause();return;}
   const v=runtime.snapshot(),s=runtime.status(),h=s.lostState;
@@ -175,7 +182,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
    }catch{notice('两个人一起撑了伞，不过这次没存进纪念册。');}
   }
   if(!focus)return;
-  if(!f.visible){cancelInvite();once('cancel');return;}
+  if(!f.visible){tagOnly=false;cancelInvite();once('cancel');return;}
   if(invite){
    if(!roleCurrent(invite)||!(lostAt(v)&1)||
       invite.phase==='asking'&&!stillLostHelp(invite.origin,v))cancelInvite();
@@ -212,10 +219,12 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   }
   if(!s.lostReady){goal='等站厅装好，再检查伞柄。';return;}
   if(!h.inspected){
+   tagOnly=false;
    move.hidden=false;move.disabled=false;move.textContent=count?'看看下一把伞的挂牌':'看看伞柄挂牌';
    goal='先看伞柄的小铜牌，它跟柜子上一格的符号一样。';return;
   }
-  const clue='伞柄挂牌：'+LOST_SIGNS[LOST_ORDER[count]]+'。';
+  const clue=labels?'伞柄挂牌：'+LOST_SIGNS[LOST_ORDER[count]]+'。':'';
+  labelMode.hidden=false;labelMode.textContent=labels?'收起文字提示':'显示符号文字';
   if(invite?.phase==='asking'||invite?.phase==='walking'){
    cancelHelp.hidden=false;goal=clue+(invite.phase==='asking'?'等同伴决定要不要帮忙。':'同伴正在走向右边的踏板。');
    point=LOST.points.companion;return;
@@ -233,8 +242,9 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
    move.hidden=false;move.disabled=false;move.textContent='请同伴踩住开柜踏板';
    goal=clue+'请同伴抬开柜门。';return;
   }
-  for(const b of keys){b.hidden=false;b.disabled=false;}
-  goal=clue+'对照柜门，选相同的格子。';
+  reread.hidden=false;reread.textContent=tagOnly?'回到柜子':'再看挂牌';
+  if(labels&&!tagOnly)for(const b of keys){b.hidden=false;b.disabled=false;}
+  goal=clue+(tagOnly?'记住铜牌的形状，再回到格子前。':'点一下柜子上图案相同的格子。');
  }
  doc.defaultView?.addEventListener('storage',e=>{
   if(e.storageArea===storage&&e.key===LOAN_UMBRELLA_KEY){
@@ -242,5 +252,6 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   }
  });
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)pause();});
- return {pause,cancelInvite,refresh,goal:()=>goal,marker:()=>point,done:()=>count===3};
+ return {pause,cancelInvite,refresh,goal:()=>goal,marker:()=>point,done:()=>count===3,
+  pickSlot:(x,y)=>canChoose()?runtime.pickLostSlot(x,y):null,chooseSlot};
 }
