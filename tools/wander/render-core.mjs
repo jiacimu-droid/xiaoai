@@ -781,7 +781,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     wardrobeAngle=(wardrobeAngle+1)%4;return true;
   }
   function wardrobeDetail(on){
-    if(!wardrobeView||typeof on!=='boolean')return false;
+    if(!wardrobeView||typeof on!=='boolean'&&on!=='brooch')return false;
     wardrobeClose=on;return true;
   }
   function drawWardrobe(snap,portrait=false,thumbnail=false){
@@ -801,10 +801,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     else wardrobeCamera.setViewOffset(w,h,wide?Math.round(w*.23):0,wide?0:Math.round(h*.255),w,h);
     const p=snap.player,yaw=actor.rotation.y+(thumbnail?0:wardrobeAngle)*Math.PI/2,base=actors.get('player')?.height??1.65;
-    const close=wardrobeClose&&!thumbnail;
-    const range=portrait?(close?1.33:Math.max(3.14,1.98*base)):(wardrobeClose?(wide?1.17:1.78):(wide?3.14:5.75));
-    wardrobeCamera.position.set(p.x+Math.sin(yaw)*range,p.y+(close?base*.87:1.12),p.z+Math.cos(yaw)*range);
-    wardrobeCamera.lookAt(p.x,p.y+(close?base*.86:.86),p.z);
+    const close=!!wardrobeClose&&!thumbnail,pin=wardrobeClose==='brooch'&&!portrait&&!thumbnail;
+    // This clip is fitted at the stock avatar's chest, not at its face.
+    const range=pin?(wide?1.06:1.43):portrait?(close?1.33:Math.max(3.14,1.98*base)):
+      (wardrobeClose?(wide?1.17:1.78):(wide?3.14:5.75));
+    wardrobeCamera.position.set(p.x+Math.sin(yaw)*range,p.y+(pin?1.17:close?base*.87:1.12),p.z+Math.cos(yaw)*range);
+    wardrobeCamera.lookAt(p.x,p.y+(pin?1.137:close?base*.86:.86),p.z);
     const hide=scene.children.filter(o=>o!==actor&&o.visible);
     const studio=fittingLights(p.x,p.y,p.z,yaw);
     const background=scene.background;scene.background=wardrobeBackdrop;

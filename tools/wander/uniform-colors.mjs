@@ -168,7 +168,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait,o
  const detailsCam=add('button',barActions,'看细节');detailsCam.type='button';detailsCam.hidden=true;
  detailsCam.onclick=()=>{
   const close=detailsCam.getAttribute('aria-pressed')!=='true';
-  if(runtime.wardrobeDetail?.(close)!==true)return;
+  if(runtime.wardrobeDetail?.(close&&fitting?.pin?'brooch':close)!==true)return;
   detailsCam.setAttribute('aria-pressed',String(close));detailsCam.textContent=close?'看全身':'看细节';
  };
  const turn=add('button',barActions,'转身预览');turn.type='button';turn.hidden=true;turn.onclick=()=>runtime.turnWardrobe?.();
@@ -222,6 +222,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait,o
  #wanderWardrobe[data-fitting=true]>h3,#wanderWardrobe[data-fitting=true]>#wanderUniformChoices,
  #wanderWardrobe[data-fitting=true]>p:not([role=status]){display:none}
  #wanderWardrobe[data-fitting=true] header{gap:6px}
+ #wanderWardrobe[data-fitting=true] header div{flex-wrap:wrap;justify-content:flex-end}
  #wanderWardrobe[data-fitting=true] header h2{font-size:17px;white-space:nowrap}
  #wanderWardrobe[data-fitting=true] header button{min-width:0;white-space:nowrap;padding-inline:8px}
  #wardrobePortrait button{margin-right:4px}
@@ -481,7 +482,7 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait,o
  function repaintFitting(){
   if(!fitting)return;
   const sample=fitting.session.sample();
-  compare.textContent=sample?'对照原来穿着':'再试一次';
+  compare.textContent=fitting.pin?(sample?'对照没戴时':'重新试戴'):(sample?'对照原来穿着':'再试一次');
   compare.setAttribute('aria-label',compare.textContent);
   purchase.disabled=!sample||!fitting.afford;
   purchase.textContent=fitting.afford?'买下收进衣柜 · '+fitting.good.price+' 枚':'零钱不足 · '+fitting.good.price+' 枚';
@@ -495,22 +496,26 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait,o
   if(!fitting||!dialog.open||purchase.disabled)return;
   try{
    const receipt=fitting.session.buy();
-   if(receipt){fitting.onResult?.('已收进衣柜。打开换装，选「校服」后就能使用这款配色。');dialog.close();return;}
-   feedback.textContent='没能购买，请确认还在衣饰柜台旁、零钱足够。';
+   if(receipt){fitting.onResult?.(fitting.pin?'胸针已收进衣柜。你可以从这里或换装页戴上。':'已收进衣柜。打开换装，选「校服」后就能使用这款配色。');dialog.close();return;}
+   feedback.textContent='没能购买，请确认还在原柜台旁、零钱足够。';
   }catch{feedback.textContent='这笔购买没有存住，未扣零钱。';}
   feedback.hidden=false;
  };
+ const canFit=id=>id==='brooch'?runtime.playerBrooch?.()===true:
+   supported&&(id===undefined||!!(Object.hasOwn(MALL_GOODS,id)&&MALL_GOODS[id].uniform));
  function fit(id,{valid,buy,afford,onReturn,onResult}){
   const good=Object.hasOwn(MALL_GOODS,id)?MALL_GOODS[id]:null;
-  if(!supported||!good?.uniform||fitting||dialog.open||doc.hidden||doc.querySelector('dialog[open]')||!valid()||
+  if(!good||!canFit(id)||fitting||dialog.open||doc.hidden||doc.querySelector('dialog[open]')||!valid()||
      runtime.wardrobePreview?.(true)!==true)return false;
-  const original={style,color:current};
+  const pin=id==='brooch',original={style,color:current,worn:pin?syncBrooch().worn:false};
   function restore(){
+   if(pin)return runtime.setPlayerBrooch?.(original.worn)===true;
    const cloth=runtime.setUniformColor(original.color);
    const cut=!supportedCut||runtime.setPlayerOutfit(original.style);
    return cloth&&cut;
   }
   const session=createFittingSession({valid,restore,showSample:()=>{
+   if(pin)return runtime.setPlayerBrooch?.(true)===true;
    if((supportedCut&&!runtime.setPlayerOutfit('uniform'))||!runtime.setUniformColor(id)){restore();return false;}
    return true;
   },checkout:()=>{
@@ -518,16 +523,20 @@ export function mountUniformColors(doc,runtime,storage=localStorage,onPortrait,o
    restore();return {owned:true};
   }});
   if(!session.compare(true)){session.close();runtime.wardrobePreview(false);return false;}
-  fitting={session,good,afford,onReturn,onResult};
+  fitting={session,good,afford,onReturn,onResult,pin,valid};
   fittingPanel.hidden=false;item.textContent=good.name;
-  hint.textContent='试穿不扣零钱。可以转身看细节，也可以和刚才的穿着对照。';
-  dialog.dataset.fitting=dialog.dataset.preview='true';title.textContent='衣饰试穿';back.textContent='返回柜台';
+  hint.textContent=pin?'试戴不扣零钱。可对照没戴时的样子，买下也不会自动戴上。':'试穿不扣零钱。可以转身看细节，也可以和刚才的穿着对照。';
+  dialog.dataset.fitting=dialog.dataset.preview='true';title.textContent=pin?'饰品试戴':'衣饰试穿';back.textContent='返回柜台';
+  if(pin){
+   const detail=runtime.wardrobeDetail?.('brooch')===true;
+   detailsCam.hidden=!detail;detailsCam.textContent='看全身';detailsCam.setAttribute('aria-pressed',String(detail));
+  }
   feedback.hidden=false;feedback.textContent='只在这里预览，不会改掉你原来的搭配。';
   turn.textContent='转身';turn.hidden=false;repaintFitting();dialog.showModal();return true;
  }
  return {
-  fit,canFit:()=>supported,
-  guardFitting(valid){if(fitting&&dialog.open&&!valid()){closeFitting(false);dialog.close();}},
+  fit,canFit,
+  guardFitting(){if(fitting&&dialog.open&&!fitting.valid()){closeFitting(false);dialog.close();}},
   wear,setBrooch,brooch:syncBrooch,refresh(){syncBrooch();return options();},
   label:()=>style==='casual'?styles.casual+(casualCurrent==='original'?'':'（'+CASUAL_COLORS.find(o=>o.id===casualCurrent)?.label+'）'):supported?allSwatches.find(s=>s.id===current)?.label??'':'',
   open(prepare){

@@ -52,21 +52,23 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   if(!to)return clothTask(saved);
   return {id:saved.job,title:job.title,name:to.name,area:to.area,pay:job.pay,node:to.meet.id};
  }
- const atFitting=()=>{
+ const atFitting=department=>{
   const {player}=runtime.snapshot(),status=runtime.status();
-  return !!frame?.visible&&!doc.hidden&&!!status.mallReady&&!player.moving&&!player.target&&mallCounter(player)==='fashion';
+  return !!frame?.visible&&!doc.hidden&&!!status.mallReady&&!player.moving&&!player.target&&mallCounter(player)===department;
  };
  function fitItem(id){
-  if(!dialog.open||mode!=='mall'||!atFitting()||!outfits.canFit())return;
-  const goods=MALL_GOODS[id],saved=load();
-  if(!goods?.uniform||!saved||saved.owned.includes(id))return;
+  const goods=MALL_GOODS[id];
+  if(!goods||!dialog.open||mode!=='mall'||!atFitting(goods.department)||!outfits.canFit(id))return;
+  const saved=load();
+  if(!saved||saved.owned.includes(id))return;
+  const valid=()=>atFitting(goods.department);
   dialog.close();
   let result='';
   const reopen=()=>{
-   if(!atFitting())return;
+   if(!valid())return;
    open('mall');if(result)error.textContent=result;
   };
-  if(!outfits.fit(id,{valid:atFitting,buy:()=>!!apply('buy',id),afford:saved.coins>=goods.price,
+  if(!outfits.fit(id,{valid,buy:()=>!!apply('buy',id),afford:saved.coins>=goods.price,
    onReturn:reopen,onResult:words=>{result=words;}})){
    reopen();error.textContent='现在不能试穿，先结束正在做的动作。';
   }
@@ -247,9 +249,10 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
      });
      buy.disabled=owned||record.coins<goods.price;
      if(!owned&&buy.disabled)buy.textContent='需要 '+goods.price+' 枚';
-     if(!owned&&goods.uniform&&outfits.canFit()) {
-      const fit=button(buy.parentElement,'试穿',()=>fitItem(id));fit.dataset.mallFitting=id;
-      fit.setAttribute('aria-label','试穿'+goods.name);
+     if(!owned&&outfits.canFit(id)){
+      const label=id==='brooch'?'试戴':'试穿';
+      const fit=button(buy.parentElement,label,()=>fitItem(id));fit.dataset.mallFitting=id;
+      fit.setAttribute('aria-label',label+goods.name);
      }
      if(id==='brooch'&&owned){
       const pin=outfits.brooch?.();
@@ -561,7 +564,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   refresh(next){
    const previousPlantReady=frame?.status.plantReady,previousBottleReady=frame?.status.bottleReady;
    frame=next;const {player,companion}=next.view;
-   outfits.guardFitting(()=>next.visible&&next.status.mallReady&&!doc.hidden&&mallCounter(player)==='fashion');
+   outfits.guardFitting();
    if((compared||lampPreview)&&(!next.visible||doc.hidden||!next.status.mallReady||!atelierPairReady(player,companion))){
     resetAtelierPreview();
    }

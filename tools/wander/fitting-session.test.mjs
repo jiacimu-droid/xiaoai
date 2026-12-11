@@ -34,3 +34,17 @@ test('failed checkout does not mutate balance or prevent returning to the origin
  assert.throws(()=>f.buy(),/quota/);assert.deepEqual(state(),{look:'cream',coins:25,writes:0});
  f.close();assert.deepEqual(state(),{look:'casual',coins:25,writes:0});
 });
+
+test('a temporary jewelry sample clears when leaving, and buy is an explicit action',()=>{
+ let atCounter=true,worn=false,owned=false;
+ const f=createFittingSession({
+  valid:()=>atCounter,showSample(){worn=true;return true;},
+  restore(){worn=false;return true;},
+  checkout(){owned=true;worn=false;return {owned};}
+ });
+ assert(f.compare(true));assert(worn);assert(!owned);
+ assert(f.compare(false));assert(!worn);assert.equal(f.buy(),null);
+ assert(f.compare(true));atCounter=false;
+ assert.equal(f.buy(),null);f.close();
+ assert(!owned&&!worn);
+});
