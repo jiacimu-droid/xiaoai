@@ -1,4 +1,4 @@
-import {SHOP as S,inShop,readShop,cornerOrderMenu,CORNER_PACKING_VIEW} from './corner-shop.mjs';
+import {SHOP as S,inShop,readShop,cornerOrderMenu,CORNER_PACKING_VIEW,SHOP_ITEMS} from './corner-shop.mjs';
 import {giftStyles} from './bedside-gift.mjs';
 import {buildGiftLamp} from './bedside-gift-scene.mjs';
 import {inHome} from './home-room.mjs';
@@ -190,9 +190,52 @@ export function buildCornerShop(T,giftReady=false){
  function setShift(next){shift=next;stockBays();}
  function setOrder(next){order=next;stockBays();}
  stockBays();
+ // The one purchased serving is represented by the shop's folded paper
+ // bag. The handle origin sits on the real palm, not on a moving guess.
+ let carryScene=null,carry=null,carryArc=null,carryMarks=null;
+ const gripPoint=new T.Vector3();
+ function buildCarry(){
+  const bag=new T.Group();bag.name='CornerShopTakeaway';bag.visible=false;
+  const kraft=mat(0xceaa76),folded=mat(0xb38959),tie=mat(0x64452f);
+  const body=part(kraft,0,-.153,0,.20,.163,.112,bag);
+  body.rotation.z=-.025;
+  part(folded,0,-.221,0,.205,.026,.117,bag);
+  part(folded,0,-.076,0,.206,.026,.117,bag);
+  for(const x of [-.095,.095]){
+   part(folded,x,-.152,0,.012,.144,.110,bag);
+   part(kraft,x,-.150,.055,.008,.143,.006,bag);
+  }
+  carryArc=new T.TorusGeometry(.044,.0055,6,15,Math.PI);
+  for(const side of [-1,1]){
+   const handle=new T.Mesh(carryArc,tie);
+   handle.scale.set(1.10,1.53,1);handle.position.set(0,-.071,side*.039);bag.add(handle);
+  }
+  const face=signTex?mat(0xfff2d7,{map:signTex}):cream;
+  carryMarks={
+   kelp:part(kelp,0,-.175,.059,.046,.014,.004,bag),
+   salmon:part(tuna,0,-.175,.059,.046,.014,.004,bag),
+  };
+  const label=part(face,0,-.144,.058,.143,.031,.003,bag);
+  label.rotation.z=-.04;
+  carryScene.add(bag);return bag;
+ }
+ function frameCarry(player,grip){
+  if(carry)carry.visible=false;
+  if(!carryScene||record.stage!=='bag'||!Object.hasOwn(SHOP_ITEMS,record.choice)||
+     ![player?.x,player?.y,player?.z,player?.yaw].every(Number.isFinite)||!grip?.(gripPoint)||
+     ![gripPoint.x,gripPoint.y,gripPoint.z].every(Number.isFinite))return false;
+  const height=gripPoint.y-player.y;
+  if(height<.51||height>1.45||Math.hypot(gripPoint.x-player.x,gripPoint.z-player.z)>.76)return false;
+  carry??=buildCarry();
+  carryMarks.kelp.visible=record.choice==='kelp';carryMarks.salmon.visible=record.choice==='salmon';
+  carry.position.copy(gripPoint);carry.rotation.y=player.yaw;carry.visible=true;
+  return true;
+ }
  let record=readShop(null);
  function set(next){
   record=next;
+  if(next.stage!=='bag'&&carry)carry.visible=false;
+  if(next.stage!=='home')homeSnack.visible=false;
   garnish.visible=record.choice==='kelp'&&!!record.garnish;looseNori.visible=record.garnish==='mixed';
   for(const type of ['kelp','salmon']){
    counter[type].visible=record.stage==='selected'&&record.choice===type;
@@ -215,8 +258,8 @@ export function buildCornerShop(T,giftReady=false){
    o.computeBoundingSphere();instances.push(o);parent.add(o);
   }
  }
- return {group,homeSnack,set,setShift,setOrder,setPacking,packingLens,pickServing,pickSample,frame(p){
+ return {group,homeSnack,set,setCarryScene:scene=>{carryScene=scene;},frameCarry,carryVisible:()=>carry?.visible===true,setShift,setOrder,setPacking,packingLens,pickServing,pickSample,frame(p){
    group.visible=p.x>36&&p.x<81&&p.z>-1&&p.z<40;
    roof.visible=!inShop(p,-.07);homeSnack.visible=record.stage==='home'&&inHome(p);
-  },dispose(){group.removeFromParent();homeSnack.removeFromParent();sesameBatch.dispose();samples.forEach(o=>o.dispose());instances.forEach(o=>o.dispose());box.dispose();triangular.dispose();signTex?.dispose();labels.forEach(t=>t.dispose());mats.forEach(m=>m.dispose());}};
+  },dispose(){group.removeFromParent();homeSnack.removeFromParent();carry?.removeFromParent();carryArc?.dispose();sesameBatch.dispose();samples.forEach(o=>o.dispose());instances.forEach(o=>o.dispose());box.dispose();triangular.dispose();signTex?.dispose();labels.forEach(t=>t.dispose());mats.forEach(m=>m.dispose());}};
 }

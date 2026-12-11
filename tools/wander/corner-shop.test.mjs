@@ -184,3 +184,29 @@ test('a shelf close-up has two distinct actionable real meshes, and never spends
   assert.equal(checkout(st,'buy',null,z.till).choice,'salmon');assert.equal(shopBalance(st),0);
  }finally{art.dispose();}
 });
+
+test('the paper takeaway follows only a compatible free palm, and the bought food is shown in just one place',()=>{
+ const scene=new T.Scene(),art=buildCornerShop(T);
+ art.setCarryScene(scene);scene.add(art.group,art.homeSnack);
+ const player={...z.aisle,yaw:.4};
+ const grip=target=>{target.set(player.x+.32,player.y+.80,player.z-.09);return true;};
+ try{
+  art.set({version:1,stage:'selected',choice:'kelp'});
+  assert(!art.frameCarry(player,grip));assert.equal(scene.getObjectByName('CornerShopTakeaway'),undefined);
+  art.set({version:1,stage:'bag',choice:'salmon'});
+  assert(!art.frameCarry(player,null),'occupied or unsupported hand must not show a floating bag');
+  assert(art.frameCarry(player,grip));
+  const item=scene.getObjectByName('CornerShopTakeaway');
+  assert(item?.visible);assert.equal(item.rotation.y,.4);assert(Math.abs(item.position.x-(player.x+.32))<1e-6);
+  player.x+=.7;assert(art.frameCarry(player,grip));assert(Math.abs(item.position.x-(player.x+.32))<1e-6);
+  assert.equal(art.homeSnack.visible,false);
+  assert(!art.frameCarry(player,t=>{t.set(10000,10000,10000);return true;}));
+  assert.equal(item.visible,false);
+  assert(art.frameCarry(player,grip),'stowing does not consume the purchase');
+  art.set({version:1,stage:'home',choice:'salmon'});
+  assert.equal(item.visible,false);
+  art.frame(z.home);assert.equal(art.homeSnack.visible,true);
+  assert(!art.frameCarry(player,grip));
+ }finally{art.dispose();}
+ assert.equal(scene.getObjectByName('CornerShopTakeaway'),undefined);
+});

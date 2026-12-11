@@ -96,7 +96,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    if(!n){if(action==='select'||action==='buy')notice('没能结算。看看还有没有体验券，或先处理带回家的上一份。');return false;}
    record=n;paint();recordChanged?.(record);
    if(n.stage==='selected')notice('选了'+SHOP_ITEMS[n.choice]+'，接下来去柜台。');
-   if(n.stage==='bag')notice(SHOP_ITEMS[n.choice]+'装进了游戏背包。用掉一张店内体验券，没有现实扣款。');
+   if(n.stage==='bag')notice(SHOP_ITEMS[n.choice]+'装进了纸袋。用掉一张店内体验券，没有现实扣款。');
    if(n.stage==='home'){focus=false;notice('把'+SHOP_ITEMS[n.choice]+'放上家里的书桌了。');}
    return true;
   }catch{notice('这次没存住，饭团和体验券还在原来的状态。');return false;}
@@ -355,6 +355,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    }
   }
   hudValue(doc.body.dataset,'cornerShop',s.inside?'inside':'outside');hudValue(doc.body.dataset,'shopSnack',record.stage);
+  hudValue(doc.body.dataset,'cornerTakeaway',f.status.cornerTakeaway?'in-hand':'stowed');
   if(resumingWork){
    const resume=resumingWork;
    if(!active||f.status.recovering||pendingWork()?.id!==resume.id)resumingWork=null;
@@ -370,7 +371,7 @@ export function mountCornerShop(doc,{runtime,walk,pauseOthers,notice,arcadeOffer
    if(focus){
     hudValue(p,'hidden',false);hudValue(p,'disabled',v.player.moving||!!v.player.target||f.status.recovering);
     hudValue(p,'textContent','带饭团回河畔小屋');
-    goal='饭团在背包里，沿路回河畔小屋。';guide=SHOP.points.home;
+    goal='饭团已经打包，沿路回河畔小屋。';guide=SHOP.points.home;
    }
    return;
   }
