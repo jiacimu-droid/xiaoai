@@ -22,3 +22,11 @@ export function roomBoom(boxes, clear=.17){
   return first<1?Math.max(Math.min(.04/length,first*.5),first-clear/length):1;
  };
 }
+
+// The original west mouth begins outside appearance.metro.interior. On
+// that approach the camera eye can already intersect the hall's real jambs.
+export function westCameraApproach(p,hall,entrance){
+ return hall?.id==='metro_hall'&&hall.url==='models/metro-hall.glb'&&entrance?.id==='metro_mouth'&&
+   Math.hypot(entrance.x-122.625,entrance.y-.19,entrance.z-12.775)<.035&&
+   (p?.x??0)>=121.8&&p.x<=128.1&&Math.abs(p.z-entrance.z)<=3.55&&p.y<.85&&p.y>=-.03;
+}

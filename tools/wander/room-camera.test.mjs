@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {roomBoom} from './room-camera.mjs';
+import {roomBoom,westCameraApproach} from './room-camera.mjs';
 
 const box=(x,z,X,Z)=>[x,0,z,X,2.4,Z];
 const boom=roomBoom([box(-2,0,-.76,.13),box(.76,0,2,.13),box(-2,2,2,2.12)]);
@@ -29,4 +29,15 @@ test('tangent, parallel, tiny and invalid segments leave the camera stable',()=>
  assert.equal(boom(0,1,1,0,1,1),1);
  assert.equal(boom(0,1,1,0,NaN,2),1);
  assert.equal(boom(0,1,1,0,1,1.5),1);
+});
+
+test('West Exit camera protects both sides of the validated doorway, not other packs or levels',()=>{
+ const sign={id:'metro_mouth',x:122.625,y:.19,z:12.775};
+ const hall={id:'metro_hall',url:'models/metro-hall.glb'};
+ for(const p of [sign,{x:124.375,y:.25,z:11.725},{x:127.875,y:.28,z:13.475}])
+  assert.equal(westCameraApproach(p,hall,sign),true);
+ for(const p of [{x:114,y:.21,z:12.8},{x:125,y:1.02,z:12.8},{x:125,y:.31,z:18.23}])
+  assert.equal(westCameraApproach(p,hall,sign),false);
+ assert.equal(westCameraApproach(sign,{...hall,url:'models/other.glb'},sign),false);
+ assert.equal(westCameraApproach(sign,hall,{...sign,x:128}),false);
 });

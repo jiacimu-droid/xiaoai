@@ -1,3 +1,4 @@
+import {westCameraApproach} from './room-camera.mjs';
 import {wardrobePortraitCrop} from './wardrobe-portrait.mjs';
 import {EAST_BENCH,placeEastBench} from './east-bench.mjs';
 import {createWetRoad} from './wet-road.mjs';
@@ -194,6 +195,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   }
   let cameraYaw=0,cameraPitch=.43,cameraDistance=5.05,glance=null,seatLens=null,seatChatShift=0,homeTicketUntil=0,wallPhotoFocus=false,deskFocus=null,renderedDeskFocus=null;
   const hall=manifest.appearance?.metro?.chunk;
+  const westEntrance=manifest.layout.nodes.find(n=>n.id===manifest.appearance?.metro?.entrance);
   let pairedArcade=false,arcadeFramingSuppressed=false,arcadeFocus=null,renderedArcadeFocus=null;
   function setArcadeFocus(side){
     if(side===null){arcadeFocus=renderedArcadeFocus=null;arcadeFramingSuppressed=false;return true;}
@@ -1136,22 +1138,33 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     const onAvenue=avenueChunk&&p.x>=164.8&&p.x<=191.5&&p.z>=33.3&&p.z<=37.8;
     const oldCenter=oldStreet&&p.x>-10&&p.x<10&&Math.abs(p.z)<5.4;
     const outdoorRecord=records.get(oldCenter?"center":onAvenue?avenueChunk:tofu&&p.x<119.1?tofu.chunk:south?.chunk);
-    if(indoors){
+    const westNear=room?.status==='loaded'&&room.cameraSolids?.length&&westCameraApproach(p,room.chunk,westEntrance);
+    if(indoors||westNear){
       const {head,line,ray,hits}=occlusion;
       head.set(p.x,p.y+h,p.z);
       line.set(tx-p.x,ty-head.y,tz-p.z).normalize();
       ray.set(head,line);ray.near=.12;ray.far=distance;
-      let hit;
-      if(room.roomNearest)hit=room.roomNearest(ray);
-      else{
+      const nearest=()=>{
+        if(room.roomNearest)return room.roomNearest(ray);
         hits.length=0;ray.intersectObjects(room.cameraSolids,false,hits);
-        hit=hits[0]?.distance??null;
-      }
+        return hits[0]?.distance??null;
+      };
+      const hit=nearest();
       if(hit!==null){
         const good=Math.max(.27,hit-.22);
         tx=head.x+line.x*good;ty=head.y+line.y*good;tz=head.z+line.z*good;
         // Don't ease through a nearby wall while the player crosses a doorway.
         blend=1;
+      }else if(westNear&&blend<1){
+        const q=camera.position;
+        line.set(q.x+(tx-q.x)*blend-head.x,q.y+(ty-q.y)*blend-head.y,q.z+(tz-q.z)*blend-head.z);
+        const length=line.length();
+        if(length>.12){
+          ray.set(head,line.multiplyScalar(1/length));ray.far=length;
+          // The old eye may still be on the other side of a jamb even
+          // when the new desired eye is clear. Do not show that tween.
+          if(nearest()!==null)blend=1;
+        }
       }
     }else if(outdoorRecord?.status==="loaded"&&outdoorRecord.outdoorSolids?.length&&
       p.x>=outdoorRecord.chunk.minX&&p.x<=outdoorRecord.chunk.maxX&&
@@ -1306,7 +1319,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     // If a tight doorway shortens the boom into the body, render its POV
     // momentarily instead of filling the display with the back of its head.
-    let readingActor=localCam&&camera.position.distanceToSquared({
+    let readingActor=(localCam||westNear)&&camera.position.distanceToSquared({
       x:p.x,y:p.y+h,z:p.z,
     })<.88**2?actors.get(courseFollow?'companion':'player')?.root:null;
     if(eastFocus){
