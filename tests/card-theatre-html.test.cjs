@@ -291,3 +291,37 @@ test('send has a single initial theatre render; preview height updates are coale
  assert.match(src,/stgPendingScroll=new WeakSet/);
  assert.match(src,/Math\.abs\(\(parseFloat\(frame\.style\.height\)\|\|0\)-height\)<=2/);
 });
+
+test('a send tap claims the draft before async save, prevents duplicate sends and retains draft on failure',async()=>{
+ const {local,exec,fields,calls,data}=messageFixture();
+ fields.stgInput={value:'新的消息',style:{}};
+ fields.stgSendBtn={disabled:false,setAttribute(){}};
+ local.refuse=true;
+ const failed=exec('stgSend()');
+ assert.equal(fields.stgSendBtn.disabled,true);
+ await exec('stgSend()');
+ await failed;
+ assert.equal(fields.stgInput.value,'新的消息');
+ assert.equal(exec('stgSess.msgs.length'),3);
+ assert.equal(calls.length,0);
+ assert.equal(fields.stgSendBtn.disabled,false);
+ local.refuse=false;
+ const sent=exec('stgSend()');
+ await exec('stgSend()');
+ await sent;
+ assert.equal(fields.stgInput.value,'');
+ assert.equal(exec('stgSess.msgs.length'),4);
+ assert.equal(data.stageSessionsV1.one[0].msgs.at(-1).text,'新的消息');
+ assert.equal(calls.length,1);
+ exec('stgCancelRequest()');
+});
+test('a direct edit action is visible even when viewing a historical scene',()=>{
+ const {exec,fields}=messageFixture();
+ fields.stgEditMessageText.focus=()=>{};
+ assert.match(exec('stgMessageTools(1,true)'),/stgStartEdit\(1\).*编辑/);
+ exec('stgRO=true');
+ assert.match(exec('stgMessageTools(1,true)'),/编辑/);
+ exec('stgStartEdit(1);stgConfirmStartEdit()');
+ assert.equal(exec('stgRO'),false);
+ assert.equal(fields.stgEditMessageText.value,'旧文字');
+});
