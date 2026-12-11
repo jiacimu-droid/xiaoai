@@ -10,7 +10,7 @@ const chunk=(id,x,z)=>({id,url:id+'.glb',minX:x-2,maxX:x+2,minZ:z-2,maxZ:z+2});
 const actor=url=>({url,clips:{idle:'Idle',walk:'Walk',run:'Run'}});
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 
-function fixture(chunks,{position=[0,0,0],maxConcurrent=1,makeImage=null,districtDecor=null}={}){
+function fixture(chunks,{position=[0,0,0],maxConcurrent=1,makeImage=null,districtDecor=null,holdActors=false}={}){
   const layout={
     nodes:[{id:'start',x:0,y:0,z:0},{id:'end',x:100,y:0,z:0}],
     edges:[['start','end']],chunks,spawn:{player:'start',companion:'start'},
@@ -30,7 +30,7 @@ function fixture(chunks,{position=[0,0,0],maxConcurrent=1,makeImage=null,distric
     return {scene,parser:{textureLoader:{isImageBitmapLoader:true}},animations:['Idle','Walk','Run'].map(name=>new THREE.AnimationClip(name,1,[]))};
   }
   const loader={loadAsync(url){
-    if(url==='hero.glb'||url==='companion.glb')return Promise.resolve(glb(url));
+    if(!holdActors&&(url==='hero.glb'||url==='companion.glb'))return Promise.resolve(glb(url));
     started.push(url);
     return new Promise(resolve=>pending.set(url,()=>resolve(glb(url))));
   }};
@@ -38,6 +38,33 @@ function fixture(chunks,{position=[0,0,0],maxConcurrent=1,makeImage=null,distric
     renderer:{render(){},shadowMap:{}},manifest:{layout,actors:{player:actor('hero.glb'),companion:actor('companion.glb')}}});
   return {view,world,started,released,images,complete:async url=>{assert.ok(pending.has(url),url);pending.get(url)();pending.delete(url);await flush();}};
 }
+
+test('only the player neighborhood starts before both characters; a slow tile does not gate the view',async()=>{
+ const {view,started,complete}=fixture([chunk('cameraOnly',100,0),chunk('nearby',0,0),chunk('next',5,0)],
+  {position:[100,0,0],maxConcurrent:2,holdActors:true});
+ const opening=view.start();await flush();
+ assert.deepEqual(started,['hero.glb','companion.glb','nearby.glb']);
+ assert.equal(view.viewReady(),false);
+ await complete('hero.glb');
+ assert.equal(started.length,3);
+ await complete('companion.glb');await opening;
+ assert.equal(view.viewReady(),true,'the first map request can still be pending');
+ assert.deepEqual(started,['hero.glb','companion.glb','nearby.glb','next.glb']);
+ await complete('nearby.glb');await complete('next.glb');await complete('cameraOnly.glb');
+ view.dispose();
+});
+
+test('a finished first tile never opens extra decode slots while a character is still loading',async()=>{
+ const {view,started,complete}=fixture([chunk('ground',0,0),chunk('next',6,0)],
+  {maxConcurrent:2,holdActors:true});
+ const opening=view.start();await flush();
+ await complete('ground.glb');await complete('hero.glb');
+ assert.deepEqual(started,['hero.glb','companion.glb','ground.glb']);
+ assert.equal(view.chunkLoaded('ground'),true);
+ await complete('companion.glb');await opening;
+ assert.equal(started.at(-1),'next.glb');
+ await complete('next.glb');view.dispose();
+});
 
 test('nearby ground gets the scarce decode slot even when backdrop is listed first',async()=>{
   const {view,started,complete}=fixture([chunk('background',23,0),chunk('ground',0,0),chunk('canopy',0,0),chunk('left',-7,0),chunk('right',7,0)],{position:[11,0,0],maxConcurrent:2});

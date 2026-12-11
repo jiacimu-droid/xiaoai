@@ -170,7 +170,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     }
     handPhase="idle";handMix=0;handTime=0;localWalk=null;playerLeads=false;handPose.reset();legPose?.clearFrame();
   }
-  let closed=false,ready=false,time=0,active=0;
+  let closed=false,ready=false,time=0,active=0,initialTileStarted=false;
   const vending=stopPlan(manifest);
   let vendingOrder=null,vendingFocus=false,vendingFramed=false,tableFocus=false;
   const getVending=()=>records.get(vending?.id)?.vending;
@@ -693,7 +693,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(closed)return;
     // Match available decode slots to current position, not manifest order
     // or the order chunks happened to enter the streaming radius.
-    while(active<maxConcurrent){
+    while(active<maxConcurrent&&(ready||!initialTileStarted)){
       let next;
       for(const rec of records.values()){
         if(!rec.wanted||(rec.status!=="queued"&&!(rec.status==="failed"&&time>=rec.retryAt)))continue;
@@ -701,14 +701,15 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
           (rec.playerDistance===next.playerDistance&&rec.cameraDistance<next.cameraDistance))next=rec;
       }
       if(!next)break;
+      if(!ready)initialTileStarted=true;
       loadChunk(next);
     }
   }
-  function updateChunks(player=world.snapshot().player){
+  function updateChunks(player=world.snapshot().player,initial=false){
     // Rendering follows the player and current camera. The companion's
     // complete navigation/terrain remains resident in the simulation.
     tofuRestricted=!!tofu&&tofuWindow(player,tofuRestricted);
-    const wanted=new Map(tofuVisible(world.visibleChunksFrom([player,camera.position],radius),tofuRestricted).map(c=>[c.id,c]));
+    const wanted=new Map(tofuVisible(world.visibleChunksFrom(initial?[player]:[player,camera.position],radius),tofuRestricted).map(c=>[c.id,c]));
     // The room is authored over the west annex and has no separate GLB.
     // Keep its established exterior anchor while inside, so a cold start
     // here has a rendered neighborhood before controls are enabled.
@@ -745,7 +746,12 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     if(ready)return;
     if(start.promise)return start.promise;
     start.promise=(async()=>{
-      const results=await Promise.allSettled(["player","companion"].map(role=>loadActor(role,manifest.actors[role])));
+      const characters=Promise.allSettled(["player","companion"].map(role=>loadActor(role,manifest.actors[role])));
+      // Overlap exactly one nearby tile with the actor setup. Do not load
+      // scenery around an unpositioned camera, and do not block controls on
+      // a missing or slow tile. Normal streaming resumes with its old cap.
+      updateChunks(world.snapshot().player,true);
+      const results=await characters;
       if(closed)return;
       const failed=results.find(r=>r.status==="rejected");
       if(failed){report("characters",failed.reason);dispose();throw failed.reason;}
