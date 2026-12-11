@@ -163,6 +163,11 @@ export function buildWindowPlant(T,body,spots){
   setBedroomVase(anchor){bedroomVase=anchor;apply();},
   set(next){slots=next;apply();},
   shows:slot=>group.visible&&slots?.[slot]===plantId,
+  pick(slot,ray){
+   if(!group.visible||slots?.[slot]!==plantId)return false;
+   group.updateWorldMatrix(true,true);
+   return ray.intersectObjects(meshes,false).some(hit=>hit.object.visible);
+  },
   dispose(){closed=true;group.removeFromParent();bouquet.removeFromParent();carry.removeFromParent();shopGift?.vase.removeFromParent();for(const mesh of meshes)mesh.removeFromParent();for(const r of owned)r.dispose();owned.clear();},
  };
 }

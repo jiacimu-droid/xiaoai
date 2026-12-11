@@ -127,7 +127,7 @@ export function claimCornerWages(storage,{view,chapter,ready,loaded}){
  storage.setItem(ECONOMY_KEY,JSON.stringify({...economy,coins,cornerOrdersPaid:order.total}));
  return {paid,coins};
 }
-export function economyAction(storage,{action,id,person,player,mallReady,homeReady,loungeReady=false,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,bottleReady=false,bedroomReady=false,bouquetReady=false,shopGiftReady=false,today=plantDay()}){
+export function economyAction(storage,{action,id,person,player,mallReady,homeReady,loungeReady=false,slot='left',atMerchant=false,companion,comparedLights,plantReady=false,bottleReady=false,bedroomReady=false,bouquetReady=false,shopGiftReady=false,expectedPlantSlot,today=plantDay()}){
  const state=readEconomy(storage);
  const job=known(JOBS,id)?JOBS[id]:null,good=known(MALL_GOODS,id)?MALL_GOODS[id]:null;
  const desk=()=>homeReady&&atDisplayDesk(player);
@@ -181,6 +181,9 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    state.atelierLighting=id;
    break;
   case 'waterPlant':
+   if(expectedPlantSlot!=null&&
+      (expectedPlantSlot==='left'?state.display:expectedPlantSlot==='right'?state.displayRight:
+       expectedPlantSlot==='lounge'?state.displayLounge:null)!=='windowPlant')return null;
    if(!plantReady||!state.owned.includes('windowPlant')||
       !(desk()&&onDesk(state,'windowPlant')||loungeReady&&atLoungeDisplay(player)&&state.displayLounge==='windowPlant')||
       !Number.isSafeInteger(today)||today<0||today<=(state.plantCare?.lastDay??-1))return null;

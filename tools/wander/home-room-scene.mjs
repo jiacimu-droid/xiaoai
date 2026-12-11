@@ -289,13 +289,14 @@ export function buildHomeRoom(T,bedroom=false){
   showsKeepsake:(slot,id)=>Object.hasOwn(deskSlots,slot)&&deskSlots[slot]===id&&(id==='windowPlant'?plant.shows(slot):id===BOTTLE_ID?bottle.shows(slot):collection.get(id)?.visible===true),
   pickDeskControl(slot,id,camera,x,y){
    const item=collection.get(id);
-   if(!group.visible||!item?.visible||deskSlots[slot]!==id||!['lantern','teaTray','cookbook'].includes(id)||
-      !Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return false;
-   // Intersect the real instanced meshes at their current furniture slot.
-   // Only called on a tap attempt, never during the frame loop.
+   if(!group.visible||deskSlots[slot]!==id||!Number.isFinite(x)||!Number.isFinite(y)||
+      Math.abs(x)>1||Math.abs(y)>1)return false;
+   // Intersect the real meshes at their current furniture slot, only on tap.
    camera.updateMatrixWorld();
-   item.updateWorldMatrix(true,true);
    touchRay.setFromCamera(touchPoint.set(x,y),camera);
+   if(id==='windowPlant')return plant.pick(slot,touchRay);
+   if(!item?.visible||!['lantern','teaTray','cookbook'].includes(id))return false;
+   item.updateWorldMatrix(true,true);
    return touchRay.intersectObject(item,true).some(hit=>hit.object.visible);
   },
   setTicket(displayed){

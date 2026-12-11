@@ -428,3 +428,20 @@ test('one atelier parcel moves from table to available real grip to the merchant
   assert.equal(parcel.visible,false);
  }finally{scene.dispose();}
 });
+
+test('touching a displayed plant waters that physical slot once, never a stale slot or an empty scene',()=>{
+ const {flowerCut,...base}=current;
+ const store=local({...base,plantCare:{care:1,lastDay:day}});
+ const water={action:'waterPlant',today:day+1,expectedPlantSlot:'right',homeReady:true,plantReady:true,
+  player:{x:-41.44,y:.05,z:11.49,target:null,moving:false}};
+ assert.equal(economyAction(store,{...water,expectedPlantSlot:'left'}),null);
+ assert.equal(economyAction(store,{...water,plantReady:false}),null);
+ assert.equal(economyAction(store,{...water,player:{...water.player,moving:true}}),null);
+ assert.equal(store.writes,0);
+ assert.deepEqual(economyAction(store,water).plantCare,{care:2,lastDay:day+1});
+ assert.equal(economyAction(store,water),null);
+ assert.equal(store.writes,1);
+ assert.deepEqual(readEconomy(store).plantCare,{care:2,lastDay:day+1});
+ assert.deepEqual(economyAction(store,{...water,today:day+2}).plantCare,{care:3,lastDay:day+2});
+ assert.equal(readEconomy(store).coins,base.coins);
+});

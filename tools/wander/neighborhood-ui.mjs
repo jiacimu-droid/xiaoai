@@ -87,7 +87,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   const atMerchant=person==='ximen'&&!!atelierClerk()&&runtime.nearbyResident(player,person)?.id===person;
   const shopGiftReady=action==='giftGardenFlowers'&&status.shopGiftReady&&status.cornerShopReady&&
    person==='xiaoyan'&&find(person)?.zone==='food'&&inShop(player)&&runtime.nearbyResident(player,person)?.id===person;
-  const next=economyAction(storage,{action,shopGiftReady,id,person,slot,player,mallReady:status.mallReady,homeReady:status.homeReady,loungeReady:!!status.bedroomReady,atMerchant,companion,comparedLights:compared,plantReady:status.plantReady,bottleReady:status.bottleReady,bedroomReady:!!status.bedroomReady&&!status.decoration&&!status.curtain&&!status.restBusy?.player,bouquetReady:status.bouquetReady});
+  const next=economyAction(storage,{action,shopGiftReady,id,person,slot,expectedPlantSlot:action==='waterPlant'?slot:null,player,mallReady:status.mallReady,homeReady:status.homeReady,loungeReady:!!status.bedroomReady,atMerchant,companion,comparedLights:compared,plantReady:status.plantReady,bottleReady:status.bottleReady,bedroomReady:!!status.bedroomReady&&!status.decoration&&!status.curtain&&!status.restBusy?.player,bouquetReady:status.bouquetReady});
   if(next&&action.startsWith('atelier'))runtime.setAtelierOrder?.(next.atelierOrder);
   if(next){record=next;if(['display','loungeDisplay','lanternPower','teaTray','loungeTea','recipePage','waterPlant','clipGardenFlowers','storeGardenFlowers','moveGardenFlowers','giftGardenFlowers','bottleTurn'].includes(action))arrange();}
   return next;
@@ -530,6 +530,20 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   try{return !!apply('lanternPower','lantern');}
   catch{deskPower.textContent='没存住，灯没动';return false;}
  }
+ function waterFromCloseup(slot){
+  if(!deskActionAllowed('windowPlant'))return false;
+  try{
+   const fresh=load();
+   if(!fresh)return false;
+   if((fresh.plantCare?.lastDay??-1)>=plantDay()){notice('今天浇过了，留到明天再看看。');return true;}
+   const next=apply('waterPlant','windowPlant',null,slot);
+   if(!next)return false;
+   notice(next.plantCare.care===3?'浇好了，花都开了。':'浇好了，照料 '+next.plantCare.care+' / 3 天。');
+   return true;
+  }catch{notice('这次没有保存，照料进度没变。');return false;}
+ }
+ const deskPlant=button(deck,'浇一点水',()=>waterFromCloseup());
+ deskPlant.id='deskWaterPlant';deskPlant.hidden=true;
  const deskPower=button(deck,'熄灭小夜灯',toggleDeskLamp);
  deskPower.id='deskInspectPower';
  shop.hidden=home.hidden=deskBack.hidden=deskPower.hidden=true;
@@ -562,6 +576,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    if(!target||!deskActionAllowed(target.id)||runtime.pickDeskControl(x,y)!==target)return false;
    if(target.id==='lantern')return toggleDeskLamp();
    if(target.id==='teaTray')return pourDeskTea(true);
+   if(target.id==='windowPlant')return waterFromCloseup(target.slot);
    return target.id==='cookbook'&&turnDeskRecipe(1);
   },refreshWallet(){record=load();if(dialog.open)render();},flowerPlace:()=>gardenFlowerPlace(record),moveFlowers:place=>apply('moveGardenFlowers',place),
   openJobs:()=>open('jobs'),
@@ -632,6 +647,13 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    let focus=next.status.deskFocus;
    if(focus&&(!next.visible||doc.hidden||doc.querySelector('dialog[open]'))){runtime.inspectDesk(null);focus=null;}
    hudValue(deskBack,'hidden',!focus);hudValue(deskPower,'hidden',focus!=='lantern');hudValue(deskTea,'hidden',focus!=='teaTray');
+   const plantFocused=focus==='windowPlant';
+   hudValue(deskPlant,'hidden',!plantFocused);
+   if(plantFocused){
+    const watered=(record?.plantCare?.lastDay??-1)>=plantDay();
+    hudValue(deskPlant,'disabled',watered);
+    hudValue(deskPlant,'textContent',watered?'今天浇过了':'浇一点水');
+   }
    const teaLabel=atLoungeDisplay(player)?!record?.loungeTea?'挑一种茶':record.loungeTea.cups===1?'再斟一杯':'倒空茶杯':
      record?.teaFilled?'倒空两只杯子':'给两只杯子斟茶';
    if(!deskTea.hidden&&deskTea.textContent!==teaLabel)hudValue(deskTea,'textContent',teaLabel);
