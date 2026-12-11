@@ -1,4 +1,4 @@
-import {SHOP as S,inShop,readShop,cornerOrderMenu,CORNER_PACKING_VIEW,SHOP_ITEMS} from './corner-shop.mjs';
+import {SHOP as S,SHOP_CANOPY,inShop,readShop,cornerOrderMenu,CORNER_PACKING_VIEW,SHOP_ITEMS} from './corner-shop.mjs';
 import {giftStyles} from './bedside-gift.mjs';
 import {buildGiftLamp} from './bedside-gift-scene.mjs';
 import {inHome} from './home-room.mjs';
@@ -40,7 +40,8 @@ export function buildCornerShop(T,giftReady=false){
  }
  slab(sea,dw,de,s,s+t,2.29,2.64);
  for(const x of [dw,de])part(coffee,x,1.25,s,.065,2.14,.11);
- part(sea,mx,2.42,s-.76,e-w+.17,.15,1.70,roof);
+ const {back,front,width,y:canopyY,thickness}=SHOP_CANOPY;
+ part(sea,mx,canopyY,s+(back-front)/2,e-w+width,thickness,back+front,roof);
  part(timber,mx,2.38,s-1.55,e-w+.15,.09,.075,roof);
  part(coffee,mx,2.69,mz,e-w+.18,.16,n-s+.18,roof);
  for(const z of [18.60,20.56])part(lit,mx,2.48,z,2.94,.051,.098);

@@ -2,6 +2,7 @@ import {ARCADE_KEY,readArcade} from './arcade.mjs';
 import {HOME} from './home-room.mjs';
 import {doorShelter} from './lighting.mjs';
 import {createWalkSurface} from './world-core.mjs';
+import {roomBoom} from './room-camera.mjs';
 
 const point=(suffix,x,z,y=.1696)=>Object.freeze({id:'corner_shop_'+suffix,x,y,z});
 export const SHOP=Object.freeze({west:55.4,east:60.6,south:17.24,north:21.85,floor:.1696,wall:.12,
@@ -15,6 +16,27 @@ export const SHOP=Object.freeze({west:55.4,east:60.6,south:17.24,north:21.85,flo
  // Keep the takeaway between the station ticket and the two place settings.
  snack:{x:-40.41,y:HOME.displaySpots.left.y,z:12.27},
 });
+// The rendered canopy and its opaque shop sign extend out over the porch.
+export const SHOP_CANOPY=Object.freeze({back:.09,front:1.61,width:.17,y:2.42,thickness:.15});
+const {west:w,east:e,south:s,north:n,floor:f}=SHOP;
+const c=SHOP_CANOPY, middle=(w+e)/2, rim=.13;
+const outsideSight=roomBoom([
+ [w,f,s,e,2.79,n],
+ [w-c.width/2-rim,c.y-c.thickness/2-rim,s-c.front-rim,
+  e+c.width/2+rim,c.y+c.thickness/2+rim,s+c.back+rim],
+ [middle-1.4-rim,2.15-rim,s-1.56-rim,middle+1.4+rim,2.59+rim,s-1.52+rim],
+],.14);
+export function cornerShopSightClear(p,head,x,y,z){
+ return outsideSight(p.x,head,p.z,x,y,z)===1;
+}
+export function cornerShopOutsideEye(p,head,x,y,z){
+ if(cornerShopSightClear(p,head,x,y,z))return null;
+ // Keep the requested horizontal azimuth and therefore the existing
+ // screen-relative joystick axes. Lower before shortening the camera boom.
+ const low=Math.min(y,1.91);
+ const k=outsideSight(p.x,head,p.z,x,low,z);
+ return {x:p.x+(x-p.x)*k,y:head+(low-head)*k,z:p.z+(z-p.z)*k};
+}
 // The aisle lens can use either end of the same shelf without moving
 // the other person or putting the camera inside furniture.
 const sampleAim=Object.freeze([56.22,1.075,19.07]);

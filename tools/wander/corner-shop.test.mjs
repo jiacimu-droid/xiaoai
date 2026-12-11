@@ -5,7 +5,7 @@ import {HOME} from './home-room.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {SHOP,readShop,changeShop,inShop,shopLayout,SHOP_KEY,shopHistory,shopBalance,cornerSampleShot,SHIFT_KEY,readShift,changeShift} from './corner-shop.mjs';
+import {SHOP,readShop,changeShop,inShop,shopLayout,SHOP_KEY,shopHistory,shopBalance,cornerSampleShot,cornerShopOutsideEye,cornerShopSightClear,SHIFT_KEY,readShift,changeShift} from './corner-shop.mjs';
 import {buildCornerShop} from './corner-shop-scene.mjs';
 const z=SHOP.points;
 const park=p=>({...p,target:null,moving:false});
@@ -209,4 +209,22 @@ test('the paper takeaway follows only a compatible free palm, and the bought foo
   assert(!art.frameCarry(player,grip));
  }finally{art.dispose();}
  assert.equal(scene.getObjectByName('CornerShopTakeaway'),undefined);
+});
+
+test('porch camera preserves azimuth outside the storefront and below the sign when orbiting under it',()=>{
+ const p=SHOP.points.porch,head=p.y+1.23;
+ const original=[p.x,head+Math.sin(.43)*5.05,p.z+Math.cos(.43)*5.05];
+ assert(!cornerShopSightClear(p,head,...original));
+ const eye=cornerShopOutsideEye(p,head,...original);
+ assert.equal(eye.x,p.x);
+ assert(eye.z>p.z+1.5&&eye.z<SHOP.south&&cornerShopSightClear(p,head,eye.x,eye.y,eye.z));
+ assert.equal(cornerShopOutsideEye(p,head,p.x,2.7,p.z-4),null);
+ for(const x of [SHOP.west-.8,SHOP.east+.8]){
+  assert(!cornerShopSightClear(p,head,x,3.0,16.55));
+  const side=cornerShopOutsideEye(p,head,x,3.0,16.55);
+  assert.deepEqual(side,{x,y:1.91,z:16.55});
+  assert(cornerShopSightClear(p,head,side.x,side.y,side.z));
+ }
+ // A previous indoor eye is still invalid on the first outdoor frame.
+ assert(!cornerShopSightClear(p,head,SHOP.points.till.x,2,SHOP.points.till.z));
 });

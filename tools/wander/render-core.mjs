@@ -27,7 +27,7 @@ import {swatchView,knownSwatch} from './tea-swatch.mjs';
 import {shopMealId} from './corner-shop.mjs';
 import {MEAL,mealAt} from './home-meal.mjs';
 import {bindHomeMeal} from './home-meal-pose.mjs';
-import {SHOP,inShop} from './corner-shop.mjs';
+import {SHOP,inShop,cornerShopOutsideEye,cornerShopSightClear} from './corner-shop.mjs';
 import {BEDROOM,HOME_LOUNGE,inBedroom,inHomeLounge} from './home-bedroom.mjs';
 import {fitBedroomAvatar,poseBedroomRest} from './home-bed-pose.mjs';
 import {createUniformColors} from './uniform-colors.mjs';
@@ -1168,6 +1168,16 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       // Do not ease through the bookcase wall when exiting the actual door.
       tx=Math.min(tx,HOME.west-.22);
       if(camera.position.x>HOME.west-.18)blend=1;
+    }
+    if(!shop&&manifest.layout.cornerShop&&Math.abs(p.y-SHOP.floor)<.3&&
+      p.x>SHOP.west-5&&p.x<SHOP.east+5&&p.z>SHOP.south-6&&p.z<SHOP.north+5){
+      const head=p.y+h,q=camera.position;
+      const safe=cornerShopOutsideEye(p,head,tx,ty,tz);
+      if(safe){tx=safe.x;ty=safe.y;tz=safe.z;}
+      // The trajectory from the indoor lens can pass through the awning
+      // even when both the chase destination and the actor are outside.
+      if(blend<1&&!cornerShopSightClear(p,head,q.x+(tx-q.x)*blend,
+        q.y+(ty-q.y)*blend,q.z+(tz-q.z)*blend))blend=1;
     }
     if(!recordRoom&&manifest.layout.recordShop&&p.z<RECORD.south&&p.z>RECORD.south-3.2&&
       p.x>RECORD.west-.37&&p.x<RECORD.east+.37){
