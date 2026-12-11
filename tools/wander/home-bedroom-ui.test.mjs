@@ -8,6 +8,7 @@ function make(){
  class El{
   set id(v){knobs.set(v,this);}
   append(){}
+  setAttribute(k,v){this[k]=v;}
   prepend(){}
  }
  const doc={hidden:false,body:{dataset:{}},createElement:()=>new El(),querySelector:()=>new El()};
@@ -37,7 +38,7 @@ test('the bed works before the story, and pressing once queues the real bedside 
  b.data.player={...standing(B.points.player),moving:true};b.refresh();
  assert.deepEqual(b.calls,['walk:player:bedroom_you']);
  b.data.player=standing(B.points.player);b.refresh();assert.deepEqual(b.calls,['walk:player:bedroom_you','rest:player']);
- b.refresh();b.press('bedroomCompanion');b.refresh();assert.deepEqual(b.calls.at(-1),'walk:companion:bedroom_partner');
+ b.refresh();b.press('bedroomOptions');b.press('bedroomCompanion');b.refresh();assert.deepEqual(b.calls.at(-1),'walk:companion:bedroom_partner');
  b.data.companion=standing(B.points.companion);b.refresh();assert.equal(b.calls.at(-1),'rest:companion');
  b.refresh();b.press('bedroomPlayer');assert.equal(b.calls.at(-1),'rest:player');assert.equal(b.status.restBusy.player,false);
 });
@@ -59,7 +60,7 @@ test('canceling a bedside approach halts just that route and allows a later rest
 });
 test('canceling a stale approach never halts a replacement destination',()=>{
  const b=make();b.refresh();
- b.press('bedroomCompanion');b.refresh();
+ b.press('bedroomOptions');b.press('bedroomCompanion');b.refresh();
  assert.equal(b.knobs.get('bedroomCompanion').textContent,'取消同伴去床边');
  b.data.companion.target=B.points.door.id;
  b.press('bedroomCompanion');assert(!b.calls.includes('halt:companion'));
@@ -130,4 +131,25 @@ test('explicitly clearing the bedroom aisle works from either side and never mov
  assert.equal(b.data.player.node,'hall');
  b.doc.hidden=true;b.refresh();const calls=b.calls.length;
  b.press('bedroomClearAisle');assert.equal(b.calls.length,calls);
+});
+
+
+test('room options are folded by default, close outside, and preserve direct bed and window access',()=>{
+ const b=make();b.refresh();
+ const controls=b.knobs,option=controls.get('bedroomOptions'),panel=controls.get('bedroomOptionsPanel');
+ assert.equal(option.hidden,false);assert.equal(panel.hidden,true);
+ assert.equal(controls.get('bedroomPlayer').hidden,false);
+ assert.equal(controls.get('bedroomCurtain').hidden,false);
+ b.press('bedroomFurniture');assert.deepEqual(b.calls,[],'folded control cannot start a route');
+ b.press('bedroomOptions');assert.equal(panel.hidden,false);assert.equal(option['aria-expanded'],'true');
+ b.press('bedroomFurniture');assert.equal(b.calls.at(-1),'walk:player:'+B.points.furnish.id);
+ b.data.player=standing(HOME_LOUNGE.points.companion);b.refresh();
+ assert.equal(panel.hidden,true);assert.equal(option['aria-expanded'],'false');
+ b.data.player=standing(B.points.cross);b.refresh();assert.equal(panel.hidden,true);
+});
+
+test('return to living room walks through the actual lounge doorway, not to the study',()=>{
+ const b=make();b.refresh();
+ b.press('bedroomBack');
+ assert.deepEqual(b.calls,['walk:player:'+HOME_LOUNGE.points.rug.id]);
 });

@@ -1,5 +1,5 @@
 import {hudValue} from './hud-value.mjs';
-import {BEDROOM as B,BEDROOM_KEY,atBedroom,inBedroom,inHomeLounge,readBedroom,changeBedroom} from './home-bedroom.mjs';
+import {BEDROOM as B,HOME_LOUNGE,BEDROOM_KEY,atBedroom,inBedroom,inHomeLounge,readBedroom,changeBedroom} from './home-bedroom.mjs';
 import {HOME,inHome} from './home-room.mjs';
 import {decorSpot,saveDecor} from './bedroom-decor.mjs';
 import {WINDOW,saveCurtain,windowReady} from './bedroom-window.mjs';
@@ -14,8 +14,50 @@ export function mountBedroom(doc,{runtime,walk,notice,flowers,storage=localStora
   cabinet=make('bedroomFurniture','到床头柜边'),ornament=make('bedroomOrnament','去床头柜摆花瓶'),shade=make('bedroomCurtain','到窗边'),back=make('bedroomBack','回客厅'),
   clear=make('bedroomClearAisle','让同伴让开过道'),
   bouquet=make('bedroomBouquet','把小花插进青瓷瓶');
+ // Keep the first-person view quiet. The three immediate actions stay on
+ // the scene; infrequent furniture and companion controls share one popover.
+ const options=make('bedroomOptions','卧室选项'),rack=doc.createElement('div'),panel=doc.createElement('section');
+ rack.className='bedroomOptionsRack';panel.id='bedroomOptionsPanel';panel.hidden=true;
+ panel.setAttribute('aria-label','卧室选项');
+ options.setAttribute('aria-controls','bedroomOptionsPanel');options.setAttribute('aria-expanded','false');
+ const group=(label,...controls)=>{
+  const row=doc.createElement('div'),title=doc.createElement('strong');
+  title.textContent=label;row.append(title,...controls);panel.append(row);
+ };
+ const style=doc.createElement('style');
+ style.textContent=`
+  .bedroomOptionsRack{position:relative;flex:0 0 auto}
+  #bedroomOptionsPanel{position:absolute;z-index:3;right:0;bottom:calc(100% + 8px);
+   width:min(232px,calc(100vw - 28px));max-height:min(235px,calc(100dvh - 100px));overflow:auto;
+   overscroll-behavior:contain;pointer-events:auto;padding:9px 10px;border:1px solid #a98c66;
+   border-radius:12px;background:#251e1df5;color:#f3e5ce;box-shadow:0 8px 24px #100e1470}
+  #bedroomOptionsPanel>div{display:grid;gap:4px}
+  #bedroomOptionsPanel>div+div{margin-top:8px;border-top:1px solid #b7926655;padding-top:7px}
+  #bedroomOptionsPanel strong{font-size:11px;font-weight:600;color:#e7c69c;letter-spacing:.08em}
+  .primary #bedroomOptionsPanel button{background:#f5e5ce;color:#30251d;text-align:left;
+   border-color:transparent;min-height:40px;font-size:13px}
+  .primary #bedroomOptions[aria-expanded=true]{background:#ede6f4;color:#342740}
+ `;
+ rack.append(options,panel,style);where.append(rack);
+ group('同伴',other);
+ group('床头柜',cabinet,ornament,bouquet);
+ let optionsOpen=false;
+ function setOptions(open){
+  if(optionsOpen===open)return;
+  optionsOpen=open;
+  hudValue(panel,'hidden',!open);options.setAttribute('aria-expanded',String(open));
+ }
+ options.onclick=()=>{
+  if(options.hidden||doc.hidden||!frame?.visible)return;
+  setOptions(!optionsOpen);
+ };
+ rack.onkeydown=event=>{
+  if(event.key==='Escape'&&optionsOpen){
+   event.preventDefault();event.stopPropagation();setOptions(false);options.focus?.();
+  }
+ };
  bouquet.onclick=()=>{
-  if(bouquet.hidden||bouquet.disabled||doc.hidden||!frame?.visible)return;
+  if(!optionsOpen||bouquet.hidden||bouquet.disabled||doc.hidden||!frame?.visible)return;
   const v=runtime.snapshot(),spot=decorSpot(record.cabinet),place=flowers?.place();
   if(!record.ornament||!['carried','bedroom'].includes(place)||presentedFlower!==place)return;
   if(!atBedroom(v.player,spot,.30)){if(!walk('player',spot.id))notice('床头柜那边走不过去，先让一下。');return;}
@@ -26,7 +68,7 @@ export function mountBedroom(doc,{runtime,walk,notice,flowers,storage=localStora
   }catch{notice('这次没存住，小花仍留在原处。');}
  };
  ornament.onclick=()=>{
-  if(ornament.hidden||ornament.disabled||doc.hidden||!frame?.visible)return;
+  if(!optionsOpen||ornament.hidden||ornament.disabled||doc.hidden||!frame?.visible)return;
   if(record.ornament&&flowers?.place()==='bedroom'){notice('先把小花取下，再把青瓷瓶放回抽屉。');return;}
   const v=runtime.snapshot(),spot=decorSpot(record.cabinet);
   if(!atBedroom(v.player,spot,.30)){if(!walk('player',spot.id))notice('床边有点挤，先让一下。');return;}
@@ -85,8 +127,11 @@ export function mountBedroom(doc,{runtime,walk,notice,flowers,storage=localStora
   act('player');return true;
  }
  rest.onclick=tapOwnBed;
- other.onclick=()=>{if(!other.hidden&&!other.disabled)act('companion');};
- back.onclick=()=>{if(!back.hidden&&frame?.visible&&!doc.hidden&&!walk('player',HOME.points.player.id))notice('现在还过不去，过道让一让。');};
+ other.onclick=()=>{if(optionsOpen&&!other.hidden&&!other.disabled)act('companion');};
+ back.onclick=()=>{
+  if(back.hidden||back.disabled||!frame?.visible||doc.hidden)return;
+  if(!walk('player',HOME_LOUNGE.points.rug.id))notice('通往客厅的过道有点挤，先让一让。');
+ };
  clear.onclick=()=>{
   if(clear.hidden||clear.disabled||doc.hidden||!frame?.visible)return;
   const v=runtime.snapshot(),body=v.companion;
@@ -99,7 +144,7 @@ export function mountBedroom(doc,{runtime,walk,notice,flowers,storage=localStora
   notice('同伴暂时绕不开。你先往后退一点，再让他让路。');
  };
  cabinet.onclick=()=>{
-  if(cabinet.hidden||cabinet.disabled||doc.hidden||!frame?.visible)return;
+  if(!optionsOpen||cabinet.hidden||cabinet.disabled||doc.hidden||!frame?.visible)return;
   const v=runtime.snapshot();
   if(!atBedroom(v.player,B.points.furnish)){if(!walk('player',B.points.furnish.id))notice('床头柜那边走不过去，先让一下。');return;}
   try{
@@ -121,6 +166,9 @@ export function mountBedroom(doc,{runtime,walk,notice,flowers,storage=localStora
   hudValue(clear,'hidden',!active||(!inside&&!lounge)||!inBedroom(v.companion,-.025));
   if(retreat&&v.companion.target!==retreat)retreat=null;
   hudValue(clear,'textContent',retreat?'停止让路':'让同伴让开过道');
+  const showOptions=active&&inside&&!s.bouquetPreview;
+  hudValue(rack,'hidden',!showOptions);hudValue(options,'hidden',!showOptions);
+  if(!showOptions)setOptions(false);
   hudValue(rest,'hidden',hudValue(other,'hidden',hudValue(back,'hidden',!active||!inside)));
   hudValue(cabinet,'hidden',hudValue(ornament,'hidden',hudValue(shade,'hidden',!active||!inside)));
   hudValue(bouquet,'hidden',!active||!inside||!s.bouquetReady||!record.ornament||!['carried','bedroom'].includes(flowers?.place()));
