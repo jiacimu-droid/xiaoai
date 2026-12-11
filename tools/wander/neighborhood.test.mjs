@@ -1,10 +1,12 @@
+import * as T from '../live2d/node_modules/three/build/three.module.js';
+import {buildMall} from './mall-scene.mjs';
 import {SHOP} from './corner-shop.mjs';
 import {deskLook} from './desk-look.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {atlasPlaces} from './route-atlas.mjs';
 import {HOME} from './home-room.mjs';
-import {MALL,mallLayout,mallCounter} from './mall.mjs';
+import {MALL,MALL_ATELIER,mallLayout,mallCounter} from './mall.mjs';
 import {ECONOMY_KEY,economyAction,gardenCanClip,gardenFlowerPlace,readEconomy} from './neighborhood-economy.mjs';
 import {residentWalk} from './resident-follow.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
@@ -358,4 +360,38 @@ test('gift consumes one carried cut atomically, keeps earlier state and permits 
  const refreshed=local(regenerated);
  assert.deepEqual(readEconomy(refreshed),regenerated);
  assert.equal(economyAction(refreshed,options),null);assert.equal(gardenFlowerPlace(readEconomy(refreshed)),'carried');
+});
+
+
+test('atelier ray picks the four rendered cloth meshes at the table and ceases on packing or leaving',()=>{
+ const prior=globalThis.document;
+ globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},strokeRect(){},fillText(){}})})};
+ let scene;
+ try{scene=buildMall(T);}finally{
+  if(prior===undefined)delete globalThis.document;else globalThis.document=prior;
+ }
+ const cam=new T.PerspectiveCamera(49,568/320,.10,135);
+ cam.position.set(-78.20,2.88,28.30);cam.lookAt(-78.20,.90,27.16);cam.updateMatrixWorld();
+ const hit=(x,y,z)=>{
+  scene.group.updateMatrixWorld(true);
+  const point=new T.Vector3(x,y,z).project(cam);
+  return scene.pickCloth(cam,point.x,point.y);
+ };
+ try{
+  const [left,right,front,back]=MALL_ATELIER.table,z=(front+back)/2;
+  const xs=[0,1,2,3].map(i=>(left+right)/2-.83+i*.51);
+  scene.frame(MALL_ATELIER.work);
+  scene.setAtelierOrder({phase:'checked',selected:[]});
+  assert.deepEqual(xs.map(x=>hit(x,.922,z)),['linen','moss','violet','rose']);
+  assert.equal(hit(right-.02,.887,z),null);
+  assert.equal(scene.pickCloth(cam,NaN,0),null);
+  scene.setAtelierOrder({phase:'checked',selected:['moss']});
+  assert.equal(hit(xs[1],.967,z+.17),'moss');
+  assert.equal(hit(xs[1]-.10,.978,z+.33),'moss');
+  scene.setAtelierOrder({phase:'ready',selected:['moss','linen']});
+  assert.equal(hit(xs[1],.922,z),null);
+  scene.setAtelierOrder({phase:'checked',selected:[]});
+  scene.frame(MALL.lobby);
+  assert.equal(hit(xs[0],.922,z),null);
+ }finally{scene.dispose();}
 });

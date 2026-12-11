@@ -7,7 +7,7 @@ import {buildRecordDeck} from './record-deck-scene.mjs';
 import {coveredStreetScene,memoirFrameGate} from './memoir-frame.mjs';
 import {bindFrameBuffer,frameBudget} from './frame-budget.mjs';
 import {buildMall} from './mall-scene.mjs';
-import {atelierPairReady} from './neighborhood-economy.mjs';
+import {atAtelierTable,atelierPairReady} from './neighborhood-economy.mjs';
 import {inMall,mallShelter} from './mall.mjs';
 import {REHEARSAL,createRehearsal,inRehearsal,rehearsalMode,rehearsalReady,rehearsalPreviewSide} from './street-rehearsal.mjs';
 import {buildRehearsal} from './street-rehearsal-scene.mjs';
@@ -156,7 +156,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     // remain fixed. Visibility and material changes still work normally.
     lockSceneryMatrices(promenade.group);
   }
-  let atelierLens=false;
+  let atelierLens=false,atelierClothDrawn=false;
   const mall=manifest.layout.mall?buildMall(THREE):null;
   if(mall)scene.add(mall.group);
   const readingRoom=manifest.layout.riverHome?buildHomeRoom(THREE,manifest.layout.bedroom):null;
@@ -603,7 +603,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(!residentConversationId||!residents||paused||recovering||contextLost)return null;
       return shopGiftFocus&&shopGiftShot(player)?null:residents.dialogueTarget(residentConversationId,player);
     },frameTheatre(lens,snapshot){
-    plateFramed=false;
+    plateFramed=false;atelierClothDrawn=false;
     if(sampleSide!==null){
       const sample=sampleAllowed()&&cornerSampleShot(snapshot,sampleSide);
       if(sample&&cornerShop.group.visible){
@@ -636,7 +636,11 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       }
       stopRiverSkips();
     }
-    if(atelierLens&&mall&&atelierPairReady(snapshot.player,snapshot.companion)){
+    if(atelierLens==='cloth'&&mall&&atAtelierTable(snapshot.player)){
+      lens.position.set(-78.20,2.88,28.30);lens.lookAt(-78.20,.90,27.16);
+      atelierClothDrawn=true;return 'hidePlayer';
+    }
+    if(atelierLens===true&&mall&&atelierPairReady(snapshot.player,snapshot.companion)){
       lens.position.set(-77.05,2.23,31.35);lens.lookAt(-77.08,1.04,27.52);return true;
     }
     atelierLens=false;
@@ -1246,6 +1250,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(!packingDrawn||!packingAllowed(packingFlavor,world.snapshot()))return null;
       const rect=canvas.getBoundingClientRect();
       return rect.width>0&&rect.height>0?cornerShop.pickServing(camera,(x-rect.left)*2/rect.width-1,1-(y-rect.top)*2/rect.height):null;
+    },focusAtelierCloth(on){
+      if(!on){if(atelierLens==='cloth')atelierLens=false;atelierClothDrawn=false;return true;}
+      if(!mall||!liveConversationScene()||!atAtelierTable(world.snapshot().player))return false;
+      atelierClothDrawn=false;atelierLens='cloth';return true;
+    },atelierClothFocused:()=>atelierLens==='cloth',pickAtelierCloth(x,y){
+      if(atelierLens!=='cloth'||!atelierClothDrawn||!liveConversationScene()||!atAtelierTable(world.snapshot().player))return null;
+      const rect=canvas.getBoundingClientRect();
+      return rect.width>0&&rect.height>0?mall.pickCloth(camera,(x-rect.left)*2/rect.width-1,1-(y-rect.top)*2/rect.height):null;
     },bedroomToggle,setHomeLamp:on=>readingRoom?.set(on),setHomeKeepsake:id=>readingRoom?.setKeepsake(id),setAtelierOrder:record=>mall?.setAtelierOrder(record),setAtelierLighting(tone,preview=false){
       atelierLens=preview&&!closed&&!paused&&!contextLost&&!recovering;
       mall?.setAtelierLighting(tone);

@@ -1450,7 +1450,7 @@ if(config)try{
  runtime.orbit(cameraYaw,-.06);
  // A stick finger never enters this pointer map, so the other hand can orbit
  // during movement, and a third finger can pinch without commandeering the stick.
- let cabinetTap=null,bedTap=null,lostTap=null,plateTap=null,vinylTap=null,parcelFoodTap=null,lightTap=null,deskPropTap=null,residentTap=null,metroSignTap=null,teaDrinkTap=null;
+ let cabinetTap=null,bedTap=null,lostTap=null,plateTap=null,vinylTap=null,parcelFoodTap=null,lightTap=null,deskPropTap=null,residentTap=null,metroSignTap=null,teaDrinkTap=null,clothTap=null;
  canvas.onpointerdown=e=>{
   if(runtime.status().vendingFocus){
    if(e.isPrimary&&e.button===0){pickupTap={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);}
@@ -1487,7 +1487,10 @@ if(config)try{
   metroSignTap=sign?{id:e.pointerId,x:e.clientX,y:e.clientY,sign}:null;
   const drink=!side&&e.isPrimary&&points.size===0?pickOwnTeaDrink(e.clientX,e.clientY):null;
   teaDrinkTap=drink?{id:e.pointerId,x:e.clientX,y:e.clientY,drink}:null;
-  const resident=!teaDrinkTap&&!metroSignTap&&!side&&!deskPropTap&&!lostTap&&!plateTap&&!bedTap&&!vinylTap&&!lightTap&&!parcelFoodTap&&
+  const cloth=!side&&e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&
+    viewState==='ready'&&!$('#chrome').classList.contains('clean')?neighborhood?.pickAtelierCloth(e.clientX,e.clientY):null;
+  clothTap=cloth?{id:e.pointerId,x:e.clientX,y:e.clientY,cloth}:null;
+  const resident=!clothTap&&!teaDrinkTap&&!metroSignTap&&!side&&!deskPropTap&&!lostTap&&!plateTap&&!bedTap&&!vinylTap&&!lightTap&&!parcelFoodTap&&
     e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&viewState==='ready'&&
     !$('#chrome').classList.contains('clean')&&!document.querySelector('dialog[open]')?
     runtime.pickResident(e.clientX,e.clientY):null;
@@ -1506,6 +1509,10 @@ if(config)try{
   if(lostTap&&Math.hypot(e.clientX-lostTap.x,e.clientY-lostTap.y)>9)lostTap=null;
   if(plateTap&&Math.hypot(e.clientX-plateTap.x,e.clientY-plateTap.y)>9)plateTap=null;
   if(bedTap&&Math.hypot(e.clientX-bedTap.x,e.clientY-bedTap.y)>9)bedTap=null;
+  if(clothTap){
+   if(clothTap.id===e.pointerId&&points.size===1&&Math.hypot(e.clientX-clothTap.x,e.clientY-clothTap.y)<=9)return;
+   clothTap=null;
+  }
   if(teaDrinkTap){
    if(teaDrinkTap.id===e.pointerId&&points.size===1&&Math.hypot(e.clientX-teaDrinkTap.x,e.clientY-teaDrinkTap.y)<=9)return;
    teaDrinkTap=null;
@@ -1559,9 +1566,12 @@ if(config)try{
    }
    return;
   }
-  const tap=cabinetTap,bed=bedTap,found=lostTap,plate=plateTap,vinyl=vinylTap,food=parcelFoodTap,wall=lightTap,prop=deskPropTap,person=residentTap,sign=metroSignTap,drink=teaDrinkTap;
-  cabinetTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;deskPropTap=null;residentTap=null;metroSignTap=null;teaDrinkTap=null;
+  const tap=cabinetTap,bed=bedTap,found=lostTap,plate=plateTap,vinyl=vinylTap,food=parcelFoodTap,wall=lightTap,prop=deskPropTap,person=residentTap,sign=metroSignTap,drink=teaDrinkTap,cloth=clothTap;
+  cabinetTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;deskPropTap=null;residentTap=null;metroSignTap=null;teaDrinkTap=null;clothTap=null;
   const wasSingle=points.size===1;endCamera(e);
+  if(cloth&&wasSingle&&cloth.id===e.pointerId&&Math.hypot(e.clientX-cloth.x,e.clientY-cloth.y)<=9&&
+     !isMoving()&&viewState==='ready'&&actor==='player'&&!$('#chrome').classList.contains('clean')&&
+     neighborhood?.tapAtelierCloth(cloth.cloth,e.clientX,e.clientY)){updateHUD();return;}
   if(drink&&wasSingle&&drink.id===e.pointerId&&Math.hypot(e.clientX-drink.x,e.clientY-drink.y)<=9&&
      pickOwnTeaDrink(e.clientX,e.clientY)===drink.drink){
    if(drink.drink==='tea')drinkOwnTea();else coldSip.click();
@@ -1604,7 +1614,7 @@ if(config)try{
   const key=runtime.pickArcade(tap.side,e.clientX,e.clientY);
   if(key!==null)pressArcade(tap.side,key,tap.turn);
  };
- canvas.onpointercancel=canvas.onlostpointercapture=e=>{cabinetTap=null;pickupTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;deskPropTap=null;residentTap=null;metroSignTap=null;teaDrinkTap=null;endCamera(e);};
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{cabinetTap=null;pickupTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;deskPropTap=null;residentTap=null;metroSignTap=null;teaDrinkTap=null;clothTap=null;endCamera(e);};
  canvas.addEventListener('wheel',e=>{e.preventDefault();if(!runtime.status().vendingFocus)runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
  stick.onpointerdown=e=>{
   if(e.button!==0||stickId!==null||book.open||vending.open||envelope.open||consent.open)return;
@@ -2055,7 +2065,9 @@ if(config)try{
   tellWhereToMessage(select.value?'走到同伴或街坊身边，就可以发消息。':'靠近一位街坊，或在「角色连接」选择同行角色。');
  };
  const neighborhood=mountNeighborhood(document,{
-  runtime,sites:config.residentPlan??[],walk:guideTo,stopDrive,outfits,openResident:person=>residentUI?.navigate(person),
+  runtime,sites:config.residentPlan??[],walk:guideTo,stopDrive,outfits,notice:roleNotice,
+  clothControls:()=>actor==='player'&&!isMoving()&&viewState==='ready'&&!$('#chrome').classList.contains('clean'),
+  openResident:person=>residentUI?.navigate(person),
   walkCompanion(id){
    const {teaSeat,restBusy}=runtime.status();
    if(teaSeat.kind!=='idle'||restBusy.companion||runtime.routeMeters('companion',id)===null)return false;

@@ -1,5 +1,7 @@
 import {MALL,MALL_ATELIER,MALL_NAME,inMall,inMallAtelier,mallShelter} from './mall.mjs';
 
+import {ATELIER_SWATCHES} from './neighborhood-economy.mjs';
+
 export function buildMall(T){
  const m=MALL,a=MALL_ATELIER,group=new T.Group(),roof=new T.Group(),geometry=new T.BoxGeometry(),materials=[],textures=[];
  group.name='RiversideDepartmentStore';
@@ -130,14 +132,36 @@ export function buildMall(T){
  const swatchLamp=material(0xfff1df,{emissive:0xffe3ba,emissiveIntensity:.6});
  studio(swatchLamp,-78.8,2.95,28.6,.72,.055,.24);studio(lit,-76.5,2.95,28.6,.72,.055,.24);
  const [tx0,tx1,tz0,tz1]=a.table,tx=(tx0+tx1)/2,tz=(tz0+tz1)/2;
- studio(maple,tx,.84,tz,tx1-tx0,.095,tz1-tz0);
+ const worktop=studio(maple,tx,.84,tz,tx1-tx0,.095,tz1-tz0);
  for(const x of [tx0+.12,tx1-.12])for(const z of [tz0+.10,tz1-.10])batch(oak,x,.45,z,.11,.73,.10);
- const samplePieces=[],sampleLabels=[];let selectedSamples=[],packedSamples=false;
- for(const [i,cloth] of [linen,green,lilac,rose].entries()){
+ // Same sample meshes as before, with different weaves so the label
+ // describes something visible, not just a different solid color.
+ function clothMaterial(color,kind){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=96;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return material(color);
+  ctx.fillStyle='#ededed';ctx.fillRect(0,0,96,96);
+  ctx.fillStyle=kind===2?'#f9f9f9':'#d4d4d4';
+  for(let y=0;y<96;y+=kind===0?4:3){
+   if(kind===2){ctx.fillRect(0,y,96,1);continue;}
+   for(let x=0;x<96;x+=kind===3?8:6){
+    const u=(x+(kind===1?y:kind===3&&y%2?4:0))%96;
+    ctx.fillRect(u,y,Math.min(kind===3?4:3,96-u),1);
+   }
+  }
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;textures.push(map);
+  return material(color,{map,roughness:kind===2?.38:.93});
+ }
+ const clothMaterials=[0xede1cc,0x708372,0x89718f,0xb47c83].map(clothMaterial);
+ const samplePieces=[],sampleLabels=[],sampleTargets=new Map();
+ const clothRay=new T.Raycaster(),clothPointer=new T.Vector2();
+ let selectedSamples=[],packedSamples=false;
+ for(const [i,cloth] of clothMaterials.entries()){
   const x=tx-.83+i*.51;
   const sample=studio(cloth,x,.906,tz,.42,.032,.52);sample.rotation.y=(i-1.5)*.12;
   const label=studio(pearl,x-.10,.93,tz+.16,.11,.014,.062);
-  samplePieces.push({sample,x,cloth});sampleLabels.push(label);
+  samplePieces.push({sample,x});sampleLabels.push(label);
+  sampleTargets.set(sample,ATELIER_SWATCHES[i].id);sampleTargets.set(label,ATELIER_SWATCHES[i].id);
  }
  const wrapped=new T.Group();annex.add(wrapped);wrapped.visible=false;
  box(linen,tx+.92,.935,tz-.29,.39,.086,.31,wrapped);
@@ -169,7 +193,12 @@ export function buildMall(T){
  lamp.position.set(-62,3.4,23);group.add(lamp);
  const warm=new T.Color(0xffdbc4),cool=new T.Color(0xbbd9ff);
  const warmShade=new T.Color(0xfff1df),coolShade=new T.Color(0xe0edff);
- return {group,setAtelierLighting(tone){
+ return {group,pickCloth(camera,x,y){
+  if(!group.visible||!annex.visible||packedSamples||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return null;
+  clothRay.setFromCamera(clothPointer.set(x,y),camera);
+  const hit=clothRay.intersectObjects([worktop,...sampleTargets.keys()],false)[0];
+  return sampleTargets.get(hit?.object)??null;
+ },setAtelierLighting(tone){
   fill.color.copy(tone==='cool'?cool:warm);
   swatchLamp.color.copy(tone==='cool'?coolShade:warmShade);
   swatchLamp.emissive.copy(tone==='cool'?cool:warm);
@@ -177,11 +206,12 @@ export function buildMall(T){
   selectedSamples=record?.phase==='checked'?record.selected:[];
   packedSamples=record?.phase==='ready';
   wrapped.visible=packedSamples;
-  const ids=['linen','moss','violet','rose'];
+  const ids=ATELIER_SWATCHES.map(s=>s.id);
   for(const [i,{sample,x}] of samplePieces.entries()){
    const chosen=selectedSamples.includes(ids[i]);
    sample.position.set(x,.906+(chosen?.045:0),tz+(chosen?.17:0));
-   sampleLabels[i].position.y=chosen?.971:.93;
+   sampleLabels[i].position.set(x-.10,chosen?.971:.93,tz+.16+(chosen?.17:0));
+   sample.visible=sampleLabels[i].visible=!packedSamples;
   }
  },frame(player){
   group.visible=player.x<-35&&player.z>2&&player.z<53;

@@ -6,7 +6,7 @@ import {MALL,MALL_ATELIER,MALL_GOODS,MALL_NAME,inMall,inMallAtelier,mallCounter}
 import {HOME,inHome} from './home-room.mjs';
 import {inShop} from './corner-shop.mjs';
 
-export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive,walkCompanion,outfits,storage=localStorage}){
+export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive,walkCompanion,outfits,notice=()=>{},clothControls=()=>true,storage=localStorage}){
  const add=(tag,parent,words='')=>{
   const el=doc.createElement(tag);el.textContent=words;parent.append(el);return el;
  };
@@ -218,6 +218,10 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    }else if(work.phase==='checked'){
     const table=atAtelierTable(player);
     if(!table){const b=row('第二步：上裁布台','带着认过的标签去桌前。','走到裁布台',()=>go(MALL_ATELIER.work.id,'裁布台'));b.dataset.atelierNext='';}
+    if(table)row('看看桌上的实物','直接点布面挑选，也可以用下面的文字选项。','近看裁布台',()=>{
+     if(!canChooseCloth(true))return;
+     dialog.close();if(runtime.focusAtelierCloth(true))notice('点布样挑选：不反光的浅色棉布、雨后树根色的绿布。');
+    });
     for(const sample of ATELIER_SWATCHES){
      const picked=work.selected.includes(sample.id);
      const b=row(sample.name,sample.note,table?picked?'已选':'选这块':null,()=>update('atelierSelect',sample.id));
@@ -472,6 +476,19 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)resetAtelierPreview();});
  const orderButton=button(deck,'看布料订单',()=>open('atelier'));
  orderButton.id='atelierOrder';orderButton.hidden=true;
+ function canChooseCloth(fromSheet=false){
+  const status=runtime.status();
+  return !!frame?.visible&&clothControls()&&!doc.hidden&&status.ready&&status.mallReady&&!status.recovering&&
+   atAtelierTable(runtime.snapshot().player)&&(fromSheet?dialog.open&&mode==='atelier':
+    runtime.atelierClothFocused()&&!doc.querySelector('dialog[open]'));
+ }
+ const clothBack=button(deck,'离开裁布台',()=>runtime.focusAtelierCloth(false));
+ clothBack.id='atelierClothBack';clothBack.hidden=true;
+ const clothPack=button(deck,'包好两块布',()=>{
+  if(!canChooseCloth())return;
+  try{if(apply('atelierPack'))notice('两块布包好了。带去给西门，在他面前交单。');}
+  catch{notice('没有保存成功，原来的布样还在。');}
+ });clothPack.id='atelierClothPack';clothPack.hidden=true;
  const deskBack=button(deck,'回到原视角',()=>runtime.inspectDesk(null));
  deskBack.id='deskInspectBack';
  function deskActionAllowed(id){
@@ -522,7 +539,21 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   resetAtelierPreview();
   if(dialog.open)render();
  });
- return {pickDeskControl(x,y){
+ return {pickAtelierCloth(x,y){
+   return canChooseCloth()&&record?.atelierOrder?.phase==='checked'?runtime.pickAtelierCloth(x,y):null;
+  },tapAtelierCloth(id,x,y){
+   if(!id||!canChooseCloth()||runtime.pickAtelierCloth(x,y)!==id)return false;
+   const sample=ATELIER_SWATCHES.find(s=>s.id===id);
+   if(!sample)return false;
+   try{
+    const before=load()?.atelierOrder;
+    if(before?.phase!=='checked')return false;
+    if(before.selected.includes(id))notice(sample.name+'已选。'+sample.note);
+    else if(apply('atelierSelect',id))notice('已选 '+sample.name+' · '+record.atelierOrder.selected.length+' / 2');
+    else notice(sample.name+'：'+sample.note+' 这块和西门的要求不符。');
+   }catch{notice('没有保存成功，原来的布样还在。');}
+   return true;
+  },pickDeskControl(x,y){
    if(!frame?.visible||doc.hidden||doc.querySelector('dialog[open]'))return null;
    return runtime.pickDeskControl(x,y);
   },tapDeskControl(target,x,y){
@@ -585,9 +616,13 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    if((compared||lampPreview)&&(!next.visible||doc.hidden||!next.status.mallReady||!atelierPairReady(player,companion))){
     resetAtelierPreview();
    }
-   hudValue(shop,'hidden',!next.visible||!next.status.mallReady||!inMall(player)||player.moving||!!player.target);
-   hudValue(atelier,'hidden',!next.visible||!next.status.mallReady||!atAtelier(player));
-   hudValue(orderButton,'hidden',!next.visible||!next.status.mallReady||!inMallAtelier(player)||player.moving||!!player.target);
+   if(runtime.atelierClothFocused()&&!canChooseCloth())runtime.focusAtelierCloth(false);
+   const clothInView=runtime.atelierClothFocused();
+   hudValue(shop,'hidden',clothInView||!next.visible||!next.status.mallReady||!inMall(player)||player.moving||!!player.target);
+   hudValue(atelier,'hidden',clothInView||!next.visible||!next.status.mallReady||!atAtelier(player));
+   hudValue(orderButton,'hidden',clothInView||!next.visible||!next.status.mallReady||!inMallAtelier(player)||player.moving||!!player.target);
+   hudValue(clothBack,'hidden',!clothInView);
+   hudValue(clothPack,'hidden',!clothInView||record?.atelierOrder?.phase!=='checked'||record.atelierOrder.selected.length!==2);
    const atelierCaption=record?.atelierOrder?.phase==='closed'?'跟同伴试灯':'看布料订单';
    if(orderButton.textContent!==atelierCaption)hudValue(orderButton,'textContent',atelierCaption);
    hudValue(home,'hidden',!next.visible||!next.status.homeReady||!inHome(player)||player.moving||!!player.target);
