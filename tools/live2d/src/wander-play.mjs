@@ -1441,7 +1441,7 @@ if(config)try{
  runtime.orbit(cameraYaw,-.06);
  // A stick finger never enters this pointer map, so the other hand can orbit
  // during movement, and a third finger can pinch without commandeering the stick.
- let cabinetTap=null,bedTap=null,lostTap=null,plateTap=null,vinylTap=null,parcelFoodTap=null,lightTap=null,deskPropTap=null,residentTap=null;
+ let cabinetTap=null,bedTap=null,lostTap=null,plateTap=null,vinylTap=null,parcelFoodTap=null,lightTap=null,deskPropTap=null,residentTap=null,metroSignTap=null;
  canvas.onpointerdown=e=>{
   if(runtime.status().vendingFocus){
    if(e.isPrimary&&e.button===0){pickupTap={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);}
@@ -1474,7 +1474,9 @@ if(config)try{
     shopUI?.pickPacking(e.clientX,e.clientY)??shopUI?.pickSample(e.clientX,e.clientY):null;
   parcelFoodTap=Number.isInteger(serving)||serving==='kelp'||serving==='salmon'?
     {id:e.pointerId,x:e.clientX,y:e.clientY,serving}:null;
-  const resident=!side&&!deskPropTap&&!lostTap&&!plateTap&&!bedTap&&!vinylTap&&!lightTap&&!parcelFoodTap&&
+  const sign=!side&&e.isPrimary&&points.size===0?pickMetroClue(e.clientX,e.clientY):null;
+  metroSignTap=sign?{id:e.pointerId,x:e.clientX,y:e.clientY,sign}:null;
+  const resident=!metroSignTap&&!side&&!deskPropTap&&!lostTap&&!plateTap&&!bedTap&&!vinylTap&&!lightTap&&!parcelFoodTap&&
     e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&viewState==='ready'&&
     !$('#chrome').classList.contains('clean')&&!document.querySelector('dialog[open]')?
     runtime.pickResident(e.clientX,e.clientY):null;
@@ -1493,6 +1495,10 @@ if(config)try{
   if(lostTap&&Math.hypot(e.clientX-lostTap.x,e.clientY-lostTap.y)>9)lostTap=null;
   if(plateTap&&Math.hypot(e.clientX-plateTap.x,e.clientY-plateTap.y)>9)plateTap=null;
   if(bedTap&&Math.hypot(e.clientX-bedTap.x,e.clientY-bedTap.y)>9)bedTap=null;
+  if(metroSignTap){
+   if(metroSignTap.id===e.pointerId&&points.size===1&&Math.hypot(e.clientX-metroSignTap.x,e.clientY-metroSignTap.y)<=9)return;
+   metroSignTap=null;
+  }
   if(residentTap){
    if(residentTap.id===e.pointerId&&points.size===1&&Math.hypot(e.clientX-residentTap.x,e.clientY-residentTap.y)<=9)return;
    residentTap=null;
@@ -1538,9 +1544,11 @@ if(config)try{
    }
    return;
   }
-  const tap=cabinetTap,bed=bedTap,found=lostTap,plate=plateTap,vinyl=vinylTap,food=parcelFoodTap,wall=lightTap,prop=deskPropTap,person=residentTap;
-  cabinetTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;deskPropTap=null;residentTap=null;
+  const tap=cabinetTap,bed=bedTap,found=lostTap,plate=plateTap,vinyl=vinylTap,food=parcelFoodTap,wall=lightTap,prop=deskPropTap,person=residentTap,sign=metroSignTap;
+  cabinetTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;deskPropTap=null;residentTap=null;metroSignTap=null;
   const wasSingle=points.size===1;endCamera(e);
+  if(sign&&wasSingle&&sign.id===e.pointerId&&Math.hypot(e.clientX-sign.x,e.clientY-sign.y)<=9&&
+     pickMetroClue(e.clientX,e.clientY)===sign.sign){recordMetroStep(read(),sign.sign);return;}
   if(prop&&wasSingle&&prop.id===e.pointerId&&Math.hypot(e.clientX-prop.x,e.clientY-prop.y)<=9&&
      !isMoving()&&viewState==='ready'&&actor==='player'&&!$('#chrome').classList.contains('clean')&&
      neighborhood?.tapDeskControl(prop.target,e.clientX,e.clientY)){updateHUD();return;}
@@ -1576,7 +1584,7 @@ if(config)try{
   const key=runtime.pickArcade(tap.side,e.clientX,e.clientY);
   if(key!==null)pressArcade(tap.side,key,tap.turn);
  };
- canvas.onpointercancel=canvas.onlostpointercapture=e=>{cabinetTap=null;pickupTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;deskPropTap=null;residentTap=null;endCamera(e);};
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{cabinetTap=null;pickupTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;deskPropTap=null;residentTap=null;metroSignTap=null;endCamera(e);};
  canvas.addEventListener('wheel',e=>{e.preventDefault();if(!runtime.status().vendingFocus)runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
  stick.onpointerdown=e=>{
   if(e.button!==0||stickId!==null||book.open||vending.open||envelope.open||consent.open)return;
@@ -1603,6 +1611,13 @@ if(config)try{
  try{metroRecord=parseStation(localStorage.getItem(STATION_KEY));}catch{}
  function metroView(p=read()){
   return stationState(metro,p.view,{chapter:p.side?.index,loaded:runtime.status().loaded,record:metroRecord});
+ }
+ function pickMetroClue(x,y){
+  if(!metroGlance||document.hidden||isMoving()||viewState!=='ready'||actor!=='player'||
+     $('#chrome').classList.contains('clean')||document.querySelector('dialog[open]'))return null;
+  const ms=metroView();
+  if(!ms?.near||ms.done||!(metroGlance==='player'?ms.canPlayer:ms.canPartner))return null;
+  return runtime.pickMetroSign(x,y)?metroGlance:null;
  }
  function stopMetroGlance(){
   if(metroGlance){metroGlance=null;runtime.inspectSign();}
@@ -1644,6 +1659,10 @@ if(config)try{
    }
    return;
   }
+  recordMetroStep(p,step);
+ };
+ function recordMetroStep(p,step){
+  if(document.hidden)return;
   try{
    const result=saveStation(localStorage,step,metro,p.view,{chapter:p.side?.index,loaded:runtime.status().loaded,record:metroRecord});
    if(!result)return;
@@ -1651,7 +1670,7 @@ if(config)try{
    if(result.done){houseUI?.stationCompleted();showBook('station');}
   }catch{metroMessage.textContent='这次没存住。站位和线索保留着，可以再试一次。';metroMessage.hidden=false;}
   updateHUD();
- };
+ }
  const ticketNote=metroBook.querySelector('p:last-of-type'),carryTicket=document.createElement('button');
  carryTicket.type='button';carryTicket.hidden=true;carryTicket.id='carryStationTicket';metroBook.append(carryTicket);
  carryTicket.onclick=()=>{
@@ -2567,7 +2586,7 @@ if(config)try{
  addEventListener('keydown',e=>{if(compass[e.key]&&!e.repeat&&!document.querySelector('dialog[open]')&&!runtime.status().vendingFocus&&!book.open&&!vending.open&&!envelope.open&&!consent.open&&!tasting.menu.open&&!placement.open&&!residentUI?.dialog.open&&!conversations?.isOpen&&!activityBoard.dialog.open&&!e.target?.matches?.('select,input,textarea,[contenteditable]')){e.preventDefault();keys.set(e.key,compass[e.key]);applyDrive();}});
  addEventListener('keyup',e=>{if(keys.delete(e.key))applyDrive();});
  addEventListener('blur',stopDrive);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelCloseKissOffer();duetUI?.cancel();portraitEpoch++;stopGuidance();recordUI?.pause();mealUI?.cancel();meetupUI?.cancel();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();conversations?.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;deskPropTap=null;residentTap=null;
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelCloseKissOffer();duetUI?.cancel();portraitEpoch++;stopGuidance();recordUI?.pause();mealUI?.cancel();meetupUI?.cancel();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();orienteerUI?.pause();runtime.followCourseCompanion(false);focusPickup(false);if(tasting.menu.open)tasting.menu.close();if(placement.open)placement.close();if(residentUI?.dialog.open)residentUI.dialog.close();conversations?.close();if(roamTurn||stationPending||teaPending||arrival?.tea||seatOffer||seatTravel||seatLine||cupInvite||cupPlay||eastPending||arrival?.east||arcadeGame||arcadeWait||southUI?.isOpen())invalidateCompanion();stopMetroGlance();cancelHands(true);voice.clear();stopDrive();points.clear();point=null;pinch=null;cabinetTap=null;deskPropTap=null;residentTap=null;metroSignTap=null;
   // Android can kill a background WebView before pagehide; save only the
   // safe standing checkpoint after the existing interruption has stopped motion.
   saveStandingCheckpoint(runtime.status(),true);
@@ -2833,7 +2852,7 @@ if(config)try{
   const metroGoal=metroGlance==='player'?'出口 A1–6，黄色的那块。':metroGlance==='partner'?'同伴看到的是洗手间的牌。这个方向不是出口。':ms?.done?'你们一起找到了西口。车票已经夹进纪念册。':!ms?.near?'沿街继续走，前面有地铁西口。':
     !ms.ready?'正加载站厅，沿左边的亮门框往里走。':ms.clues===3?'黄色牌指向出口，同伴排除了另一条岔路。回西口，在门外分别停好。':
     ms.clues===1?'你找到了出口牌。再请同伴去里面看另一块指示牌。':
-    ms.clues===2?'同伴找到了换乘牌。去黄色出口牌下面，记住方向。':'分头找两块导视牌。先实际走到牌下，再记下它。';
+    ms.clues===2?'同伴排除了洗手间的方向。去黄色出口牌下面，记住方向。':'分头找两块导视牌。先实际走到牌下，再记下它。';
   const metroMark=metroOn&&!ms.near&&metroIntent?metro.entrance:metroOn&&ms.near&&!ms.done?(ms.clues===3?(ms.exitPlayer?(ms.exitPartner?null:metro.exitPartner):metro.exitPlayer):
    !(ms.clues&1)?metro.player:metro.partner):null;
   const tripOn=nearNextStreet(nextStreet,snap.player,part?.index);
@@ -3087,7 +3106,7 @@ if(config)try{
    stopGuidance();invalidateCompanion();streetUI?.pause();houseUI?.pause();tofuUI?.pause();parcelUI?.pause();
    orienteerUI?.pause();lostUI?.pause();swatchUI?.pause();recordUI?.pause();rehearsalUI?.pause();conversations?.close();
    stopMetroGlance();focusPickup(false);stopDrive();
-   points.clear();point=null;pinch=null;cabinetTap=null;deskPropTap=null;residentTap=null;
+   points.clear();point=null;pinch=null;cabinetTap=null;deskPropTap=null;residentTap=null;metroSignTap=null;
    for(const dialog of document.querySelectorAll('dialog[open]'))if(dialog!==recovery)dialog.close();
    if(!recovery.open)recovery.showModal();
   }else{

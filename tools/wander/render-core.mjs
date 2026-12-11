@@ -1628,6 +1628,32 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     glance=roomReady()&&point(eye)&&point(sign)&&Math.hypot(eye.x-sign.x,eye.z-sign.z)<4?{eye,sign}:null;
     return !!glance;
   }
+  const metroRay=new THREE.Raycaster(),metroNdc=new THREE.Vector2();
+  // Match the original hall billboards, not an invisible screen-space target.
+  function pickMetroSign(clientX,clientY){
+    const rec=records.get(hall);
+    if(!glance||rec?.status!=='loaded'||!rec.root?.visible||
+       ![clientX,clientY].every(Number.isFinite))return false;
+    const r=renderer.domElement.getBoundingClientRect();
+    if(r.width<=0||r.height<=0||clientX<r.left||clientX>r.right||clientY<r.top||clientY>r.bottom)return false;
+    const {eye,sign}=glance;
+    if(camera.position.distanceToSquared(new THREE.Vector3(eye.x,eye.y+1.87,eye.z))>1e-7)return false;
+    const aim=camera.getWorldDirection(new THREE.Vector3());
+    if(aim.dot(new THREE.Vector3(sign.x,sign.y,sign.z).sub(camera.position).normalize())<.9999)return false;
+    const authored=manifest.appearance.metro,near=a=>Array.isArray(a)&&Math.hypot(a[0]-sign.x,a[1]-sign.y,a[2]-sign.z)<.01;
+    const name=near(authored.playerSign)?'Object1284485002':near(authored.partnerSign)?'Object1284487001':null;
+    if(!name)return false;
+    metroRay.setFromCamera(metroNdc.set((clientX-r.left)*2/r.width-1,1-(clientY-r.top)*2/r.height),camera);
+    const top=metroRay.intersectObject(rec.root,true).find(hit=>{
+      for(let o=hit.object;o;o=o.parent)if(!o.visible)return false;
+      return true;
+    });
+    const obj=top?.object;
+    if(!obj)return false;
+    // GLTFLoader may strip the dot from each Blender duplicate suffix.
+    for(let o=obj;o&&o!==rec.root;o=o.parent)if(o.name.replace(/\./g,'')===name)return true;
+    return false;
+  }
   const roomReady=()=>!!hall&&records.get(hall)?.status==='loaded';
   const authoredPostcard=id=>{
     const rec=records.get(POSTCARD_CHUNK);
@@ -1640,7 +1666,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   return {start,frame,resetFace,companionVisuals,playCompanionVisual,companionVoiceLevel,canCompanionVoiceLevel,beginDuet,stopDuet,duetTimeline:()=>duetClock,beginGreeting,stopGreeting,canGesture,closeKissReady:()=>!!prepareCloseKiss(world.snapshot()),authoredPostcard,flatStreetHeight,swatchPreview,swatchFrame,setRainTable,focusRainTable,rainTableDone:()=>rainTableDrawn,rainTableFocused:()=>rainTableFocus,rainTableReady:canRainTable,beginHomeMeal,cancelHomeMeal,fitHomeBed,wardrobePreview,turnWardrobe,wardrobeDetail,playerHairStyles:()=>!!actors.get("player")?.hair,playerHairOptions:()=>actors.get("player")?.hair?.options()??[],setPlayerHair:id=>actors.get("player")?.hair?.select(id)===true,playerOutfits:()=>!!actors.get('player')?.outfit,setPlayerOutfit(id){
     const a=actors.get('player');if(a?.outfit?.(id)!==true)return false;
     a.brooch?.style(id);return true;
-  },playerBrooch:()=>actors.get('player')?.brooch?.supported()===true,setPlayerBrooch:on=>actors.get('player')?.brooch?.set(on)===true,playerAccessories:()=>actors.get('player')?.accessories?.state()??{},setPlayerAccessory:(id,on)=>actors.get('player')?.accessories?.set(id,on)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,setCasualColor:id=>actors.get("player")?.casualColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,deskTouchTarget,parcelGrip,flowerGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,chunkLoaded,loadedChunks,viewReady:()=>ready,cupBusy:()=>!!cupRun,handState:()=>handPhase,playerHandsBusy:()=>!!greeting.current()||duet?.active()===true||!!(mealPlay?.mask&1),jogRigReady,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,inspectEast,beginTeaSeats,beginEastBench,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,beginVendingSip,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};
+  },playerBrooch:()=>actors.get('player')?.brooch?.supported()===true,setPlayerBrooch:on=>actors.get('player')?.brooch?.set(on)===true,playerAccessories:()=>actors.get('player')?.accessories?.state()??{},setPlayerAccessory:(id,on)=>actors.get('player')?.accessories?.set(id,on)===true,setUniformColor:id=>actors.get("player")?.uniformColor?.(id)===true,setCasualColor:id=>actors.get("player")?.casualColor?.(id)===true,showHomeTicket,showWallPhoto,inspectDesk,deskTouchTarget,parcelGrip,flowerGrip,followCourseCompanion,setCompanionConversation,orbit,zoom,status,chunkLoaded,loadedChunks,viewReady:()=>ready,cupBusy:()=>!!cupRun,handState:()=>handPhase,playerHandsBusy:()=>!!greeting.current()||duet?.active()===true||!!(mealPlay?.mask&1),jogRigReady,setVending,inspectVending,pickVending,inspectDrinkTable,lookSouth,setSouthMask,setArcadeFocus,pickArcade,arcadeFocused:()=>arcadeFocus,setArcadeFrame:frame=>arcadeDisplay?.set(frame),inspectSign,pickMetroSign,inspectEast,beginTeaSeats,beginEastBench,beginRiverBench,beginHomeSofa,setTableTasting,beginTeaCups,beginVendingSip,cancelTeaCups,returnTeaCups,inspectTeaFrame,leaveTeaFocus,setTeaPicture,capturePhoto,nearbyHandWalk,beginHands,releaseHands,dispose};
 }
 
 

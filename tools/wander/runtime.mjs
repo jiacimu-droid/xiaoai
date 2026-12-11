@@ -1041,6 +1041,9 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       const node=world.queuedMove(role);
       return node?{node,phase:"stand"}:null;
     },
+    pickMetroSign(x,y){
+      return liveConversationScene()&&!residentConversationId&&!rest.busy('player')&&!rest.busy('companion')&&view.pickMetroSign(x,y);
+    },
     pickResident(x,y){
       if(!residents||!liveConversationScene()||residentConversationId||sampleSide!==null||photoTask||loungeSwitchView||bookLens||
          starOn||skipActive||theatreLens||lostLens||rehearsalLens||recordLens||atelierLens||curtainLens||decorLens||
