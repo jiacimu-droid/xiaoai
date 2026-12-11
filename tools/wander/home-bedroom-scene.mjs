@@ -4,6 +4,7 @@ import {inHome} from './home-room.mjs';
 import {cabinetCenter,drawerPose} from './bedroom-decor.mjs';
 import {GIFT_STYLES,giftStyles} from './bedside-gift.mjs';
 import {buildGiftLamp} from './bedside-gift-scene.mjs';
+import {buildWindowRain} from './bedroom-window-rain.mjs';
 import {WINDOW,curtainShape,windowLight} from './bedroom-window.mjs';
 import {LOUNGE_LIGHTS,LOUNGE_ROCKER,isLoungeLightMode} from './lounge-light.mjs';
 import {buildLoungeBook} from './lounge-book-scene.mjs';
@@ -66,7 +67,7 @@ export function buildBedroom(T){
  const beam=new T.SpotLight(0xffe9c5,0,5.8,.74,.94,1.65);beam.name='BedroomWindowLight';
  beam.position.set(e-.17,1.73,mz);beam.target.position.set(e-3.62,.94,mz-.12);
  windowGroup.add(beam,beam.target);
- let lastOpening=-1;
+ let lastOpening=-1,windowRain=null;
  function windowFrame(opening,keyI,keyColor,inside){
   if(opening!==lastOpening){
    for(const {side,geo,attr,pull} of panels){
@@ -209,7 +210,7 @@ export function buildBedroom(T){
   if(!group.visible||!Number.isFinite(lastOpening)||lastOpening<0)return null;
   return {point:[WINDOW.east-.30,1.50,WINDOW.middle],
    curtain:lastOpening<.04?'closed':lastOpening>=.96?'open':'partial'};
- },surfaces:{floor:[...paints,...lounge.surfaces.floor],wall:[white,...lounge.surfaces.wall]},set,setGift,frame(player,ornament=false,run=null,opening=0,tone={}){
+ },surfaces:{floor:[...paints,...lounge.surfaces.floor],wall:[white,...lounge.surfaces.wall]},set,setGift,frame(player,ornament=false,run=null,opening=0,tone={},wet=false,dt=0){
   const p=drawerPose(ornament,run);
   drawer.position.x=-p.pull;vase.position.set(p.x,p.y,p.z);vaseMouth.visible=ornament&&!run;
   group.visible=player.x>-57&&player.x<-27&&player.z>-1&&player.z<29;
@@ -220,6 +221,10 @@ export function buildBedroom(T){
   roomBounce.visible=inThisRoom;
   roomBounce.intensity=Number.isFinite(tone.keyI)?1.42+Math.min(1,Math.max(0,(tone.keyI-.72)/1.40))*.94:1.65;
   windowFrame(opening,tone.keyI,tone.key,inThisRoom);
+  if(wet&&inThisRoom&&opening>.04&&!windowRain){
+   windowRain=buildWindowRain(T);windowGroup.add(windowRain.mesh);
+  }
+  windowRain?.frame({wet,opening,inside:inThisRoom,dt});
  },lens(camera){
   const {x,z}=cabinet.position;camera.position.set(x-.90,1.08,z+.51);
   camera.lookAt(x-.096,.57,z+.053);
@@ -228,7 +233,7 @@ export function buildBedroom(T){
  },windowLens(camera){
   camera.position.set(WINDOW.east-1.16,1.57,WINDOW.middle-.36);
   camera.lookAt(WINDOW.east,1.48,WINDOW.middle);
- },dispose(){group.removeFromParent();lounge.dispose();ceilingPanel.dispose();for(const p of panels)p.geo.dispose();gifts.forEach(g=>g.dispose());glow.dispose();beam.dispose();roomBounce.dispose();contact.dispose();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
+ },dispose(){group.removeFromParent();lounge.dispose();windowRain?.dispose();ceilingPanel.dispose();for(const p of panels)p.geo.dispose();gifts.forEach(g=>g.dispose());glow.dispose();beam.dispose();roomBounce.dispose();contact.dispose();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
 }
 
 // Original modular scenery sharing the cabin's scale and materials. The

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BEDROOM_KEY,readBedroom} from './home-bedroom.mjs';
 import {WINDOW,windowReady,createWindowCurtain,curtainShape,windowLight,saveCurtain} from './bedroom-window.mjs';
+import * as T from '../live2d/node_modules/three/build/three.module.js';
+import {buildWindowRain} from './bedroom-window-rain.mjs';
 import {lightStudy} from './lighting.mjs';
 
 const initial={version:1,cabinet:'north',rested:3,ornament:true};
@@ -57,4 +59,38 @@ test('the same city palette carries daylight, dusk and weak night light through 
  assert.ok(windowLight(1,day).strength>windowLight(1,amber).strength);
  assert.ok(windowLight(1,amber).strength>windowLight(1,night).strength*4);
  assert.ok(windowLight(.5,day).strength<windowLight(1,day).strength);
+});
+
+test('rain stays on the outside of the existing pane and advances downward',()=>{
+ const rain=buildWindowRain(T),attr=rain.mesh.geometry.getAttribute('position');
+ const active={wet:true,inside:true,opening:1};
+ rain.frame(active);
+ const first=attr.array.slice();
+ rain.frame({...active,dt:.05});
+ assert.ok(attr.getY(0)<first[1]);
+ for(let i=0;i<attr.count;i++){
+  assert.ok(attr.getX(i)>WINDOW.east-.08&&attr.getX(i)<WINDOW.east);
+  assert.ok(attr.getY(i)>WINDOW.bottom&&attr.getY(i)<WINDOW.top);
+  assert.ok(attr.getZ(i)>WINDOW.left&&attr.getZ(i)<WINDOW.right);
+ }
+ assert.equal(rain.mesh.geometry.index.count,480);
+ assert.equal(rain.mesh.material.depthWrite,false);
+ rain.dispose();
+});
+
+test('weather, room and opaque curtains suppress the whole draw and writes; returning resumes',()=>{
+ const rain=buildWindowRain(T),attr=rain.mesh.geometry.getAttribute('position');
+ const active={wet:true,inside:true,opening:1,dt:.05};
+ rain.frame(active);
+ const version=attr.version;
+ for(const gate of [{wet:false},{inside:false},{opening:0}]){
+  rain.frame({...active,...gate});assert.equal(rain.mesh.visible,false);assert.equal(attr.version,version);
+ }
+ rain.frame(active);assert.equal(rain.mesh.visible,true);assert.ok(attr.version>version);
+ const parent=new T.Group();parent.add(rain.mesh);
+ let disposed=0;
+ rain.mesh.geometry.addEventListener('dispose',()=>disposed++);
+ rain.mesh.material.addEventListener('dispose',()=>disposed++);
+ rain.dispose();
+ assert.equal(rain.mesh.parent,null);assert.equal(disposed,2);
 });

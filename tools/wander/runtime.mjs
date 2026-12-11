@@ -501,7 +501,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       const d=decor.status();decorFrame=d?.id??null;
       curtain.step(bedroom,snapshot,inBedroom(pose)&&!rest.busy('player'),dt);
       const w=curtain.state();curtainFrame=w?.id??null;
-      bedroomScene.frame(pose,bedroom.ornament,d,w?.ratio??(bedroom.curtain?1:0),activeTone);
+      bedroomScene.frame(pose,bedroom.ornament,d,w?.ratio??(bedroom.curtain?1:0),activeTone,streetMode==='drizzle',dt);
     }
     streetPlates?.frame(pose,dt);openingLetter?.frame(pose);
     if(lostScene&&snapshot){
