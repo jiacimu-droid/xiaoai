@@ -315,6 +315,25 @@ test('a send tap claims the draft before async save, prevents duplicate sends an
  assert.equal(calls.length,1);
  exec('stgCancelRequest()');
 });
+test('the pending bubble shows before the save starts and disappears when the save finishes',async()=>{
+ const {local,exec,fields,writes,calls}=messageFixture();
+ fields.stgInput={value:'点发送',style:{}};
+ let pendingText,removed=false,paint;
+ local.showPending=text=>{pendingText=text;return {remove(){removed=true;}};};
+ local.requestAnimationFrame=callback=>{paint=callback;};
+ exec('stgPendingBubble=showPending');
+ const send=exec('stgSend()');
+ assert.equal(pendingText,'点发送');
+ assert.equal(writes.length,0);
+ assert.equal(calls.length,0);
+ assert.equal(removed,false);
+ paint();
+ await send;
+ assert.equal(writes.length,1);
+ assert.equal(calls.length,1);
+ assert.equal(removed,true);
+ exec('stgCancelRequest()');
+});
 test('a direct edit action is visible even when viewing a historical scene',()=>{
  const {exec,fields}=messageFixture();
  fields.stgEditMessageText.focus=()=>{};

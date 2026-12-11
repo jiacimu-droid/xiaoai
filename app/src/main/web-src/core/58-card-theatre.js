@@ -307,27 +307,49 @@ function stgSendPending(pending){
  const button=stgField('stgSendBtn');
  if(button){button.disabled=pending;button.setAttribute('aria-busy',String(pending));}
 }
+function stgPendingBubble(text){
+ const box=stgField('stgMsgs');if(!box)return null;
+ const row=document.createElement('div'),bubble=document.createElement('div');
+ row.className='stg-m me stg-pending';
+ row.setAttribute('aria-hidden','true');
+ bubble.className='stg-mb';
+ bubble.textContent=text.length>240?text.slice(0,240)+'…':text;
+ row.append(bubble);box.append(row);
+ stgKeepBottom(box);
+ return row;
+}
+function stgAfterPaint(){
+ return new Promise(resolve=>{
+  if(typeof requestAnimationFrame!=='function'||document.hidden){setTimeout(resolve,0);return;}
+  // A backgrounded WebView may stop delivering frames before the write starts.
+  const fallback=setTimeout(resolve,100);
+  requestAnimationFrame(()=>setTimeout(()=>{clearTimeout(fallback);resolve();},0));
+ });
+}
 async function stgSend(){
  const el=stgField('stgInput'),session=stgSess;
  if(!el||!session||stgRO)return;
  if(stgWriteBusy())return stgTip('正在保存消息，请稍候');
  if(stgIsBusy())return stgTip('角色正在回复；可点重新生成按钮停止等待');
  const draft=String(el.value||''),v=draft.trim();if(!v)return stgTip('请先输入内容');
- // Claim the tap before yielding. Do not clear the draft or call the model
- // until the exact message is saved; a second tap cannot create another turn.
+ // Claim the tap and show the pending message before doing any storage work.
  stgChanging=session;stgSendPending(true);
- const next={...session,msgs:[...session.msgs,{role:'me',text:v,ts:Date.now()}]};
- let saved=false;
+ const message={role:'me',text:v,ts:Date.now()};
+ let pending,saved=false;
  try{
-  // Give the touch/pressed state a chance to render before serializing history.
-  await new Promise(resolve=>setTimeout(resolve,0));
+  pending=stgPendingBubble(v);
+  await stgAfterPaint();
   if(stgSess!==session||stgRO)return;
+  const next={...session,msgs:[...session.msgs,message]};
   saved=await stgPersistSession(next,true);
   if(!saved){stgTip('发送未保存，原文字仍在输入框，可重试');return;}
   session.msgs=next.msgs;
   if(stgSess===session&&String(el.value||'')===draft){el.value='';el.style.height='';}
  }catch(e){console.error('[剧场发送]',e);stgTip('发送失败，请检查存储后重试');}
- finally{if(stgChanging===session)stgChanging=null;stgSendPending(false);}
+ finally{
+  pending?.remove();
+  if(stgChanging===session){stgChanging=null;stgSendPending(false);}
+ }
  if(saved&&stgSess===session&&!stgRO)stgAsk();
 }
 function stgSplit(t,txt){
@@ -382,13 +404,17 @@ function stgRenderPlay(scroll=false){
  });
  stgSess.msgs.slice(hidden).forEach((m,offset)=>{
   if(!m)return;
+  const index=hidden+offset;
+  // Keep the generated elements for one turn distinct from identical elements
+  // in other turns. The marker is consumed while reconciling the transcript.
+  h+='<!--'+index+'-->';
   if(m.role==='sys'){if(nb&&!m.err)return;h+='<div class="stg-sys">'+stgEsc(m.text)+'</div>';return;}
   if(m.role==='me'){
    const ctx=stgTurnValues(t,m,++round),values={...componentState,...ctx};
    if(!nb)h+=stgTurnComponents(card,'turn',m.text,values);
    h+='<div class="stg-m me'+(stgHasHTML(m.text)||card.bubbles?.me?' stg-rich':'')+'"><div class="stg-mb mufy_user_message_bubble">'+stgBody(m.text,card.bubbles?.me,values)+'</div></div>';
    if(!nb)h+=stgTurnComponents(card,'user',m.text,values);
-   h+=stgMessageTools(hidden+offset,true);
+   h+=stgMessageTools(index,true);
    return;
   }
   Object.assign(componentState,stgMessageState(m));
@@ -404,12 +430,14 @@ function stgRenderPlay(scroll=false){
     +'<div class="stg-mb mufy_ai_message_bubble react-markdown">'+who+stgBody(w.text,card.bubbles?.ai,{...values,name})+'</div></div>';
   });
   if(!nb)h+=stgTurnComponents(card,'after',m.text,values);
-  h+=stgMessageTools(hidden+offset,false);
+  h+=stgMessageTools(index,false);
  });
- if(stgIsBusy())h+='<div class="stg-m"><div class="stg-mav">'+av+'</div><div class="stg-mb"><div class="stg-typing"><i></i><i></i><i></i></div></div></div>';
+ if(stgIsBusy())h+='<!--typing--><div class="stg-m"><div class="stg-mav">'+av+'</div><div class="stg-mb"><div class="stg-typing"><i></i><i></i><i></i></div></div></div>';
  const pinned=scroll||!retain||box.scrollHeight-box.scrollTop-box.clientHeight<60;
  stgSyncPlayMarkup(box,h,card,retain);
- stgDecoratePlay(card,nb,retain);stgMountPreviews(document.getElementById('stgVPlay'));
+ const last=stgSess.msgs[stgLastMessage(stgSess.msgs)]||{text:'',role:'ai'};
+ stgDecoratePlay(card,nb,retain,{...componentState,...stgTurnValues(t,last,round)});
+ stgMountPreviews(document.getElementById('stgVPlay'));
  if(pinned)box.scrollTop=box.scrollHeight;
  var bar=document.querySelector('#cardtheatre .stg-bar2');if(bar)bar.style.display=stgRO?'none':'flex';
  var eb=document.getElementById('stgEndBtn');if(eb)eb.style.display=nb?'none':'';
@@ -489,18 +517,45 @@ const stgRenderKeys=new WeakMap();
 function stgSyncPlayMarkup(root,markup,card,retain){
  const template=document.createElement('template');
  template.innerHTML=markup;
- const next=Array.from(template.content.children);
+ const existing=new Map();
+ if(retain)for(const child of root.children){
+  const key=stgRenderKeys.get(child);
+  if(!existing.has(key))existing.set(key,[]);
+  existing.get(key).push(child);
+ }
  const theme=[card.css?.global,card.remoteTheme,card.chatColor,card.chatFont];
- next.forEach((node,i)=>{
-  const current=root.children[i];
-  const previews=Array.from(node.querySelectorAll('[data-stg-preview]'),slot=>stgPreviewQueue[Number(slot.dataset.stgPreview)]);
-  const key=JSON.stringify([node.outerHTML,previews,previews.length?theme:null]);
-  if(retain&&current&&stgRenderKeys.get(current)===key)return;
-  stgRenderKeys.set(node,key);
-  if(current)current.replaceWith(node);
-  else root.append(node);
- });
- while(root.children.length>next.length)root.lastElementChild.remove();
+ const next=[];
+ let turn='';
+ for(const node of template.content.childNodes){
+  if(node.nodeType===Node.COMMENT_NODE){turn=node.data;continue;}
+  if(node.nodeType!==Node.ELEMENT_NODE)continue;
+  // Slot numbers are offsets into this render's queue. They can change when
+  // an older turn scrolls out of the window, even if the HTML is identical.
+  const slots=node.querySelectorAll('[data-stg-preview]');
+  const ids=Array.from(slots,slot=>{
+   const id=slot.dataset.stgPreview;
+   slot.dataset.stgPreview='';
+   return id;
+  });
+  const previews=ids.map(id=>stgPreviewQueue[Number(id)]);
+  const key=JSON.stringify([turn,node.outerHTML,previews,previews.length?theme:null]);
+  const current=existing.get(key)?.shift();
+  const chosen=current||node;
+  if(slots.length)(current?current.querySelectorAll('[data-stg-preview]'):slots).forEach((slot,i)=>{
+   if(slot.dataset.stgPreview!==ids[i])slot.dataset.stgPreview=ids[i];
+  });
+  stgRenderKeys.set(chosen,key);
+  next.push(chosen);
+ }
+ // Drop obsolete nodes before ordering the rest. Moving a retained iframe
+ // would reload its document even though the node identity stayed the same.
+ const retained=new Set(next);
+ for(const child of Array.from(root.children))if(!retained.has(child))child.remove();
+ let current=root.firstElementChild;
+ for(const child of next){
+  if(child===current)current=current.nextElementSibling;
+  else root.insertBefore(child,current);
+ }
 }
 const STG_MASKS='stageMasksV1',STG_DEFAULT_MASK='stageActiveMaskV1',STG_API='stageApiV1';
 const STG_EFFECTS={glass:'磨砂玻璃',clear:'原色渐变',neon:'霓虹边框',film:'复古胶片'};
@@ -1067,7 +1122,7 @@ function stgPicture(c,root,box){
  box.style.setProperty('background-color','transparent','important');
 }
 let stgLastTheme=null;
-function stgDecoratePlay(c,nb,retain){
+function stgDecoratePlay(c,nb,retain,values){
  const root=stgField('stgVPlay'),box=stgField('stgMsgs');if(!root||!box)return;
  const signature=[c.css?.global,c.css?.header,c.css?.footer,c.css?.ai,c.css?.me,c.remoteTheme,c.background,c.chatFont,c.chatColor];
  const unchanged=retain&&stgLastTheme?.every((value,i)=>value===signature[i]);
@@ -1082,14 +1137,6 @@ function stgDecoratePlay(c,nb,retain){
  root.style.setProperty('--stg-chat-font',font);root.style.setProperty('--stg-chat-color',color);
  root.classList.toggle('stg-themed-type',!!(font||color));
  if(!unchanged){stgPicture(c,root,box);stgThemeAppearance(c,root,box);}
- const values=Object.create(null);
- let round=0,last=null;
- for(const m of stgSess.msgs||[]){
-  if(m.role==='me')round++;
-  if(m.role==='ai')Object.assign(values,stgMessageState(m));
-  if(m.role==='ai'||m.role==='me')last=m;
- }
- Object.assign(values,stgTurnValues(stgCurT,last||{text:'',role:'ai'},round));
  stgSyncPlayMarkup(stgField('stgTopComponents'),nb?'':stgComponents(c,'top','',values),c,retain);
  stgSyncPlayMarkup(stgField('stgBottomComponents'),nb?'':stgComponents(c,'bottom','',values),c,retain);
 }

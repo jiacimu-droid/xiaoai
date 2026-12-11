@@ -229,6 +229,12 @@
 /* Essential controls remain tappable even under imported theatre themes. */
 #cardtheatre #stgVPlay #stgSendBtn{box-sizing:border-box!important;min-width:48px!important;min-height:48px!important;flex:0 0 48px!important;touch-action:manipulation;border:0;padding:0;position:relative;z-index:1}
 #cardtheatre #stgVPlay #stgSendBtn[aria-busy="true"]{opacity:.55;cursor:progress;transform:none}
+#cardtheatre #stgVPlay #stgSendBtn[aria-busy="true"] svg{visibility:hidden}
+#cardtheatre #stgVPlay #stgSendBtn[aria-busy="true"]::after{content:'';position:absolute;width:16px;height:16px;border:2px solid #fff;border-right-color:transparent;border-radius:50%;animation:stgSendSpin .75s linear infinite}
+@keyframes stgSendSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#cardtheatre #stgVPlay #stgSendBtn[aria-busy="true"]::after{animation:none}}
+#cardtheatre .stg-pending{opacity:.65}
+#cardtheatre .stg-pending .stg-mb{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 #cardtheatre #stgVPlay .stg-message-tools{display:flex!important;flex-shrink:0;align-items:center;gap:4px;min-height:44px;position:relative;z-index:1}
 #cardtheatre #stgVPlay .stg-message-tools button{display:grid!important;min-width:44px!important;min-height:44px!important;touch-action:manipulation}
 #cardtheatre #stgVPlay .stg-message-tools .stg-edit-action{font:500 12px/1.2 system-ui!important;padding:0 10px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
