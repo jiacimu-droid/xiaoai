@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 case "${GITHUB_REPOSITORY-}:${GITHUB_REF_NAME-}:${GITHUB_EVENT_NAME-}" in
-  jiacimu-droid/lulu1:game:workflow_dispatch|jiacimu-droid/xiaoai:main:workflow_dispatch) ;;
+  jiacimu-droid/lulu1:game:workflow_dispatch|jiacimu-droid/xiaoai:main:workflow_dispatch|jiacimu-droid/xiaoai:main:push) ;;
   *) echo "::error::Private Wander is limited to the existing authorized release branches."; exit 1 ;;
 esac
+# Only an actual branch ref may publish the private pack; never tags or PR refs.
+[[ "${GITHUB_REF-}" == "refs/heads/${GITHUB_REF_NAME-}" ]]
 # Repo visibility is checked live, not just using the event's start-time snapshot.
 [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private == true and .visibility == "private"')" == true ]]
 case "${1-}" in
@@ -25,7 +27,7 @@ case "${1-}" in
       [[ -f "$store/part-$suffix" && ! -L "$store/part-$suffix" ]]
       cat "$store/part-$suffix"
     done > "$staging/city-pack.zip"
-    # Only the manual private workflow may assemble the independent fitted mesh.
+    # Only the authorized private release workflow may assemble the independent fitted mesh.
     python3 tools/wander/private-casual-pack.py "$staging/city-pack.zip" \
       "$store/casual.glb.gz" "$staging/city-pack-with-wardrobe.zip"
     export WANDER_AUTHORIZED_PRIVATE_PACK="$staging/city-pack-with-wardrobe.zip"

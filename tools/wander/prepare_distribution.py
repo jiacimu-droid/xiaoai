@@ -56,11 +56,20 @@ def selected_pack():
         raise ValueError("Private resource archive must be outside the source checkout")
     if os.environ.get("GITHUB_ACTIONS") == "true":
         event_path = os.environ.get("GITHUB_EVENT_PATH")
-        if not event_path or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
-            raise ValueError("Private assets are supported only on a manual workflow")
+        repo = os.environ.get("GITHUB_REPOSITORY")
+        ref = os.environ.get("GITHUB_REF")
+        trigger = os.environ.get("GITHUB_EVENT_NAME")
+        allowed = {
+            ("jiacimu-droid/lulu1", "refs/heads/game", "workflow_dispatch"),
+            ("jiacimu-droid/xiaoai", "refs/heads/main", "workflow_dispatch"),
+            ("jiacimu-droid/xiaoai", "refs/heads/main", "push"),
+        }
+        if not event_path or (repo, ref, trigger) not in allowed:
+            raise ValueError("Private assets are restricted to authorized private release branches and events")
         event = json.loads(pathlib.Path(event_path).read_text(encoding="utf-8"))
-        if event.get("repository", {}).get("private") is not True:
-            raise ValueError("Refusing private assets in a non-private GitHub repository")
+        repository = event.get("repository", {})
+        if repository.get("private") is not True or repository.get("full_name") != repo:
+            raise ValueError("Refusing private assets outside the authorized private GitHub repository")
     if (DIST / "distribution.json").exists() or (DIST / "pack.zip").exists():
         raise ValueError("Do not mix private and public distribution declarations")
     with source.open("rb") as f:

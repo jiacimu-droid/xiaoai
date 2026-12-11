@@ -1,5 +1,7 @@
 name: Build XiaoAi APK
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       wander_pack_sha256:
@@ -26,6 +28,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify private release event policy
+        run: python3 tools/wander/test_private_ci_policy.py
       - name: Stage the verified private Wander pack
         env:
           GH_TOKEN: ${{ github.token }}
