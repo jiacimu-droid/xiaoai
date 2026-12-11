@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BEDROOM_KEY,readBedroom} from './home-bedroom.mjs';
-import {WINDOW,windowReady,createWindowCurtain,curtainShape,windowLight,saveCurtain} from './bedroom-window.mjs';
+import {WINDOW,bedroomWindowShot,windowReady,createWindowCurtain,curtainShape,windowLight,saveCurtain} from './bedroom-window.mjs';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {buildWindowRain} from './bedroom-window-rain.mjs';
 import {lightStudy} from './lighting.mjs';
@@ -93,4 +93,31 @@ test('weather, room and opaque curtains suppress the whole draw and writes; retu
  rain.mesh.material.addEventListener('dispose',()=>disposed++);
  rain.dispose();
  assert.equal(rain.mesh.parent,null);assert.equal(disposed,2);
+});
+
+
+test('curtain camera uses the unobstructed side without moving either character',()=>{
+ const south=bedroomWindowShot(party);
+ assert.equal(south.side,-1);
+ const other={x:-34.28,y:WINDOW.stand.y,z:9.12};
+ const crowded={...party,companion:other};
+ const north=bedroomWindowShot(crowded);
+ assert.equal(north.side,1);
+ assert.equal(bedroomWindowShot(crowded,-1),null,'an active preview never jumps to the other side');
+ assert.equal(bedroomWindowShot(crowded,1),north);
+ assert.equal(bedroomWindowShot({...crowded,player:{...party.player,target:'elsewhere'}}),null);
+ const deepFreeze=Object.freeze({...crowded,player:Object.freeze({...party.player}),companion:Object.freeze(other)});
+ assert.equal(bedroomWindowShot(deepFreeze),north,'selection does not move or hide either person');
+});
+
+test('a blocked window preview does not stop the curtains moving or write anything early',()=>{
+ const other={x:WINDOW.east-1.20,y:WINDOW.stand.y,z:WINDOW.middle+.95};
+ const v={player:{...party.player,z:WINDOW.stand.z-.27},companion:other};
+ assert.equal(windowReady(v),true);
+ assert.equal(bedroomWindowShot(v),null);
+ const c=createWindowCurtain();
+ assert.equal(c.start(initial,v,true),true);
+ for(let i=0;i<14;i++)c.step(initial,v,true,.1);
+ assert.equal(c.state().receipt,null);
+ c.draw(c.state().id);assert.ok(c.state().receipt);
 });

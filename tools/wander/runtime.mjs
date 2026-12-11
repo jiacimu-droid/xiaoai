@@ -28,7 +28,7 @@ import {atLoungeSwitch,LOUNGE_ROCKER} from './lounge-light.mjs';
 import {loungeBookLook} from './lounge-book.mjs';
 import {buildCottageFinish} from './cottage-materials.mjs';
 import {createBedroomDecor} from './bedroom-decor.mjs';
-import {createWindowCurtain,windowReady} from './bedroom-window.mjs';
+import {bedroomWindowShot,createWindowCurtain,windowReady} from './bedroom-window.mjs';
 import {createRiverTheatre,theatreMask} from './river-theatre.mjs';
 import {buildRiverTheatre} from './river-theatre-scene.mjs';
 import {stageResidents} from './residents.mjs';
@@ -634,7 +634,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(decorLens&&decorFrame&&bedroomScene){bedroomScene.lens(lens);return true;}
     if(bedroomScene&&bedroom.ornament&&performance.now()<bouquetPreviewUntil){bedroomScene.bouquetLens(lens);return true;}
     if(curtainLens&&bedroomScene&&windowReady(snapshot)&&(curtainFrame!==null||performance.now()<curtainUntil)){
-      bedroomScene.windowLens(lens);return true;
+      if(bedroomScene.windowLens(lens,snapshot,curtainLens))return true;
+      curtainLens=false;
     }
     if(bookLens){
       const shot=loungeBookLook(snapshot,bookLens.side);
@@ -1063,12 +1064,13 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     },previewBedroomBouquet(){
       if(bedroomScene&&bedroom.ornament&&!closed&&!paused&&!contextLost&&!recovering)bouquetPreviewUntil=performance.now()+2600;
     },cancelDecor,beginCurtain(){
-      if(!bedroomScene||decor.status()||!curtain.start(bedroom,world.snapshot(),!closed&&!paused&&!contextLost&&!rest.busy('player')))return false;
-      curtainLens=true;curtainUntil=0;return true;
+      const here=world.snapshot();
+      if(!bedroomScene||decor.status()||!curtain.start(bedroom,here,!closed&&!paused&&!contextLost&&!rest.busy('player')))return false;
+      curtainLens=bedroomWindowShot(here)?.side??false;curtainUntil=0;return true;
     },cancelCurtain,finishCurtain(record){
       const keep=curtainLens;
       if(!setBedroom(record))return false;
-      if(keep){curtainLens=true;curtainUntil=performance.now()+1600;}return true;
+      if(keep){curtainLens=keep;curtainUntil=performance.now()+1600;}return true;
     },pickOwnBed(x,y){
       if(!bedroomScene||closed||paused||contextLost||recovering||!inBedroom(world.snapshot().player,-.025))return false;
       const rect=canvas.getBoundingClientRect();

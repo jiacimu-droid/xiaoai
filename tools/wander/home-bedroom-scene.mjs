@@ -5,7 +5,7 @@ import {cabinetCenter,drawerPose} from './bedroom-decor.mjs';
 import {GIFT_STYLES,giftStyles} from './bedside-gift.mjs';
 import {buildGiftLamp} from './bedside-gift-scene.mjs';
 import {buildWindowRain} from './bedroom-window-rain.mjs';
-import {WINDOW,curtainShape,windowLight} from './bedroom-window.mjs';
+import {WINDOW,bedroomWindowShot,curtainShape,windowLight} from './bedroom-window.mjs';
 import {LOUNGE_LIGHTS,LOUNGE_ROCKER,isLoungeLightMode} from './lounge-light.mjs';
 import {buildLoungeBook} from './lounge-book-scene.mjs';
 import {BOOK_POINT} from './lounge-book.mjs';
@@ -230,9 +230,9 @@ export function buildBedroom(T){
   camera.lookAt(x-.096,.57,z+.053);
  },bouquetLens(camera){
   const {x,z}=cabinet.position;camera.position.set(x-.70,1.12,z+.58);camera.lookAt(x,.80,z+.12);
- },windowLens(camera){
-  camera.position.set(WINDOW.east-1.16,1.57,WINDOW.middle-.36);
-  camera.lookAt(WINDOW.east,1.48,WINDOW.middle);
+ },windowLens(camera,view,side){
+  const shot=bedroomWindowShot(view,side);if(!shot)return false;
+  camera.position.set(...shot.eye);camera.lookAt(...shot.aim);return true;
  },dispose(){group.removeFromParent();lounge.dispose();windowRain?.dispose();ceilingPanel.dispose();for(const p of panels)p.geo.dispose();gifts.forEach(g=>g.dispose());glow.dispose();beam.dispose();roomBounce.dispose();contact.dispose();instances.forEach(b=>b.dispose());box.dispose();soft.dispose();pot.dispose();mats.forEach(m=>m.dispose());}};
 }
 

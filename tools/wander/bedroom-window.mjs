@@ -8,6 +8,30 @@ const clamp=(v)=>Math.max(0,Math.min(1,v));
 const ease=v=>v*v*(3-2*v);
 export const windowReady=view=>inBedroom(view?.player)&&atBedroom(view.player,WINDOW.stand,.31);
 
+const angles=[-1,1].map(side=>Object.freeze({side,
+ eye:Object.freeze([WINDOW.east-1.41,1.58,WINDOW.middle+side*.98]),
+ aim:Object.freeze([WINDOW.east,1.49,WINDOW.middle+side*.57]),
+}));
+
+// The shot is from the side, not through the head of the player at the
+// window. Test both bodies in world coordinates before engaging it, then
+// test just the chosen angle during the preview so it cannot jump sides.
+export function bedroomWindowShot(view,chosen){
+ if(!windowReady(view))return null;
+ for(const shot of angles){
+  if(chosen!==undefined&&shot.side!==chosen)continue;
+  const [ex,,ez]=shot.eye,[ax,,az]=shot.aim,dx=ax-ex,dz=az-ez;
+  const occupied=[view.player,view.companion].some(body=>{
+   if(!inBedroom(body,-.01))return false;
+   const bx=body.x-ex,bz=body.z-ez;
+   const k=clamp((bx*dx+bz*dz)/(dx*dx+dz*dz));
+   return Math.hypot(bx-k*dx,bz-k*dz)<.70;
+  });
+  if(!occupied)return shot;
+ }
+ return null;
+}
+
 export function createWindowCurtain(){
  let nextId=0,run=null;
  const cancel=()=>{run=null;};
