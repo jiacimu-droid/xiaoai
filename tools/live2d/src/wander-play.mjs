@@ -30,6 +30,7 @@ import {RIVER_JOG,riverJogLayout,mountRiverJog} from '../../wander/river-jog.mjs
 import {mountRiverBench} from '../../wander/river-bench-ui.mjs';
 import {southLaneLoop,SOUTH_LANE_WALK} from '../../wander/south-lane-loop.mjs';
 import {eastBenchLayout,mountEastBench} from '../../wander/east-bench.mjs';
+import {mountBookshopNote} from '../../wander/bookshop-note-ui.mjs';
 import {mountEastPicnic} from '../../wander/east-picnic.mjs';
 import {eastAvenueLayout,EAST_AVENUE} from '../../wander/east-avenue.mjs';
 import {REHEARSAL,rehearsalLayout} from '../../wander/street-rehearsal.mjs';
@@ -2197,6 +2198,14 @@ if(config)try{
    return runtime.command('player',{type:'move',node:id,requireClear:true});
   },
  });
+ const bookshop=mountBookshopNote(document,{runtime,storage:localStorage,notice:roleNotice,
+  walk(id){
+   if(book.open)book.close();
+   stopGuidance();
+   if(runtime.snapshot().companionMode==='follow')runtime.command('companion',{type:'wait'});
+   return guideTo({id,name:id===SHOP.points.till.id?'暖灯便利店柜台':'临水客厅的茶几'});
+  },
+ });
  eastBenchUI=mountEastBench(document,{
   layout:config.layout,runtime,notice:roleNotice,rolePort:activityRolePort,
   canOpen:()=>canRoam(runtime.status())&&!isMoving()&&!conversations?.isOpen,
@@ -2255,7 +2264,7 @@ if(config)try{
    const button=document.getElementById(id);
    return [id,!!button&&(!button.hidden||id==='southRoute'&&!!southUI||id==='mailRoute'&&!!mail||id==='tofuRoute'&&!!storefront)&&!button.disabled];
   }));
-  return {ready:status.ready&&status.loaded.length>0,jobs:!!config.residentPlan?.length,commission:neighborhood.currentCommission(),picnicStory:picnic?.activity(),programmeStory:residentUI?.programmeProgress(),pendingShopCheckout:shopUI?.pendingCheckout(),pendingShopWork:shopUI?.pendingWork(),carrySnack:shopUI?.pendingCarry(),pendingHomeMeal:status.mealReady?mealUI?.pending():null,mall:status.mallReady,home:status.homeReady,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
+  return {ready:status.ready&&status.loaded.length>0,jobs:!!config.residentPlan?.length,commission:neighborhood.currentCommission(),picnicStory:picnic?.activity(),bookshopStory:bookshop?.activity(),programmeStory:residentUI?.programmeProgress(),pendingShopCheckout:shopUI?.pendingCheckout(),pendingShopWork:shopUI?.pendingWork(),carrySnack:shopUI?.pendingCarry(),pendingHomeMeal:status.mealReady?mealUI?.pending():null,mall:status.mallReady,home:status.homeReady,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
    earned:{lost:!!lostUI?.done(),swatch:!!swatchUI?.done(),photo:!!album,tea:!!teaBook.last,metro:metroRecord.done,east:eastRecord.done,arcade:arcadeSaved.plays>0,
     south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done(),orient:!!orienteerUI?.done(),tofu:!!tofuUI?.done(),home:!!houseUI?.shared(),plates:!!streetUI?.done(),nightMap:!!residentUI?.done(),theatre:theatreUI.done(),theatreWind:theatreUI.windDone(),cornerShop:!!shopUI?.done(),recordShop:!!recordUI?.done(),rehearsal:!!rehearsalUI?.done(),riverJog:!!riverJogUI?.done()}};
  },pickMain(){
@@ -2263,6 +2272,7 @@ if(config)try{
   if(hud.open())target?.focus();
  },goTo(id,jobId){
   if(id==='posterProgrammeStory'){residentUI?.continueProgramme(jobId);return;}
+  if(id==='bookshopStory'){bookshop?.goStage(jobId,()=>showBook('story'));return;}
   if(id==='eastPicnicStory'){picnic?.goStage(jobId,()=>showBook('story'));return;}
   if(id==='jobRecipient'){neighborhood.continueCommission(jobId);return;}
   if(id==='jobs'){neighborhood.openJobs();return;}
@@ -2913,6 +2923,9 @@ if(config)try{
   picnic?.refresh({view:snap,status,chapter:part?.index,
    visible:actor==='player'&&!arcadeOn&&!conversations?.isOpen&&!$('#chrome').classList.contains('clean')},
    shopUI?.hasOrderLetter('riverside-picnic')===true);
+  bookshop?.refresh({view:snap,status,chapter:part?.index,
+   visible:ordinaryStreet&&actor==='player'&&!conversations?.isOpen&&!document.querySelector('dialog[open]')&&
+    !$('#chrome').classList.contains('clean')},shopUI?.hasOrderLetter('book-count')===true);
   const jogCanPlan=ordinaryStreet&&!southUI?.isOpen()&&!conversations?.isOpen&&!$('#chrome').classList.contains('clean');
   duetUI?.refresh({view:snap,status,chapter:part?.index,visible:jogCanPlan&&actor==='player'});
   if(duetUI&&document.body.dataset.riverDuet!==(status.riverDuet?'playing':'idle'))hudDatum('riverDuet',status.riverDuet?'playing':'idle');

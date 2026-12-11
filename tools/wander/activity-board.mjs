@@ -1,3 +1,4 @@
+import {BOOKSHOP_TITLE} from './bookshop-note.mjs';
 import {orbitGestures} from './orbit-gestures.mjs';
 import {NIGHT_MAP_TITLE} from './resident-stories.mjs';
 import {programmeTitle} from './poster-programme.mjs';
@@ -77,6 +78,16 @@ export function boardActivities(state){
    status:done?'已经送到柜台':returning?'已留影 · 待交照片':'收到来信 · 待留影',
    go:'eastPicnicStory',button:done?'翻看野餐纪念':returning?'回便利店交照片':'去东口长椅',
    picnicStep:step,ongoing:!done,visited:true,...(done?{}:{walkNode:picnic.node})});
+ }
+ const recommendation=state.bookshopStory,bookshopStep=recommendation?.stage;
+ if(state.chapter===4&&((bookshopStep==='read'||bookshopStep==='draft')&&typeof recommendation.node==='string'||bookshopStep==='sent')){
+  const sent=bookshopStep==='sent',draft=bookshopStep==='draft';
+  items.unshift({route:'bookshopStory',group:'故事',title:BOOKSHOP_TITLE,
+   hint:sent?'荐书卡已经交给暖灯便利店，可以读到小书店的回条。':
+    draft?'你的荐书卡还在。回暖灯便利店柜台交给店员。':'小书店想给下一位读者留张卡片。回河畔小屋读《等灯的人》，再挑一句推荐语。',
+   status:sent?'已收到回条':draft?'荐书卡 · 待交给店员':'收到小书店的来信',
+   go:'bookshopStory',button:sent?'翻看荐书卡':draft?'回柜台交卡':'去客厅茶几',
+   bookshopStep,ongoing:!sent,visited:true,...(sent?{}:{walkNode:recommendation.node})});
  }
  const programme=state.programmeStory,part=programme?.step;
  if(state.chapter===4&&((['meet','posterEast','posterWest','compare'].includes(part)&&typeof programme.node==='string')||part==='album')){
@@ -194,10 +205,10 @@ export function mountActivityBoard(doc,{menu,read,pickMain,goTo,distanceFor=()=>
   if(!chosen?.go)return;
   const all=boardActivities(read());
   const fresh=(active===nearby?rankNearbyOutings(all,distanceFor):visibleActivities(all,active)).find(item=>item.route===chosen.route);
-  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId||fresh.carryId!==chosen.carryId||fresh.checkoutId!==chosen.checkoutId||fresh.workId!==chosen.workId||fresh.mealId!==chosen.mealId||fresh.picnicStep!==chosen.picnicStep||fresh.programmeStep!==chosen.programmeStep){render();return;}
+  if(!fresh?.go||fresh.go!==chosen.go||fresh.jobId!==chosen.jobId||fresh.carryId!==chosen.carryId||fresh.checkoutId!==chosen.checkoutId||fresh.workId!==chosen.workId||fresh.mealId!==chosen.mealId||fresh.picnicStep!==chosen.picnicStep||fresh.programmeStep!==chosen.programmeStep||fresh.bookshopStep!==chosen.bookshopStep){render();return;}
   const id=fresh.go;
   dialog.close();
-  if(id==='main')pickMain();else goTo(id,fresh.jobId??fresh.workId??fresh.mealId??fresh.picnicStep??fresh.programmeStep);
+  if(id==='main')pickMain();else goTo(id,fresh.jobId??fresh.workId??fresh.mealId??fresh.picnicStep??fresh.programmeStep??fresh.bookshopStep);
  });
  const distance=make('small',null,detail);
  const hint=make('p',null,detail),status=make('small',null,detail),reward=make('small',null,detail);

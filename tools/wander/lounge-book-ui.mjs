@@ -1,3 +1,4 @@
+import {BOOKSHOP_NOTE_KEY,bookshopChoices,bookshopEligible,readBookshopNote,changeBookshopNote} from './bookshop-note.mjs';
 import {hudValue} from './hud-value.mjs';
 import {RETURN_RIVER_KEY,isRiverTurned,returnRiverPorts,returnRiverSolved,readReturnRiver,changeReturnRiver} from './lounge-return-puzzle.mjs';
 import {inHomeLounge} from './home-bedroom.mjs';
@@ -28,6 +29,13 @@ export function mountLoungeBook(doc,{runtime,go,notice,storage}){
   count=el(footer,'span','loungeBookPage'),next=el(footer,'button','loungeBookNext','下一页');
  const openPuzzle=el(footer,'button','loungeRiverOpen','拼木片河图');
  const returnOpen=el(footer,'button','loungeReturnOpen','挑战逆向河图');
+ const recommend=el(footer,'section','loungeBookRecommendation');
+ recommend.hidden=true;
+ el(recommend,'p',null,'给书店留一张荐书卡：你想把这本书推荐给谁？');
+ for(const [id,row] of Object.entries(bookshopChoices)){
+  const b=el(recommend,'button','bookshopNote-'+id,row.action);
+  b.onclick=()=>writeRecommendation(id);
+ }
  const puzzle=el(dialog,'section','loungeRiver');
  puzzle.hidden=true;
  const instructions=el(puzzle,'p','loungeRiverHint');
@@ -46,6 +54,7 @@ body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
 #loungeBookReader p{font-size:14px;line-height:1.6;padding:7px 0;min-height:4em}
 #loungeBookReader button{min-height:38px;background:#f3dcac;color:#2c2118;border:1px solid #947754;border-radius:8px}
 #loungeBookReader button:disabled{opacity:.48}
+#loungeBookRecommendation{flex-basis:100%;border-top:1px solid #be9f75;margin-top:3px}#loungeBookRecommendation p{padding:5px 0;min-height:0;font-size:13px}#loungeBookRecommendation button{margin:0 4px 2px 0}
 #loungeRiver[hidden],#loungeBookReader [hidden]{display:none}
 #loungeRiver #loungeRiverHint{min-height:0;padding:3px 0 6px}
 #loungeRiver :is(#loungeRiverSlots,#loungeRiverRack){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0}
@@ -87,6 +96,10 @@ body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
   next.textContent=last?(record.finished?'合上书':'收进纪念册'):'下一页';
   memo.hidden=!record.finished;
   openPuzzle.hidden=!(last&&record.finished);
+  recommend.hidden=true;
+  if(last&&record.finished&&frame?.chapter===4){
+   try{recommend.hidden=!bookshopEligible(storage)||readBookshopNote(storage.getItem(BOOKSHOP_NOTE_KEY))?.stage!=='read';}catch{}
+  }
   returnOpen.hidden=!(last&&record.finished&&advanceReady);
   returnOpen.textContent=returnDone?'重看逆向河图':'挑战逆向河图';
  }
@@ -183,6 +196,17 @@ body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
  function finish(){if(dialog.open)dialog.close();runtime.showLoungeBook(null);}
  close.onclick=finish;
  dialog.addEventListener('close',()=>{if(!dialog.open)runtime.showLoungeBook(null);});
+ function writeRecommendation(choice){
+  if(!dialog.open||recommend.hidden||puzzling)return;
+  const view=runtime.snapshot(),status=runtime.status();
+  if(!validScene(view,status))return;
+  try{
+   if(changeBookshopNote(storage,{action:'write',choice,view,status,chapter:frame?.chapter,foreground:true})){
+    doc.defaultView.dispatchEvent(new Event('wander-bookshop-note'));
+    finish();notice('荐书卡收好了。回暖灯便利店，请店员替你捎给小书店。');
+   }else display();
+  }catch{notice('荐书卡没能存下，可以再试一次。');}
+ }
  function advance(action){
   if(!dialog.open)return;
   const view=runtime.snapshot(),s=runtime.status();
@@ -191,7 +215,7 @@ body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
    const out=changeLoungeBook(storage,{action,from:record.page,view,ready:true});
    if(!out){notice('这次没能更新书签。');return;}
    record=out;
-   if(action==='finish'){display();finish();notice('读完了。《'+LOUNGE_BOOK_TITLE+'》已记进纪念册。');return;}
+   if(action==='finish'){display();if(recommend.hidden)finish();notice('读完了。《'+LOUNGE_BOOK_TITLE+'》已记进纪念册。');return;}
    if(!runtime.showLoungeBook(out.page)){finish();return;}
    display();
   }catch{notice('书签没存住，仍在这一页。');}
