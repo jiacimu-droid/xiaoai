@@ -70,7 +70,7 @@ body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
 @media(max-width:490px){#loungeBookReader{width:min(370px,calc(100vw - 24px));}}
  `);
  let record=readLoungeBook(null),inlay=readRiverPuzzle(null),frame=null,route=false,
-  puzzling=false,selected=null,puzzleStatus='',advanceReady=false,returnDone=false;
+  puzzling=false,selected=null,puzzleStatus='',advanceReady=false,returnDone=false,pieceTap=null;
  function syncPuzzle(mode='river'){
   try{
    const first=readRiverPuzzle(storage.getItem(RIVER_PUZZLE_KEY));
@@ -116,12 +116,13 @@ body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
  }
  function puzzleDisplay(){
   const returning=puzzling==='return';
+  runtime.selectLoungePiece(selected);
   title.textContent=returning?'夹页 · 逆向河图':'夹页 · 木片河图';
   line.hidden=footer.hidden=true;puzzle.hidden=false;
   instructions.textContent=inlay.finished?
    (returning?'逆向接通了：河口、木桥、山泉。原来那张河图也还在。':'河流从山泉穿过木桥，流到了河口。纪念册已经留档。'):
    puzzleStatus||(returning?'左边从河口出发，接到右边的山泉。放好木片，还可以转半圈，让蓝线接起来。':
-    '从左到右，让三块木片上的蓝色水线接起来。先选木片，再点空位。');
+    '从左到右接上蓝色水线。可以直接点茶几上的木片和空位，也可以用下方按钮。');
   slots.replaceChildren();rack.replaceChildren();turns.replaceChildren();
   turns.hidden=!returning||inlay.finished||inlay.slots.every(id=>id===null);
   inlay.slots.forEach((id,i)=>{
@@ -145,11 +146,42 @@ body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
    b.disabled=placed||inlay.finished;
    b.setAttribute('aria-pressed',String(id===selected));
    if(!placed)icon(b,id,inlay);
-   b.onclick=()=>{selected=id===selected?null:id;puzzleStatus='';puzzleDisplay();};
+   b.onclick=()=>chooseTile(id);
   }
   verify.hidden=inlay.finished;verify.disabled=inlay.slots.includes(null);
   puzzleMemo.hidden=!advanceReady;returnMemo.hidden=!returnDone;
  }
+ function chooseTile(id){
+  if(inlay?.finished||inlay?.slots.includes(id)||!RIVER_TILES.some(t=>t.id===id))return;
+  selected=id===selected?null:id;puzzleStatus='';puzzleDisplay();
+ }
+ function pickPiece(e){
+  if(!dialog.open||!puzzling||inlay?.finished||e.target!==dialog)return null;
+  const r=dialog.getBoundingClientRect();
+  if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)return null;
+  if(!validScene(runtime.snapshot(),runtime.status()))return null;
+  return runtime.pickLoungePiece(e.clientX,e.clientY);
+ }
+ const closeEnough=(a,e)=>Math.hypot(e.clientX-a.x,e.clientY-a.y)<=9;
+ dialog.addEventListener('pointerdown',e=>{
+  pieceTap=null;
+  if(!e.isPrimary||e.button!==0)return;
+  const hit=pickPiece(e);
+  if(hit)pieceTap={hit,mode:puzzling,id:e.pointerId,x:e.clientX,y:e.clientY};
+ });
+ dialog.addEventListener('pointermove',e=>{
+  if(pieceTap&&(pieceTap.id!==e.pointerId||!closeEnough(pieceTap,e)))pieceTap=null;
+ });
+ dialog.addEventListener('pointercancel',()=>{pieceTap=null;});
+ dialog.addEventListener('pointerup',e=>{
+  const tap=pieceTap;pieceTap=null;
+  if(!tap||tap.id!==e.pointerId||tap.mode!==puzzling||!closeEnough(tap,e))return;
+  const hit=pickPiece(e);
+  if(!hit||hit.id!==tap.hit.id||hit.slot!==tap.hit.slot)return;
+  if(hit.id)chooseTile(hit.id);
+  else if(inlay.slots[hit.slot])applyPuzzle('remove',hit.slot);
+  else if(selected)applyPuzzle('place',hit.slot);
+ });
  function bookMode(){
   syncPuzzle();puzzling=false;selected=null;puzzleStatus='';puzzle.hidden=true;line.hidden=footer.hidden=false;
   if(!runtime.showLoungeBook(record.page)){finish();return;}
@@ -193,7 +225,7 @@ body:has(#loungeBookReader[open]) #chromeContent{visibility:hidden}
   if(!runtime.showLoungeBook(record.page)){notice('茶几前有人，等对方让开一点就能看。');return;}
   puzzling=false;puzzle.hidden=true;line.hidden=footer.hidden=false;display();dialog.showModal();
  }
- function finish(){if(dialog.open)dialog.close();runtime.showLoungeBook(null);}
+ function finish(){pieceTap=null;if(dialog.open)dialog.close();runtime.showLoungeBook(null);}
  close.onclick=finish;
  dialog.addEventListener('close',()=>{if(!dialog.open)runtime.showLoungeBook(null);});
  function writeRecommendation(choice){

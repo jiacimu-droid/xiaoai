@@ -667,7 +667,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       const shot=loungeBookLook(snapshot,bookLens.side);
       if(shot&&bedroomScene?.loungeBook.page!==null){
         bedroomScene.loungeBook.frame(performance.now());
-        lens.position.set(...shot.eye);lens.lookAt(...shot.aim);return true;
+        if(bookLens.puzzle){
+          // Look down over the original tray, with the three slots left to
+          // right. Reserve the right edge for the reader/keyboard controls.
+          const [x,y,z]=shot.aim;
+          lens.position.set(x+.55,y+1.05,z-.22);lens.lookAt(x-.12,y-.035,z-.22);
+          bookLens.framed=true;
+        }else{lens.position.set(...shot.eye);lens.lookAt(...shot.aim);}
+        return true;
       }
       closeLoungeBook();
     }
@@ -1006,7 +1013,20 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       const shot=loungeBookLook(world.snapshot(),bookLens?.side);
       if(!shot||!bedroomScene.loungeBook.choose(page,performance.now()))return false;
       if(puzzle)bedroomScene.loungeBook.setPuzzle(puzzle);
-      bookLens=shot;loungeLightUntil=0;return true;
+      bookLens={...shot,puzzle:puzzle!==null,framed:false};loungeLightUntil=0;return true;
+    }
+    const loungeRay=new THREE.Raycaster(),loungeNdc=new THREE.Vector2();
+    function pickLoungePiece(x,y){
+      if(!bookLens?.puzzle||!bookLens.framed||!liveConversationScene()||
+         !bedroomScene?.group.visible||![x,y].every(Number.isFinite))return null;
+      const r=canvas.getBoundingClientRect();
+      if(r.width<=0||r.height<=0||x<r.left||x>r.right||y<r.top||y>r.bottom||
+         !loungeBookLook(world.snapshot(),bookLens.side))return null;
+      loungeRay.setFromCamera(loungeNdc.set((x-r.left)*2/r.width-1,1-(y-r.top)*2/r.height),camera);
+      return bedroomScene.loungeBook.hitPiece(loungeRay,bedroomScene.group);
+    }
+    function selectLoungePiece(id){
+      if(bookLens?.puzzle)bedroomScene?.loungeBook.selectPiece(id);
     }
     let gestureSurface=null;
     function startGreeting(role,kind){
@@ -1029,7 +1049,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         view.arcadeFocused()||view.status().vendingFocus||loanUmbrella?.visible())return false;
       return view.beginDuet();
     }
-    return {command,startRiverDuet,stopRiverDuet:view.stopDuet,duetTimeline:view.duetTimeline,startGreeting,canGesture:view.canGesture,closeKissReady:view.closeKissReady,stopGreeting:view.stopGreeting,captureStreetPostcard,captureScoutFrame,companionHomeFacts,companionStreetWeather,showLoungeBook,residentLocations:()=>residents?.locations()??[],
+    return {command,startRiverDuet,stopRiverDuet:view.stopDuet,duetTimeline:view.duetTimeline,pickLoungePiece,selectLoungePiece,startGreeting,canGesture:view.canGesture,closeKissReady:view.closeKissReady,stopGreeting:view.stopGreeting,captureStreetPostcard,captureScoutFrame,companionHomeFacts,companionStreetWeather,showLoungeBook,residentLocations:()=>residents?.locations()??[],
      startXiaohuaGuide:()=>!closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&residents?.startXiaohuaGuide(world.snapshot().player)===true,
      stopXiaohuaGuide:()=>residents?.stopXiaohuaGuide(),
     residentRoute:id=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden?

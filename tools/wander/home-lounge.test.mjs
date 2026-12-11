@@ -326,3 +326,30 @@ test('the wall rocker is an actual pickable fixture, not a broad tap zone or a c
   assert.equal(nextLoungeLight('constructor'),null);
  }finally{house.dispose();}
 });
+
+test('3D tray hits the actual loose piece and shaped slot, but not when covered or closed',()=>{
+ const home=buildBedroom(T),book=home.loungeBook,find=n=>book.group.getObjectByName(n);
+ const tray=find('RiverInlayTray'),spring=find('RiverTile_spring'),ray=new T.Raycaster();
+ const tap=(o,root=tray)=>{
+  home.group.updateMatrixWorld(true);
+  const pos=o.getWorldPosition(new T.Vector3());
+  ray.set(pos.add(new T.Vector3(0,.35,0)),new T.Vector3(0,-1,0));
+  return book.hitPiece(ray,root);
+ };
+ try{
+  assert.equal(tap(spring),null);
+  book.choose(2,0);book.setPuzzle({slots:[null,null,null]});
+  assert.deepEqual(tap(spring),{id:'spring'});
+  assert.deepEqual(tap(tray.children[2]),{slot:0});
+  book.selectPiece('spring');assert(spring.position.y>.043);
+  book.setPuzzle({slots:[null,'spring',null]});
+  assert.deepEqual(tap(spring),{slot:1});
+  book.selectPiece('spring');assert.equal(spring.position.y,.043);
+  const touchPoint=spring.getWorldPosition(new T.Vector3());
+  const cover=new T.Mesh(new T.BoxGeometry(.06,.01,.06),new T.MeshBasicMaterial());
+  home.group.add(cover);cover.position.copy(home.group.worldToLocal(touchPoint.add(new T.Vector3(0,.15,0))));
+  assert.equal(tap(spring,home.group),null);
+  cover.removeFromParent();cover.geometry.dispose();cover.material.dispose();
+  book.choose(null,3);assert.equal(tap(spring),null);
+ }finally{home.dispose();}
+});

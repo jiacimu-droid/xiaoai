@@ -35,7 +35,8 @@ export function buildLoungeBook(T,wood,linen,seam){
  const white=new T.MeshStandardMaterial({color:0xcee4dc,roughness:.78});
  const paints=RIVER_TILES.map(tile=>new T.MeshStandardMaterial({color:tile.color,roughness:.62}));
  const step=.150,lx=-.086,rx=.096;
- for(let i=0;i<3;i++)mesh(tray,dark,lx,.043,(1-i)*step,.136,.008,.142);
+ const slots=Array.from({length:3},(_,i)=>mesh(tray,dark,lx,.043,(1-i)*step,.136,.008,.142));
+ let placedIds=null;
  const parts=RIVER_TILES.map((tile,i)=>{
   const key=new T.Group();key.name='RiverTile_'+tile.id;tray.add(key);
   mesh(key,paints[i],0,.013,0,.128,.026,.148);
@@ -57,7 +58,7 @@ export function buildLoungeBook(T,wood,linen,seam){
   return key;
  });
  function setPuzzle(puzzle){
-  tray.visible=puzzle!==null;
+  tray.visible=puzzle!==null;placedIds=puzzle?.slots??null;
   if(puzzle===null)return;
   folio.visible=false;movingLeaf.visible=false;
   const spare=['mouth','spring','bridge'];
@@ -78,6 +79,29 @@ export function buildLoungeBook(T,wood,linen,seam){
   movingLeaf.visible=prior!==null&&active!==null;
   return true;
  }
+ function selectPiece(id){
+  for(const [i,part] of parts.entries()){
+   const key=RIVER_TILES[i].id;
+   part.position.y=.043+(placedIds&&!placedIds.includes(key)&&id===key ? .018 : 0);
+  }
+ }
+ function hitPiece(ray,root=tray){
+  if(!tray.visible||!placedIds)return null;
+  const object=ray.intersectObject(root,true).find(({object})=>{
+   for(let n=object;n;n=n.parent)if(!n.visible)return false;
+   return true;
+  })?.object;
+  for(let n=object;n&&n!==tray;n=n.parent){
+   const i=slots.indexOf(n);
+   if(i!==-1)return {slot:i};
+   const piece=parts.indexOf(n);
+   if(piece!==-1){
+    const id=RIVER_TILES[piece].id,placed=placedIds.indexOf(id);
+    return placed<0?{id}:{slot:placed};
+   }
+  }
+  return null;
+ }
  function frame(now){
   if(!movingLeaf.visible)return;
   const t=Math.min(1,Math.max(0,(now-turnAt)/340));
@@ -86,5 +110,5 @@ export function buildLoungeBook(T,wood,linen,seam){
   if(t===1)movingLeaf.visible=false;
  }
  folio.visible=movingLeaf.visible=false;
- return {group,choose,frame,setPuzzle,get page(){return active;},dispose(){group.removeFromParent();cube.dispose();[dark,blue,white,...paints].forEach(material=>material.dispose());}};
+ return {group,choose,frame,setPuzzle,selectPiece,hitPiece,get page(){return active;},dispose(){group.removeFromParent();cube.dispose();[dark,blue,white,...paints].forEach(material=>material.dispose());}};
 }
