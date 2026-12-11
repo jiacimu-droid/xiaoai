@@ -225,3 +225,10 @@
 #cardtheatre .stg-message-tools button{cursor:pointer;display:grid;place-items:center;min-width:42px;min-height:42px;border:0;border-radius:12px;background:transparent;color:var(--ink-soft);font:700 20px/1 system-ui}
 #cardtheatre .stg-message-tools button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
 #stgEditMessageText{display:block;box-sizing:border-box;width:100%;min-height:7em;max-height:42dvh;resize:vertical;margin-block:8px;white-space:pre-wrap}
+
+/* Essential controls remain tappable even under imported theatre themes. */
+#cardtheatre #stgVPlay #stgSendBtn{box-sizing:border-box!important;min-width:48px!important;min-height:48px!important;flex:0 0 48px!important;touch-action:manipulation;border:0;padding:0;position:relative;z-index:1}
+#cardtheatre #stgVPlay #stgSendBtn[aria-busy="true"]{opacity:.55;cursor:progress;transform:none}
+#cardtheatre #stgVPlay .stg-message-tools{display:flex!important;flex-shrink:0;align-items:center;gap:4px;min-height:44px;position:relative;z-index:1}
+#cardtheatre #stgVPlay .stg-message-tools button{display:grid!important;min-width:44px!important;min-height:44px!important;touch-action:manipulation}
+#cardtheatre #stgVPlay .stg-message-tools .stg-edit-action{font:500 12px/1.2 system-ui!important;padding:0 10px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
