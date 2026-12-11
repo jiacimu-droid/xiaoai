@@ -15,7 +15,7 @@ import {lockSceneryMatrices} from './static-scenery.mjs';
 import {buildRecordShop} from './record-shop-scene.mjs';
 import {createRecordAudio} from './record-audio.mjs';
 import {recordRhythm} from './record-rhythm.mjs';
-import {inRecordShop,knownRecord,recordReady} from './record-shop.mjs';
+import {inRecordShop,knownRecord,recordReady,atRecordDeck} from './record-shop.mjs';
 import {buildLostRoom,buildLoanUmbrella} from './lost-room-scene.mjs';
 import {createLostRoom,insideLost,sharedUmbrellaCenter} from './lost-room.mjs';
 import {buildHomeMeal} from './home-meal-scene.mjs';
@@ -232,25 +232,26 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(!starts||!allowed()||!(homeClock=homeAudio.clock())){stopHomeRecord();return false;}
     return true;
   }
-  let recordStarting=false,recordVersion=0,recordFrame=null,recordReceipt=null,recordLast=null,recordLens=false,recordBeat=null,recordBlind=false;
+  let recordStarting=false,recordVersion=0,recordFrame=null,recordReceipt=null,recordLast=null,recordLens=false,recordBeat=null,recordBlind=false,recordSolo=false;
   function stopRecord(){
     if(!recordStarting&&!recordFrame&&!recordReceipt)return;
-    recordVersion++;recordStarting=false;recordFrame=null;recordReceipt=null;recordLens=false;recordBeat=null;recordBlind=false;recordAudio?.stop();
+    recordVersion++;recordStarting=false;recordFrame=null;recordReceipt=null;recordLens=false;recordBeat=null;recordBlind=false;recordSolo=false;recordAudio?.stop();
   }
-  function canPlayRecord(snapshot=world.snapshot()){
-    return !closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&recordReady(snapshot)&&
+  function canPlayRecord(snapshot=world.snapshot(),solo=recordSolo){
+    return !closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&(solo?atRecordDeck(snapshot):recordReady(snapshot))&&
       !renderer.getContext().isContextLost();
   }
   async function startRecord(track,mode='listen',offset=0){
-    if(!recordAudio||!knownRecord(track)||recordStarting||recordFrame||recordReceipt||!canPlayRecord())return false;
-    if(!['listen','rhythm','blind'].includes(mode)||mode==='blind'&&![0,8].includes(offset))return false;
-    const rev=++recordVersion;recordStarting=true;
+    if(!recordAudio||!knownRecord(track)||recordStarting||recordFrame||recordReceipt||!canPlayRecord(world.snapshot(),mode==='solo'))return false;
+    if(!['listen','rhythm','blind','solo'].includes(mode)||mode==='blind'&&![0,8].includes(offset))return false;
+    const rev=++recordVersion;recordStarting=true;recordSolo=mode==='solo';
     const started=await recordAudio.start(track,()=>rev===recordVersion&&canPlayRecord(),mode==='blind'?offset:null);
     if(rev!==recordVersion)return false;
     recordStarting=false;
-    if(!started||!canPlayRecord()){recordAudio.stop();return false;}
+    if(!started||!canPlayRecord()){recordSolo=false;recordAudio.stop();return false;}
     recordFrame=recordAudio.clock();recordLens=!!recordFrame;recordBlind=!!recordFrame&&mode==='blind';
     recordBeat=recordFrame&&mode==='rhythm'?recordRhythm(track):null;
+    if(!recordFrame){recordSolo=false;recordAudio.stop();}
     return !!recordFrame;
   }
   const cornerShop=manifest.layout.cornerShop?buildCornerShop(THREE,!!bedroomScene):null;
@@ -646,7 +647,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       }
       rehearsalLens=false;
     }
-    if(recordScene&&recordLens&&recordFrame&&recordReady(snapshot)){
+    if(recordScene&&recordLens&&recordFrame&&canPlayRecord(snapshot)){
       // Wide angle inside the shop, with the two mats and the moving
       // turntable in frame. The ordinary orbit/zoom controls take over.
       lens.position.set(-48.76,2.20,36.42);lens.lookAt(-46.55,1.02,38.95);return true;
@@ -819,7 +820,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       }
       if(rehearsalFrame!==null&&rehearsalLive())rehearsal.draw(rehearsalFrame);
       if(recordFrame?.finished&&!recordReceipt&&canPlayRecord()){
-        recordReceipt={track:recordFrame.track,...(recordBlind?{blind:true}:{}),...(recordBeat?{hits:recordBeat.finish()}: {})};recordAudio.stop();
+        recordReceipt={track:recordFrame.track,...(recordSolo?{solo:true}:{}),...(recordBlind?{blind:true}:{}),...(recordBeat?{hits:recordBeat.finish()}: {})};recordAudio.stop();
       }
       if(recovering&&!renderer.getContext().isContextLost()&&view.viewReady()){
         recovering=false;

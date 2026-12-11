@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RECORD as R,RECORD_KEY,RECORD_TRACKS,readRecord,recordLayout,recordReady,recordExitStep,recordOutsideBoom,saveRecord} from './record-shop.mjs';
+import {RECORD as R,RECORD_KEY,RECORD_TRACKS,readRecord,recordLayout,recordReady,recordExitStep,recordOutsideBoom,saveRecord,saveSoloRecord} from './record-shop.mjs';
 import {recordRhythm,recordRhythmCues,readRecordRhythm,saveRecordRhythm,RECORD_RHYTHM_KEY} from './record-rhythm.mjs';
 import {createRecordAudio} from './record-audio.mjs';
 
@@ -118,4 +118,20 @@ test('riverside free-look stops before the real record shop fascia, not in or be
  assert.equal(recordOutsideBoom(...eye,...safe),1);
  assert.equal(recordOutsideBoom(...eye,-41,2.51,34.28),1);
  assert(recordOutsideBoom(...eye,-46.55,2.30,37.90)<1);
+});
+
+test('solo audition requires a rendered completion at the player mark and cannot grant pair, rhythm, or loan credit',()=>{
+ const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ const soloView={player:ready.player,companion:at(R.points.porch)},receipt={track:'glow',solo:true};
+ assert.equal(saveSoloRecord(storage,{track:'glow'},soloView,true),null);
+ assert.equal(saveSoloRecord(storage,{...receipt,blind:true},soloView,true),null);
+ assert.equal(saveSoloRecord(storage,{...receipt,hits:8},soloView,true),null);
+ assert.equal(saveSoloRecord(storage,receipt,soloView,false),null);
+ assert.equal(saveSoloRecord(storage,receipt,{...soloView,player:{...ready.player,moving:true}},true),null);
+ assert.equal(saveRecord(storage,receipt,ready,true),null);
+ assert.deepEqual(saveSoloRecord(storage,receipt,soloView,true),{version:1,heard:0,last:null,solo:1});
+ assert.throws(()=>saveSoloRecord({...storage,setItem(){throw Error('quota');}},{track:'train',solo:true},soloView,true),/quota/);
+ assert.deepEqual(readRecord(data.get(RECORD_KEY)),{version:1,heard:0,last:null,solo:1});
+ assert.deepEqual(saveRecord(storage,{track:'train'},ready,true),{version:1,heard:2,last:'train',solo:1});
+ assert.deepEqual(saveSoloRecord(storage,{track:'train',solo:true},soloView,true),{version:1,heard:2,last:'train',solo:3});
 });

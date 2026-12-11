@@ -59,7 +59,7 @@ function parse(raw){
   const v=JSON.parse(raw);
   if(v?.version!==1||!Number.isInteger(v.heard)||v.heard<0||v.heard>3||
      (v.heard===0?v.last!==null:!knownRecord(v.last)||!(v.heard&recordBit(v.last))))return null;
-  return {version:1,heard:v.heard,last:v.last};
+  return {version:1,heard:v.heard,last:v.last,...(Number.isInteger(v.solo)&&v.solo>0&&v.solo<=3?{solo:v.solo}:{})};
  }catch{return null;}
 }
 export const readRecord=raw=>parse(raw)??empty();
@@ -67,11 +67,21 @@ export const readRecord=raw=>parse(raw)??empty();
 // A receipt only exists after the audio end AND a still-valid rendered frame.
 // It is consumed by the view once, not recreated by searching local history.
 export function saveRecord(storage,receipt,current,active){
- if(!active||receipt?.blind===true||!knownRecord(receipt?.track)||!recordReady(current))return null;
+ if(!active||receipt?.solo===true||receipt?.blind===true||!knownRecord(receipt?.track)||!recordReady(current))return null;
  const prev=parse(storage.getItem(RECORD_KEY));
  if(!prev)return null;
- const next={version:1,heard:prev.heard|recordBit(receipt.track),last:receipt.track};
+ const next={...prev,heard:prev.heard|recordBit(receipt.track),last:receipt.track};
  storage.setItem(RECORD_KEY,JSON.stringify(next));return next;
+}
+// A solo audition is not pair attendance, a score, or a lending receipt.
+export function saveSoloRecord(storage,receipt,current,active){
+ if(!active||receipt?.solo!==true||receipt.blind||receipt.hits!==undefined||
+    !knownRecord(receipt.track)||!atRecordDeck(current))return null;
+ const prev=parse(storage.getItem(RECORD_KEY));
+ if(!prev)return null;
+ const solo=(prev.solo??0)|recordBit(receipt.track);
+ if(solo===prev.solo)return prev;
+ const next={...prev,solo};storage.setItem(RECORD_KEY,JSON.stringify(next));return next;
 }
 export function recordLayout(layout){
  if(!layout?.riverWalk||layout.recordShop||!layout.chunks?.some(c=>c.id==='tea_outside'&&c.url==='models/tea-outside.glb'))return layout;
