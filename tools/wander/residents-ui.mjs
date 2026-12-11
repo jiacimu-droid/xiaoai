@@ -1,5 +1,6 @@
 import {createRecipeKeepsake,RECIPE_KEEPSAKE_TITLE} from './recipe-keepsake.mjs';
 import {inShop} from './corner-shop.mjs';
+import {createUmbrellaStory,UMBRELLA_STORY_TITLE} from './umbrella-neighbors.mjs';
 import {closingSongAtCounter,closingSongPlayer} from './closing-song.mjs';
 import {createRecordAudio} from './record-audio.mjs';
 import {RECORD_TRACKS} from './record-shop.mjs';
@@ -87,6 +88,15 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   if(!former||!online?.isTalkingTo(former.id))runtime.focusResident?.(null);
  });
 
+ const umbrella=cast.has('yeyan')&&cast.get('xiaoyan')?.zone==='food'?createUmbrellaStory(storage):null;
+ const umbrellaMemo=umbrella?add('p',doc.querySelector('#bookStory')):null;
+ if(umbrellaMemo)umbrellaMemo.id='umbrellaNeighborMemo';
+ function paintUmbrella(){
+  if(!umbrellaMemo)return;
+  const words=umbrella.memo();
+  umbrellaMemo.hidden=!words;umbrellaMemo.textContent=words?UMBRELLA_STORY_TITLE+' · '+words:'';
+ }
+ paintUmbrella();
  const scoutMemo=add('p',doc.querySelector('#bookStory'));scoutMemo.id='tailorScoutMemo';
  const scoutAlbum=add('figure',doc.querySelector('#bookStory'));scoutAlbum.id='tailorScoutAlbum';scoutAlbum.hidden=true;
  scoutAlbum.style.cssText='margin:8px 0 14px;max-width:30rem';
@@ -261,6 +271,34 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    const chat=button('和'+person.name+'自由聊天',actions);
    chat.dataset.residentChat=person.id;
    chat.onclick=()=>{if(dialog.open&&active?.id===person.id)message();};
+  }
+  const umbrellaHere=()=>storyAvailable()&&dialog.open&&doc.querySelector('dialog[open]')===dialog&&
+   !runtime.status().recovering&&active?.id===person.id&&nearby(person.id)?.id===person.id;
+  const umbrellaPlace=()=>person.id!=='xiaoyan'||Boolean(inShop(runtime.snapshot().player));
+  if(umbrella&&storyAvailable()&&umbrellaPlace()){
+   const choice=umbrella.choice(person.id);
+   if(choice){
+    const b=button(choice.ask,actions);b.dataset.residentAction=choice.id;b.dataset.story='';
+    b.onclick=()=>{
+     if(!umbrellaHere()||!umbrellaPlace())return;
+     try{
+      const words=umbrella.talk(choice.id,{person:person.id,nearby:true,foreground:true,insideFoodShop:umbrellaPlace()});
+      if(!words)return;
+      paintUmbrella();error.hidden=true;render(person,words,true);line.focus({preventScroll:true});
+     }catch{error.hidden=false;error.textContent='口信没能存住，可以再说一次。';}
+    };
+   }
+   const stage=umbrella.state(),recipient=umbrella.next();
+   if((stage===1||stage===2)&&recipient&&recipient!==person.id&&['yeyan','xiaoyan'].includes(person.id)){
+    const contact=cast.get(recipient);
+    if(contact){
+     const b=button('找'+contact.name+' · 银杏伞的口信',actions);b.dataset.residentAction='umbrella-walk';
+     b.onclick=()=>{
+      if(!umbrellaHere()||umbrella.state()!==stage||umbrella.next()!==recipient)return;
+      dialog.close();navigate(contact);
+     };
+    }
+   }
   }
   if(programme&&storyAvailable())programme.choices(actions,person,{
    there:()=>dialog.open&&storyAvailable()&&active?.id===person.id&&nearby()?.id===person.id,

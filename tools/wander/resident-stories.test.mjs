@@ -287,3 +287,28 @@ test('resident caption reveals its reader only when long and resets it on a diff
  Object.assign(line,{clientHeight:44,scrollHeight:44});
  assert(ui.greet('xiaohua'));assert(fold.hidden);assert(!Object.hasOwn(ui.dialog.dataset,'expanded'));
 });
+
+test('the umbrella message follows actual returns and three distinct in-person steps',async()=>{
+ const {createUmbrellaStory,UMBRELLA_STORY_KEY}=await import('./umbrella-neighbors.mjs');
+ const {LOST_KEY}=await import('./lost-room.mjs');
+ const items=new Map(),storage={getItem:k=>items.get(k)??null,setItem:(k,v)=>items.set(k,v)};
+ const game=createUmbrellaStory(storage);
+ const say=(id,person,scope={})=>game.talk(id,{person,nearby:true,foreground:true,insideFoodShop:true,...scope});
+ storage.setItem(LOST_KEY,'{"version":1,"returned":2}');
+ assert.equal(game.choice('yeyan'),null);assert.equal(say('umbrella-ask','yeyan'),null);
+ const returns='{"version":1,"returned":3}';storage.setItem(LOST_KEY,returns);
+ assert.equal(say('umbrella-ask','yeyan',{nearby:false}),null);
+ assert.equal(say('umbrella-deliver','xiaoyan'),null);
+ assert.match(say('umbrella-ask','yeyan'),/岑灯借我的/);
+ assert.equal(game.next(),'xiaoyan');assert.equal(game.memo(),null);
+ assert.equal(say('umbrella-deliver','xiaoyan',{insideFoodShop:false}),null);
+ assert.equal(say('umbrella-deliver','xiaoyan',{foreground:false}),null);
+ assert.match(say('umbrella-deliver','xiaoyan'),/直接跟我说/);
+ assert.equal(createUmbrellaStory(storage).next(),'yeyan');assert.equal(game.memo(),null);
+ assert.match(say('umbrella-reply','yeyan'),/不在她快收摊的时候堵门/);
+ assert.match(createUmbrellaStory(storage).memo(),/银杏伞/);
+ assert.equal(say('umbrella-reply','yeyan'),null);
+ assert.equal(storage.getItem(LOST_KEY),returns);
+ storage.setItem(UMBRELLA_STORY_KEY,'{"version":2,"step":3}');
+ assert.equal(game.memo(),null);assert.equal(say('umbrella-ask','yeyan'),null);
+});
