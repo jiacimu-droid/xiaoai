@@ -284,7 +284,8 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
      try{
       const words=umbrella.talk(choice.id,{person:person.id,nearby:true,foreground:true,insideFoodShop:umbrellaPlace()});
       if(!words)return;
-      paintUmbrella();error.hidden=true;render(person,words,true);line.focus({preventScroll:true});
+      paintUmbrella();doc.dispatchEvent(new Event('wander-umbrella-neighbor-note'));
+      error.hidden=true;render(person,words,true);line.focus({preventScroll:true});
      }catch{error.hidden=false;error.textContent='口信没能存住，可以再说一次。';}
     };
    }

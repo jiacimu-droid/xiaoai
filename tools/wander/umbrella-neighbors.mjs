@@ -1,7 +1,21 @@
-import {LOST_KEY,readLost} from './lost-room.mjs';
+import {LOST_KEY,readLost,lostAt} from './lost-room.mjs';
 
 export const UMBRELLA_STORY_KEY='wander-umbrella-neighbor-note-v1';
 export const UMBRELLA_STORY_TITLE='银杏伞的口信';
+export const UMBRELLA_CARD_KEY='wander-west-umbrella-card-v1';
+export const UMBRELLA_CARD=Object.freeze(['西厅招领角','借了伞，请挂回原处','给下一位淋雨的人留一把','岑灯、叶言']);
+export function umbrellaCardState(storage){
+ try{
+  if(read(storage)!==chapters.length)return null;
+  const raw=storage.getItem(UMBRELLA_CARD_KEY);
+  return raw==='1'?'posted':raw===null?'ready':null;
+ }catch{return null;}
+}
+export function postUmbrellaCard(storage,{view,foreground,ready}){
+ if(foreground!==true||ready!==true||!(lostAt(view)&1)||umbrellaCardState(storage)!=='ready')return false;
+ storage.setItem(UMBRELLA_CARD_KEY,'1');
+ return true;
+}
 const chapters=[
  {id:'umbrella-ask',person:'yeyan',ask:'问起银杏牌下的那把伞',
   words:'那把伞是岑灯借我的。台口只剩一盏灯的时候，她拿伞送我到地铁口。我把伞忘在站里了，还以为要赔她一把。你见到她，能替我说声谢谢吗？'},

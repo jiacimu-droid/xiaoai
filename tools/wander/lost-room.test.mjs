@@ -226,3 +226,44 @@ test('the same spare is visible on the counter, in a real palm, and on the hook;
  loan.hide();assert.equal(loan.placement(),null);
  loan.dispose();
 });
+
+test('the completed local umbrella story can post one card at the real notice mark',async()=>{
+ const {UMBRELLA_STORY_KEY,UMBRELLA_CARD_KEY,umbrellaCardState,postUmbrellaCard}=await import('./umbrella-neighbors.mjs');
+ const items=new Map([[LOST_KEY,'{"version":1,"returned":3}'],[UMBRELLA_STORY_KEY,'{"version":1,"step":2}']]);
+ const storage={getItem:k=>items.get(k)??null,setItem:(k,v)=>items.set(k,v)};
+ const args={view:pair,foreground:true,ready:true};
+ assert.equal(umbrellaCardState(storage),null);
+ assert.equal(postUmbrellaCard(storage,args),false);
+ items.set(UMBRELLA_STORY_KEY,'{"version":1,"step":3}');
+ assert.equal(umbrellaCardState(storage),'ready');
+ assert.equal(postUmbrellaCard(storage,{...args,foreground:false}),false);
+ assert.equal(postUmbrellaCard(storage,{...args,ready:false}),false);
+ assert.equal(postUmbrellaCard(storage,{...args,view:{...pair,player:park(p.entry)}}),false);
+ assert.throws(()=>postUmbrellaCard({...storage,setItem(){throw Error('quota');}},args),/quota/);
+ assert.equal(umbrellaCardState(storage),'ready');
+ assert(postUmbrellaCard(storage,args));
+ assert.equal(postUmbrellaCard(storage,args),false);
+ assert.equal(umbrellaCardState(storage),'posted');
+ assert.equal(items.get(UMBRELLA_CARD_KEY),'1');
+ assert.equal(items.get(LOST_KEY),'{"version":1,"returned":3}');
+ assert.equal(items.get(UMBRELLA_STORY_KEY),'{"version":1,"step":3}');
+ assert.equal(umbrellaCardState({getItem:k=>k===UMBRELLA_CARD_KEY?'unexpected':storage.getItem(k)}),null);
+});
+
+test('the notice is a real one-sided textured prop that stays hidden until posted',()=>{
+ const scene=new T.Scene(),ink={fillRect(){},strokeRect(){},fillText(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},arc(){},fill(){}};
+ const prop=buildLostRoom(T,scene,()=>({getContext:()=>ink})),h=createLostRoom(),camera=new T.PerspectiveCamera(49,568/320,.1,90);
+ try{
+  h.set(3);prop.frame(pair.player,h.status(),true);
+  assert(!prop.cardLens(camera,pair));
+  assert(prop.prepareCard());
+  const paper=scene.getObjectByName('WestHallUmbrellaNotice');assert(paper.material.map.isCanvasTexture);
+  assert(!paper.visible);assert.equal(paper.position.z,LOST.front+LOST.wall+.004);
+  assert(prop.setCard(true));assert(prop.cardVisible());assert(prop.cardLens(camera,pair));
+  camera.updateMatrixWorld();
+  const center=paper.getWorldPosition(new T.Vector3()).project(camera);assert(Math.abs(center.x)<.001&&Math.abs(center.y)<.001);
+  assert(!prop.cardLens(camera,{...pair,player:park(p.entry)}));
+  prop.frame(pair.player,h.status(),false);assert(!prop.cardVisible());
+ }finally{prop.dispose();}
+ assert.equal(scene.children.length,0);
+});

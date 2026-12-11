@@ -1,11 +1,12 @@
 import {umbrellaClearance} from './lost-room.mjs';
 import {insideLost,LOST,LOST_ORDER} from './lost-room.mjs';
 import {roomBoom} from './room-camera.mjs';
+import {UMBRELLA_CARD} from './umbrella-neighbors.mjs';
 
 // Models for an original alcove on the surveyed hall tile, not a claim that
 // either the stock station or a nearby facade already had this room.
 export const LOST_CABINET_EYE=Object.freeze([140.83,1.91,19.31]);
-export function buildLostRoom(T,scene){
+export function buildLostRoom(T,scene,canvasSource=()=>globalThis.document?.createElement('canvas')){
  const room=new T.Group(),owned=[],materials=[];
  room.name='WestGateRainUmbrellaRoom';scene.add(room);room.visible=false;
  const {floor:f,west:x,east:X,front:z,back:Z,left:d,right:D,wall:t}=LOST;
@@ -140,9 +141,46 @@ export function buildLostRoom(T,scene){
    }
   }
  }
+ // Slip is pinned to the inner face of the existing walnut doorway panel.
+ const cardPoint=[139.28,.767,z+t+.004];
+ let card=null,posted=false;
+ function prepareCard(){
+  if(card)return true;
+  if(!T.CanvasTexture)return false;
+  const sheet=canvasSource();
+  if(!sheet)return false;
+  sheet.width=512;sheet.height=320;
+  const ink=sheet.getContext('2d');
+  if(!ink)return false;
+  ink.fillStyle='#f3dfb6';ink.fillRect(0,0,512,320);
+  ink.strokeStyle='#977249';ink.lineWidth=2;ink.strokeRect(12,12,488,296);
+  ink.fillStyle='#617550';ink.font='600 24px sans-serif';ink.fillText(UMBRELLA_CARD[0],37,56);
+  ink.fillStyle='#332b27';ink.font='700 42px sans-serif';ink.fillText(UMBRELLA_CARD[1],37,132);
+  ink.font='28px sans-serif';ink.fillText(UMBRELLA_CARD[2],37,186);
+  ink.strokeStyle='#bea070';ink.beginPath();ink.moveTo(37,220);ink.lineTo(475,220);ink.stroke();
+  ink.fillStyle='#5c4d42';ink.font='24px sans-serif';ink.fillText(UMBRELLA_CARD[3],347,265);
+  ink.fillStyle='#aa773a';ink.beginPath();ink.arc(255,15,8,0,Math.PI*2);ink.fill();
+  const map=new T.CanvasTexture(sheet);
+  map.colorSpace=T.SRGBColorSpace;map.anisotropy=2;
+  const geo=new T.PlaneGeometry(.562,.35125);
+  owned.push(geo);
+  const material=mat(0xffffff,{map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.29});
+  card=new T.Mesh(geo,material);card.name='WestHallUmbrellaNotice';card.position.set(...cardPoint);
+  card.visible=false;room.add(card);return true;
+ }
+ function setCard(on){
+  if(on===true&&!prepareCard())return false;
+  posted=on===true;if(card)card.visible=posted;return true;
+ }
+ function cardLens(camera,view){
+  if(!posted||!room.visible||!insideLost(view.player))return false;
+  camera.position.set(139.30,1.15,20.64);
+  camera.lookAt(...cardPoint);
+  return true;
+ }
  const finger=new T.Raycaster(),ndc=new T.Vector2(),hit=new T.Vector3();
  const facade=new T.Plane(new T.Vector3(0,0,1),-21.735);
- return {frame,cameraBoom:roomBoom(occluders),pickSlot(camera,x,y){
+ return {frame,prepareCard,setCard,cardLens,cardVisible:()=>posted&&room.visible,cameraBoom:roomBoom(occluders),pickSlot(camera,x,y){
   if(!room.visible||![x,y].every(n=>Number.isFinite(n)&&Math.abs(n)<=1)||
      LOST_CABINET_EYE.some((n,i)=>Math.abs(camera.position.getComponent(i)-n)>1e-4))return null;
   finger.setFromCamera(ndc.set(x,y),camera);
@@ -157,7 +195,7 @@ export function buildLostRoom(T,scene){
    camera.position.set(140.55,1.13,20.68);camera.lookAt(140.55,.88,21.45);
   }
   return true;
- },dispose(){room.removeFromParent();for(const b of batches)b.dispose();for(const g of owned)g.dispose();for(const m of materials)m.dispose();}};
+ },dispose(){room.removeFromParent();card?.material.map.dispose();for(const b of batches)b.dispose();for(const g of owned)g.dispose();for(const m of materials)m.dispose();}};
 }
 
 // The loan counter shares the west-hall umbrellas' moss fabric, brass pole

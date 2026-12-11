@@ -2,6 +2,7 @@ import {hudValue} from './hud-value.mjs';
 import {insideLost,lostAt,LOST,LOST_TITLE,LOST_SIGNS,LOST_ORDER,LOST_KEY,LOST_HELP,canAskLostHelp,stillLostHelp,readLost,saveLost,LOAN_UMBRELLA_KEY,readUmbrellaLocation,atUmbrellaHook,changeLoanUmbrella,SHARED_UMBRELLA_KEY} from './lost-room.mjs';
 
 import {HOME,inHome} from './home-room.mjs';
+import {UMBRELLA_STORY_KEY,UMBRELLA_CARD_KEY,UMBRELLA_CARD,umbrellaCardState,postUmbrellaCard} from './umbrella-neighbors.mjs';
 
 export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,rolePort,storage=localStorage}){
  if(!runtime.status().lostRoom)return null;
@@ -13,6 +14,13 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  const exit=add('.chapterControls','lostExit','走回大厅');
  const leavePair=add('.chapterControls','lostExitPartner','请同伴也出来');
  const loan=add('.chapterControls','westLoanUmbrella','借一把公用雨伞');
+ const cardButton=add('.chapterControls','westUmbrellaNotice','贴上借伞便笺');
+ const cardCaption=doc.createElement('span');cardCaption.id='westUmbrellaCaption';cardCaption.setAttribute('role','status');
+ cardCaption.style.cssText='position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
+ cardButton.after(cardCaption);
+ const cardStyle=doc.createElement('style');
+ cardStyle.textContent='body[data-west-umbrella-notice-focus="true"] #speechDock{visibility:hidden}';
+ doc.head.append(cardStyle);
  const hook=add('.chapterControls','homeLoanUmbrella','把雨伞挂在门边');
  const useUmb=add('.chapterControls','westOpenUmbrella','撑开借来的伞');
  const shareUmb=add('.chapterControls','westShareUmbrella','把伞往同伴那边偏');
@@ -46,6 +54,26 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   hudValue(note,'textContent',count?'地铁西厅的雨伞招领：我们核对过挂牌，把 '+count+' 把伞放回了对应的格子。':'');
  }
  paint();
+ let cardState=null;
+ function syncCard(){
+  cardState=umbrellaCardState(storage);
+  runtime.setLostNotice(cardState==='posted');
+ }
+ syncCard();
+ doc.addEventListener('wander-umbrella-neighbor-note',syncCard);
+ cardButton.onclick=()=>{
+  const v=runtime.snapshot(),s=runtime.status();
+  if(!allowed(cardButton)||s.recovering||!s.lostReady||!(lostAt(v)&1))return;
+  try{
+   if(cardState==='ready'){
+    if(!runtime.prepareLostNotice()||!postUmbrellaCard(storage,{view:v,foreground:!doc.hidden,ready:s.lostReady}))return;
+    syncCard();
+   }else if(cardState==='posted'&&runtime.lostNoticeFocused()){
+    runtime.showLostNotice(false);return;
+   }
+   if(cardState==='posted')runtime.showLostNotice(true);
+  }catch{notice('便笺没有贴上，可以在招领角再试。');}
+ };
  function cancelInvite(message){
   const old=invite;invite=null;cancelHelp.hidden=true;
   if(old?.phase==='walking'&&runtime.snapshot().companion.target===LOST.points.companion.id)
@@ -53,7 +81,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   if(old)runtime.lostAction('cancel');
   if(message)notice(message);
  }
- const pause=()=>{cancelInvite();focus=out=tagOnly=labels=false;goal=point=null;runtime.lostAction('cancel');for(const b of [move,exit,leavePair,cancel,reread,labelMode,...keys])b.hidden=true;};
+ const pause=()=>{runtime.showLostNotice(false);cancelInvite();focus=out=tagOnly=labels=false;goal=point=null;runtime.lostAction('cancel');for(const b of [move,exit,leavePair,cancel,reread,labelMode,...keys])b.hidden=true;};
  const roleCurrent=turn=>invite===turn&&focus&&gate?.visible&&gate?.ticket&&gate?.chapter===4&&!doc.hidden&&
   !doc.querySelector('dialog[open]')&&!runtime.status().recovering&&rolePort.role()===turn.role;
  async function askHelp(role,view){
@@ -151,7 +179,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  leavePair.onclick=()=>{if(allowed(leavePair))go('companion',LOST.points.exitCompanion);};
  function refresh(f){
   gate=f;point=goal=null;
-  for(const b of [move,exit,leavePair,cancel,cancelHelp,loan,hook,useUmb,shareUmb,reread,labelMode,...keys])hudValue(b,'hidden',true);
+  for(const b of [move,exit,leavePair,cancel,cancelHelp,loan,cardButton,hook,useUmb,shareUmb,reread,labelMode,...keys])hudValue(b,'hidden',true);
   hudValue(route,'hidden',!(f?.chapter===4&&f.ticket));
   if(route.hidden||doc.hidden){if(focus)pause();return;}
   const v=runtime.snapshot(),s=runtime.status(),h=s.lostState;
@@ -167,6 +195,14 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
    hudValue(useUmb,'hidden',false);hudValue(useUmb,'disabled',s.recovering===true);
    hudValue(useUmb,'textContent',s.umbrellaIntent?'收起雨伞':'撑开借来的伞');
   }
+  if(cardState&&f.visible&&s.lostReady&&(lostAt(v)&1)){
+   hudValue(cardButton,'hidden',false);hudValue(cardButton,'disabled',!!s.recovering);
+   hudValue(cardButton,'textContent',cardState==='ready'?'贴上借伞便笺':runtime.lostNoticeFocused()?'收起便笺特写':'看墙上的借伞便笺');
+  }else if(runtime.lostNoticeFocused())runtime.showLostNotice(false);
+  hudValue(doc.body.dataset,'westUmbrellaNotice',runtime.lostNoticeVisible()?'posted':'hidden');
+  const cardFocused=runtime.lostNoticeFocused();
+  hudValue(doc.body.dataset,'westUmbrellaNoticeFocus',String(cardFocused));
+  hudValue(cardCaption,'textContent',cardFocused?UMBRELLA_CARD.join('。'):'');
   const sharing=runtime.umbrellaShareStatus();
   if(f.visible&&s.umbrellaOpen&&(sharing.near||sharing.offered)){
    hudValue(shareUmb,'hidden',false);hudValue(shareUmb,'disabled',s.recovering===true);
@@ -249,6 +285,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   goal=clue+(tagOnly?'记住铜牌的形状，再回到格子前。':'点一下柜子上图案相同的格子。');
  }
  doc.defaultView?.addEventListener('storage',e=>{
+  if(e.storageArea===storage&&[null,UMBRELLA_STORY_KEY,UMBRELLA_CARD_KEY,LOST_KEY].includes(e.key))syncCard();
   if(e.storageArea===storage&&e.key===LOAN_UMBRELLA_KEY){
    const place=readUmbrellaLocation(e.newValue);
    if(place===null)return;
