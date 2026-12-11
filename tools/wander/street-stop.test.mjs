@@ -202,3 +202,24 @@ test('only the original player can moves from the real tray; partner can stays p
  table.set({...r,playerDrank:true});assert.equal(table.readyToSip,false);assert(q.equals(mate.position));
  assert.equal(can.children.at(-1).rotation.x,-1.05);
 });
+
+
+test('only physically collected cans follow one free palm, and placing them removes the carrier',async()=>{
+ const T=await import('../live2d/node_modules/three/build/three.module.js');
+ const {vendingCarry}=await import('./vending-items.mjs');
+ const scene=new T.Scene(),carry=vendingCarry(T,scene),p={x:1,y:.16,z:2,yaw:.1};
+ const grip=out=>{out.set(1.25,.93,2);return true;};
+ const val={location:'vending_stop',version:2,myDrink:'yuzu',friendDrink:'peach',picked:0};
+ carry.set(val);assert.equal(carry.frame(p,grip),0);assert.equal(scene.children.length,0);
+ carry.set({...val,picked:2});assert.equal(carry.frame(p,grip),1);
+ assert.deepEqual(scene.children[0].position.toArray(),[1.25,.93,2]);assert.equal(carry.count(),1);
+ assert.equal(carry.frame(p,null),0);assert.equal(carry.count(),0);
+ assert.equal(carry.frame(p,grip),1);assert.equal(scene.children.length,1);
+ carry.set({...val,picked:3});assert.equal(carry.frame(p,grip),2);
+ for(const placement of [{table:true},{display:'cabinet'}]){
+  carry.set({...val,picked:3,...placement});assert.equal(carry.frame(p,grip),0);
+ }
+ carry.set({...val,picked:3,playerDrank:true});assert.equal(carry.frame(p,grip),2);
+ assert.equal(scene.children[0].children.at(-2).children.at(-1).rotation.x,-1.05);
+ carry.dispose();assert.equal(scene.children.length,0);
+});
