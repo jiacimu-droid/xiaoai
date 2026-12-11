@@ -279,7 +279,15 @@ body[data-home-photo-lens] #chromeContent #speechDock{
   if(inHome(runtime.snapshot().player))go('player',p.branch);
   else go('companion',p.side);
  };
- return {pickVinyl:(x,y)=>vinyl?.pick(x,y),tapVinyl:(part,x,y)=>vinyl?.tap(part,x,y)===true,refresh(next){
+ function pickWallPhoto(x,y){
+  if(photoBusy||photoView.hidden)return null;
+  const site=where(runtime.snapshot(),runtime.status());
+  return site&&display[site].drawn&&mayHang(site)&&runtime.pickWallPhoto(site,x,y)?site:null;
+ }
+ return {pickWallPhoto,tapWallPhoto(site,x,y){
+  if(!site||pickWallPhoto(x,y)!==site)return false;
+  photoView.click();return true;
+ },pickVinyl:(x,y)=>vinyl?.pick(x,y),tapVinyl:(part,x,y)=>vinyl?.tap(part,x,y)===true,refresh(next){
   frame=next;vinyl?.refresh(next);loungeLight?.refresh(next);loungeBook?.refresh(next);
   if(active&&next.view?.player?.target!==p.player.id&&!inHome(next.view?.player))active=false;
   show();

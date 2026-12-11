@@ -332,7 +332,7 @@ export function buildHomeLounge(T){
  back.position.set(fx,fy,fz+.028);photoGroup.add(back);
  const standard=buildWallPhoto(T,photoGroup,{visible:false},LOUNGE_FRAME_POINT);
  const photo={
-  visible:standard.visible,
+  visible:standard.visible,pick:standard.pick,
   async prepare(record){
    const ready=await standard.prepare(record);
    return ready?{apply(write){const applied=ready.apply(write);if(applied)photoGroup.visible=true;return applied;},

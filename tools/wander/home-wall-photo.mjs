@@ -103,6 +103,16 @@ export function buildWallPhoto(T,parent,illustration,at){
    }catch{end(null);}
   });
  }
- return {prepare,visible:()=>!closed&&face.visible,clear:()=>{if(!closed)replace(null);},
+ let ray=null;
+ function pick(camera,x,y){
+  if(closed||!face.visible||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return false;
+  for(let item=face;item;item=item.parent)if(item.visible===false)return false;
+  face.updateWorldMatrix(true,false);
+  camera.updateMatrixWorld();
+  ray??=new T.Raycaster();
+  ray.setFromCamera({x,y},camera);
+  return ray.intersectObject(face,false).length>0;
+ }
+ return {prepare,pick,visible:()=>!closed&&face.visible,clear:()=>{if(!closed)replace(null);},
   dispose(){if(closed)return;closed=true;material.map?.dispose();material.dispose();geometry.dispose();face.removeFromParent();}};
 }

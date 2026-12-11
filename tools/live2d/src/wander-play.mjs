@@ -1475,9 +1475,10 @@ if(config)try{
   const vinyl=!side&&e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&
     !$('#chrome').classList.contains('clean')?houseUI?.pickVinyl(e.clientX,e.clientY):null;
   vinylTap=vinyl?{id:e.pointerId,x:e.clientX,y:e.clientY,part:vinyl}:null;
-  lightTap=!side&&e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&
-    !$('#chrome').classList.contains('clean')&&houseUI?.pickLoungeSwitch(e.clientX,e.clientY)?
-    {id:e.pointerId,x:e.clientX,y:e.clientY}:null;
+  const wallTarget=!side&&e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&viewState==='ready'&&
+    !$('#chrome').classList.contains('clean')?
+    (houseUI?.pickLoungeSwitch(e.clientX,e.clientY)?'switch':houseUI?.pickWallPhoto(e.clientX,e.clientY)):null;
+  lightTap=wallTarget?{id:e.pointerId,x:e.clientX,y:e.clientY,target:wallTarget}:null;
   const serving=!side&&e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&
     !$('#chrome').classList.contains('clean')?
     shopUI?.pickPacking(e.clientX,e.clientY)??shopUI?.pickSample(e.clientX,e.clientY):null;
@@ -1584,7 +1585,8 @@ if(config)try{
      neighborhood?.tapDeskControl(prop.target,e.clientX,e.clientY)){updateHUD();return;}
   if(wall&&wasSingle&&wall.id===e.pointerId&&Math.hypot(e.clientX-wall.x,e.clientY-wall.y)<=9&&
      !isMoving()&&viewState==='ready'&&actor==='player'&&!$('#chrome').classList.contains('clean')&&
-     houseUI?.tapLoungeSwitch(e.clientX,e.clientY)){updateHUD();return;}
+     (wall.target==='switch'?houseUI?.tapLoungeSwitch(e.clientX,e.clientY):
+      houseUI?.tapWallPhoto(wall.target,e.clientX,e.clientY))){updateHUD();return;}
   if(food&&wasSingle&&food.id===e.pointerId&&Math.hypot(e.clientX-food.x,e.clientY-food.y)<=9&&
      !isMoving()&&viewState==='ready'&&actor==='player'&&!$('#chrome').classList.contains('clean')&&
      (typeof food.serving==='number'?shopUI?.tapPacking(food.serving,e.clientX,e.clientY):

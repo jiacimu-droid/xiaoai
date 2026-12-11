@@ -5,6 +5,7 @@ import {PROGRAMME_KEY,PROGRAMME_CHANGED,observeProgrammeFrame,PROGRAMME_FRAME_KI
 import {postcardKey} from './postcards.mjs';
 import {HOME} from './home-room.mjs';
 import {PerspectiveCamera,Vector3} from '../live2d/node_modules/three/build/three.module.js';
+import * as THREE from "../live2d/node_modules/three/build/three.module.js";
 import {atWallPhoto,wallPhotoRecord,readWallPhoto,chooseWallPhoto,wallPhotoChoices,buildWallPhoto,HOME_FRAME_POINT,WALL_PHOTO_LENS,LOUNGE_FRAME_POINT,LOUNGE_PHOTO_LENS,atPhotoDisplay,PHOTO_DISPLAY,wallPhotoTitle,wallPhotoURL} from './home-wall-photo.mjs';
 
 const sofa={kind:'sofa',version:1,jpeg:'/9j/UVAA'};
@@ -140,4 +141,25 @@ test('wardrobe snapshots from both slots can be displayed independently without 
  assert(!a.available());assert(b.available());
  assert.deepEqual(wardrobeLookPhotoChoices(storage).map(x=>x.kind),[b.kind]);
  assert.deepEqual(readWallPhoto(JSON.stringify(mounted)),mounted);
+});
+
+test('the real photo face only picks from the front, within its visible bounds',async()=>{
+ const scene=new THREE.Scene(),room=new THREE.Group();scene.add(room);
+ const T={...THREE,TextureLoader:class{load(_url,done){
+  done(new THREE.Texture({width:568,height:320}));
+ }}};
+ const frame=buildWallPhoto(T,room,{visible:true},[0,1,2]);
+ const camera=new PerspectiveCamera(40,568/320,.1,20);
+ camera.position.set(0,1,0);camera.lookAt(0,1,2);
+ assert.equal(frame.pick(camera,0,0),false);
+ assert((await frame.prepare(river)).apply());
+ assert.equal(frame.pick(camera,0,0),true);
+ assert.equal(frame.pick(camera,.45,.4),false);
+ assert.equal(frame.pick(camera,NaN,0),false);
+ room.visible=false;
+ assert.equal(frame.pick(camera,0,0),false);
+ room.visible=true;camera.position.z=4;camera.lookAt(0,1,2);
+ assert.equal(frame.pick(camera,0,0),false);
+ frame.dispose();
+ assert.equal(frame.pick(camera,0,0),false);
 });
