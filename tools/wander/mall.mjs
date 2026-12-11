@@ -1,5 +1,6 @@
 import {doorShelter} from './lighting.mjs';
 import {createWalkSurface} from './world-core.mjs';
+import {roomBoom} from './room-camera.mjs';
 
 export const MALL_NAME='雾汀百货';
 const point=(id,x,z)=>({id:'mall_'+id,x,y:.05,z});
@@ -81,6 +82,44 @@ export function mallRoomAt(p){
  for(const b of [a,m])if(p.x>b.west+.3&&p.x<b.east-.3&&p.z>b.south+.3&&p.z<b.north-.3)return b;
  return null;
 }
+// Match the authored annex shelves; the worktop is below the chase sightline.
+const atelierShelf=MALL_ATELIER.shelves;
+const shelfSight=roomBoom([[atelierShelf[0],0,atelierShelf[2],atelierShelf[1],2.13,atelierShelf[3]]],.12);
+const atelierInset=.69,atelierMinView=1.52,atelierTurn=Math.PI/12;
+
+export function atelierEyeClear(p,h,x,y,z){
+ const a=MALL_ATELIER,d=Math.hypot(x-p.x,z-p.z);
+ return x>=a.west+atelierInset&&x<=a.east-atelierInset&&
+  z>=a.south+atelierInset&&z<=a.north-atelierInset&&
+  d>=atelierMinView&&shelfSight(p.x,h,p.z,x,y,z)===1;
+}
+
+export function atelierChaseEye(p,h,yaw,pitch,distance,previous){
+ const a=MALL_ATELIER,flat=Math.cos(pitch)*distance;
+ const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+ const eye=(angle)=>{
+  const x=clamp(p.x+Math.sin(angle)*flat,a.west+atelierInset,a.east-atelierInset);
+  const z=clamp(p.z+Math.cos(angle)*flat,a.south+atelierInset,a.north-atelierInset);
+  const d=Math.hypot(x-p.x,z-p.z);
+  return {x,y:h+Math.tan(pitch)*d,z,d};
+ };
+ const desired=eye(yaw);
+ if(atelierEyeClear(p,h,desired.x,desired.y,desired.z))return desired;
+ // A pinched boom should slide along the wall rather than rise over
+ // the character's head. Try the smallest angular detour first.
+ const viewSide=previous&&Math.sin(Math.atan2(previous.x-p.x,previous.z-p.z)-yaw)<0?-1:1;
+ let best=null;
+ for(let step=1;step<=12;step++){
+  for(const side of [viewSide,-viewSide]){
+   const c=eye(yaw+side*step*atelierTurn);
+   if(shelfSight(p.x,h,p.z,c.x,c.y,c.z)!==1)continue;
+   if(c.d>=atelierMinView+.22)return c;
+   if(!best||c.d>best.d)best=c;
+  }
+ }
+ return best??desired;
+}
+
 export function inMallAtelier(p){return mallRoomAt(p)===MALL_ATELIER;}
 export function inMall(p){return mallRoomAt(p)!==null;}
 export function mallShelter(p,inside=inMall(p)){

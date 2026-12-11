@@ -22,7 +22,7 @@ import {bindMoonBrooch} from './moon-brooch.mjs';
 import {batchStreetMeshes} from './street-batches.mjs';
 import {bindOldStreetDetail,oldStreetBarrier} from './old-street-detail.mjs';
 import {createLiveContact,streetAsphaltPads} from './live-contact.mjs';
-import {MALL,MALL_ATELIER,mallRoomAt,inMall} from './mall.mjs';
+import {MALL,MALL_ATELIER,mallRoomAt,inMall,atelierChaseEye,atelierEyeClear} from './mall.mjs';
 import {buildSwatch} from './tea-swatch-scene.mjs';
 import {swatchView,knownSwatch} from './tea-swatch.mjs';
 import {shopMealId} from './corner-shop.mjs';
@@ -1181,8 +1181,14 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         if(during){tx=during.x;ty=during.y;tz=during.z;blend=1;}
       }
     }
-    if(department){
-      const inset=department===MALL?.45:.69;
+    if(department===MALL_ATELIER){
+      const q=camera.position,head=p.y+h;
+      const fit=atelierChaseEye(p,head,cameraYaw,pitch,distance,q);
+      tx=fit.x;ty=fit.y;tz=fit.z;
+      if(mallRoomAt({...q,y:p.y})!==department||
+         !atelierEyeClear(p,head,q.x+(tx-q.x)*blend,q.y+(ty-q.y)*blend,q.z+(tz-q.z)*blend))blend=1;
+    }else if(department){
+      const inset=.45;
       tx=Math.max(department.west+inset,Math.min(department.east-inset,tx));
       tz=Math.max(department.south+inset,Math.min(department.north-inset,tz));
       if(mallRoomAt({...camera.position,y:p.y})!==department)blend=1;
