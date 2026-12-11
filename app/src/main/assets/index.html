@@ -408,7 +408,7 @@ html[data-xa-starting] #phone{visibility:hidden}
     <div class="stg-bar2">
       <button type="button" class="stg-html-btn" onclick="stgPreviewInput()" title="HTML 预览">&lt;/&gt;</button><button type="button" class="stg-html-btn" onclick="stgRetry()" title="重新生成">↻</button>
       <textarea id="stgInput" rows="1" placeholder="写下动作、话语或 HTML…"></textarea>
-      <div class="stg-go" onclick="stgSend()"><svg viewBox="0 0 24 24"><path d="M4 12h14M12 6l6 6-6 6"/></svg></div>
+      <button id="stgSendBtn" type="button" class="stg-go" aria-label="发送消息" aria-busy="false" onclick="stgSend()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14M12 6l6 6-6 6"/></svg></button>
     </div>
   </div>
 
