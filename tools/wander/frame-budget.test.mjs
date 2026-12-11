@@ -62,7 +62,7 @@ test('viewport applies layout dimensions and scale in one pass and skips identic
 });
 
 
-test('foreground stalls no longer discard each slow interval, but one hitch is not a downgrade',()=>{
+test('severe sustained stalls choose the existing floor in one resize; one hitch does not downgrade',()=>{
  const b=frameBudget({weak:true}),initial=b.size(568,320,1);
  let t=0,last,changes=[];
  for(let i=0;i<118;i++)last=b.frame(t+=i===12?410:1000/60);
@@ -71,7 +71,7 @@ test('foreground stalls no longer discard each slow interval, but one hitch is n
   last=b.frame(t+=i%2?305:340);
   if(last.changed)changes.push(last.scale);
  }
- assert.equal(changes.length,2);
+ assert.deepEqual(changes,[.74]);
  assert(last.scale<initial&&last.scale>=.74);assert.equal(last.goal,30);
 });
 test('real pauses and very long discontinuities never masquerade as repeated foreground stalls',()=>{
@@ -88,4 +88,39 @@ test('real pauses and very long discontinuities never masquerade as repeated for
  last=b.frame(t+=3100);assert(last.draw&&!last.changed);
  for(let i=0;i<16;i++)last=b.frame(t+=330);
  assert.equal(last.scale,initial);
+});
+
+test('moderate load still steps gently, and severe load does not prevent quality recovery',()=>{
+ const b=frameBudget({weak:true}),initial=b.size(568,320,1);
+ let t=0,last,changes=[];
+ for(let i=0;i<65;i++){
+  last=b.frame(t+=1000/30);
+  if(last.changed)changes.push(last.scale);
+ }
+ assert.deepEqual(changes,[initial-.12]);
+ for(let i=0;i<40;i++)last=b.frame(t+=93);
+ assert.equal(last.scale,.74);
+ for(let i=0;i<750;i++)last=b.frame(t+=1000/60);
+ assert.equal(last.goal,60);
+ assert(last.scale>.74&&last.scale<=1);
+});
+
+test('brief smooth bursts mixed with repeated severe stalls still skip intermediate buffers',()=>{
+ const b=frameBudget({weak:true});b.size(568,320,1);
+ let t=0,o,changes=[];
+ for(let i=0;i<55;i++){
+  o=b.frame(t+=i%3===0?1000/60:125);
+  if(o.changed)changes.push(o.scale);
+ }
+ assert.deepEqual(changes,[.74]);
+ assert.equal(o.goal,30);
+});
+
+test('one mixed warm-up window cannot trigger a costly intermediate allocation',()=>{
+ const b=frameBudget({weak:true}),initial=b.size(568,320,1);
+ let t=0,last;
+ for(let i=0;i<50;i++)last=b.frame(t+=i%2===0?17:35);
+ assert.equal(last.scale,initial);
+ for(let i=0;i<54;i++)last=b.frame(t+=i%2===0?17:35);
+ assert.equal(last.scale,initial-.12);
 });
