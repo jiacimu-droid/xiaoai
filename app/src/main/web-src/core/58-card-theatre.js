@@ -303,15 +303,32 @@ function stgAsk(replaceFrom=null){
   }
  })();
 }
-function stgSend(){
- var el=document.getElementById('stgInput');if(!el||stgRO)return;
- if(stgChanging===stgSess&&stgSess)return stgTip('正在保存消息，请稍候');
+function stgSendPending(pending){
+ const button=stgField('stgSendBtn');
+ if(button){button.disabled=pending;button.setAttribute('aria-busy',String(pending));}
+}
+async function stgSend(){
+ const el=stgField('stgInput'),session=stgSess;
+ if(!el||!session||stgRO)return;
+ if(stgWriteBusy())return stgTip('正在保存消息，请稍候');
  if(stgIsBusy())return stgTip('角色正在回复；可点重新生成按钮停止等待');
- var v=String(el.value||'').trim();if(!v)return stgTip('先打點什麼再發送');
- if(!stgSess)return;
- el.value='';el.style.height='';
- stgSess.msgs.push({role:'me',text:v,ts:Date.now()});stgPersistSession(stgSess);
- stgAsk();
+ const draft=String(el.value||''),v=draft.trim();if(!v)return stgTip('请先输入内容');
+ // Claim the tap before yielding. Do not clear the draft or call the model
+ // until the exact message is saved; a second tap cannot create another turn.
+ stgChanging=session;stgSendPending(true);
+ const next={...session,msgs:[...session.msgs,{role:'me',text:v,ts:Date.now()}]};
+ let saved=false;
+ try{
+  // Give the touch/pressed state a chance to render before serializing history.
+  await new Promise(resolve=>setTimeout(resolve,0));
+  if(stgSess!==session||stgRO)return;
+  saved=await stgPersistSession(next,true);
+  if(!saved){stgTip('发送未保存，原文字仍在输入框，可重试');return;}
+  session.msgs=next.msgs;
+  if(stgSess===session&&String(el.value||'')===draft){el.value='';el.style.height='';}
+ }catch(e){console.error('[剧场发送]',e);stgTip('发送失败，请检查存储后重试');}
+ finally{if(stgChanging===session)stgChanging=null;stgSendPending(false);}
+ if(saved&&stgSess===session&&!stgRO)stgAsk();
 }
 function stgSplit(t,txt){
  if(t.mode!=='online'||stgHasHTML(txt)||stgStateOf(txt))return [String(txt||'')];
@@ -1100,12 +1117,35 @@ function stgLastMessage(messages){
  return i;
 }
 function stgMessageTools(index,mine){
- if(stgRO)return '';
- return '<div class="stg-message-tools'+(mine?' stg-own-tools':'')+'"><button type="button" title="消息操作" aria-label="消息操作" onclick="stgOpenMessage('+index+')">⋯</button></div>';
+ return '<div class="stg-message-tools'+(mine?' stg-own-tools':'')+'"><button type="button" class="stg-edit-action" onclick="stgStartEdit('+index+')">编辑</button>'
+  +(stgRO?'':'<button type="button" title="更多消息操作" aria-label="更多消息操作" onclick="stgOpenMessage('+index+')">⋯</button>')+'</div>';
 }
 function stgTargetIsLive(t){
  return !!t&&!stgRO&&stgSess===t.session&&stgCurT?.id===t.session.tid&&
   stgSess.msgs[t.index]===t.message&&['me','ai'].includes(t.message.role);
+}
+function stgStartEdit(index){
+ const session=stgSess,message=session?.msgs[index];
+ if(!Number.isInteger(index)||!message||!['me','ai'].includes(message.role))return;
+ if(stgWriteBusy())return stgTip('正在保存消息，请稍候');
+ stgMsgTarget={session,index,message};
+ if(stgRO||stgIsBusy()){
+  const historical=stgRO;
+  modal('<h3>'+ (historical?'继续本场并编辑？':'停止本轮回复并编辑？')+'</h3><p>'
+   +(historical?'保存时更新当前场次，不会自动请求模型。':'停止等待中的回复，已保存消息不会丢失。')+'</p>'
+   +'<button type="button" class="btn full" onclick="stgConfirmStartEdit()">确认并编辑</button>'
+   +'<button type="button" class="btn ghost full" onclick="closeModal()">取消</button>');
+  return;
+ }
+ stgEditMessage();
+}
+function stgConfirmStartEdit(){
+ const t=stgMsgTarget;
+ if(!t||stgSess!==t.session||stgCurT?.id!==t.session.tid||stgSess.msgs[t.index]!==t.message||stgWriteBusy())return;
+ if(stgIsBusy())stgCancelRequest();
+ if(stgRO){stgRO=false;stgSess.endedAt=0;}
+ stgSafeRender();
+ stgEditMessage();
 }
 function stgOpenMessage(index){
  if(stgRO||!stgSess||!Number.isInteger(index))return;
