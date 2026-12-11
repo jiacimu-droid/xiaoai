@@ -76,6 +76,11 @@ export function teaDrinks(T,root,plan){
  }
  return {
   set,slots,take,
+  ownsUnopenedCan(object){
+   if(turn||used||active!=='table'||!tray.visible)return false;
+   for(let o=object;o&&o!==tray;o=o.parent)if(o===cans[0].group)return true;
+   return false;
+  },
   get readyToSip(){return active==='table'&&tray.visible&&!turn&&!used;},
 
   get visible(){return tray.visible;},

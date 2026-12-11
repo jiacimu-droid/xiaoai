@@ -482,8 +482,7 @@ if(config)try{
   const id=runtime.beginVendingSip();
   if(id===null){roleNotice('这次没端稳，饮品还留在托盘里。');return;}
   cupPlay={id,kind:'vending',myDrink:stopRecord.myDrink,friendDrink:stopRecord.friendDrink,shared:false};
-  if(speech.textContent==='两个人都坐好了。')speech.hidden=true;
-  voice.clear();updateHUD();
+  voice.clear();roleNotice('你伸手去拿自己的'+DRINKS[stopRecord.myDrink].title+'。');updateHUD();
  };
 
  const tasting=mountTeaTasting(document,cupButton,$('#bookStory'));
@@ -539,7 +538,17 @@ if(config)try{
   if(line?.role===select.value&&line.words){voice.offer(line.role,line.receipt);note+=' '+line.name+'：'+line.words;}
   roleNotice(note);
  }
- cupSelf.onclick=()=>{if(awaiting)return;playCups(false,null,lastOwnTea?{solo:true,player:lastOwnTea}:null);updateHUD();};
+ function drinkOwnTea(){
+  if(!cupHere()||awaiting||cupPlay||document.querySelector('dialog[open]'))return false;
+  const started=playCups(false,null,lastOwnTea?{solo:true,player:lastOwnTea}:null);
+  updateHUD();return started;
+ }
+ cupSelf.onclick=drinkOwnTea;
+ function pickOwnTeaDrink(x,y){
+  if(!cupHere()||awaiting||cupPlay||actor!=='player'||isMoving()||viewState!=='ready'||
+     $('#chrome').classList.contains('clean')||document.querySelector('dialog[open]'))return null;
+  return runtime.pickOwnTeaDrink(x,y);
+ }
  cupButton.onclick=()=>{
   if(!cupHere()||awaiting||cupPlay)return;
   stopDrive();tasting.open(!!select.value,teaBook);
@@ -1441,7 +1450,7 @@ if(config)try{
  runtime.orbit(cameraYaw,-.06);
  // A stick finger never enters this pointer map, so the other hand can orbit
  // during movement, and a third finger can pinch without commandeering the stick.
- let cabinetTap=null,bedTap=null,lostTap=null,plateTap=null,vinylTap=null,parcelFoodTap=null,lightTap=null,deskPropTap=null,residentTap=null,metroSignTap=null;
+ let cabinetTap=null,bedTap=null,lostTap=null,plateTap=null,vinylTap=null,parcelFoodTap=null,lightTap=null,deskPropTap=null,residentTap=null,metroSignTap=null,teaDrinkTap=null;
  canvas.onpointerdown=e=>{
   if(runtime.status().vendingFocus){
    if(e.isPrimary&&e.button===0){pickupTap={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);}
@@ -1476,7 +1485,9 @@ if(config)try{
     {id:e.pointerId,x:e.clientX,y:e.clientY,serving}:null;
   const sign=!side&&e.isPrimary&&points.size===0?pickMetroClue(e.clientX,e.clientY):null;
   metroSignTap=sign?{id:e.pointerId,x:e.clientX,y:e.clientY,sign}:null;
-  const resident=!metroSignTap&&!side&&!deskPropTap&&!lostTap&&!plateTap&&!bedTap&&!vinylTap&&!lightTap&&!parcelFoodTap&&
+  const drink=!side&&e.isPrimary&&points.size===0?pickOwnTeaDrink(e.clientX,e.clientY):null;
+  teaDrinkTap=drink?{id:e.pointerId,x:e.clientX,y:e.clientY,drink}:null;
+  const resident=!teaDrinkTap&&!metroSignTap&&!side&&!deskPropTap&&!lostTap&&!plateTap&&!bedTap&&!vinylTap&&!lightTap&&!parcelFoodTap&&
     e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&viewState==='ready'&&
     !$('#chrome').classList.contains('clean')&&!document.querySelector('dialog[open]')?
     runtime.pickResident(e.clientX,e.clientY):null;
@@ -1495,6 +1506,10 @@ if(config)try{
   if(lostTap&&Math.hypot(e.clientX-lostTap.x,e.clientY-lostTap.y)>9)lostTap=null;
   if(plateTap&&Math.hypot(e.clientX-plateTap.x,e.clientY-plateTap.y)>9)plateTap=null;
   if(bedTap&&Math.hypot(e.clientX-bedTap.x,e.clientY-bedTap.y)>9)bedTap=null;
+  if(teaDrinkTap){
+   if(teaDrinkTap.id===e.pointerId&&points.size===1&&Math.hypot(e.clientX-teaDrinkTap.x,e.clientY-teaDrinkTap.y)<=9)return;
+   teaDrinkTap=null;
+  }
   if(metroSignTap){
    if(metroSignTap.id===e.pointerId&&points.size===1&&Math.hypot(e.clientX-metroSignTap.x,e.clientY-metroSignTap.y)<=9)return;
    metroSignTap=null;
@@ -1544,9 +1559,14 @@ if(config)try{
    }
    return;
   }
-  const tap=cabinetTap,bed=bedTap,found=lostTap,plate=plateTap,vinyl=vinylTap,food=parcelFoodTap,wall=lightTap,prop=deskPropTap,person=residentTap,sign=metroSignTap;
-  cabinetTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;deskPropTap=null;residentTap=null;metroSignTap=null;
+  const tap=cabinetTap,bed=bedTap,found=lostTap,plate=plateTap,vinyl=vinylTap,food=parcelFoodTap,wall=lightTap,prop=deskPropTap,person=residentTap,sign=metroSignTap,drink=teaDrinkTap;
+  cabinetTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;deskPropTap=null;residentTap=null;metroSignTap=null;teaDrinkTap=null;
   const wasSingle=points.size===1;endCamera(e);
+  if(drink&&wasSingle&&drink.id===e.pointerId&&Math.hypot(e.clientX-drink.x,e.clientY-drink.y)<=9&&
+     pickOwnTeaDrink(e.clientX,e.clientY)===drink.drink){
+   if(drink.drink==='tea')drinkOwnTea();else coldSip.click();
+   return;
+  }
   if(sign&&wasSingle&&sign.id===e.pointerId&&Math.hypot(e.clientX-sign.x,e.clientY-sign.y)<=9&&
      pickMetroClue(e.clientX,e.clientY)===sign.sign){recordMetroStep(read(),sign.sign);return;}
   if(prop&&wasSingle&&prop.id===e.pointerId&&Math.hypot(e.clientX-prop.x,e.clientY-prop.y)<=9&&
@@ -1584,7 +1604,7 @@ if(config)try{
   const key=runtime.pickArcade(tap.side,e.clientX,e.clientY);
   if(key!==null)pressArcade(tap.side,key,tap.turn);
  };
- canvas.onpointercancel=canvas.onlostpointercapture=e=>{cabinetTap=null;pickupTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;deskPropTap=null;residentTap=null;metroSignTap=null;endCamera(e);};
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{cabinetTap=null;pickupTap=null;bedTap=null;lostTap=null;plateTap=null;vinylTap=null;parcelFoodTap=null;lightTap=null;deskPropTap=null;residentTap=null;metroSignTap=null;teaDrinkTap=null;endCamera(e);};
  canvas.addEventListener('wheel',e=>{e.preventDefault();if(!runtime.status().vendingFocus)runtime.zoom(Math.max(-2,Math.min(2,e.deltaY*.006)))},{passive:false});
  stick.onpointerdown=e=>{
   if(e.button!==0||stickId!==null||book.open||vending.open||envelope.open||consent.open)return;
@@ -2930,7 +2950,7 @@ if(config)try{
   hudText(teaLook,status.teaFocus?'返回街景视角':'看看相框');
   hudFlag(teaExit,'hidden',!teaOn||!ts.indoors&&!insideTeaRoom(tea.interior,snap.companion));
   hudText(teaExit,ts?.indoors?'走出茶间':'请同伴出来');
-  const teaGoal=!tableAction.hidden?(placedDrinks()?'两罐饮品在'+teaDisplayName()+'上。':'给带回的两罐饮品找个位置。'):sitting?(status.teaSeat.kind==='seated'?(status.teaCupBusy?(status.teaCupPhase==='returning'?'先把饮品放好，再起身。':cupPlay?.kind==='vending'?'喝自己的冰饮。':'在茶桌旁喝一口茶。'):(status.teaCupReady?(select.value?'各选一杯茶，喝完就能收录到茶谱。':'给两人配两杯茶，喝完就能收录到茶谱。'):'坐在茶桌旁。按「起身」或推摇杆可继续走。')):'等这段坐下或起身的动作走完。'):seatTravel?'两个人先走到各自的坐垫旁。':!ts?.indoors?'穿过打开的院门，前面亮着灯的是茶间。门窄，同伴先在外面让路。':
+  const teaGoal=!tableAction.hidden?(placedDrinks()?'两罐饮品在'+teaDisplayName()+'上。':'给带回的两罐饮品找个位置。'):sitting?(status.teaSeat.kind==='seated'?(status.teaCupBusy?(status.teaCupPhase==='returning'?'先把饮品放好，再起身。':cupPlay?.kind==='vending'?'喝自己的冰饮。':'在茶桌旁喝一口茶。'):(status.teaCupReady?(select.value?'点自己的杯子可以先喝，也可以邀请同伴各选一杯。':'点自己的杯子可以先喝，也可以给两人配茶。'):'坐在茶桌旁。按「起身」或推摇杆可继续走。')):'等这段坐下或起身的动作走完。'):seatTravel?'两个人先走到各自的坐垫旁。':!ts?.indoors?'穿过打开的院门，前面亮着灯的是茶间。门窄，同伴先在外面让路。':
    !ts.player?'沿茶桌左侧走到相框旁的标记。':
    !ts.partner?'你到茶桌旁了，接下来请同伴到另一侧。':
    status.teaSeatOK?'两个人都到了。可以坐下来一起配茶，也可以在相框摆张合影。':

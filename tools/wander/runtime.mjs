@@ -1041,6 +1041,10 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       const node=world.queuedMove(role);
       return node?{node,phase:"stand"}:null;
     },
+    pickOwnTeaDrink(x,y){
+      return liveConversationScene()&&!residentConversationId&&!photoTask&&!rest.busy('player')&&!rest.busy('companion')?
+        view.pickOwnTeaDrink(x,y):null;
+    },
     pickMetroSign(x,y){
       return liveConversationScene()&&!residentConversationId&&!rest.busy('player')&&!rest.busy('companion')&&view.pickMetroSign(x,y);
     },

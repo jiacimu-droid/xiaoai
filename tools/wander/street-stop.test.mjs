@@ -195,11 +195,14 @@ test('only the original player can moves from the real tray; partner can stays p
  const mug=new T.Group();root.add(mug);table.set(r);
  const can=root.getObjectByName('WanderTrayPlayer'),mate=root.getObjectByName('WanderTrayPartner');
  const p=can.position.clone(),q=mate.position.clone(),at=new T.Vector3(-44.68,.692,-1.21);
+ assert(table.ownsUnopenedCan(can.children[0]));assert(!table.ownsUnopenedCan(mate.children[0]));assert(!table.ownsUnopenedCan(wood));
  const take=table.take({o:mug,at});assert.equal(take.sealed.o,can);
- assert.equal(table.readyToSip,false);assert.equal(table.take({o:mug,at}),null);
+ assert.equal(table.readyToSip,false);assert.equal(table.take({o:mug,at}),null);assert(!table.ownsUnopenedCan(can.children[0]));
  take.ready(.5);assert.equal(mug.visible,false);assert(!p.equals(can.position));assert(q.equals(mate.position));
  take.restore();assert(mug.visible&&p.equals(can.position)&&q.equals(mate.position));assert(table.readyToSip);
+ assert(table.ownsUnopenedCan(can.children[0]));
  table.set({...r,playerDrank:true});assert.equal(table.readyToSip,false);assert(q.equals(mate.position));
+ assert(!table.ownsUnopenedCan(can.children[0]));
  assert.equal(can.children.at(-1).rotation.x,-1.05);
 });
 
