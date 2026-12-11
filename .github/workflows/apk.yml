@@ -1,7 +1,9 @@
 name: Build XiaoAi APK
 on:
+  # Update this request marker only when the owner explicitly asks for an APK.
   push:
     branches: [main]
+    paths: ['.github/apk-build-request']
   workflow_dispatch:
     inputs:
       wander_pack_sha256:
