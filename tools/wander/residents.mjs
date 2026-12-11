@@ -237,13 +237,45 @@ export function residentDrawSelection(all){
  };
 }
 
+// A nearby foreground body can cover the target even if both feet
+// are on the same walkable patch. Keep the normal greeting control as a fallback.
+export function residentRayOccluded(ray,distance,bodies){
+ const {origin:o,direction:d}=ray;
+ const flat=d.x*d.x+d.z*d.z;
+ if(flat<.001)return false;
+ return bodies.some(body=>{
+  if(!point(body))return false;
+  const t=((body.x-o.x)*d.x+(body.z-o.z)*d.z)/flat;
+  if(t<=.12||t>=distance-.14)return false;
+  const y=o.y+d.y*t-body.y;
+  return y>=.10&&y<=1.77&&Math.hypot(o.x+d.x*t-body.x,o.z+d.z*t-body.z)<.34;
+ });
+}
+
+// The camera is allowed above the sidewalk edge. Do not confuse a
+// missing pedestrian floor sample with a wall blocking the view.
+function residentSightBlocked(a,b,obstacles,own){
+ for(const rect of obstacles){
+  if(rect.length<4||rect.every((v,i)=>v===own[i]))continue;
+  let near=0,far=1;
+  for(const [coord,lo,hi] of [['x',rect[0],rect[1]],['z',rect[2],rect[3]]]){
+   const d=b[coord]-a[coord],p=a[coord];
+   if(Math.abs(d)<.00001){if(p<lo||p>hi){near=1;far=0;break;}continue;}
+   const u=(lo-p)/d,v=(hi-p)/d;
+   near=Math.max(near,Math.min(u,v));far=Math.min(far,Math.max(u,v));
+  }
+  if(near<=far)return true;
+ }
+ return false;
+}
+
 export function stageResidents({THREE,scene,loader,plan,terrain}){
  if(!plan?.length)return null;
  const surface=terrain?createWalkSurface(terrain):null;
  let time=0,closed=false,inFlight=0,outing=null;
  const all=plan.map(r=>({r,root:null,mixer:null,gaze:null,pending:false,desired:false,seen:0,retryAt:0}));
  const group=new THREE.Group();group.name='TownResidents';scene.add(group);
- const selectDraw=residentDrawSelection(all);
+ const selectDraw=residentDrawSelection(all),touchRay=new THREE.Raycaster(),touchPoint=new THREE.Vector2();
  function drop(slot){
   if(!slot.root)return;
   slot.gaze?.stop();slot.gaze=null;slot.mixer.stopAllAction();slot.mixer.uncacheRoot(slot.root);disposeModel(slot.root);
@@ -317,8 +349,34 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
   if(closed)return null;
   return nearbyResident(locations(),player,visible(),id,(r,p)=>clearTalk(byId.get(r.id),r.p,p));
  }
+ function pick(player,companion,camera,x,y){
+  if(closed||!point(player)||player.moving||player.target!==null||!camera||
+     !Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return null;
+  let selected=null,best=Infinity;
+  const present=visible();
+  camera.updateMatrixWorld();
+  touchRay.setFromCamera(touchPoint.set(x,y),camera);
+  for(const slot of all){
+   if(!slot.root||!present.includes(slot.r.id))continue;
+   const r=nearbyResident([location(slot)],player,present,slot.r.id,(s,p)=>clearTalk(slot,s.p,p));
+   if(!r)continue;
+   const eye=touchRay.ray.origin;
+   const q=slot.r.p,own=slot.r.standingCollider??[q.x-.34,q.x+.34,q.z-.34,q.z+.34];
+   if(residentSightBlocked(eye,r.p,terrain?.obstacles??[],own))continue;
+   slot.root.updateWorldMatrix(true,true);
+   const hit=touchRay.intersectObject(slot.root,true).find(h=>{
+    for(let o=h.object;o&&o!==slot.root;o=o.parent)if(!o.visible)return false;
+    const m=Array.isArray(h.object.material)?h.object.material[h.face?.materialIndex??0]:h.object.material;
+    return m?.visible!==false&&m?.opacity!==0;
+   });
+   if(hit&&hit.distance<best&&!residentRayOccluded(touchRay.ray,hit.distance,[player,companion])){
+    selected=slot.r.id;best=hit.distance;
+   }
+  }
+  return selected;
+ }
  return {
-  locations,nearby,
+  locations,nearby,pick,
   scoutFrame(player,note){
    return scoutComposition(nearby(player,'xiaohua'),player,note);
   },

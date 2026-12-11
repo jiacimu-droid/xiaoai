@@ -373,3 +373,27 @@ test('rain shelter is disabled for an unroofed, invalid or blocked pack',()=>{
  assert.equal(westResidentShelter(layout,config,map,{...surface,clearLine:blocked}),null);
  assert.equal(westResidentShelter(layout,config,new Map(),surface),null);
 });
+
+test('a world tap hits the actual visible resident, never a miss, blocked ray or a moving player',async()=>{
+ const p=(x,z,y=.14)=>({x,y,z,moving:false,target:null});
+ const home=p(0,0),meet=p(0,1.32),site={id:'yeyan',chunk:'center',url:'models/resident-yeyan.glb',p:home,meet,yaw:0};
+ const terrain={walkable:[[-8,8,-7,8]],obstacles:[[.65,.83,-2,2],[-.34,.34,-.34,.34]]};
+ const scene=new three.Scene(),body=new three.Group();
+ const mesh=new three.Mesh(new three.BoxGeometry(.5,1.6,.4),new three.MeshBasicMaterial());
+ mesh.position.y=.8;body.add(mesh);
+ const idle=new three.AnimationClip('Idle',1,[new three.NumberKeyframeTrack('.rotation[x]',[0,1],[0,0])]);
+ const level=stageResidents({THREE:three,scene,loader:{loadAsync:async()=>({scene:body,animations:[idle]})},plan:[site],terrain});
+ const lens=new three.PerspectiveCamera(42,1.7,.09,100);
+ function eye(x,z){lens.position.set(x,1.42,z);lens.lookAt(0,1.12,0);}
+ try{
+  level.update(meet,['center'],.05); await new Promise(setImmediate);
+  eye(-3,0);
+  assert.equal(level.pick(meet,null,lens,0,0),'yeyan');
+  assert.equal(level.pick(meet,null,lens,.95,.85),null);
+  assert.equal(level.pick({...meet,moving:true},null,lens,0,0),null);
+  assert.equal(level.pick(meet,p(-1.45,0),lens,0,0),null,'companion is optically in front');
+  eye(3,0);assert.equal(level.pick(meet,null,lens,0,0),null,'wall blocks camera ray');
+  eye(-3,0);mesh.visible=false;
+  assert.equal(level.pick(meet,null,lens,0,0),null);
+ }finally{level.dispose();}
+});

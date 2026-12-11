@@ -1015,6 +1015,19 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       const node=world.queuedMove(role);
       return node?{node,phase:"stand"}:null;
     },
+    pickResident(x,y){
+      if(!residents||!liveConversationScene()||residentConversationId||photoTask||loungeSwitchView||bookLens||
+         starOn||skipActive||theatreLens||lostLens||rehearsalLens||recordLens||atelierLens||curtainLens||decorLens||
+         loungeLightUntil>performance.now()||bouquetPreviewUntil>performance.now()||packingFlavor||
+         view.arcadeFocused()||view.playerHandsBusy()||view.handState()!=='idle')return null;
+      const status=view.status();
+      if(status.deskFocus||status.wallPhotoFocus||status.vendingFocus||status.drinkTableFocus||status.eastFocus||
+         status.southFocus||status.swatchSide||status.teaSeat?.kind!=='idle'||status.teaFocus||
+         status.teaCupBusy||rest.busy('player')||rest.busy('companion'))return null;
+      const r=canvas.getBoundingClientRect(),{player,companion}=world.snapshot();
+      return r.width>0&&r.height>0?residents.pick(player,companion,camera,
+        (x-r.left)*2/r.width-1,1-(y-r.top)*2/r.height):null;
+    },
     nearbyResident:(player,id)=>!closed&&!paused&&!recovering&&!contextLost&&!document.hidden?
       residents?.nearby(player,id)??null:null,
     followingResident:()=>residents?.following()??null,
