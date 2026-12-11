@@ -59,8 +59,8 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  stopScout.onclick=()=>{stopScoutWalk?.();finishScout();};
  try{record=readNeighbors(storage.getItem(NEIGHBOR_KEY));wrap=readWrapUp(storage.getItem(WRAP_UP_KEY));}catch{}
 
- const {dialog,name,actions,panel,line,show}=mountSceneDialogue(doc,{
-  id:'residentTalk',titleId:'residentTalkName',lineId:'residentTalkLine',choices:true,
+ const {dialog,name,actions,panel,line,show,refreshLine}=mountSceneDialogue(doc,{
+  id:'residentTalk',titleId:'residentTalkName',lineId:'residentTalkLine',choices:true,readable:true,
  });
  const programme=programmeWalk&&cast.has('yeyan')?mountPosterProgramme(doc,{storage,go:programmeWalk,notice,openBook}):null;
  const progress=add('p',panel);progress.className='talkProgress';
@@ -182,7 +182,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
  function render(person,reply=null,restartChoices=false){
   closingPlayer?.stop();
   if(person.visitor){
-   name.textContent=person.name;line.textContent=reply??person.line;
+   name.textContent=person.name;line.textContent=reply??person.line;refreshLine();
    progress.hidden=true;actions.replaceChildren();
    if(online)button('发消息',actions).onclick=()=>message();
    const bye=button('回到街上',actions);bye.onclick=()=>dialog.close();
@@ -193,7 +193,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   const needsRehearsal=person.id==='xiaohua'&&pendingRehearsal();
   const showWrap=report?.reported===true;
   const wrapNext=cast.get(wrapUpNext(wrap,showWrap));
-  name.textContent=person.name;line.textContent=reply??talk.intro;
+  name.textContent=person.name;line.textContent=reply??talk.intro;refreshLine();
   const hasStory=storyAvailable()&&record.started;
   const next=hasStory&&cast.get(nightMapNext(record));
   const opening=heardResidentOpening(record,person.id);

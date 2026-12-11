@@ -127,7 +127,7 @@ function residentUIFixture(blob){
   body.append(deck);body.append(chrome);
   const chapter=new Node('div'),memo=new Node('div'),routes=new Node('div');
   body.append(chapter);body.append(memo);body.append(routes);
-  const doc={body,addEventListener(){},hidden:false,getElementById:()=>chrome,createElement:t=>new Node(t),dispatchEvent(){},
+  const doc={body,head:new Node('head'),addEventListener(){},hidden:false,getElementById:()=>chrome,createElement:t=>new Node(t),dispatchEvent(){},
    querySelector(s){return ({'.routeButtons':deck,'.chapterControls':chapter,'#bookStory':memo,'#routes':routes,
     'dialog[open]':body.all().find(n=>n.tag==='dialog'&&n.open)})[s];}};
   const runtime={snapshot:()=>({player:{x:1}}),focusResident:id=>{focus=id;},focusedResident:()=>focus,
@@ -271,4 +271,19 @@ test('old written scout note remains intact and never invents a photo; capture w
  assert.equal(data.get(SCOUT_FRAME_KEY),raw);
  assert.equal(data.get(key),'walk');
  data.set(key,'seam');assert.equal(shot.available(),false);assert.equal(readScoutFrame(storage),null);
+});
+
+test('resident caption reveals its reader only when long and resets it on a different reply',()=>{
+ const {ui,act,byId}=residentUIFixture(new Map()).mount();
+ const line=byId('residentTalkLine'),fold=ui.dialog.all().find(n=>n.className==='talkFold');
+ assert(fold.hidden);
+ Object.assign(line,{clientHeight:75,scrollHeight:75});
+ assert(ui.greet('xiaohua'));assert(fold.hidden);
+ Object.assign(line,{clientHeight:75,scrollHeight:150});
+ act('start').onclick();assert.equal(fold.hidden,false);
+ fold.onclick();assert(Object.hasOwn(ui.dialog.dataset,'expanded'));assert.equal(fold.textContent,'收起对白');
+ fold.onclick();assert(!Object.hasOwn(ui.dialog.dataset,'expanded'));assert.equal(fold.textContent,'展开对白');
+ fold.onclick();ui.dialog.close();
+ Object.assign(line,{clientHeight:44,scrollHeight:44});
+ assert(ui.greet('xiaohua'));assert(fold.hidden);assert(!Object.hasOwn(ui.dialog.dataset,'expanded'));
 });
