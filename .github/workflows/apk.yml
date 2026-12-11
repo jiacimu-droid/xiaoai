@@ -159,7 +159,27 @@ jobs:
           emulator-boot-timeout: 240
           disable-animations: true
           script: bash tests/android-accessibility-smoke.sh apk-artifacts/XiaoAi.apk
+      # Save the verified APK before publishing. The artifact stays in this private repository.
+      - name: Recheck private repository authorization before saving APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/wander/private-ci.sh guard
+      - name: Save verified private APK for download
+        id: apk_artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: XiaoAi-APK-${{ github.run_number }}-${{ github.run_attempt }}
+          path: apk-artifacts/XiaoAi.apk
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - name: Record private APK download
+        env:
+          APK_URL: ${{ steps.apk_artifact.outputs.artifact-url }}
+        run: |
+          printf '### 已校验 APK\n\n[下载 APK 构建产物（ZIP）](%s)\n\n解压后安装 XiaoAi.apk。\n' "$APK_URL" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish standard APK with verified embedded Wander assets
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ github.sha }}
