@@ -1352,7 +1352,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       camera.position.set(-40.98,1.93,9.02);
       camera.lookAt(-40.99,1.10,11.65);readingActor=null;
     }
-    if(frameTheatre(camera,snap)){readingActor=null;renderedDeskFocus=null;}
+    const roomFrame=frameTheatre(camera,snap);
+    if(roomFrame){readingActor=roomFrame==='hidePlayer'?actors.get('player')?.root:null;renderedDeskFocus=null;}
     if(swatchSide&&!canSwatch(snap))swatchPreview(null);
     rainTableDrawn=null;
     if(rainTableFocus&&!canRainTable(snap))rainTableFocus=false;

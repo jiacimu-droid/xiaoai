@@ -19,7 +19,7 @@ import {inRecordShop,knownRecord,recordReady} from './record-shop.mjs';
 import {buildLostRoom,buildLoanUmbrella} from './lost-room-scene.mjs';
 import {createLostRoom,insideLost,sharedUmbrellaCenter} from './lost-room.mjs';
 import {buildHomeMeal} from './home-meal-scene.mjs';
-import {cornerPackingFlavor,inShop,cornerShopShelter} from './corner-shop.mjs';
+import {cornerSampleShot,cornerPackingFlavor,inShop,cornerShopShelter} from './corner-shop.mjs';
 import {buildCornerShop} from './corner-shop-scene.mjs';
 import {RIVER_JOG,atJogPad,buildJogMarks} from './river-jog.mjs';
 import {BEDROOM,HOME_LOUNGE,BEDROOM_KEY,atBedroom,cabinFurnitureBlocks,createBedroomRest,inBedroom,inHomeLounge,readBedroom} from './home-bedroom.mjs';
@@ -252,8 +252,13 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     return !!recordFrame;
   }
   const cornerShop=manifest.layout.cornerShop?buildCornerShop(THREE,!!bedroomScene):null;
-  let cornerOrder=null,packingFlavor=null,packingDrawn=false;
+  let cornerOrder=null,packingFlavor=null,packingDrawn=false,sampleSide=null,sampleDrawn=false;
+  const sampleAllowed=()=>!!cornerShop&&!closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&
+   !document.querySelector('dialog[open]')&&!residentConversationId&&world.teaSeatStatus().kind==='idle'&&
+   view.handState()==='idle'&&!view.playerHandsBusy();
+  function clearSample(){sampleSide=null;sampleDrawn=false;}
   function clearPacking(){
+    clearSample();
     if(!packingFlavor)return;
     packingFlavor=null;packingDrawn=false;cornerShop?.setPacking(null);
   }
@@ -262,6 +267,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     cornerPackingFlavor(cornerOrder,snapshot)===flavor&&!!flavor;
   function setPacking(flavor,mask=0){
     if(!packingAllowed(flavor,world.snapshot())){clearPacking();return false;}
+    clearSample();
     if(packingFlavor!==flavor)packingDrawn=false;
     packingFlavor=flavor;cornerShop.setPacking(flavor,mask);return true;
   }
@@ -584,6 +590,13 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       return shopGiftFocus&&shopGiftShot(player)?null:residents.dialogueTarget(residentConversationId,player);
     },frameTheatre(lens,snapshot){
     plateFramed=false;
+    if(sampleSide!==null){
+      const sample=sampleAllowed()&&cornerSampleShot(snapshot,sampleSide);
+      if(sample&&cornerShop.group.visible){
+        lens.position.set(...sample.eye);lens.lookAt(...sample.aim);sampleDrawn=true;return 'hidePlayer';
+      }
+      clearSample();
+    }
     if(packingFlavor){
       if(packingAllowed(packingFlavor,snapshot)&&cornerShop.packingLens(lens)){packingDrawn=true;return true;}
       clearPacking();
@@ -1016,7 +1029,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       return node?{node,phase:"stand"}:null;
     },
     pickResident(x,y){
-      if(!residents||!liveConversationScene()||residentConversationId||photoTask||loungeSwitchView||bookLens||
+      if(!residents||!liveConversationScene()||residentConversationId||sampleSide!==null||photoTask||loungeSwitchView||bookLens||
          starOn||skipActive||theatreLens||lostLens||rehearsalLens||recordLens||atelierLens||curtainLens||decorLens||
          loungeLightUntil>performance.now()||bouquetPreviewUntil>performance.now()||packingFlavor||
          view.arcadeFocused()||view.playerHandsBusy()||view.handState()!=='idle')return null;
@@ -1169,6 +1182,15 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         (x-rect.left)*2/rect.width-1,1-(y-rect.top)*2/rect.height);
     },setOpeningLetter:(stage,index)=>openingLetter?.show(stage,index),setBedroom,beginHomeMeal,cancelHomeMeal:view.cancelHomeMeal,setHomeMeal:r=>homeMeal?.set(r),setCornerShop:record=>cornerShop?.set(record),setCornerShift:record=>cornerShop?.setShift(record),setCornerOrder(record){
       clearPacking();cornerOrder=record;cornerShop?.setOrder(record);
+    },inspectSampleShelf(){
+      if(!sampleAllowed())return false;
+      const shot=cornerSampleShot(world.snapshot());
+      if(!shot)return false;
+      clearPacking();sampleSide=shot.side;return true;
+    },clearSample,sampleShelfOpen:()=>sampleSide!==null,pickShopSample(x,y){
+      if(!sampleDrawn||sampleSide===null||!sampleAllowed()||!cornerSampleShot(world.snapshot(),sampleSide))return null;
+      const r=canvas.getBoundingClientRect();
+      return r.width>0&&r.height>0?cornerShop.pickSample(camera,(x-r.left)*2/r.width-1,1-(y-r.top)*2/r.height):null;
     },setPacking,clearPacking,packingFlavor:()=>packingFlavor,pickPacking(x,y){
       if(!packingDrawn||!packingAllowed(packingFlavor,world.snapshot()))return null;
       const rect=canvas.getBoundingClientRect();

@@ -87,15 +87,40 @@ export function buildCornerShop(T,giftReady=false){
  grains.forEach(([x,z],i)=>{grainPose.position.set(x,.094,z);grainPose.rotation.y=x*27;grainPose.updateMatrix();sesameBatch.setMatrixAt(i,grainPose.matrix);});
  sesameBatch.computeBoundingSphere();garnish.add(sesameBatch);
  const looseNori=part(nori,.104,.014,-.03,.036,.006,.080,garnish);
+ const labels=[];
  const shelfK=new T.Group(),shelfS=new T.Group();stock.add(shelfK,shelfS);
- snack(shelfK,56.22,1.058,18.72,'kelp');snack(shelfS,56.22,1.058,19.42,'salmon');
+ for(const [bin,z,taste] of [[shelfK,18.72,'kelp'],[shelfS,19.42,'salmon']]){
+  bin.position.set(56.22,1.058,z);bin.rotation.y=-Math.PI/2;snack(bin,0,0,0,taste);
+  if(canv){
+   const label=document.createElement('canvas');label.width=128;label.height=40;
+   const c=label.getContext('2d');
+   if(c){
+    c.fillStyle=taste==='kelp'?'#486343':'#9f4d43';c.fillRect(0,0,128,40);
+    c.fillStyle='#fff4df';c.font='bold 26px sans-serif';c.textAlign='center';
+    c.fillText(taste==='kelp'?'昆布':'三文鱼',64,29);
+    const tex=new T.CanvasTexture(label);tex.colorSpace=T.SRGBColorSpace;labels.push(tex);
+    // This tag is on the front edge of the existing shelf rather than a
+    // floating UI marker. It shares the serving's real touch target.
+    const tag=part(mat(0xffffff,{map:tex,emissive:0xffffff,emissiveMap:tex,emissiveIntensity:.18}),0,-.111,-.013,.237,.074,.008,bin);
+    tag.rotation.y=Math.PI;
+   }
+  }
+ }
+ function pickSample(camera,x,y){
+  if(!group.visible||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return null;
+  ray??=new T.Raycaster();screen??=new T.Vector2();
+  camera.updateMatrixWorld();
+  stock.updateWorldMatrix(true,true);
+  ray.setFromCamera(screen.set(x,y),camera);
+  const hit=ray.intersectObjects([...shelfK.children,...shelfS.children],false)[0]?.object;
+  return hit?.parent===shelfK?'kelp':hit?.parent===shelfS?'salmon':null;
+ }
  const counter=modelBoth(stock,57.57,1.020,20.97),house=modelBoth(homeSnack,0,.062,0);
  // Two actual display bays. Leave the original customer samples in place.
  const bays=new T.Group();bays.name='CornerShopShiftBays';group.add(bays);
  const pantry=new T.Group(),fridge=new T.Group();bays.add(pantry,fridge);
  pantry.position.set(55.985,1.332,19.56);pantry.rotation.y=Math.PI/2;
  fridge.position.set(59.912,1.332,19.83);fridge.rotation.y=-Math.PI/2;
- const labels=[];
  const cartons=[['kelp',pantry],['salmon',fridge]].map(([taste,bin])=>{
   const edge=taste==='kelp'?kelp:tuna;
   part(edge,0,.026,0,.54,.041,.26,bin);
@@ -190,7 +215,7 @@ export function buildCornerShop(T,giftReady=false){
    o.computeBoundingSphere();instances.push(o);parent.add(o);
   }
  }
- return {group,homeSnack,set,setShift,setOrder,setPacking,packingLens,pickServing,frame(p){
+ return {group,homeSnack,set,setShift,setOrder,setPacking,packingLens,pickServing,pickSample,frame(p){
    group.visible=p.x>36&&p.x<81&&p.z>-1&&p.z<40;
    roof.visible=!inShop(p,-.07);homeSnack.visible=record.stage==='home'&&inHome(p);
   },dispose(){group.removeFromParent();homeSnack.removeFromParent();sesameBatch.dispose();samples.forEach(o=>o.dispose());instances.forEach(o=>o.dispose());box.dispose();triangular.dispose();signTex?.dispose();labels.forEach(t=>t.dispose());mats.forEach(m=>m.dispose());}};

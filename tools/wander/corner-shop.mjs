@@ -15,6 +15,24 @@ export const SHOP=Object.freeze({west:55.4,east:60.6,south:17.24,north:21.85,flo
  // Keep the takeaway between the station ticket and the two place settings.
  snack:{x:-40.41,y:HOME.displaySpots.left.y,z:12.27},
 });
+// The aisle lens can use either end of the same shelf without moving
+// the other person or putting the camera inside furniture.
+const sampleAim=Object.freeze([56.22,1.075,19.07]);
+const sampleEyes=Object.freeze([[57.43,1.43,19.22],[57.43,1.43,18.94]]);
+export function cornerSampleShot(view,side){
+ if(!shopScope(view).shelf)return null;
+ const other=view.companion;
+ for(const i of side===0||side===1?[side]:[0,1]){
+  const eye=sampleEyes[i];
+  if(other&&inShop(other)&&[18.72,19.42].some(z=>{
+   const dx=56.22-eye[0],dz=z-eye[2],x=other.x-eye[0],q=other.z-eye[2];
+   const t=Math.max(0,Math.min(1,(x*dx+q*dz)/(dx*dx+dz*dz)));
+   return Math.hypot(x-t*dx,q-t*dz)<.36;
+  }))continue;
+  return {eye,aim:sampleAim,side:i};
+ }
+ return null;
+}
 export const SHOP_KEY='wander-corner-shop-v1';
 export const ORDER_KEY='wander-corner-order-v1';
 export const SHIFT_KEY='wander-corner-shift-v1';

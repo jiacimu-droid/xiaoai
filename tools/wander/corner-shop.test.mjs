@@ -5,7 +5,7 @@ import {HOME} from './home-room.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
-import {SHOP,readShop,changeShop,inShop,shopLayout,SHOP_KEY,shopHistory,shopBalance,SHIFT_KEY,readShift,changeShift} from './corner-shop.mjs';
+import {SHOP,readShop,changeShop,inShop,shopLayout,SHOP_KEY,shopHistory,shopBalance,cornerSampleShot,SHIFT_KEY,readShift,changeShift} from './corner-shop.mjs';
 import {buildCornerShop} from './corner-shop-scene.mjs';
 const z=SHOP.points;
 const park=p=>({...p,target:null,moving:false});
@@ -160,4 +160,27 @@ test('placed goods are individually present in the warm wood and chilled 3D disp
  art.setShift({stage:'done',stock:3});assert.deepEqual(contents(),[true,true]);
  assert.equal(bins[0].children.length,9);assert.equal(bins[1].children.length,9);
  art.dispose();
+});
+
+test('a shelf close-up has two distinct actionable real meshes, and never spends the voucher',()=>{
+ const art=buildCornerShop(T),camera=new T.PerspectiveCamera(49,1.775,.09,100);
+ const viewAtShelf=view(z.aisle,z.guest);
+ const shot=cornerSampleShot(viewAtShelf);
+ assert(shot);assert.equal(cornerSampleShot(view(z.porch)),null);
+ assert.equal(cornerSampleShot({player:{...z.aisle,moving:true}}),null);
+ assert.equal(cornerSampleShot(view(z.aisle,{x:56.95,y:.17,z:19.08})),null);
+ const st=rawStore();
+ try{
+  art.frame(z.aisle);camera.position.set(...shot.eye);camera.lookAt(...shot.aim);camera.updateMatrixWorld();
+  for(const [z0,flavor] of [[18.72,'kelp'],[19.42,'salmon']]){
+   const point=new T.Vector3(56.197,1.064,z0).project(camera);
+   const picked=art.pickSample(camera,point.x,point.y);
+   assert.equal(picked,flavor);
+   assert.equal(checkout(st,'select',picked,z.aisle).choice,flavor);
+   assert.equal(shopBalance(st),1);
+  }
+  assert.equal(art.pickSample(camera,.98,.92),null);
+  assert.equal(checkout(st,'buy',null,z.aisle),null);
+  assert.equal(checkout(st,'buy',null,z.till).choice,'salmon');assert.equal(shopBalance(st),0);
+ }finally{art.dispose();}
 });

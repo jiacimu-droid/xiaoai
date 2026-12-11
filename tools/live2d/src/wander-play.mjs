@@ -1470,8 +1470,10 @@ if(config)try{
     !$('#chrome').classList.contains('clean')&&houseUI?.pickLoungeSwitch(e.clientX,e.clientY)?
     {id:e.pointerId,x:e.clientX,y:e.clientY}:null;
   const serving=!side&&e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&
-    !$('#chrome').classList.contains('clean')?shopUI?.pickPacking(e.clientX,e.clientY):null;
-  parcelFoodTap=Number.isInteger(serving)?{id:e.pointerId,x:e.clientX,y:e.clientY,index:serving}:null;
+    !$('#chrome').classList.contains('clean')?
+    shopUI?.pickPacking(e.clientX,e.clientY)??shopUI?.pickSample(e.clientX,e.clientY):null;
+  parcelFoodTap=Number.isInteger(serving)||serving==='kelp'||serving==='salmon'?
+    {id:e.pointerId,x:e.clientX,y:e.clientY,serving}:null;
   const resident=!side&&!deskPropTap&&!lostTap&&!plateTap&&!bedTap&&!vinylTap&&!lightTap&&!parcelFoodTap&&
     e.isPrimary&&points.size===0&&!isMoving()&&actor==='player'&&viewState==='ready'&&
     !$('#chrome').classList.contains('clean')&&!document.querySelector('dialog[open]')?
@@ -1547,7 +1549,8 @@ if(config)try{
      houseUI?.tapLoungeSwitch(e.clientX,e.clientY)){updateHUD();return;}
   if(food&&wasSingle&&food.id===e.pointerId&&Math.hypot(e.clientX-food.x,e.clientY-food.y)<=9&&
      !isMoving()&&viewState==='ready'&&actor==='player'&&!$('#chrome').classList.contains('clean')&&
-     shopUI?.tapPacking(food.index,e.clientX,e.clientY)){updateHUD();return;}
+     (typeof food.serving==='number'?shopUI?.tapPacking(food.serving,e.clientX,e.clientY):
+      shopUI?.tapSample(food.serving,e.clientX,e.clientY))){updateHUD();return;}
   if(vinyl&&wasSingle&&vinyl.id===e.pointerId&&Math.hypot(e.clientX-vinyl.x,e.clientY-vinyl.y)<=9&&
      !isMoving()&&viewState==='ready'&&actor==='player'&&!$('#chrome').classList.contains('clean')&&
      houseUI?.tapVinyl(vinyl.part,e.clientX,e.clientY)){updateHUD();return;}
