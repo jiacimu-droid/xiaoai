@@ -14,12 +14,25 @@ export function streetWeatherFact(mode,sheltered){
 // A surveyed floor wins. In gaps use only a verified, loaded asphalt mesh,
 // never the actor height (which would put rain over blank space or water).
 export function rainGround(surface,asphalt){
- return (x,z)=>{
-  const surveyed=surface.heightAt(x,z);
+ const lookup=heightAt=>(x,z)=>{
+  const surveyed=heightAt(x,z);
   if(Number.isFinite(surveyed))return surveyed;
   const visible=asphalt(x,z);
   return Number.isFinite(visible)&&surface.allowed(x,z)?visible:null;
  };
+ const anywhere=lookup(surface.heightAt),cell=4;
+ if(typeof surface.heightWindow!=='function')return anywhere;
+ let lastX,lastZ,lastRadius,local=null;
+ anywhere.near=(x,z,radius)=>{
+  const bx=Math.floor(x/cell)*cell,bz=Math.floor(z/cell)*cell;
+  if(!local||bx!==lastX||bz!==lastZ||radius!==lastRadius){
+   lastX=bx;lastZ=bz;lastRadius=radius;
+   // Every exact drop in this player cell fits, including a wrap at +/−5 m.
+   local=lookup(surface.heightWindow(bx-radius,bx+cell+radius,bz-radius,bz+cell+radius));
+  }
+  return local;
+ };
+ return anywhere;
 }
 export const weatherCover=value=>value==='cloudy'?.70:value==='drizzle'?.93:0;
 export function easeWeather(current,target,dt){
@@ -45,6 +58,7 @@ export function createStreetWeather(T,{lowMemory=false,floorAt,covered,viewOutsi
  const slots=Array.from({length:limit},(_,i)=>({
   x:unit(i*17683+281)*span,z:unit(i*26731+681)*span,phase:unit(i*23311+1211)*height,speed:5.8+unit(i*12893+217)*2.1,
  }));
+ const candidate={x:0,y:0,z:0};
  let time=0,mode='dry',count=0,inside=false;
  function hide(){mesh.visible=false;count=0;geometry.setDrawRange(0,0);}
  hide();
@@ -62,14 +76,17 @@ export function createStreetWeather(T,{lowMemory=false,floorAt,covered,viewOutsi
    if(!p||![p.x,p.y,p.z].every(Number.isFinite)){hide();return;}
    time=(time+Math.max(0,Math.min(.1,Number.isFinite(dt)?dt:0)))%900;
    const wrap=v=>(v%span+span)%span;
+   const heightAt=floorAt.near?.(p.x,p.z,span/2)??floorAt;
    let n=0;
    for(const slot of slots){
     // The toroidal field is in world space: walking moves through rain,
     // not with rain glued to a character or camera.
     const x=p.x+wrap(slot.x-p.x+span/2+time*.63)-span/2;
     const z=p.z+wrap(slot.z-p.z+span/2-time*.19)-span/2;
-    const y=floorAt(x,z);
-    if(!Number.isFinite(y)||Math.abs(y-p.y)>1.8||covered({x,y,z})||localCover({x,y,z}))continue;
+    const y=heightAt(x,z);
+    if(!Number.isFinite(y)||Math.abs(y-p.y)>1.8)continue;
+    candidate.x=x;candidate.y=y;candidate.z=z;
+    if(covered(candidate)||localCover(candidate))continue;
     const tail=y+((slot.phase-time*slot.speed)%height+height)%height;
     if(tail-y<.08)continue;
     const length=Math.min(.30+(slot.speed-5.8)*.065,tail-y);

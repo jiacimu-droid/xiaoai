@@ -5,6 +5,7 @@ import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {createStreetWeather,readWeather,weatherLabel,nextWeather,weatherCover,easeWeather,streetWeatherFact,rainGround,cottageRainView} from './street-weather.mjs';
 
 import {HOME,inHome} from './home-room.mjs';
+import {createWalkSurface} from './world-core.mjs';
 
 const p={x:0,y:0,z:0};
 test('optional drizzle stays lightweight, falls in world space and clears on suspend',()=>{
@@ -167,4 +168,29 @@ test('rain table resumes its actual ending and drawn step, and denied storage pr
   assert.equal(b.state().ending,ending);
   assert.match(b.memo(),ending==='keep'?/防潮布/:/镇纸/);
  }
+});
+
+
+test('local rain window preserves every vertex across survey, road, shelter, wrap and newly loaded chunks',()=>{
+ const survey=(x,z,height)=>({x,z,step:.5,width:13,depth:12,cm:Array(156).fill(height)});
+ const terrain={walkable:[[-20,22,-16,16]],sampled:survey(-6,-4,7),
+  westSurvey:survey(-3,-6,12),eastSurvey:survey(5,2,19),shopSurvey:survey(120,120,6)};
+ terrain.sampled.cm[28]=null;
+ const surface=createWalkSurface(terrain);
+ let loaded=false;
+ const asphalt=(x,z)=>loaded&&Math.abs(z)<4.4?(x<0?.25:.14):null;
+ const wide=rainGround({heightAt:surface.heightAt,allowed:surface.allowed},asphalt);
+ const narrow=rainGround(surface,asphalt);
+ assert.equal(narrow.near(.01,3,5),narrow.near(3.99,0,5),'same player cell reuses only its static survey selection');
+ const covered=q=>q.x>1&&q.x<4&&q.z>1&&q.z<4;
+ const old=createStreetWeather(T,{floorAt:wide,covered}),next=createStreetWeather(T,{floorAt:narrow,covered});
+ old.select('drizzle');next.select('drizzle');
+ for(let i=0;i<360;i++){
+  loaded=i%14<7;const p={x:Math.sin(i/27)*13,y:.1,z:Math.cos(i/17)*11};
+  old.frame(p,.037);next.frame(p,.037);
+  assert.deepEqual(next.status(),old.status());
+  assert.deepEqual(next.mesh.geometry.attributes.position.array,old.mesh.geometry.attributes.position.array);
+ }
+ assert.equal(surface.heightWindow(-5,-2,-5,-2)(8,3),surface.heightAt(8,3),'out-of-window use still finds real ground');
+ old.dispose();next.dispose();
 });

@@ -65,9 +65,9 @@ export function createWalkSurface(terrain, permitted=()=>true) {
   }
   const surveys=[terrain?.sampled,terrain?.westSurvey,terrain?.eastSurvey,terrain?.farEastSurvey,terrain?.arcadeSurvey,terrain?.southPortSurvey,terrain?.tofuSurvey,terrain?.riverSurvey,terrain?.shopSurvey,terrain?.mallSurvey,terrain?.southStreetSurvey].map(survey).filter(Boolean);
   const validCm=y=>Number.isInteger(y)&&y>=-500&&y<=500;
-  function sampleHeight(x,z){
+  function sampleHeight(x,z,candidates=surveys){
     if(!Number.isFinite(x)||!Number.isFinite(z))return null;
-    for(const sample of surveys){
+    for(const sample of candidates){
       // Reject a distant survey by one axis before touching its rows.
       const u=(x-sample.x)/sample.step;
       if(u<0||u>=sample.width-1)continue;
@@ -97,8 +97,8 @@ export function createWalkSurface(terrain, permitted=()=>true) {
   const usable=d&&[d.x,d.z,d.dx,d.dz].every(Number.isFinite)&&d.dx>=.05&&d.dx<=1&&d.dz>=.05&&d.dz<=1&&
     Number.isInteger(d.width)&&Number.isInteger(d.depth)&&d.width>=2&&d.depth>=2&&
     d.width*d.depth<=10000&&Array.isArray(d.cm)&&d.cm.length===d.width*d.depth;
-  function heightAt(x,z){
-    const found=sampleHeight(x,z);
+  function heightWith(x,z,candidates){
+    const found=sampleHeight(x,z,candidates);
     if(found!==null)return found;
     if(!usable||!Number.isFinite(x)||!Number.isFinite(z))return null;
     const u=(x-d.x)/d.dx,v=(z-d.z)/d.dz,i=Math.floor(u),j=Math.floor(v);
@@ -109,7 +109,18 @@ export function createWalkSurface(terrain, permitted=()=>true) {
     const p=u-i,q=v-j;
     return ((1-q)*(a+(b-a)*p)+q*(c+(e-c)*p))/100;
   }
-  return {walkable,allowed,clearLine,heightAt};
+  const heightAt=(x,z)=>heightWith(x,z,surveys);
+  // Local visual queries can reject distant surveys once per view window.
+  // Preserve survey order, exact edges, bilinear heights and deck fallback.
+  // Movement/collision keeps using the original unrestricted sample.
+  function heightWindow(left,right,near,far){
+    if(![left,right,near,far].every(Number.isFinite)||left>right||near>far)return heightAt;
+    const candidates=surveys.filter(s=>s.x<=right&&s.z<=far&&
+      s.x+(s.width-1)*s.step>=left&&s.z+(s.depth-1)*s.step>=near);
+    if(candidates.length===surveys.length)return heightAt;
+    return (x,z)=>heightWith(x,z,x>=left&&x<=right&&z>=near&&z<=far?candidates:surveys);
+  }
+  return {walkable,allowed,clearLine,heightAt,heightWindow};
 }
 
 // Static index for the repeated nearest-waypoint lookup during physical
