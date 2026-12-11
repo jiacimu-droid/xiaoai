@@ -5,7 +5,7 @@ import {MOON_BROOCH} from './moon-brooch.mjs';
 import {MALL_GOODS} from './mall.mjs';
 import {BOTTLE_ID,buildDeskBottle} from './home-bottle.mjs';
 import {buildWindowPlant} from './home-plant.mjs';
-import {BEDROOM,inBedroom} from './home-bedroom.mjs';
+import {BEDROOM,inBedroom,inHomeLounge} from './home-bedroom.mjs';
 import {cottageDeskLight} from './lighting.mjs';
 import {buildWallPhoto,HOME_FRAME_POINT} from './home-wall-photo.mjs';
 
@@ -301,9 +301,15 @@ export function buildHomeRoom(T,bedroom=false){
    const p=view.player,near=p.x>-59&&p.x<-29&&p.z>-.6&&p.z<24;
    group.visible=near;const inside=inHome(p,.07);roof.visible=!(inside||bedroom&&inBedroom(p,.03));
    const shelfOn=!!nightLight&&nightOn&&collection.get('lantern').visible;
-   const aperture=near&&(lit||shelfOn)?cottageDeskLight(p,h,bedroom?BEDROOM:null,inside):0;
+   const inLounge=deskSlots.lounge==='lantern';
+   const aperture=near&&(lit||shelfOn&&!inLounge)?cottageDeskLight(p,h,bedroom?BEDROOM:null,inside):0;
    light.intensity=lit?4.2*aperture:0;light.visible=light.intensity>0;
-   if(nightLight){nightLight.intensity=shelfOn?1.2*aperture:0;nightLight.visible=nightLight.intensity>0;}
+   if(nightLight){
+    // The same physical light moves with the stand, rather than adding a
+    // second light or leaking through the lounge wall to the main room.
+    nightLight.intensity=shelfOn?1.2*(inLounge?Number(near&&inHomeLounge(p)):aperture):0;
+    nightLight.visible=nightLight.intensity>0;
+   }
   },dispose(){plant.dispose();bottle.dispose();wallPhoto.dispose();group.removeFromParent();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
    for(const g of resources)g.dispose();for(const m of mats)m.dispose();},
  };

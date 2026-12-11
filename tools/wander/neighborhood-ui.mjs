@@ -290,6 +290,12 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
      if(runtime.inspectDesk('lounge',id))dialog.close();
      else error.textContent='站到茶几外侧，等挡在前面的人让一点。';
     }).id='loungeInspect';
+    if(id==='lantern'){
+     const power=button(placed.parentElement,record.lanternOff?'点亮小夜灯':'熄灭小夜灯',()=>{
+      applyHere('lanternPower','lantern');list.querySelector('#loungeLanternPower')?.focus();
+     });
+     power.id='loungeLanternPower';
+    }
     if(id==='teaTray'){
      const tea=record.loungeTea;
      if(tea){
@@ -313,7 +319,7 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
     }
    }else{
     const available=record.owned.filter(loungeItem);
-    if(!available.length)row('窗边留了个空位','可摆雾汀百货的茶盘、花盆或铃兰花瓶。');
+    if(!available.length)row('窗边留了个空位','可摆雾汀百货的小夜灯、茶盘、花盆或铃兰花瓶。');
     for(const option of available){
      const can=option!=='windowPlant'||status.plantReady,onDesk=record.display===option||record.displayRight===option;
      const b=row(MALL_GOODS[option].name,can?(onDesk?'目前在书桌，挪过来会腾出原位。':'在你的收藏里。'):'原街素材未加载，花盆仍在收藏。',can?'摆到茶几':null,

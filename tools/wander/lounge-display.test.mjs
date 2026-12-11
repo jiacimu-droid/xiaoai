@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {ECONOMY_KEY,economyAction,readEconomy} from './neighborhood-economy.mjs';
 import {HOME} from './home-room.mjs';
 import {HOME_LOUNGE} from './home-bedroom.mjs';
+import {buildHomeRoom} from './home-room-scene.mjs';
+import * as THREE from '../live2d/node_modules/three/build/three.module.js';
 import {LOUNGE_DISPLAY,atLoungeDisplay,loungeDisplayLook} from './lounge-display.mjs';
 
 const idle=p=>({...p,target:null,moving:false});
@@ -19,7 +21,7 @@ test('a single original flowerpot moves between the desk and lounge without rese
  const s=storageWith();
  assert.equal(put(s,{player:desk}),null);assert.equal(put(s,{player:{...player,moving:true}}),null);
  assert.equal(put(s,{loungeReady:false}),null);assert.equal(put(s,{plantReady:false}),null);
- assert.equal(put(s,{id:'lantern'}),null);assert.deepEqual(readEconomy(s),initial);
+ assert.equal(put(s,{id:'brooch'}),null);assert.deepEqual(readEconomy(s),initial);
  const moved=put(s);
  assert.equal(moved.displayRight,undefined);assert.equal(moved.displayLounge,'windowPlant');
  assert.equal(moved.display,'lantern');assert.deepEqual(moved.plantCare,initial.plantCare);
@@ -56,4 +58,37 @@ test('table placement clears existing objects and the view avoids a partner bloc
  assert.equal(loungeDisplayLook({player,companion},first.side),null);
  assert.equal(loungeDisplayLook({player,companion}),null); // both close views shelter the object
  assert.equal(loungeDisplayLook({player:desk,companion}),null);
+});
+
+test('the one portable lamp can move with its saved power state, and can only be operated beside its actual slot',()=>{
+ const s=storageWith(),power=(over={})=>put(s,{action:'lanternPower',id:'lantern',...over});
+ assert.equal(power(),null);
+ assert.equal(power({player:desk}).lanternOff,true);
+ const table=put(s,{id:'lantern'});
+ assert.equal(table.display,null);assert.equal(table.displayRight,'windowPlant');
+ assert.equal(table.displayLounge,'lantern');assert.equal(table.coins,25);assert.equal(table.lanternOff,true);
+ assert.equal(power({player:desk}),null);assert.equal(power({loungeReady:false}),null);
+ assert.equal(power({player:{...player,moving:true}}),null);
+ assert.equal(power({id:'vase'}),null);
+ assert.equal(power().lanternOff,undefined);
+ const moved=put(s,{action:'display',id:'lantern',slot:'left',player:desk});
+ assert.equal(moved.display,'lantern');assert.equal(moved.displayLounge,undefined);
+ assert.equal(moved.lanternOff,undefined);assert.deepEqual(readEconomy(s),moved);
+});
+test('the exact original light moves to the surveyed table and lights only the occupied room',()=>{
+ const h=buildHomeRoom(THREE,true);
+ try{
+  const lamp=h.group.getObjectByName('WanderDeskNightLight'),stand=h.group.getObjectByName('WanderDeskItem-lantern');
+  h.setKeepsake({left:'lantern'});h.frame({player:desk});
+  assert(lamp.visible);assert(stand.visible);
+  const original=lamp.getWorldPosition(new THREE.Vector3());
+  h.setKeepsake({lounge:'lantern'});h.frame({player});
+  assert(lamp.visible);assert(stand.visible);
+  const x=lamp.getWorldPosition(new THREE.Vector3());
+  assert(x.distanceTo(original)>1);
+  assert(x.distanceTo(new THREE.Vector3(LOUNGE_DISPLAY.x,LOUNGE_DISPLAY.y+.18,LOUNGE_DISPLAY.z))<.00001);
+  h.frame({player:desk});assert(!lamp.visible);
+  h.setKeepsake({lounge:'lantern',lanternOn:false});h.frame({player});assert(!lamp.visible);assert(stand.visible);
+  assert.equal(h.group.getObjectsByProperty('name','WanderDeskNightLight').length,1);
+ }finally{h.dispose();}
 });

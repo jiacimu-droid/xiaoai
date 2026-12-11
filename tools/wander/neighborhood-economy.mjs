@@ -215,7 +215,8 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    break;
   }
   case 'lanternPower':
-   if(!desk()||(state.display!=='lantern'&&state.displayRight!=='lantern'))return null;
+   if(id!=null&&id!=='lantern'||!(desk()&&onDesk(state,'lantern')||
+      loungeReady&&atLoungeDisplay(player)&&state.displayLounge==='lantern'))return null;
    if(state.lanternOff)delete state.lanternOff;
    else state.lanternOff=true;
    break;
