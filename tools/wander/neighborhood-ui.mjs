@@ -471,20 +471,29 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  orderButton.id='atelierOrder';orderButton.hidden=true;
  const deskBack=button(deck,'回到原视角',()=>runtime.inspectDesk(null));
  deskBack.id='deskInspectBack';
- const deskTea=button(deck,'给两只杯子斟茶',()=>{
-  if(deskTea.hidden||doc.hidden||doc.querySelector('dialog[open]')||runtime.status().deskFocus!=='teaTray')return;
+ function deskActionAllowed(id){
+  return frame?.visible&&!doc.hidden&&!doc.querySelector('dialog[open]')&&runtime.status().deskFocus===id;
+ }
+ function pourDeskTea(direct=false){
+  if(!deskActionAllowed('teaTray'))return false;
   try{
    if(atLoungeDisplay(runtime.snapshot().player)){
-    if(!record?.loungeTea){runtime.inspectDesk(null);open('lounge');return;}
-    apply('loungeTea',record.loungeTea.cups===1?'second':'clear');
-   }else apply('teaTray','teaTray');
-  }catch{deskTea.textContent='没存住，茶杯没变';}
- });
+    if(!record?.loungeTea){runtime.inspectDesk(null);open('lounge');return true;}
+    if(direct&&record.loungeTea.cups===2)return false;
+    return !!apply('loungeTea',record.loungeTea.cups===1?'second':'clear');
+   }
+   if(direct&&record?.teaFilled)return false;
+   return !!apply('teaTray','teaTray');
+  }catch{deskTea.textContent='没存住，茶杯没变';return false;}
+ }
+ const deskTea=button(deck,'给两只杯子斟茶',()=>pourDeskTea());
  deskTea.id='deskTeaTray';deskTea.hidden=true;
- const deskPower=button(deck,'熄灭小夜灯',()=>{
-  if(deskPower.hidden||doc.hidden||doc.querySelector('dialog[open]')||runtime.status().deskFocus!=='lantern')return;
-  try{apply('lanternPower','lantern');}catch{deskPower.textContent='没存住，灯没动';}
- });
+ function toggleDeskLamp(){
+  if(!deskActionAllowed('lantern'))return false;
+  try{return !!apply('lanternPower','lantern');}
+  catch{deskPower.textContent='没存住，灯没动';return false;}
+ }
+ const deskPower=button(deck,'熄灭小夜灯',toggleDeskLamp);
  deskPower.id='deskInspectPower';
  shop.hidden=home.hidden=deskBack.hidden=deskPower.hidden=true;
  hud.onclick=()=>open('jobs');
@@ -495,7 +504,13 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   resetAtelierPreview();
   if(dialog.open)render();
  });
- return {refreshWallet(){record=load();if(dialog.open)render();},flowerPlace:()=>gardenFlowerPlace(record),moveFlowers:place=>apply('moveGardenFlowers',place),
+ return {pickDeskControl(x,y){
+   if(!frame?.visible||doc.hidden||doc.querySelector('dialog[open]'))return null;
+   return runtime.pickDeskControl(x,y);
+  },tapDeskControl(target,x,y){
+   if(!target||!deskActionAllowed(target.id)||runtime.pickDeskControl(x,y)!==target)return false;
+   return target.id==='lantern'?toggleDeskLamp():target.id==='teaTray'&&pourDeskTea(true);
+  },refreshWallet(){record=load();if(dialog.open)render();},flowerPlace:()=>gardenFlowerPlace(record),moveFlowers:place=>apply('moveGardenFlowers',place),
   openJobs:()=>open('jobs'),
   currentCommission,
   continueCommission(id){

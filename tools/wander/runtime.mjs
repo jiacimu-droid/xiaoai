@@ -1163,6 +1163,13 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     },bedroomToggle,setHomeLamp:on=>readingRoom?.set(on),setHomeKeepsake:id=>readingRoom?.setKeepsake(id),setAtelierOrder:record=>mall?.setAtelierOrder(record),setAtelierLighting(tone,preview=false){
       atelierLens=preview&&!closed&&!paused&&!contextLost&&!recovering;
       mall?.setAtelierLighting(tone);
+    },pickDeskControl(x,y){
+      if(!readingRoom||!liveConversationScene())return null;
+      const target=view.deskTouchTarget();
+      if(!target)return null;
+      const r=canvas.getBoundingClientRect();
+      return r.width>0&&r.height>0&&readingRoom.pickDeskControl(target.slot,target.id,camera,
+        (x-r.left)*2/r.width-1,1-(y-r.top)*2/r.height)?target:null;
     },inspectDesk:(slot,id)=>
       !closed&&!paused&&!contextLost&&!recovering&&view.inspectDesk(slot,id),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),prepareWallPhoto:(record,site='study')=>photoProp(site)?.prepare(record)??Promise.resolve(null),clearWallPhoto:(site='study')=>{view.showWallPhoto(false);photoProp(site)?.clear();},showWallPhoto:view.showWallPhoto,selectLight,selectWeather,weatherStatus:()=>({...rain?.status(),mode:streetMode,count:rain?.status().count??0,inside:rain?.status().inside??false,cover}),nearbyHandWalk(options){
       if(closed||paused||recovering||contextLost||world.teaSeatStatus().kind!=='idle'||rest.busy('player')||rest.busy('companion'))return null;

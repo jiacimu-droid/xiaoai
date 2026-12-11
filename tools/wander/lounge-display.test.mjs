@@ -92,3 +92,28 @@ test('the exact original light moves to the surveyed table and lights only the o
   assert.equal(h.group.getObjectsByProperty('name','WanderDeskNightLight').length,1);
  }finally{h.dispose();}
 });
+
+test('furniture hit testing follows the visible original stand and rejects a miss or old slot',()=>{
+ const room=buildHomeRoom(THREE,true),camera=new THREE.PerspectiveCamera(38,1.7,.10,100);
+ function aim(point){
+  camera.position.set(point.x+.8,point.y+.62,point.z+.42);
+  camera.lookAt(point.x,point.y+.14,point.z);
+ }
+ try{
+  const spot=HOME.displaySpots.left;
+  room.setKeepsake({left:'lantern'});room.frame({player:desk});aim(spot);
+  assert(room.pickDeskControl('left','lantern',camera,0,0));
+  assert(!room.pickDeskControl('lounge','lantern',camera,0,0));
+  assert(!room.pickDeskControl('left','lantern',camera,.98,.96));
+  assert(!room.pickDeskControl('left','lantern',camera,2,0));
+  room.setKeepsake({lounge:'lantern',lanternOn:false});room.frame({player});aim(LOUNGE_DISPLAY);
+  assert(room.pickDeskControl('lounge','lantern',camera,0,0));
+  assert(!room.pickDeskControl('left','lantern',camera,0,0));
+  room.setKeepsake({lounge:'teaTray'});
+  camera.lookAt(LOUNGE_DISPLAY.x,LOUNGE_DISPLAY.y+.037,LOUNGE_DISPLAY.z);
+  assert(room.pickDeskControl('lounge','teaTray',camera,0,0));
+  assert(!room.pickDeskControl('lounge','lantern',camera,0,0));
+  room.frame({player:{x:0,y:.05,z:0}});
+  assert(!room.pickDeskControl('lounge','teaTray',camera,0,0));
+ }finally{room.dispose();}
+});

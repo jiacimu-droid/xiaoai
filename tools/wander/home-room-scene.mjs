@@ -181,7 +181,7 @@ export function buildHomeRoom(T,bedroom=false){
  part(oakDark,w-.111,y+1.91,h.doorSouth-.35,.042,.28,.43);
  part(paper,w-.138,y+1.91,h.doorSouth-.35,.015,.223,.37);
  for(let i=0;i<3;i++)part(sage,w-.148,y+1.85+i*.053,h.doorSouth-.35,.008,.018,.28-i*.039);
- const collection=new Map();
+ const collection=new Map(),touchRay=new T.Raycaster(),touchPoint=new T.Vector2();
  let nightShade=null,nightLight=null,nightOn=true,deskSlots={};
  const teaSurfaces=[],recipeMarks=[];let teaSurfaceMaterial=null;
  const plant=buildWindowPlant(T,body,{...h.displaySpots,...(bedroom?{lounge:LOUNGE_DISPLAY}:{})}),bottle=buildDeskBottle(T,body,h.displaySpots);
@@ -285,6 +285,17 @@ export function buildHomeRoom(T,bedroom=false){
    }
   },
   showsKeepsake:(slot,id)=>Object.hasOwn(deskSlots,slot)&&deskSlots[slot]===id&&(id==='windowPlant'?plant.shows(slot):id===BOTTLE_ID?bottle.shows(slot):collection.get(id)?.visible===true),
+  pickDeskControl(slot,id,camera,x,y){
+   const item=collection.get(id);
+   if(!group.visible||!item?.visible||deskSlots[slot]!==id||!['lantern','teaTray'].includes(id)||
+      !Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return false;
+   // Intersect the real instanced meshes at their current furniture slot.
+   // Only called on a tap attempt, never during the frame loop.
+   camera.updateMatrixWorld();
+   item.updateWorldMatrix(true,true);
+   touchRay.setFromCamera(touchPoint.set(x,y),camera);
+   return touchRay.intersectObject(item,true).some(hit=>hit.object.visible);
+  },
   setTicket(displayed){
    ticketSite=displayed===true||displayed==='desk'?'desk':displayed==='lounge'&&bedroom?'lounge':null;
    ticketGroup.visible=ticketSite!==null;
