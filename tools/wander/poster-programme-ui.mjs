@@ -1,4 +1,4 @@
-import {createPosterProgramme,programmeActivity,PROGRAMME_CHANGED,programmeTitle,programmes} from './poster-programme.mjs';
+import {createPosterProgramme,programmeActivity,PROGRAMME_CHANGED,programmeTitle,programmes,tailorCoverReply} from './poster-programme.mjs';
 import {POSTCARDS} from './postcards.mjs';
 import {wallPhotoObjectURL} from './home-wall-photo.mjs';
 
@@ -12,10 +12,15 @@ export function mountPosterProgramme(doc,{storage,go,notice,openBook}){
  };
  const memo=add('figure',doc.querySelector('#bookStory'));memo.id='posterProgrammeMemo';memo.hidden=true;
  const memoTitle=add('h3',memo),memoPic=add('img',memo),memoText=add('figcaption',memo);
+ const tailorNote=add('p',memo);tailorNote.hidden=true;
+ tailorNote.id='programmeTailorNote';
  let memoUrl=null,memoJPEG=null;
  function viewMemo(){
   let state;try{state=store.state();}catch{}
-  if(state?.stage!=='done'||state.photo.jpeg===memoJPEG)return;
+  if(state?.stage!=='done')return;
+  tailorNote.hidden=state.review!=='shown';
+  tailorNote.textContent=tailorNote.hidden?'':'小花在封面背面写道：'+tailorCoverReply[state.poster];
+  if(state.photo.jpeg===memoJPEG)return;
   try{
    const url=wallPhotoObjectURL(state.photo);
    if(memoUrl)URL.revokeObjectURL(memoUrl);
@@ -28,7 +33,7 @@ export function mountPosterProgramme(doc,{storage,go,notice,openBook}){
  viewMemo();
  const modal=add('dialog',doc.body);modal.id='posterProgramme';modal.setAttribute('aria-labelledby','posterProgrammeTitle');
  const head=add('header',modal),title=add('h2',head,'给午场挑一张封面');title.id='posterProgrammeTitle';
- make(head,'先不选',()=>modal.close());
+ const close=make(head,'先不选',()=>modal.close());
  const compare=add('div',modal),error=add('p',modal);error.setAttribute('role','status');
  const css=add('style',doc.head);
  css.textContent=`
@@ -38,6 +43,8 @@ export function mountPosterProgramme(doc,{storage,go,notice,openBook}){
  #posterProgramme h2{font-size:18px;margin:0}#posterProgramme>div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
  #posterProgramme figure{margin:0;min-width:0}
  #posterProgramme figure img,#posterProgrammeMemo img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#161419;border-radius:6px}
+ #posterProgramme[data-review=true]>div{grid-template-columns:1fr}#posterProgramme[data-review=true] figure img{max-height:43dvh}
+ #programmeTailorNote{padding:.45em .60em;border-left:2px solid #b88c59;color:inherit}
  #posterProgramme figcaption{font-size:12px;margin:4px 0 6px}#posterProgramme figure button{width:100%;min-height:40px;background:#f0d9b5;color:#30252c}
  #posterProgramme [role=status]:empty{display:none}#posterProgrammeMemo{margin:8px 0}#posterProgrammeMemo img{max-height:min(45dvh,310px)}#posterProgrammeMemo h3{font-size:15px}
  `;
@@ -52,7 +59,7 @@ export function mountPosterProgramme(doc,{storage,go,notice,openBook}){
  doc.defaultView.addEventListener('pagehide',e=>{cancel();if(!e.persisted&&memoUrl)URL.revokeObjectURL(memoUrl);});
  function open(person,there,reply,pictures){
   if(!there()||modal.open||pictures.some(x=>!x.photo))return;
-  clear();error.textContent='';
+  clear();error.textContent='';modal.dataset.review='false';title.textContent='给午场挑一张封面';close.textContent='先不选';
   const current={there,reviewed:[],buttons:[]};turn=current;
   for(const {spec,photo} of pictures){
    const view=add('figure',compare),img=add('img',view);
@@ -89,17 +96,43 @@ export function mountPosterProgramme(doc,{storage,go,notice,openBook}){
   memo.scrollIntoView({block:'nearest'});
   return true;
  }
- const activity=node=>programmeActivity(store,node);
+ function openTailor(person,there,reply,preview){
+  if(!there()||modal.open||person.id!=='xiaohua'||preview?.review!=='carrying')return;
+  clear();error.textContent='';modal.dataset.review='true';title.textContent='给小花看的那张封面';close.textContent='先收起来';
+  const current={there};turn=current;
+  const card=add('figure',compare),img=add('img',card);
+  img.alt='从叶言手里接过的印好的节目单封面';
+  add('figcaption',card,programmes[preview.poster].title+' · 叶言留的印样');
+  const hand=make(card,'把这张递给小花',()=>{
+   if(!modal.open||turn!==current||!there()||hand.disabled)return;
+   try{
+    const record=store.showTailor(person.id,preview);
+    if(!record){error.textContent='封面已经变了，先返回再看一次。';return;}
+    modal.close();viewMemo();reply(tailorCoverReply[record.poster]);
+   }catch{error.textContent='小花的回条没存好，再试一次。';}
+  });
+  hand.id='programmeGiveTailor';hand.disabled=true;
+  img.onload=()=>{if(turn===current&&img.naturalWidth)hand.disabled=false;};
+  img.onerror=()=>{if(turn===current)error.textContent='原封面没打开，这次没有递出去。';};
+  try{const url=wallPhotoObjectURL(preview.photo);urls.push(url);img.src=url;}catch{img.onerror();}
+  modal.showModal();
+ }
+ const activity=(node,tailorNode)=>programmeActivity(store,node,tailorNode);
  return {cancel,activity,openMemo,goPhoto(id){
   const target=POSTCARDS.find(spec=>spec.id===id);
   return !!target&&go(target);
- },choices(actions,person,{there,reply,leave}){
-  if(person.id!=='yeyan')return;
+ },choices(actions,person,{there,reply,leave,goTailor}){
+  if(person.id!=='yeyan'&&person.id!=='xiaohua')return;
   let status;try{status=store.state();}catch{return;}
   if(!status)return;
   const add=(words,id,fn)=>{
    const el=make(actions,words,()=>{if(there())fn();});el.dataset.residentAction=id;el.dataset.story='';
   };
+  if(person.id==='xiaohua'){
+   if(status.review==='carrying')add('把午场节目单给小花看看','programme-show-tailor',()=>openTailor(person,there,reply,status));
+   if(status.review==='shown')add('小花在封面背面写了什么？','programme-read-tailor',()=>reply(tailorCoverReply[status.poster]));
+   return;
+  }
   if(status.stage==='idle'){
    add('你手里那张空白节目单是做什么的？','programme-start',()=>{
     try{
@@ -108,6 +141,11 @@ export function mountPosterProgramme(doc,{storage,go,notice,openBook}){
    });return;
   }
   if(status.stage==='done'){
+   if(!status.review)add('要不要拿一份给小花看看？','programme-carry-tailor',()=>{
+    try{if(store.carry(person.id))reply('好。刚印的这张给你。小花忙着看裁好的衣服，你把封面本身递给她就好。');}
+    catch{notice('印样还没存到纪念册，再试一次就好。');}
+   });
+   if(status.review==='carrying'&&goTailor)add('带着封面去找小花','programme-walk-tailor',()=>{leave();goTailor();});
    add('那份午场节目单最后长什么样？','programme-recall',()=>reply(programmes[status.poster].memo));
    add('在纪念册看节目单','programme-book',()=>{
     leave();openMemo();

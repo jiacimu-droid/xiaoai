@@ -266,6 +266,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
    there:()=>dialog.open&&storyAvailable()&&active?.id===person.id&&nearby()?.id===person.id,
    reply:words=>{error.hidden=true;render(person,words);line.focus({preventScroll:true});},
    leave:()=>dialog.close(),
+   goTailor:cast.has('xiaohua')?()=>navigate(cast.get('xiaohua')):null,
   });
   const atRecipeCounter=()=>Boolean(storyAvailable()&&person.id==='xiaoyan'&&inShop(runtime.snapshot().player));
   if(keepsake&&atRecipeCounter()){
@@ -564,12 +565,14 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
 
  const programmeMeet=()=>runtime.residentRoute('yeyan')?.id??cast.get('yeyan')?.meet.id;
  function programmeProgress(){
-  return storyAvailable()?programme?.activity(programmeMeet())??null:null;
+  const tailor=runtime.residentRoute('xiaohua')?.id??cast.get('xiaohua')?.meet.id;
+  return storyAvailable()?programme?.activity(programmeMeet(),tailor)??null:null;
  }
  function continueProgramme(step){
   const fresh=programmeProgress();if(!fresh||fresh.step!==step||doc.querySelector('dialog[open]'))return false;
   if(step==='album')return programme.openMemo();
   if(step==='meet'||step==='compare'){navigate(cast.get('yeyan'));return true;}
+  if(step==='tailor'){navigate(cast.get('xiaohua'));return true;}
   if(!programme.goPhoto(step)){notice('现在走不到那面海报，可以从地图找老街。');return false;}
   return true;
  }

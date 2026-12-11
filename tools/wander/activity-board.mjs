@@ -90,16 +90,18 @@ export function boardActivities(state){
    bookshopStep,ongoing:!sent,visited:true,...(sent?{}:{walkNode:recommendation.node})});
  }
  const programme=state.programmeStory,part=programme?.step;
- if(state.chapter===4&&((['meet','posterEast','posterWest','compare'].includes(part)&&typeof programme.node==='string')||part==='album')){
+ if(state.chapter===4&&((['meet','posterEast','posterWest','compare','tailor'].includes(part)&&typeof programme.node==='string')||part==='album')){
   const done=part==='album',newStory=part==='meet',compare=part==='compare';
   const label=part==='posterEast'?'老街东幅海报':'老街西幅海报';
-  const hint=done?'已选的封面留在纪念册，之后重拍也不会换掉。':
+  const tailor=part==='tailor';
+  const hint=done?(programme.reviewed?'封面和小花写在背面的回条都在纪念册。':'已选的封面留在纪念册，之后重拍也不会换掉。'):
+   tailor?'把叶言那张印样带去老街，找到小花后亲手递给她。':
    newStory?'叶言正在做小剧场的午场节目单。去地铁西口找他，问问还缺什么。':
    compare?'两张照片都拍好了。去找叶言，一起摊开看看，选一张封面。':
    (programme.retake?'两张照片看起来是同一张，重拍':'沿街找到并拍下')+label+'。';
   items.unshift({route:'posterProgrammeStory',group:'故事',title:programmeTitle,hint,
-   status:done?'已定封面':newStory?'未接下':compare?'2 / 2 已拍 · 待选封面':programme.count+' / 2 已拍',
-   go:'posterProgrammeStory',button:done?'翻看节目单':newStory||compare?'去找叶言':(programme.retake?'重拍':'去拍')+label,
+   status:done?(programme.reviewed?'已收到小花的回条':'已定封面'):tailor?'印样 · 待交给小花':newStory?'未接下':compare?'2 / 2 已拍 · 待选封面':programme.count+' / 2 已拍',
+   go:'posterProgrammeStory',button:done?'翻看节目单':tailor?'去找小花':newStory||compare?'去找叶言':(programme.retake?'重拍':'去拍')+label,
    programmeStep:part,visited:!newStory,ongoing:!newStory&&!done,...(done?{}:{walkNode:programme.node})});
  }
  const meal=state.pendingHomeMeal;

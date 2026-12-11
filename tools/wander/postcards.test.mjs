@@ -113,3 +113,29 @@ test('actual postcard saves change the programme destination without advancing t
  storage.setItem(PROGRAMME_KEY,'{"version":0}');
  assert.equal(project(),null);
 });
+
+test('the optional programme handoff preserves the exact old print and owns one tailor receipt',()=>{
+ const storage=programmeTestStore(),p=createPosterProgramme(storage);
+ storage.setItem(PROGRAMME_KEY,JSON.stringify({version:1,stage:'done',poster:'posterEast',photo:photoA}));
+ assert.equal(p.carry('xiaohua'),null);
+ assert.equal(p.showTailor('xiaohua',p.state()),null);
+ const print=p.carry('yeyan');assert.equal(print.review,'carrying');assert.equal(p.carry('yeyan'),null);
+ assert.deepEqual(programmeActivity(p,'west','tailor'),{step:'tailor',node:'tailor',count:2});
+ storage.setItem(postcardKey('posterEast'),JSON.stringify(retake));
+ assert.equal(p.showTailor('yeyan',print),null);
+ assert.equal(p.showTailor('xiaohua',{...print,photo:retake}),null);
+ const saved=p.showTailor('xiaohua',print);
+ assert.deepEqual(saved,{...print,review:'shown'});
+ assert.equal(p.showTailor('xiaohua',print),null);
+ assert.deepEqual(programmeActivity(createPosterProgramme(storage),'west','tailor'),{step:'album',count:2,reviewed:true});
+ assert.deepEqual(createPosterProgramme(storage).state().photo,photoA);
+ assert.deepEqual(JSON.parse(storage.getItem(postcardKey('posterEast'))),retake);
+});
+
+test('a failed tailor receipt write does not use the player’s print or mark it shown',()=>{
+ const storage=programmeTestStore(),p=createPosterProgramme(storage);
+ storage.setItem(PROGRAMME_KEY,JSON.stringify({version:1,stage:'done',poster:'posterWest',photo:photoB}));
+ const print=p.carry('yeyan');storage.fail();
+ assert.throws(()=>p.showTailor('xiaohua',print),/quota/);
+ assert.deepEqual(p.state(),print);
+});
