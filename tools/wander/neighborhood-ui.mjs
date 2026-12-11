@@ -486,7 +486,9 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
  clothBack.id='atelierClothBack';clothBack.hidden=true;
  const clothPack=button(deck,'包好两块布',()=>{
   if(!canChooseCloth())return;
-  try{if(apply('atelierPack'))notice('两块布包好了。带去给西门，在他面前交单。');}
+  try{if(apply('atelierPack')){
+   clothPack.hidden=true;notice('两块布包好了。离开裁布台，把布包带给西门。');
+  }}
   catch{notice('没有保存成功，原来的布样还在。');}
  });clothPack.id='atelierClothPack';clothPack.hidden=true;
  const deskBack=button(deck,'回到原视角',()=>runtime.inspectDesk(null));

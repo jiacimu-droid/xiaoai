@@ -1,6 +1,6 @@
 import {MALL,MALL_ATELIER,MALL_NAME,inMall,inMallAtelier,mallShelter} from './mall.mjs';
 
-import {ATELIER_SWATCHES} from './neighborhood-economy.mjs';
+import {ATELIER_SWATCHES,atAtelierTable} from './neighborhood-economy.mjs';
 
 export function buildMall(T){
  const m=MALL,a=MALL_ATELIER,group=new T.Group(),roof=new T.Group(),geometry=new T.BoxGeometry(),materials=[],textures=[];
@@ -155,7 +155,7 @@ export function buildMall(T){
  const clothMaterials=[0xede1cc,0x708372,0x89718f,0xb47c83].map(clothMaterial);
  const samplePieces=[],sampleLabels=[],sampleTargets=new Map();
  const clothRay=new T.Raycaster(),clothPointer=new T.Vector2();
- let selectedSamples=[],packedSamples=false;
+ let pickedSamples=[],foldedSamples=[],phase=null;
  for(const [i,cloth] of clothMaterials.entries()){
   const x=tx-.83+i*.51;
   const sample=studio(cloth,x,.906,tz,.42,.032,.52);sample.rotation.y=(i-1.5)*.12;
@@ -163,10 +163,38 @@ export function buildMall(T){
   samplePieces.push({sample,x});sampleLabels.push(label);
   sampleTargets.set(sample,ATELIER_SWATCHES[i].id);sampleTargets.set(label,ATELIER_SWATCHES[i].id);
  }
- const wrapped=new T.Group();annex.add(wrapped);wrapped.visible=false;
- box(linen,tx+.92,.935,tz-.29,.39,.086,.31,wrapped);
- box(brass,tx+.92,.98,tz-.29,.045,.015,.32,wrapped);
- box(brass,tx+.92,.98,tz-.29,.39,.015,.041,wrapped);
+ // Move the existing tied parcel; there is only one instance, so it
+ // cannot be on the counter and still in the same player's hand.
+ const wrapped=new T.Group();wrapped.name='AtelierClothParcel';group.add(wrapped);wrapped.visible=false;
+ box(linen,0,.043,0,.39,.086,.31,wrapped);
+ box(brass,0,.092,0,.045,.015,.32,wrapped);box(brass,0,.092,0,.39,.015,.041,wrapped);
+ for(const d of [-1,1])box(brass,d*.026,.102,0,.056,.015,.024,wrapped).rotation.z=d*.44;
+ const loop=new T.TorusGeometry(.028,.006,6,12,Math.PI);
+ const handle=new T.Mesh(loop,brass);handle.position.y=.098;wrapped.add(handle);
+ const palm=new T.Vector3(),tilt=.94,carryScale=.76;
+ const handleSide=.123*carryScale*Math.sin(tilt),handleHeight=.123*carryScale*Math.cos(tilt);
+ const clerkCounter=m.counters.find(c=>c.id==='fashion');
+ function frameCloth(player,atWorktop,grip){
+  wrapped.visible=false;
+  if(!group.visible||!inMall(player))return;
+  if(phase==='closed'){
+   if(inMallAtelier(player))return;
+   wrapped.position.set(clerkCounter.x+.92,1.023,clerkCounter.z+.43);
+   wrapped.rotation.set(0,-.21,0);wrapped.scale.setScalar(1);
+  }else if(phase==='ready'&&atWorktop&&atAtelierTable(player)){
+   wrapped.position.set(tx+.92,.892,tz-.29);
+   wrapped.rotation.set(0,0,0);wrapped.scale.setScalar(1);
+  }else if(phase==='ready'&&grip?.(palm)){
+   const height=palm.y-player.y;
+   if(![palm.x,palm.y,palm.z,player.yaw].every(Number.isFinite)||height<.51||height>1.45||
+       Math.hypot(palm.x-player.x,palm.z-player.z)>.76)return;
+   // Let the flat packet hang next to the leg, not horizontally through it.
+   wrapped.rotation.set(0,player.yaw,0);wrapped.rotateZ(tilt);
+   wrapped.scale.setScalar(carryScale);
+   wrapped.position.set(palm.x+handleSide*Math.cos(player.yaw),palm.y-handleHeight,palm.z-handleSide*Math.sin(player.yaw));
+  }else return;
+  wrapped.visible=true;
+ }
  
  studio(ink,tx+.84,.928,tz+.17,.35,.022,.035);
  const [sx0,sx1,sz0,sz1]=a.shelves,sx=(sx0+sx1)/2,sz=(sz0+sz1)/2;
@@ -193,8 +221,8 @@ export function buildMall(T){
  lamp.position.set(-62,3.4,23);group.add(lamp);
  const warm=new T.Color(0xffdbc4),cool=new T.Color(0xbbd9ff);
  const warmShade=new T.Color(0xfff1df),coolShade=new T.Color(0xe0edff);
- return {group,pickCloth(camera,x,y){
-  if(!group.visible||!annex.visible||packedSamples||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return null;
+ return {group,frameCloth,pickCloth(camera,x,y){
+  if(!group.visible||!annex.visible||phase==='ready'||phase==='closed'||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return null;
   clothRay.setFromCamera(clothPointer.set(x,y),camera);
   const hit=clothRay.intersectObjects([worktop,...sampleTargets.keys()],false)[0];
   return sampleTargets.get(hit?.object)??null;
@@ -203,15 +231,16 @@ export function buildMall(T){
   swatchLamp.color.copy(tone==='cool'?coolShade:warmShade);
   swatchLamp.emissive.copy(tone==='cool'?cool:warm);
  },setAtelierOrder(record){
-  selectedSamples=record?.phase==='checked'?record.selected:[];
-  packedSamples=record?.phase==='ready';
-  wrapped.visible=packedSamples;
+  phase=record?.phase??null;
+  pickedSamples=phase==='checked'?record.selected:[];
+  foldedSamples=phase==='ready'||phase==='closed'?record.selected:[];
+  wrapped.visible=false;
   const ids=ATELIER_SWATCHES.map(s=>s.id);
   for(const [i,{sample,x}] of samplePieces.entries()){
-   const chosen=selectedSamples.includes(ids[i]);
+   const chosen=pickedSamples.includes(ids[i]);
    sample.position.set(x,.906+(chosen?.045:0),tz+(chosen?.17:0));
    sampleLabels[i].position.set(x-.10,chosen?.971:.93,tz+.16+(chosen?.17:0));
-   sample.visible=sampleLabels[i].visible=!packedSamples;
+   sample.visible=sampleLabels[i].visible=!foldedSamples.includes(ids[i]);
   }
  },frame(player){
   group.visible=player.x<-35&&player.z>2&&player.z<53;
@@ -221,7 +250,7 @@ export function buildMall(T){
   fill.visible=group.visible&&atelier;
   annex.visible=group.visible&&player.x<-63&&player.z>20&&player.z<38;
  },dispose(){
-  group.removeFromParent();annex.traverse(o=>{if(o.isInstancedMesh)o.dispose();});geometry.dispose();
+  group.removeFromParent();annex.traverse(o=>{if(o.isInstancedMesh)o.dispose();});geometry.dispose();loop.dispose();
   for(const mat of materials)mat.dispose();
   for(const map of textures)map.dispose();
  }};

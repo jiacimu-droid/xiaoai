@@ -395,3 +395,36 @@ test('atelier ray picks the four rendered cloth meshes at the table and ceases o
   assert.equal(hit(xs[0],.922,z),null);
  }finally{scene.dispose();}
 });
+
+test('one atelier parcel moves from table to available real grip to the merchant counter',()=>{
+ const prior=globalThis.document;
+ globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},strokeRect(){},fillText(){}})})};
+ let scene;
+ try{scene=buildMall(T);}finally{
+  if(prior===undefined)delete globalThis.document;else globalThis.document=prior;
+ }
+ try{
+  const p={...MALL_ATELIER.work,yaw:.27},counter=MALL.counters.find(c=>c.id==='fashion');
+  const parcel=scene.group.getObjectByName('AtelierClothParcel'),hand=new T.Vector3(p.x+.26,p.y+.82,p.z);
+  const grip=target=>{target.copy(hand);return true;};
+  const record={phase:'ready',selected:['moss','linen']};
+  scene.frame(p);scene.setAtelierOrder({phase:'checked',selected:[]});
+  scene.frameCloth(p,true,grip);assert.equal(parcel.visible,false);
+  scene.setAtelierOrder(record);scene.frameCloth(p,true,grip);
+  assert.equal(parcel.visible,true);assert.equal(parcel.position.y,.892);
+  scene.frameCloth(p,false,null);assert.equal(parcel.visible,false);
+  scene.frameCloth(p,false,grip);assert.equal(parcel.visible,true);
+  scene.group.updateMatrixWorld(true);
+  assert(parcel.localToWorld(new T.Vector3(0,.123,0)).distanceTo(hand)<1e-10);
+  scene.frameCloth(p,false,v=>{v.set(p.x,p.y+3,p.z);return true;});
+  assert.equal(parcel.visible,false);
+  scene.frameCloth({...p,x:-44},false,grip);assert.equal(parcel.visible,false);
+  scene.setAtelierOrder({...record,phase:'closed'});scene.frameCloth(p,false,grip);
+  assert.equal(parcel.visible,false);
+  scene.frame(MALL.fashion);scene.frameCloth(MALL.fashion,false,null);
+  assert.equal(parcel.visible,true);assert.equal(parcel.position.x,counter.x+.92);
+  assert.equal(parcel.position.y,1.023);
+  scene.setAtelierOrder(null);scene.frameCloth(MALL.fashion,false,grip);
+  assert.equal(parcel.visible,false);
+ }finally{scene.dispose();}
+});

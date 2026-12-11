@@ -529,15 +529,16 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(parcel)parcel.update(snapshot,view.parcelGrip,dt);
     if(readingRoom?.plant.carried())readingRoom.plant.frameCarry(snapshot?.player,
       snapshot&&!recovering&&!contextLost&&!paused&&!playerParcel&&!safeUmbrella&&!skipActive?view.flowerGrip:null);
-    // The player keeps both receipts when the shared right palm is busy.
-    // Food takes precedence, so two mesh props never occupy one palm.
+    // Receipts survive independently of the one free palm. An existing
+    // food/drink carry takes precedence over showing the mall parcel.
     const umbrellaPlace=loanUmbrella?.placement();
     const freeGrip=snapshot&&!recovering&&!contextLost&&!paused&&!playerParcel&&
       !readingRoom?.plant.carried()&&umbrellaPlace!=='open'&&umbrellaPlace!=='hand'&&!skipActive&&!homeBusy&&
       !residentConversationId&&!loungeSwitchView&&!bookLens&&!lostLens&&!theatreLens&&!recordLens&&!rehearsalLens&&
       !atelierLens&&!curtainLens&&!decorLens?view.flowerGrip:null;
     const carryingFood=cornerShop?.frameCarry(snapshot?.player,freeGrip);
-    carriedDrinks?.frame(snapshot?.player,carryingFood?null:freeGrip);
+    const drinkCount=carriedDrinks?.frame(snapshot?.player,carryingFood?null:freeGrip);
+    mall?.frameCloth(snapshot?.player,atelierLens==='cloth',carryingFood||drinkCount?null:freeGrip);
     const inGames=inArcade(arcade,pose);
     const shopShelter=Math.max(mall?mallShelter(pose):0,cornerShop?cornerShopShelter(pose):0);
     const insideTea=tea&&insideTeaRoom(tea.interior,pose);
