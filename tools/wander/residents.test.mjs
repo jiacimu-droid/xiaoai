@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as three from '../live2d/node_modules/three/build/three.module.js';
-import {withResidents,nearbyResident,residentDrawSelection,stageResidents,conversationLens,residentLanding} from './residents.mjs';
+import {withResidents,nearbyResident,residentDrawSelection,stageResidents,conversationLens,residentLanding,westResidentShelter} from './residents.mjs';
 import {withHashiraResidents} from './hashira-residents.mjs';
 import {residentPatrol} from './resident-follow.mjs';
 import {createWalkSurface,createWanderWorld} from './world-core.mjs';
@@ -334,4 +334,42 @@ test('a rest on the way to the scouting mark cannot open a dialogue that stops t
  const r={id:'xiaohua',p:{x:6.9,y:.055,z:.10},roaming:true,moving:false,guiding:true};
  assert.equal(nearbyResident([r],p,['xiaohua'],'xiaohua'),null);
  assert.equal(nearbyResident([{...r,guiding:false,atLookout:true}],p,['xiaohua'],'xiaohua')?.id,'xiaohua');
+});
+
+test('only the authored station walker takes the loaded rain route and resumes a dry patrol without jumping',()=>{
+ const p=(x,z=0)=>({x,y:.19,z}),route=[p(0),p(1),p(2),p(3)],path=[p(2),p(2,1),p(2,2),p(3,2)];
+ const shape={clearLine:()=>true},host={id:'yeyan',p:route[0],yaw:0,shelter:{chunk:'metro_hall',path}};
+ const a=residentPatrol(host,route,shape),b=residentPatrol({...host,id:'xiaohua'},route,shape);
+ function tick(n,rain,ready,block=null){
+  for(let i=0;i<n;i++){
+   const before=a.read().position;
+   a.step(null,block,.1,rain,ready);b.step(null,null,.1,rain,ready);
+   const after=a.read().position;
+   assert(Math.hypot(before.x-after.x,before.z-after.z)<=.119);
+  }
+ }
+ tick(120,true,false);
+ assert.equal(a.read().position.z,0,'no movement into an unloaded hall');
+ assert.equal(a.read().sheltered,false);
+ tick(130,true,true);
+ assert.deepEqual(a.read().position,path.at(-1));
+ assert.equal(a.read().sheltered,true);
+ assert.equal(b.read().sheltered,false);
+ a.step(null,null,0,false,true);
+ assert.equal(a.read().sheltered,true,'a speaking resident does not leave mid-line');
+ tick(20,false,true,p(2,2));assert.deepEqual(a.read().position,path.at(-1));
+ tick(80,false,true);assert.equal(a.read().position.z,0);
+ assert.equal(a.read().sheltered,false);
+});
+test('rain shelter is disabled for an unroofed, invalid or blocked pack',()=>{
+ const names=['metro_mouth','metro_tile_58_14','metro_exit_you','metro_tile_63_14','metro_tile_67_16','metro_separate','metro_tile_71_14','metro_tile_75_13'];
+ const map=new Map(names.map((id,i)=>[id,{id,x:122+i,y:.31,z:11.725}]));
+ const blocked=(a,b)=>!(a.x===128&&b.x===129);
+ const layout={chunks:[{id:'metro_hall'}],edges:[['metro_tile_71_14','metro_tile_75_13']]};
+ const config={chunk:'metro_hall',entrance:'metro_mouth',interior:[127.7,152,7.5,31.8]};
+ const surface={allowed:()=>true,heightAt:()=>.31,clearLine:()=>true};
+ assert(westResidentShelter(layout,config,map,surface));
+ assert.equal(westResidentShelter(layout,{...config,interior:[127.7,152,11,31.8]},map,surface),null);
+ assert.equal(westResidentShelter(layout,config,map,{...surface,clearLine:blocked}),null);
+ assert.equal(westResidentShelter(layout,config,new Map(),surface),null);
 });

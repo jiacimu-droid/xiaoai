@@ -108,20 +108,50 @@ export function residentPatrol(site,points,surface){
  const lookAround=site.id==='xiaohua',theatre=site.id==='yeyan';
  const pace=lookAround?.94:theatre?1.18:1.15;
  let position=copy(site.p),yaw=site.yaw,index=1,direction=1,wait=3,moved=0,last=0,guiding=false,detour=[],nextDetourAt=0,clock=0;
- const end=points.length-1;
+ const end=points.length-1,shelter=theatre&&site.shelter?.path;
+ let dryIndex=0,dryTarget=null,inShelterRun=false;
+ function stepShelter(player,companion,dt,rain){
+  if(dryTarget===null){
+   if(!rain&&dryIndex===0){
+    inShelterRun=false;last=2;direction=-1;index=1;wait=.45;
+    return;
+   }
+   if(rain&&dryIndex===shelter.length-1)return;
+   dryTarget=dryIndex+(rain?1:-1);
+  }
+  const next=shelter[dryTarget],d=gap(position,next),amount=Math.min(d,dt*pace);
+  if(d>.001){
+   const t=amount/d,candidate={x:position.x+(next.x-position.x)*t,y:position.y+(next.y-position.y)*t,z:position.z+(next.z-position.z)*t};
+   if(!surface.clearLine(position,candidate)||[player,companion].some(p=>p&&Math.abs(p.y-candidate.y)<.5&&
+    gap(p,candidate)<PATROL_CLEARANCE&&gap(p,candidate)<gap(p,position)))return;
+   yaw=Math.atan2(next.x-position.x,next.z-position.z);position=candidate;moved=amount;
+  }
+  if(d-amount<=.001){dryIndex=dryTarget;dryTarget=null;}
+ }
  const atLookout=()=>lookAround&&end>=3&&last===end&&wait>0&&gap(position,points[end])<.08;
  const canGuide=()=>lookAround&&end>=3&&!guiding&&!atLookout();
  return {
-  step(player,companion,dt){
+  step(player,companion,dt,raining=false,shelterLoaded=false){
    moved=0;
    if(!Number.isFinite(dt)||dt<=0)return;
    clock+=dt;
+   const wet=!!(raining&&shelter&&shelterLoaded);
+   if(wet&&!inShelterRun&&gap(position,shelter[0])<.001){
+    dryIndex=0;dryTarget=null;inShelterRun=true;
+   }
+   if(inShelterRun){
+    // Finish the current small segment before changing course. No teleport
+    // when weather flips or when a paused conversation releases the actor.
+    stepShelter(player,companion,dt,raining);
+    return;
+   }
    if(guiding){
     if(!player||gap(player,position)>12){guiding=false;detour=[];return;}
     // On the parallel sidewalk the player may reach the lookout first.
     if(gap(player,position)>4.1&&gap(player,points[end])>2.2||!surface.clearLine(position,player))return;
-   }else if([player,companion].some(p=>p&&gap(p,position)<2.15))return;
-   if(wait>0){wait=Math.max(0,wait-dt);return;}
+   }else if(!wet&&[player,companion].some(p=>p&&gap(p,position)<2.15))return;
+   if(wait>0&&!wet){wait=Math.max(0,wait-dt);return;}
+   if(wet&&gap(position,points[last])<.001&&last!==2)index=last+(last<2?1:-1);
    const anchor=points[index],next=detour[0]??anchor;if(!next)return;
    const d=gap(position,next),amount=Math.min(d,dt*pace);
    if(d>.001){
@@ -157,6 +187,6 @@ export function residentPatrol(site,points,surface){
    direction=1;guiding=true;wait=0;detour=[];nextDetourAt=0;return true;
   },
   stopGuide(){guiding=false;detour=[];},
-  read:()=>({position,yaw,moved,guiding,atLookout:atLookout(),canGuide:canGuide()})
+  read:()=>({position,yaw,moved,guiding,sheltered:inShelterRun&&gap(position,shelter.at(-1))<.08&&moved===0,atLookout:atLookout(),canGuide:canGuide()})
  };
 }

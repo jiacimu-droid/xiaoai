@@ -553,6 +553,7 @@ export function mountResidents(doc,{plan,runtime,walk,notice,closeRoutes,pauseMo
   // Render the first greeting before marking the introduction as heard.
   const here=nearby(person.id);
   const intro=here?.atLookout&&!refreshScoutMemo()?'就这里。别拍脸，我想先知道衣服在镜头里是什么样。你想拍袖口，还是跟着走动的衣摆？':
+   person.id==='yeyan'&&here?.sheltered?'在这儿躲一会儿吧。借来的戏服最怕湿，肩章掉了还得赔。对了，我叫叶言。':
    person.visitor?person.line:residentConversation(record,person.id,storyAvailable()).intro;
   if(!person.visitor)try{save(person,'hello');}catch{}
   render(person,intro);actions.scrollTop=0;show();

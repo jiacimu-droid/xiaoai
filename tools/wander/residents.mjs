@@ -47,6 +47,26 @@ function workerSite(r,layout,by,base,sites){
  }
  return null;
 }
+// Surveyed West Exit pedestrian route and a dry siding clear of the main
+// walking lanes. Full guard keeps older or custom station packs unchanged.
+const westShelterIds=['metro_mouth','metro_tile_58_14','metro_exit_you','metro_tile_63_14',
+ 'metro_tile_67_16','metro_separate','metro_tile_71_14','metro_tile_75_13'];
+export function westResidentShelter(layout,metro,nodes,surface){
+ if(metro?.chunk!=='metro_hall'||!layout.chunks.some(c=>c.id==='metro_hall')||
+    metro.entrance!==westShelterIds[0]||!Array.isArray(metro.interior)||metro.interior.length!==4||
+    !metro.interior.every(Number.isFinite))return null;
+ const [w,e,s,n]=metro.interior,stop={x:129.225,y:.31,z:10.225};
+ if(stop.x<w+.5||stop.x>e-.5||stop.z<s+.5||stop.z>n-.5)return null;
+ const path=[...westShelterIds.map(id=>nodes.get(id)),stop];
+ if(path.some((p,i)=>!point(p)||!surface.allowed(p.x,p.z)||Math.abs((surface.heightAt(p.x,p.z)??Infinity)-p.y)>.07||
+   (i>0&&(distance(p,path[i-1])>2.25||!surface.clearLine(path[i-1],p)||!surface.clearLine(p,path[i-1])))))return null;
+ // A waiting body must stay out of the route used by players traversing the hall.
+ if(layout.edges.some(([a,b])=>{
+  const u=nodes.get(a),v=nodes.get(b);
+  return !u||!v||edgeGap(stop,u,v)<1.10;
+ }))return null;
+ return {chunk:metro.chunk,path};
+}
 export function withResidents(manifest){
  if(manifest.residentPlan)return manifest;
  const layout=manifest?.layout,defs=manifest?.appearance?.residents;
@@ -126,6 +146,10 @@ export function withResidents(manifest){
    if(clear.clearLine(anchor,end)){route.push(end);break;}
   }
   r.patrol=route;
+  if(r.id==='yeyan'&&anchor.id===westShelterIds[0]){
+   const shelter=westResidentShelter(layout,manifest.appearance.metro,by,clear);
+   if(shelter)r.shelter=shelter;
+  }
   // Give the player a parallel approach beside the surveyed old-street stop,
   // not an overlapping waypoint on the resident's path.
   const end=route.at(-1),side=by.get('s9'),id='town_tailor_lookout';
@@ -203,7 +227,7 @@ export function residentDrawSelection(all){
   for(const s of all){
    const r=s.r;
    if(s===outing||!((r.visitor||r.zone==='mall')?loaded.length>0:r.zone==='food'?
-      loaded.includes('new_street_surface')||loaded.includes('new_street_facades'):loaded.includes(r.chunk)))continue;
+      loaded.includes('new_street_surface')||loaded.includes('new_street_facades'):loaded.includes(r.chunk)||!!r.shelter&&loaded.includes(r.shelter.chunk)))continue;
    const d=distance(player,r.p);
    if(!(d<(s.desired?23:18)))continue;
    if(d<near){second=first;next=near;first=s;near=d;}
@@ -282,6 +306,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
  function location(s){
   const now=s.walk?.read()??s.patrol?.read();
   return now?{...s.r,p:now.position,yaw:now.yaw,roaming:true,walking:!!s.walk,moving:now.moved>0,
+   area:now.sheltered?'地铁西厅避雨处':s.r.area,sheltered:now.sheltered===true,
    guiding:now.guiding===true,atLookout:now.atLookout===true,canGuide:now.canGuide===true}:s.r;
  }
  const locations=()=>all.map(location);
@@ -323,7 +348,8 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
    const slot=byId.get(id);
    if(closed||!slot?.desired||!slot.root?.visible||!slot.patrol||slot.walk)return null;
    const person=location(slot);
-   return residentLanding(person,nodes,preview,n=>localSurface(slot)?.clearLine(person.p,n)??false);
+   const landing=residentLanding(person,nodes,preview,n=>localSurface(slot)?.clearLine(person.p,n)??false);
+   return landing&&person.sheltered?{...landing,area:person.area}:landing;
   },
   dialogueTarget(id,player){
    const person=nearby(player,id);
@@ -349,7 +375,7 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
    outing=slot;return true;
   },
   dismiss(){outing?.walk.dismiss();},
-  update(player,loaded,dt,companion,speaker){
+  update(player,loaded,dt,companion,speaker,raining=false){
    if(closed)return;
    const elapsed=Number.isFinite(dt)&&dt>0?Math.min(dt,.10):0;time+=elapsed;
    if(outing){
@@ -370,7 +396,8 @@ export function stageResidents({THREE,scene,loader,plan,terrain}){
       s.sanemi?.face?.neutral();s.sanemi?.pose?.restore();
       s.stride?.clear();s.gaze?.beforeIdle();s.mixer.update(elapsed);
       const motion=s.walk??s.patrol;
-      if(!s.walk)s.patrol?.step(player,companion,s.r.id===speaker?0:elapsed);
+      if(!s.walk)s.patrol?.step(player,companion,s.r.id===speaker?0:elapsed,
+       raining,s.r.shelter&&loaded.includes(s.r.shelter.chunk));
       const pose=motion?.read()??{position:s.r.p,yaw:s.r.yaw,moved:0};
       if(motion)s.root.position.set(pose.position.x,pose.position.y,pose.position.z);
       const talk=talkYaw(s,pose,player,speaker);

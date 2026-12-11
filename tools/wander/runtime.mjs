@@ -778,7 +778,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
         residentProbe+=dt;
         if(residentProbe>.25){residentProbe=0;residentChunks=view.loadedChunks();}
         const snap=world.snapshot();
-        residents.update(snap.player,residentChunks,dt,snap.companion,residentConversationId);
+        residents.update(snap.player,residentChunks,dt,snap.companion,residentConversationId,streetMode==='drizzle');
       }
       decorFrame=curtainFrame=null;view.frame(dt);
       if(steps.enabled()&&feetReady()){

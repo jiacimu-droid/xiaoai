@@ -451,7 +451,8 @@ export function mountRouteAtlas(doc,{layout,places,runtime,walk,prepare,greet,na
   landing=inRange?null:live??atlasLanding(current,companion,neighbors.get(current.id)??[],
    id=>runtime.routePreview('player',id),(a,b)=>walkSurface().clearLine(a,b),activeId);
   const exact=!!live||(!!activeId&&active?.liveResident===true);
-  updateText(description,inRange?'已经走到可以交谈的位置。':exact?'按刚看到的位置导航，到附近才能打招呼。':current.description);
+  updateText(description,inRange?'已经走到可以交谈的位置。':exact?
+   live?.area?current.name+'现在在'+live.area+'。到了再打招呼。':'按刚看到的位置导航，到附近才能打招呼。':current.description);
   if(landing&&exact)landing={...landing,liveResident:true};
   preview=landing?.path??null;
   const meters=preview?.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-preview[i].x,p.y-preview[i].y,p.z-preview[i].z),0);
