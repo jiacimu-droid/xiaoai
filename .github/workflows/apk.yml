@@ -159,13 +159,14 @@ jobs:
           emulator-boot-timeout: 240
           disable-animations: true
           script: bash tests/android-accessibility-smoke.sh apk-artifacts/XiaoAi.apk
-      # Save the verified APK before publishing. The artifact stays in this private repository.
+      # Prefer a private Actions artifact; fall back to a private release if storage quota blocks it.
       - name: Recheck private repository authorization before saving APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/wander/private-ci.sh guard
       - name: Save verified private APK for download
         id: apk_artifact
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: XiaoAi-APK-${{ github.run_number }}-${{ github.run_attempt }}
@@ -174,12 +175,13 @@ jobs:
           retention-days: 14
           compression-level: 0
       - name: Record private APK download
+        if: steps.apk_artifact.outcome == 'success'
         env:
           APK_URL: ${{ steps.apk_artifact.outputs.artifact-url }}
         run: |
           printf '### 已校验 APK\n\n[下载 APK 构建产物（ZIP）](%s)\n\n解压后安装 XiaoAi.apk。\n' "$APK_URL" >> "$GITHUB_STEP_SUMMARY"
-      - name: Publish standard APK with verified embedded Wander assets
-        if: github.event_name == 'workflow_dispatch'
+      - name: Publish verified APK to private release (manual or artifact fallback)
+        if: github.event_name == 'workflow_dispatch' || steps.apk_artifact.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ github.sha }}
@@ -189,10 +191,15 @@ jobs:
           if [ "$FULL_TESTS" = true ]; then test_status="Android 12/API 31 无障碍模拟器回归通过；鸿蒙真机待确认"; else test_status="轻量构建，未运行模拟器回归"; fi
           for attempt in 1 2 3; do
             bash tools/wander/private-ci.sh guard || exit 1
+            published=false
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              gh release upload "$tag" apk-artifacts/XiaoAi.apk --clobber --repo "$GITHUB_REPOSITORY" && exit 0
+              if gh release upload "$tag" apk-artifacts/XiaoAi.apk --clobber --repo "$GITHUB_REPOSITORY"; then published=true; fi
             else
-              gh release create "$tag" apk-artifacts/XiaoAi.apk --repo "$GITHUB_REPOSITORY" --target "$REVISION" --title "小爱机 APK #${GITHUB_RUN_NUMBER}" --notes "Android 测试版；来源提交 ${REVISION}。内置与你漫游资源（SHA-256 已校验）。${test_status}。" && exit 0
+              if gh release create "$tag" apk-artifacts/XiaoAi.apk --repo "$GITHUB_REPOSITORY" --target "$REVISION" --title "小爱机 APK #${GITHUB_RUN_NUMBER}" --notes "Android 测试版；来源提交 ${REVISION}。内置与你漫游资源（SHA-256 已校验）。${test_status}。"; then published=true; fi
+            fi
+            if [ "$published" = true ]; then
+              printf '### 已校验 APK（私有 Release）\n\n[直接下载 XiaoAi.apk](https://github.com/%s/releases/download/%s/XiaoAi.apk)\n' "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
             fi
             sleep "$((attempt * 2))"
           done
