@@ -489,6 +489,21 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    return !!apply('teaTray','teaTray');
   }catch{deskTea.textContent='没存住，茶杯没变';return false;}
  }
+ function turnDeskRecipe(direction){
+  if(!deskActionAllowed('cookbook'))return false;
+  try{
+   const fresh=load(),page=(fresh?.recipePage??0)+direction;
+   if(!fresh||!DESK_RECIPES[page]||!apply('recipePage',page))return false;
+   return true;
+  }catch{recipeCaption.textContent='这页没保存，书签还在原处';return false;}
+ }
+ const recipePrev=button(deck,'上一页',()=>turnDeskRecipe(-1));
+ recipePrev.id='deskRecipePrev';recipePrev.hidden=true;
+ const recipeCaption=add('span',deck);
+ recipeCaption.id='deskRecipeCaption';recipeCaption.hidden=true;recipeCaption.setAttribute('aria-live','polite');
+ let recipeFocusPage=null;
+ const recipeNext=button(deck,'下一页',()=>turnDeskRecipe(1));
+ recipeNext.id='deskRecipeNext';recipeNext.hidden=true;
  const deskTea=button(deck,'给两只杯子斟茶',()=>pourDeskTea());
  deskTea.id='deskTeaTray';deskTea.hidden=true;
  function toggleDeskLamp(){
@@ -512,7 +527,9 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    return runtime.pickDeskControl(x,y);
   },tapDeskControl(target,x,y){
    if(!target||!deskActionAllowed(target.id)||runtime.pickDeskControl(x,y)!==target)return false;
-   return target.id==='lantern'?toggleDeskLamp():target.id==='teaTray'&&pourDeskTea(true);
+   if(target.id==='lantern')return toggleDeskLamp();
+   if(target.id==='teaTray')return pourDeskTea(true);
+   return target.id==='cookbook'&&turnDeskRecipe(1);
   },refreshWallet(){record=load();if(dialog.open)render();},flowerPlace:()=>gardenFlowerPlace(record),moveFlowers:place=>apply('moveGardenFlowers',place),
   openJobs:()=>open('jobs'),
   currentCommission,
@@ -583,6 +600,18 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    if(!deskTea.hidden&&deskTea.textContent!==teaLabel)hudValue(deskTea,'textContent',teaLabel);
    const label=record?.lanternOff?'点亮小夜灯':'熄灭小夜灯';
    if(!deskPower.hidden&&deskPower.textContent!==label)hudValue(deskPower,'textContent',label);
+   const recipeFocused=focus==='cookbook',recipePage=recipeFocused?(record?.recipePage??0):null;
+   hudValue(recipePrev,'hidden',!recipeFocused);hudValue(recipeCaption,'hidden',!recipeFocused);hudValue(recipeNext,'hidden',!recipeFocused);
+   if(recipePage!==recipeFocusPage){
+    recipeFocusPage=recipePage;
+    if(recipeFocused){
+     const recipe=DESK_RECIPES[recipePage];
+     hudValue(recipeCaption,'textContent',(recipePage+1)+' / '+DESK_RECIPES.length+' · '+recipe.title);
+     recipeCaption.title=recipe.text;
+     hudValue(recipePrev,'disabled',recipePage===0);
+     hudValue(recipeNext,'disabled',recipePage===DESK_RECIPES.length-1);
+    }
+   }
    if(focus)hudValue(home,'hidden',hudValue(lounge,'hidden',true));
    hudValue(hud,'hidden',!sites.length&&!next.status.mallReady);
    const text=record?'零钱 '+record.coins+' 枚':'街坊账本';

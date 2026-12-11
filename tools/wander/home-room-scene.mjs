@@ -227,15 +227,17 @@ export function buildHomeRoom(T,bedroom=false){
    }
   }else if(id==='cookbook'){
    const cover=mat(0x773e46),gold=mat(0xd8aa6e);
-   part(cover,x,y+.035,z,.31,.023,.214,{...opts,g:pillow});
+   part(cover,x,y+.036,z,.321,.024,.223,opts);
    for(const side of [-1,1]){
-    part(pages,x+side*.075,y+.060,z,.147,.032,.19,{...opts,ry:side*.04,g:pillow});
-    for(let i=0;i<4;i++)part(oakDark,x+side*.075,y+.077,z+.009+i*.016,.086-i*.009,.002,.002,opts);
+    const cx=x+side*.078;
+    part(pages,cx,y+.059,z,.146,.026,.196,opts);
+    for(let i=0;i<3;i++)part(cover,cx,y+.050+i*.007,z+.099,.137,.001,.0015,opts);
+    for(let i=0;i<5;i++)part(oakDark,cx-.008,y+.0725,z-.012+i*.014,.090-(i%3)*.013,.001,.002,opts);
    }
    part(gold,x,y+.075,z,.009,.003,.18,opts);
-   for(const [i,color] of [0xb87563,0x819f7e,0xc8a86e,0x8278a2].entries()){
-    const mark=new T.Mesh(pillow,mat(color));mark.scale.set(.080,.003,.051);
-    mark.position.set(x+.075,y+.079,z-.044);mark.visible=i===0;stand.add(mark);recipeMarks.push(mark);
+   for(const [i,color] of [0xb87563,0x819f7e,0xc8a86e,0x8278a2,0x5d96a0].entries()){
+    const mark=new T.Mesh(box,mat(color));mark.scale.set(.074,.002,.038);
+    mark.name='DeskRecipeBookmark'+i;mark.position.set(x+.068,y+.074,z-.057);mark.visible=i===0;stand.add(mark);recipeMarks.push(mark);
    }
   }else if(id==='vase'){
    const profile=points=>new T.LatheGeometry(points.map(([r,py])=>new T.Vector2(r,py)),20);
@@ -287,7 +289,7 @@ export function buildHomeRoom(T,bedroom=false){
   showsKeepsake:(slot,id)=>Object.hasOwn(deskSlots,slot)&&deskSlots[slot]===id&&(id==='windowPlant'?plant.shows(slot):id===BOTTLE_ID?bottle.shows(slot):collection.get(id)?.visible===true),
   pickDeskControl(slot,id,camera,x,y){
    const item=collection.get(id);
-   if(!group.visible||!item?.visible||deskSlots[slot]!==id||!['lantern','teaTray'].includes(id)||
+   if(!group.visible||!item?.visible||deskSlots[slot]!==id||!['lantern','teaTray','cookbook'].includes(id)||
       !Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return false;
    // Intersect the real instanced meshes at their current furniture slot.
    // Only called on a tap attempt, never during the frame loop.

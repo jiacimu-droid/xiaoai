@@ -1518,7 +1518,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
     wallPhotoFocus=false;homeTicketUntil=0;deskFocus={slot,id,side:shot.side};return true;
   }
   function deskTouchTarget(){
-    if(!deskFocus||renderedDeskFocus!==deskFocus||!['lantern','teaTray'].includes(deskFocus.id)||closed||!ready||
+    if(!deskFocus||renderedDeskFocus!==deskFocus||!['lantern','teaTray','cookbook'].includes(deskFocus.id)||closed||!ready||
        companionConversation||residentFocus(world.snapshot().player)||
        !hasDeskItem(deskFocus.slot,deskFocus.id)||!deskLook(world.snapshot(),deskFocus.slot,deskFocus.side)||
        (world.teaSeatStatus?.()?.kind??'idle')!=='idle'||mealPlay||handPhase!=='idle'||

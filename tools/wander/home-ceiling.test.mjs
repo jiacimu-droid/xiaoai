@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../live2d/node_modules/three/build/three.module.js';
 import {HOME} from './home-room.mjs';
+import {DESK_RECIPES} from './neighborhood-economy.mjs';
 import {BEDROOM,HOME_LOUNGE} from './home-bedroom.mjs';
 import {buildHomeRoom} from './home-room-scene.mjs';
 import {buildBedroom} from './home-bedroom-scene.mjs';
@@ -88,4 +89,24 @@ test('two ornaments can stay on the real desk while a takeaway or two plated por
   }
  }
  theatre.dispose();shop.dispose();meal.dispose();house.dispose();
+});
+
+test('the placed cookbook is a physical tap target and each real page has a visible bookmark',()=>{
+ const room=buildHomeRoom(T,true);
+ const player=center(HOME);player.y=HOME.floor;
+ room.frame({player});
+ for(const slot of ['left','right']){
+  const {x,y,z}=HOME.displaySpots[slot],camera=new T.PerspectiveCamera(50,1,.01,10);
+  camera.position.set(x,y+.7,z+.32);camera.lookAt(x,y+.07,z);camera.updateMatrixWorld();
+  for(let page=0;page<DESK_RECIPES.length;page++){
+   room.setKeepsake({[slot]:'cookbook',recipePage:page});
+   assert.equal(room.pickDeskControl(slot,'cookbook',camera,0,0),true);
+   assert.equal(room.pickDeskControl(slot,'cookbook',camera,1,1),false);
+   for(let i=0;i<DESK_RECIPES.length;i++)
+    assert.equal(room.group.getObjectByName('DeskRecipeBookmark'+i)?.visible,i===page);
+  }
+  room.setKeepsake({});
+  assert.equal(room.pickDeskControl(slot,'cookbook',camera,0,0),false);
+ }
+ room.dispose();
 });
