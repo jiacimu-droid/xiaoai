@@ -153,3 +153,18 @@ test('a saved unfinished dish resumes at its actual cooking or plate position wi
  }
  assert.equal(pendingHomeMeal({stage:'plated',bites:3,choice:'kelp'}),null);
 });
+
+test('ray picks only available physical plates and never an already eaten portion',()=>{
+ const art=buildHomeMeal(T),camera=new T.PerspectiveCamera(46,1,.05,10);
+ const aim=owner=>{
+  const p=MEAL.plates[owner];
+  camera.position.set(p.x+.13,p.y+.46,p.z-.28);camera.lookAt(p.x,p.y-.02,p.z+.027);
+  camera.updateMatrixWorld();art.group.updateMatrixWorld(true);
+ };
+ art.set({stage:'plated',bites:0});art.frame(meal.player);
+ aim('player');assert.equal(art.pick(camera,0,0),'player');assert.equal(art.pick(camera,-.8,-.8),null);
+ aim('companion');assert.equal(art.pick(camera,0,0),'companion');
+ art.set({stage:'plated',bites:1});aim('player');assert.equal(art.pick(camera,0,0),null);
+ art.frame({x:0,z:0});aim('companion');assert.equal(art.pick(camera,0,0),null);
+ art.dispose();
+});

@@ -11,6 +11,10 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
  };
  const meal=make('homeMealMain','把饭团分成两份'),friend=make('homeMealInvite','问同伴要不要一起吃'),
   alone=make('homeMealAlone','先吃自己的'),cancel=make('homeMealCancel','先不吃');
+ const lens=make('homeMealLens','看看餐碟');
+ const style=doc.createElement('style');
+ style.textContent='body[data-home-meal-inspect="yes"] .chapterControls > button:not(#homeMealLens):not(#homeMealCancel){visibility:hidden;pointer-events:none}';
+ doc.body.append(style);
  const recipe=make('homeKelpRecipe','做芝麻昆布饭团');
  const sheet=doc.createElement('dialog');sheet.id='homeKelpRecipePanel';sheet.className='wander-sheet';
  sheet.setAttribute('aria-labelledby','homeKelpRecipeTitle');doc.body.append(sheet);
@@ -36,6 +40,9 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
    (h.citrusSharedMeals?'一起吃过 '+h.citrusSharedMeals+' 次柚香三文鱼饭团。':''):'';
  }
  paint(record,false);
+ const ownAvailable=()=>frame?.visible&&frame.chapter===4&&!doc.hidden&&!doc.querySelector('dialog[open]')&&!turn&&
+   record.stage==='plated'&&!(record.bites&1)&&(mealAt(runtime.snapshot())&1)!==0;
+ const pick=(x,y)=>ownAvailable()&&runtime.pickHomeMeal?.(x,y)==='player';
  const allowed=b=>!b.hidden&&!b.disabled&&frame?.visible&&frame?.chapter===4&&!doc.hidden;
  function valid(t){return turn===t&&frame?.visible&&frame?.chapter===4&&!doc.hidden&&selection()?.id===t.role;}
  function drop(text){
@@ -131,6 +138,11 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
    notice(who.name+'愿意一起吃，正走来桌边。'+(words?' '+who.name+'：'+words:''));
   }catch(e){if(valid(t))drop(e.message);}
  };
+ lens.onclick=()=>{
+  readFresh();if(!allowed(lens)||!ownAvailable())return;
+  const focused=runtime.homeMealFocused?.()===true;
+  if(runtime.focusHomeMeal?.(!focused)&&!focused)notice('点自己的那只餐碟，就能拿起半份饭团。');
+ };
  alone.onclick=()=>{
   if(!allowed(alone)||turn)return;
   readFresh();
@@ -141,8 +153,11 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
  return {refresh(f){
   frame=f;mark=hint=null;
   const enabled=f.visible&&f.chapter===4&&f.status.mealReady&&!doc.hidden,v=f.view,mask=mealAt(v);
-  meal.hidden=friend.hidden=alone.hidden=cancel.hidden=recipe.hidden=true;
+  meal.hidden=friend.hidden=alone.hidden=cancel.hidden=recipe.hidden=lens.hidden=true;
+  if(!enabled||(mask&1)===0||record.stage!=='plated'||(record.bites&1))runtime.focusHomeMeal?.(false);
   if(sheet.open&&(!enabled||!shopScope(v).home))sheet.close();
+  const inspecting=enabled&&runtime.homeMealFocused?.()===true?'yes':'no';
+  if(doc.body.dataset.homeMealInspect!==inspecting)doc.body.dataset.homeMealInspect=inspecting;
   const phase=record.stage+':'+(record.bites??0);
   if(doc.body.dataset.homeMeal!==phase)doc.body.dataset.homeMeal=phase;
   if(turn&&!valid(turn)){drop();return;}
@@ -191,7 +206,10 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
    meal.hidden=false;meal.disabled=v.player.moving||!!v.player.target;
    meal.textContent='走到餐碟旁';mark=MEAL.player;
   }else{
-   if(!(record.bites&1)){alone.hidden=false;alone.disabled=false;}
+   if(!(record.bites&1)){
+    alone.hidden=false;alone.disabled=false;
+    lens.hidden=false;lens.textContent=runtime.homeMealFocused?.()?'放下镜头':'看看餐碟';
+   }
    if(!(record.bites&2)){
     friend.hidden=false;
     friend.disabled=v.companion.moving||!!v.companion.target||!!selection()&&!available();
@@ -199,6 +217,8 @@ export function mountHomeMeal(doc,{runtime,walk,notice,request,selection,availab
    }
   }
   hint=record.bites===0?'桌上有两份饭团，可以一起吃，也可以先留一份。':record.bites&1?'你已经吃过自己的半份，同伴的还在碟子里。':'你的半份还留在碟子里。';
+ },pick,tap(x,y){
+  readFresh();return pick(x,y)&&start(1);
  },sync,pending:()=>pendingHomeMeal(record),
  resume(id){
   if(turn||doc.hidden||doc.querySelector('dialog[open]')||!frame?.visible||frame.chapter!==4)return;

@@ -18,6 +18,7 @@ import {recordRhythm} from './record-rhythm.mjs';
 import {inRecordShop,knownRecord,recordReady,atRecordDeck} from './record-shop.mjs';
 import {buildLostRoom,buildLoanUmbrella} from './lost-room-scene.mjs';
 import {createLostRoom,insideLost,lostAt,sharedUmbrellaCenter} from './lost-room.mjs';
+import {MEAL,mealAt} from './home-meal.mjs';
 import {buildHomeMeal} from './home-meal-scene.mjs';
 import {cornerSampleShot,cornerPackingFlavor,inShop,cornerShopShelter} from './corner-shop.mjs';
 import {buildCornerShop} from './corner-shop-scene.mjs';
@@ -314,6 +315,8 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   const streetPlates=makePlateProps(THREE,scene,manifest.streetErrand);
   let plateLens=false,plateFramed=false,plateSearch=false;
   function closePlateLens(){plateLens=plateFramed=false;}
+  let mealLens=false,mealFramed=false;
+  function closeMealLens(){mealLens=mealFramed=false;}
   function canFramePlate(actor){
     return plateSearch&&!closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&
       view.chunkLoaded(manifest.streetErrand.chunk)&&atWarmPlate(manifest.streetErrand,actor);
@@ -605,7 +608,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       if(!residentConversationId||!residents||paused||recovering||contextLost)return null;
       return shopGiftFocus&&shopGiftShot(player)?null:residents.dialogueTarget(residentConversationId,player);
     },frameTheatre(lens,snapshot){
-    plateFramed=false;atelierClothDrawn=false;
+    plateFramed=false;atelierClothDrawn=false;mealFramed=false;
     if(sampleSide!==null){
       const sample=sampleAllowed()&&cornerSampleShot(snapshot,sampleSide);
       if(sample&&cornerShop.group.visible){
@@ -661,6 +664,15 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     }
     if(lostScene&&lostCardLens&&lostReady&&lostScene.cardLens(lens,snapshot))return true;
     if(lostScene&&lostLens&&lostReady&&lostScene.lens(lens,snapshot,lostRoom.status(),lostTagOnly))return true;
+    if(mealLens){
+      if(!paused&&!contextLost&&!recovering&&homeMeal?.parts.player.visible&&(mealAt(snapshot)&1)){
+        const p=MEAL.plates.player;
+        lens.position.set(p.x+.13,p.y+.46,p.z-.28);
+        lens.lookAt(p.x,p.y-.02,p.z+.027);
+        mealFramed=true;return 'hidePlayer';
+      }
+      closeMealLens();
+    }
     if(plateLens){
       if(canFramePlate(snapshot.player)&&streetPlates.warmLens(lens)){plateFramed=true;return true;}
       closePlateLens();
@@ -743,7 +755,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       clearPacking();view.stopDuet();view.stopGreeting();view.swatchPreview(null);stopRecord();stopRehearsal();
       if(role==='player'||lostRoom.status().open)lostAction('cancel');
       if(role==='player'){cancelBedroomActions();view.showWallPhoto(false);view.inspectDesk(null);}
-      if(homeMeal)view.cancelHomeMeal();
+      if(homeMeal){closeMealLens();view.cancelHomeMeal();}
     }
     if(bedroomScene&&rest.busy(role)&&cmd){
       if(cmd.type==='drive'&&Number.isFinite(cmd.x)&&Number.isFinite(cmd.z)){
@@ -955,14 +967,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
   }
   function stop(){cancelAnimationFrame(raf);last=0;reader.reset();cadence.reset();}
   function setPaused(value){
-    if(closed)return;paused=!!value;if(paused){clearPacking();closePlateLens();view.focusRainTable(false);steps.stop();view.resetFace();view.stopDuet();view.stopGreeting();stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
+    if(closed)return;paused=!!value;if(paused){closeMealLens();clearPacking();closePlateLens();view.focusRainTable(false);steps.stop();view.resetFace();view.stopDuet();view.stopGreeting();stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();residents?.stopAttention();stopRecord();stopRehearsal(true);cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);}stop();
     if(!paused&&!contextLost)raf=requestAnimationFrame(loop);
   }
   function visibility(){setPaused(document.hidden);}
   function lost(e){
     e.preventDefault();
     if(closed||contextLost)return;
-    contextLost=recovering=true;clearPacking();closePlateLens();view.focusRainTable(false);steps.stop();view.resetFace();view.stopDuet();view.stopGreeting();stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();stop();residents?.stopAttention();stopRecord();stopRehearsal(true);
+    contextLost=recovering=true;closeMealLens();clearPacking();closePlateLens();view.focusRainTable(false);steps.stop();view.resetFace();view.stopDuet();view.stopGreeting();stopHomeRecord();stopRiverSkips();residents?.stopXiaohuaGuide();atelierLens=false;view.inspectDesk(null);rain?.suspend();stopRiverJog();stop();residents?.stopAttention();stopRecord();stopRehearsal(true);
     cancelBedroomActions();lostAction('cancel');view.swatchPreview(null);view.cancelHomeMeal();
     view.showWallPhoto(false);clearBedroomRest();theatre.arm(false);theatreLens=false;photoTask?.abort();view.releaseHands(true);
     view.inspectSign();view.inspectEast();view.lookSouth(false);view.leaveTeaFocus();leaveTeaSeats(true);
@@ -1211,7 +1223,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     riverSkipResult:()=>skipActive?skipping.result():null,
     canWatchStars,beginRiverStars,stopRiverStars,pickRiverStar,riverStarsActive:()=>starOn,
     setRiverStarStep(step){if(starOn&&Number.isInteger(step)&&step>=0&&step<=3)sky.uniforms.watchProgress.value=step;},
-    setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,beginVendingSip:view.beginVendingSip,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit(...q){loungeSwitchView=false;lostCardLens=false;clearPacking();closePlateLens();if(starOn||skipActive)return;atelierLens=theatreLens=lostLens=decorLens=curtainLens=recordLens=rehearsalLens=false;bouquetPreviewUntil=loungeLightUntil=0;closeLoungeBook();view.orbit(...q);},zoom(...q){loungeSwitchView=false;lostCardLens=false;clearPacking();closePlateLens();if(starOn||skipActive)return;atelierLens=theatreLens=lostLens=decorLens=curtainLens=recordLens=rehearsalLens=false;bouquetPreviewUntil=loungeLightUntil=0;closeLoungeBook();view.zoom(...q);},inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),recovering,loungeBook:bedroomScene?.loungeBook.page??null,theatre:theatre.status(),lostRoom:!!lostScene,lostReady,umbrellaOutside:!roofOver(world.snapshot().player),umbrellaIntent,umbrellaOpen:loanUmbrella?.visible()===true,umbrellaPlacement:loanUmbrella?.placement()??null,lostState:lostRoom.status(),homeReady:!!readingRoom,loungeTicketRoute:manifest.layout.riverLoungeTicketRoute===true,loungeTicketReady:!!readingRoom&&!!bedroomScene&&manifest.layout.riverHomeLounge===true,plantReady:readingRoom?.plant.ready()===true,bouquetReady:readingRoom?.plant.bouquetReady()===true,shopGiftReady:readingRoom?.plant.shopGiftReady()===true,bouquetPreview:performance.now()<bouquetPreviewUntil,bottleReady:readingRoom?.bottle.ready()===true,mallReady:!!mall,mealReady:!!homeMeal,bedroomReady:!!bedroomScene,decoration:decor.status(),curtain:curtain.state(),cornerShopReady:!!cornerShop,cornerTakeaway:cornerShop?.carryVisible()===true,carriedVendingCans:carriedDrinks?.count()??0,rehearsalReady:!!rehearsalScene,rehearsal:{...rehearsal.status(),preview:rehearsalLens==='preview'},recordShopReady:!!recordScene,recordSound:{busy:!recordReceipt&&(recordStarting||!!recordFrame),track:recordFrame?.track,receipt:recordReceipt,rhythm:recordBeat&&recordFrame?recordBeat.inspect(recordFrame.elapsed):null},resting:rest.complete(),restBusy:{player:rest.busy("player"),companion:rest.busy("companion")},residents:residents?.loaded()??[]}),armTheatre(on,kind){theatreLens=on===true;theatre.arm(on,kind);},trimTheatre:sail=>theatre.trim(sail,world.snapshot()),setLoungeLight:mode=>bedroomScene?.setLoungeLight(mode),
+    setTableTasting:view.setTableTasting,beginTeaCups:view.beginTeaCups,beginVendingSip:view.beginVendingSip,cancelTeaCups,leaveTeaSeats,setTeaPicture:view.setTeaPicture,inspectTeaFrame:view.inspectTeaFrame,leaveTeaFocus:view.leaveTeaFocus,orbit(...q){closeMealLens();loungeSwitchView=false;lostCardLens=false;clearPacking();closePlateLens();if(starOn||skipActive)return;atelierLens=theatreLens=lostLens=decorLens=curtainLens=recordLens=rehearsalLens=false;bouquetPreviewUntil=loungeLightUntil=0;closeLoungeBook();view.orbit(...q);},zoom(...q){closeMealLens();loungeSwitchView=false;lostCardLens=false;clearPacking();closePlateLens();if(starOn||skipActive)return;atelierLens=theatreLens=lostLens=decorLens=curtainLens=recordLens=rehearsalLens=false;bouquetPreviewUntil=loungeLightUntil=0;closeLoungeBook();view.zoom(...q);},inspectSign:view.inspectSign,inspectEast:view.inspectEast,status:()=>({...view.status(),recovering,loungeBook:bedroomScene?.loungeBook.page??null,theatre:theatre.status(),lostRoom:!!lostScene,lostReady,umbrellaOutside:!roofOver(world.snapshot().player),umbrellaIntent,umbrellaOpen:loanUmbrella?.visible()===true,umbrellaPlacement:loanUmbrella?.placement()??null,lostState:lostRoom.status(),homeReady:!!readingRoom,loungeTicketRoute:manifest.layout.riverLoungeTicketRoute===true,loungeTicketReady:!!readingRoom&&!!bedroomScene&&manifest.layout.riverHomeLounge===true,plantReady:readingRoom?.plant.ready()===true,bouquetReady:readingRoom?.plant.bouquetReady()===true,shopGiftReady:readingRoom?.plant.shopGiftReady()===true,bouquetPreview:performance.now()<bouquetPreviewUntil,bottleReady:readingRoom?.bottle.ready()===true,mallReady:!!mall,mealReady:!!homeMeal,bedroomReady:!!bedroomScene,decoration:decor.status(),curtain:curtain.state(),cornerShopReady:!!cornerShop,cornerTakeaway:cornerShop?.carryVisible()===true,carriedVendingCans:carriedDrinks?.count()??0,rehearsalReady:!!rehearsalScene,rehearsal:{...rehearsal.status(),preview:rehearsalLens==='preview'},recordShopReady:!!recordScene,recordSound:{busy:!recordReceipt&&(recordStarting||!!recordFrame),track:recordFrame?.track,receipt:recordReceipt,rhythm:recordBeat&&recordFrame?recordBeat.inspect(recordFrame.elapsed):null},resting:rest.complete(),restBusy:{player:rest.busy("player"),companion:rest.busy("companion")},residents:residents?.loaded()??[]}),armTheatre(on,kind){theatreLens=on===true;theatre.arm(on,kind);},trimTheatre:sail=>theatre.trim(sail,world.snapshot()),setLoungeLight:mode=>bedroomScene?.setLoungeLight(mode),
     pickWallPhoto(site,x,y){
       if(!liveConversationScene()||!atPhotoDisplay(world.snapshot(),site)||loungeSwitchView||bookLens||
          photoTask||residentConversationId||starOn||skipActive||view.playerHandsBusy()||view.handState()!=='idle'||rest.busy('player'))return false;
@@ -1245,7 +1257,18 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       const rect=canvas.getBoundingClientRect();
       return rect.width>0&&rect.height>0&&streetPlates.pickWarm(camera,
         (x-rect.left)*2/rect.width-1,1-(y-rect.top)*2/rect.height);
-    },setOpeningLetter:(stage,index)=>openingLetter?.show(stage,index),setBedroom,beginHomeMeal,cancelHomeMeal:view.cancelHomeMeal,setHomeMeal:r=>homeMeal?.set(r),setCornerShop:record=>cornerShop?.set(record),setCornerShift:record=>cornerShop?.setShift(record),setCornerOrder(record){
+    },setOpeningLetter:(stage,index)=>openingLetter?.show(stage,index),setBedroom,beginHomeMeal,cancelHomeMeal(){closeMealLens();view.cancelHomeMeal();},
+    focusHomeMeal(on){
+      if(on!==true){closeMealLens();return true;}
+      if(closed||paused||contextLost||recovering||!homeMeal?.parts.player.visible||!(mealAt(world.snapshot())&1))return false;
+      mealLens=true;mealFramed=false;return true;
+    },
+    homeMealFocused:()=>mealLens,
+    pickHomeMeal(x,y){
+      if(!mealLens||!mealFramed||closed||paused||contextLost||recovering||!(mealAt(world.snapshot())&1))return null;
+      const r=canvas.getBoundingClientRect();
+      return r.width>0&&r.height>0?homeMeal.pick(camera,(x-r.left)*2/r.width-1,1-(y-r.top)*2/r.height):null;
+    },setHomeMeal:r=>homeMeal?.set(r),setCornerShop:record=>cornerShop?.set(record),setCornerShift:record=>cornerShop?.setShift(record),setCornerOrder(record){
       clearPacking();cornerOrder=record;cornerShop?.setOrder(record);
     },inspectSampleShelf(){
       if(!sampleAllowed())return false;

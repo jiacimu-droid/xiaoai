@@ -19,7 +19,7 @@ export function buildHomeMeal(T){
   const raise=role==='player'?.032:0;
   mesh(dishes,cedar,box,q.x,.883+raise/2,12.135,.37,.101+raise,.285);
   mesh(dishes,linen,box,q.x,.937+raise,12.135,.34,.012,.249);
-  mesh(dishes,rim,circle,q.x,.944+raise,q.z+.046,.192,.018,.178);
+  const plate=mesh(dishes,rim,circle,q.x,.944+raise,q.z+.046,.192,.018,.178);
   mesh(dishes,ware,circle,q.x,.955+raise,q.z+.046,.168,.019,.154);
   const portion=new T.Group();dishes.add(portion);portion.position.set(q.x,q.y+.009,q.z);
   portion.name=role==='player'?'OnigiriHalfPlayer':'OnigiriHalfCompanion';
@@ -40,7 +40,22 @@ export function buildHomeMeal(T){
    mesh(topping,citrus,box,x,y,z,.027,.0035,.006).rotation.z=rz;
   for(const [x,y,z,rz] of grains)
    mesh(topping,scallion,box,x,y,z-.006,.013,.003,.003).rotation.z=rz;
-  portions[role]={portion,marking,sesame,topping};
+  portions[role]={portion,plate,marking,sesame,topping};
+ }
+ const ray=new T.Raycaster(),ndc=new T.Vector2();
+ function pick(camera,x,y){
+  if(!group.visible||!dishes.visible||Math.abs(x)>1||Math.abs(y)>1||![x,y].every(Number.isFinite))return null;
+  ray.setFromCamera(ndc.set(x,y),camera);
+  let found=null,nearest=Infinity;
+  for(const [role,{plate,portion}] of Object.entries(portions)){
+   if(!portion.visible)continue;
+   const hit=ray.intersectObjects([plate,portion],true).find(({object})=>{
+    for(let n=object;n&&n!==dishes;n=n.parent)if(!n.visible)return false;
+    return true;
+   });
+   if(hit&&hit.distance<nearest){nearest=hit.distance;found=role;}
+  }
+  return found;
  }
  let active=false;
  function set(record){
@@ -54,7 +69,7 @@ export function buildHomeMeal(T){
   }
  }
  set(null);
- return {group,parts:Object.fromEntries(Object.entries(portions).map(([r,p])=>[r,p.portion])),set,
+ return {group,pick,parts:Object.fromEntries(Object.entries(portions).map(([r,p])=>[r,p.portion])),set,
   frame(player){group.visible=active&&inHome(player,.02);},
   dispose(){group.removeFromParent();for(const x of Object.values(portions))x.sesame.dispose();box.dispose();circle.dispose();wedge.dispose();mats.forEach(a=>a.dispose());}};
 }
