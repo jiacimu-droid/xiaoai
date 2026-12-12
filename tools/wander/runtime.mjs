@@ -755,7 +755,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
       clearPacking();view.stopDuet();view.stopGreeting();view.swatchPreview(null);stopRecord();stopRehearsal();
       if(role==='player'||lostRoom.status().open)lostAction('cancel');
       if(role==='player'){cancelBedroomActions();view.showWallPhoto(false);view.inspectDesk(null);}
-      if(homeMeal){closeMealLens();view.cancelHomeMeal();}
+      if(homeMeal||bedroomScene){closeMealLens();view.cancelHomeMeal(role);}
     }
     if(bedroomScene&&rest.busy(role)&&cmd){
       if(cmd.type==='drive'&&Number.isFinite(cmd.x)&&Number.isFinite(cmd.z)){
@@ -1294,13 +1294,18 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     },bedroomToggle,setHomeLamp:on=>readingRoom?.set(on),setHomeKeepsake:id=>readingRoom?.setKeepsake(id),setAtelierOrder:record=>mall?.setAtelierOrder(record),setAtelierLighting(tone,preview=false){
       atelierLens=preview&&!closed&&!paused&&!contextLost&&!recovering;
       mall?.setAtelierLighting(tone);
-    },pickDeskControl(x,y){
+    },beginLoungeSip(portion){
+      if(!bedroomScene||!readingRoom||!liveConversationScene()||photoTask||residentConversationId||
+         loungeSwitchView||bookLens||decor.status()||curtain.state()||loungeLightUntil>performance.now())return null;
+      return view.beginLoungeSip(portion,readingRoom.loungeCup());
+    },cancelLoungeSip:view.cancelLoungeSip,
+    pickDeskControl(x,y,ownCup=false){
       if(!readingRoom||!liveConversationScene())return null;
       const target=view.deskTouchTarget();
       if(!target)return null;
       const r=canvas.getBoundingClientRect();
       return r.width>0&&r.height>0&&readingRoom.pickDeskControl(target.slot,target.id,camera,
-        (x-r.left)*2/r.width-1,1-(y-r.top)*2/r.height)?target:null;
+        (x-r.left)*2/r.width-1,1-(y-r.top)*2/r.height,ownCup)?target:null;
     },inspectDesk:(slot,id)=>
       !closed&&!paused&&!contextLost&&!recovering&&view.inspectDesk(slot,id),setHomeTicket:on=>readingRoom?.setTicket(on),showHomeTicket:on=>readingRoom&&view.showHomeTicket(on),prepareWallPhoto:(record,site='study')=>photoProp(site)?.prepare(record)??Promise.resolve(null),clearWallPhoto:(site='study')=>{view.showWallPhoto(false);photoProp(site)?.clear();},showWallPhoto:view.showWallPhoto,selectLight,selectWeather,weatherStatus:()=>({...rain?.status(),mode:streetMode,count:rain?.status().count??0,inside:rain?.status().inside??false,cover}),nearbyHandWalk(options){
       if(closed||paused||recovering||contextLost||world.teaSeatStatus().kind!=='idle'||rest.busy('player')||rest.busy('companion'))return null;

@@ -1,3 +1,4 @@
+import {consumeLoungeSip} from './lounge-sip.mjs';
 import {atLoungeDisplay,loungeItem} from './lounge-display.mjs';
 import {MALL_GOODS,MALL_ATELIER,inMallAtelier,inMall,mallCounter} from './mall.mjs';
 import {BEDROOM_KEY,atBedroom,inHomeLounge,readBedroom} from './home-bedroom.mjs';
@@ -13,7 +14,8 @@ export const LOUNGE_TEAS=Object.freeze({
  hojicha:Object.freeze({label:'炭香焙茶',color:0x9e542a,mark:2}),
 });
 const liveTea=id=>typeof id==='string'&&Object.hasOwn(LOUNGE_TEAS,id);
-const validLoungeTea=tea=>tea&&liveTea(tea.kind)&&(tea.cups===1||tea.cups===2);
+const validLoungeTea=tea=>tea&&liveTea(tea.kind)&&(tea.cups===1||tea.cups===2)&&
+ (!Object.hasOwn(tea,'partnerOnly')||tea.partnerOnly===true&&tea.cups===1);
 export const ECONOMY_KEY='wander-neighborhood-economy-v1';
 export const CORNER_ORDER_PAY=12;
 export const JOBS={
@@ -80,6 +82,7 @@ export function readEconomy(storage){
     new Set(d.owned).size!==d.owned.length||(d.display!==null&&!d.owned.includes(d.display))||
     (Object.hasOwn(d,'lanternOff')&&(d.lanternOff!==true||!d.owned.includes('lantern')))||
     (Object.hasOwn(d,'loungeTea')&&(!d.owned.includes('teaTray')||!validLoungeTea(d.loungeTea)))||
+    (Object.hasOwn(d,'loungeTeaRevision')&&(!count(d.loungeTeaRevision)||!d.owned.includes('teaTray')))||
     (Object.hasOwn(d,'loungeTeaServed')&&(!d.owned.includes('teaTray')||![1,2,3].includes(d.loungeTeaServed)))||
     (Object.hasOwn(d,'teaFilled')&&(d.teaFilled!==true||!onDesk(d,'teaTray')))||
     (Object.hasOwn(d,'atelierOrder')&&!validAtelier(d.atelierOrder))||
@@ -228,17 +231,26 @@ export function economyAction(storage,{action,id,person,player,mallReady,homeRea
    if(state.teaFilled)delete state.teaFilled;
    else state.teaFilled=true;
    break;
+  case 'loungeTeaSip':
   case 'loungeTea': {
    if(!loungeReady||!atLoungeDisplay(player)||state.displayLounge!=='teaTray')return null;
    const old=state.loungeTea;
-   if(id==='clear'&&old)delete state.loungeTea;
+   // A refill of the same blend is a new portion, even for a legacy v1 tray.
+   const revision=(state.loungeTeaRevision??0)+1;
+   if(!Number.isSafeInteger(revision))return null;
+   if(action==='loungeTeaSip'){
+    if(!consumeLoungeSip(id,state))return null;
+    if(old.cups===2)state.loungeTea={kind:old.kind,cups:1,partnerOnly:true};
+    else delete state.loungeTea;
+   }else if(id==='clear'&&old)delete state.loungeTea;
    else if(!old&&liveTea(id))state.loungeTea={kind:id,cups:1};
    else if(id==='second'&&old?.cups===1){
     state.loungeTea={kind:old.kind,cups:2};
-    if(inHomeLounge(companion)&&!companion.moving&&companion.target===null&&
+    if(!old.partnerOnly&&inHomeLounge(companion)&&!companion.moving&&companion.target===null&&
        Math.hypot(companion.x-player.x,companion.z-player.z)<2.6)
      state.loungeTeaServed=(state.loungeTeaServed??0)|LOUNGE_TEAS[old.kind].mark;
    }else return null;
+   state.loungeTeaRevision=revision;
    break;
   }
   case 'recipePage':

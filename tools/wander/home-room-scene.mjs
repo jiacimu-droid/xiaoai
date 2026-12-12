@@ -183,7 +183,7 @@ export function buildHomeRoom(T,bedroom=false){
  for(let i=0;i<3;i++)part(sage,w-.148,y+1.85+i*.053,h.doorSouth-.35,.008,.018,.28-i*.039);
  const collection=new Map(),touchRay=new T.Raycaster(),touchPoint=new T.Vector2();
  let nightShade=null,nightLight=null,nightOn=true,deskSlots={};
- const teaSurfaces=[],recipeMarks=[];let teaSurfaceMaterial=null;
+ const teaSurfaces=[],teaCups=[],recipeMarks=[];let teaSurfaceMaterial=null;
  const plant=buildWindowPlant(T,body,{...h.displaySpots,...(bedroom?{lounge:LOUNGE_DISPLAY}:{})}),bottle=buildDeskBottle(T,body,h.displaySpots);
  for(const [id,good] of Object.entries(MALL_GOODS)){
   if(id==='windowPlant')continue; // Whole original fixture; never draw an empty stand.
@@ -221,9 +221,14 @@ export function buildHomeRoom(T,bedroom=false){
    for(const [dx,dz] of [[-.079,-.026],[.083,.028]]){
     const xx=x+dx,zz=z+dz;
     part(porcelain,xx,y+.049,zz,.12,.010,.12,{...opts,g:cylinder});
-    part(porcelain,xx,y+.054,zz,1,1,1,{...opts,g:bowl});
-    const ring=new T.Mesh(lip,inner);ring.rotation.x=Math.PI/2;ring.position.set(xx,y+.108,zz);stand.add(ring);
-    const surface=new T.Mesh(cylinder,tea);surface.scale.set(.063,.002,.063);surface.position.set(xx,y+.095,zz);surface.name='WanderTeaSurface-'+teaSurfaces.length;surface.visible=false;stand.add(surface);teaSurfaces.push(surface);
+    // Keep the original lathed porcelain, lip and liquid together. The saucer
+    // stays on the cedar tray even when its cup is held by the player.
+    const node=new T.Group(),shell=new T.Mesh(bowl,porcelain),ring=new T.Mesh(lip,inner);
+    node.name='WanderLoungeCup-'+teaCups.length;node.position.set(xx,y+.054,zz);stand.add(node);
+    shell.receiveShadow=true;ring.rotation.x=Math.PI/2;ring.position.y=.054;
+    const surface=new T.Mesh(cylinder,tea);surface.scale.set(.063,.002,.063);surface.position.y=.041;
+    surface.name='WanderTeaSurface-'+teaSurfaces.length;surface.visible=false;
+    node.add(shell,ring,surface);teaSurfaces.push(surface);teaCups.push({node,shell,surface});
    }
   }else if(id==='cookbook'){
    const cover=mat(0x773e46),gold=mat(0xd8aa6e);
@@ -277,7 +282,9 @@ export function buildHomeRoom(T,bedroom=false){
    nightOn=slots?.lanternOn!==false;
    const onTeaTable=deskSlots.lounge==='teaTray',teaFill=onTeaTable?slots?.loungeTea:null;
    if(teaSurfaceMaterial)teaSurfaceMaterial.color.setHex(teaFill?.color??0xb67432);
-   teaSurfaces.forEach((mesh,i)=>{mesh.visible=onTeaTable?i<(teaFill?.cups??0):slots?.teaFilled===true;});
+   teaSurfaces.forEach((mesh,i)=>{
+    mesh.visible=onTeaTable?(teaFill?.partnerOnly===true?i===1:i<(teaFill?.cups??0)):slots?.teaFilled===true;
+   });
    recipeMarks.forEach((mesh,i)=>{mesh.visible=i===(slots?.recipePage??0);});
    if(nightShade)nightShade.emissiveIntensity=nightOn?.68:.035;
    for(const [key,item] of collection){
@@ -287,7 +294,10 @@ export function buildHomeRoom(T,bedroom=false){
    }
   },
   showsKeepsake:(slot,id)=>Object.hasOwn(deskSlots,slot)&&deskSlots[slot]===id&&(id==='windowPlant'?plant.shows(slot):id===BOTTLE_ID?bottle.shows(slot):collection.get(id)?.visible===true),
-  pickDeskControl(slot,id,camera,x,y){
+  loungeCup(){
+   return group.visible&&deskSlots.lounge==='teaTray'&&collection.get('teaTray')?.visible&&teaSurfaces[0]?.visible?teaCups[0]:null;
+  },
+  pickDeskControl(slot,id,camera,x,y,ownCup=false){
    const item=collection.get(id);
    if(!group.visible||deskSlots[slot]!==id||!Number.isFinite(x)||!Number.isFinite(y)||
       Math.abs(x)>1||Math.abs(y)>1)return false;
@@ -297,7 +307,8 @@ export function buildHomeRoom(T,bedroom=false){
    if(id==='windowPlant')return plant.pick(slot,touchRay);
    if(!item?.visible||!['lantern','teaTray','cookbook'].includes(id))return false;
    item.updateWorldMatrix(true,true);
-   return touchRay.intersectObject(item,true).some(hit=>hit.object.visible);
+   const hit=touchRay.intersectObject(item,true).find(h=>h.object.visible);
+   return ownCup?slot==='lounge'&&id==='teaTray'&&teaSurfaces[0]?.visible&&hit?.object.parent===teaCups[0].node:!!hit;
   },
   setTicket(displayed){
    ticketSite=displayed===true||displayed==='desk'?'desk':displayed==='lounge'&&bedroom?'lounge':null;
