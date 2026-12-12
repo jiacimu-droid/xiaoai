@@ -83,3 +83,12 @@ export function finishMealRecord(storage,view,mask,token,enabled){
  }
  storage.setItem(SHOP_KEY,JSON.stringify(next));return next;
 }
+
+export function clearMealDishes(storage,view,expected,enabled){
+ if(!enabled||!(mealAt(view)&1)||expected?.stage!=='eaten'||expected.cleared)return null;
+ const old=readShop(storage.getItem(SHOP_KEY));
+ if(old.stage!=='eaten'||old.cleared||old.choice!==expected.choice||old.garnish!==expected.garnish||
+    shopMealId(old)!==shopMealId(expected))return null;
+ const next={...old,cleared:true};
+ storage.setItem(SHOP_KEY,JSON.stringify(next));return next;
+}

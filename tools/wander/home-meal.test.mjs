@@ -168,3 +168,27 @@ test('ray picks only available physical plates and never an already eaten portio
  art.frame({x:0,z:0});aim('companion');assert.equal(art.pick(camera,0,0),null);
  art.dispose();
 });
+test('either empty serving can remain on the table until the finished meal is explicitly cleared',async()=>{
+ const {clearMealDishes}=await import('./home-meal.mjs');
+ const old={version:1,choice:'kelp',stage:'eaten',bites:3,shared:true};
+ const st=storage(old),art=buildHomeMeal(T);
+ assert.equal(clearMealDishes(st,{...meal,player:pickup.player},old,true),null);
+ assert.equal(clearMealDishes(st,meal,{...old,choice:'salmon'},true),null);
+ assert.equal(clearMealDishes(st,meal,old,false),null);
+ assert.throws(()=>clearMealDishes({...st,setItem(){throw new Error('denied');}},meal,old,true),/denied/);
+ assert.deepEqual(readShop(st.getItem()),old);
+ const {x,y,z}=MEAL.plates.player,camera=new T.PerspectiveCamera(44,1,.01,20);
+ camera.position.set(x+.13,y+.46,z-.28);camera.lookAt(x,y-.02,z+.027);camera.updateMatrixWorld();
+ art.set(old);art.frame(meal.player);art.group.updateMatrixWorld(true);
+ assert.equal(art.pick(camera,0,0,true),'player');
+ assert.equal(art.pick(camera,0,0),null);
+ const cleared=clearMealDishes(st,meal,old,true);
+ assert.deepEqual(readShop(st.getItem()),{...old,cleared:true});
+ assert.deepEqual(shopHistory(cleared),shopHistory(old));
+ assert.equal(clearMealDishes(st,meal,old,true),null);
+ art.set(readShop(st.getItem()));
+ assert.equal(art.pick(camera,0,0,true),null);
+ art.dispose();
+ const partial={...old,stage:'plated',bites:1,shared:false};
+ assert.equal(clearMealDishes(storage(partial),meal,old,true),null);
+});

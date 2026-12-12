@@ -665,7 +665,7 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     if(lostScene&&lostCardLens&&lostReady&&lostScene.cardLens(lens,snapshot))return true;
     if(lostScene&&lostLens&&lostReady&&lostScene.lens(lens,snapshot,lostRoom.status(),lostTagOnly))return true;
     if(mealLens){
-      if(!paused&&!contextLost&&!recovering&&homeMeal?.parts.player.visible&&(mealAt(snapshot)&1)){
+      if(!paused&&!contextLost&&!recovering&&homeMeal?.hasDishes()&&(mealAt(snapshot)&1)){
         const p=MEAL.plates.player;
         lens.position.set(p.x+.13,p.y+.46,p.z-.28);
         lens.lookAt(p.x,p.y-.02,p.z+.027);
@@ -1260,14 +1260,14 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     },setOpeningLetter:(stage,index)=>openingLetter?.show(stage,index),setBedroom,beginHomeMeal,cancelHomeMeal(){closeMealLens();view.cancelHomeMeal();},
     focusHomeMeal(on){
       if(on!==true){closeMealLens();return true;}
-      if(closed||paused||contextLost||recovering||!homeMeal?.parts.player.visible||!(mealAt(world.snapshot())&1))return false;
+      if(closed||paused||contextLost||recovering||!homeMeal?.hasDishes()||!(mealAt(world.snapshot())&1))return false;
       mealLens=true;mealFramed=false;return true;
     },
     homeMealFocused:()=>mealLens,
-    pickHomeMeal(x,y){
+    pickHomeMeal(x,y,empty=false){
       if(!mealLens||!mealFramed||closed||paused||contextLost||recovering||!(mealAt(world.snapshot())&1))return null;
       const r=canvas.getBoundingClientRect();
-      return r.width>0&&r.height>0?homeMeal.pick(camera,(x-r.left)*2/r.width-1,1-(y-r.top)*2/r.height):null;
+      return r.width>0&&r.height>0?homeMeal.pick(camera,(x-r.left)*2/r.width-1,1-(y-r.top)*2/r.height,empty):null;
     },setHomeMeal:r=>homeMeal?.set(r),setCornerShop:record=>cornerShop?.set(record),setCornerShift:record=>cornerShop?.setShift(record),setCornerOrder(record){
       clearPacking();cornerOrder=record;cornerShop?.setOrder(record);
     },inspectSampleShelf(){

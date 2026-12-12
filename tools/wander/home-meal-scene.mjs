@@ -43,13 +43,13 @@ export function buildHomeMeal(T){
   portions[role]={portion,plate,marking,sesame,topping};
  }
  const ray=new T.Raycaster(),ndc=new T.Vector2();
- function pick(camera,x,y){
+ function pick(camera,x,y,empty=false){
   if(!group.visible||!dishes.visible||Math.abs(x)>1||Math.abs(y)>1||![x,y].every(Number.isFinite))return null;
   ray.setFromCamera(ndc.set(x,y),camera);
   let found=null,nearest=Infinity;
   for(const [role,{plate,portion}] of Object.entries(portions)){
-   if(!portion.visible)continue;
-   const hit=ray.intersectObjects([plate,portion],true).find(({object})=>{
+   if(!portion.visible&&!empty)continue;
+   const hit=ray.intersectObjects(empty?[plate]:[plate,portion],true).find(({object})=>{
     for(let n=object;n&&n!==dishes;n=n.parent)if(!n.visible)return false;
     return true;
    });
@@ -59,7 +59,7 @@ export function buildHomeMeal(T){
  }
  let active=false;
  function set(record){
-  active=['plated','eaten'].includes(record?.stage);
+  active=['plated','eaten'].includes(record?.stage)&&record.cleared!==true;
   dishes.visible=active;
   for(const [i,r] of ['player','companion'].entries()){
    const x=portions[r];x.portion.visible=active&&!((record?.bites??0)&(1<<i));
@@ -69,7 +69,7 @@ export function buildHomeMeal(T){
   }
  }
  set(null);
- return {group,pick,parts:Object.fromEntries(Object.entries(portions).map(([r,p])=>[r,p.portion])),set,
+ return {group,pick,hasDishes:()=>active,parts:Object.fromEntries(Object.entries(portions).map(([r,p])=>[r,p.portion])),set,
   frame(player){group.visible=active&&inHome(player,.02);},
   dispose(){group.removeFromParent();for(const x of Object.values(portions))x.sesame.dispose();box.dispose();circle.dispose();wedge.dispose();mats.forEach(a=>a.dispose());}};
 }
