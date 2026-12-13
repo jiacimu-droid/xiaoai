@@ -1,5 +1,6 @@
 // A reversible seated overlay for the two calibrated rig topologies.
-export function bindTeaSeatPose(T,actor,site="tea"){
+export function bindTeaSeatPose(T,actor,site="tea",together=false){
+ const close=site==="river"&&together===true;
  const bench=site==="river"||site==="sofa"||site==="eastBench",sofa=site==="sofa";
  const {root,legs,arms}=actor;
  if(!root||!legs?.length||!arms?.length)return null;
@@ -18,6 +19,7 @@ export function bindTeaSeatPose(T,actor,site="tea"){
   ['hemsrb12',.51],['hemsrb13',.73],['hemslb12',.51],['hemslb13',.73],
  ].map(([k,t])=>[aux.get(k),t]).filter(([b])=>b):[];
  const lean=spine?.isBone&&arms.every(x=>under(x.joints[0],spine))&&legs.every(x=>!under(x[0],spine))?spine:null;
+ if(close&&actor.role==="player"&&!lean)return null;
  const joints=[...legs.flat(),...arms.flatMap(x=>x.joints),...(lean?[lean]:[]),...trouser.filter(Boolean),...hanging.map(([b])=>b)];
  const saved=joints.map(j=>({j,p:j.position.clone(),q:j.quaternion.clone()}));
  function restore(){
@@ -90,6 +92,9 @@ export function bindTeaSeatPose(T,actor,site="tea"){
   }
   if(lean){
    const desired=quat(lean).premultiply(Q().setFromAxisAngle(right,.11*a));
+   // Turn the upper body from the lower spine, never shift the feet or
+   // rotate the entire seated root. The flat companion rig stays the support.
+   if(close&&actor.role==='player')desired.premultiply(Q().setFromAxisAngle(forward,.225*T.MathUtils.smoothstep(t,.60,1)));
    lean.quaternion.copy(quat(lean.parent).invert().multiply(desired));root.updateMatrixWorld(true);
   }
   for(let i=0;i<arms.length;i++){
@@ -98,9 +103,10 @@ export function bindTeaSeatPose(T,actor,site="tea"){
    const thigh=pos(legs[i][0]),knee=pos(legs[i][1]),desired=thigh.clone().lerp(knee,.66);
    const side=Math.sign(right.dot(A.clone().sub(pos(root))))||1;
    desired.y=Math.max(desired.y+.085,A.y-bounds*.86);
-   const request=desired.addScaledVector(right,side*.020).sub(A),d=request.length();if(d<.03)continue;
+   const inside=close&&(actor.role==="player"?side<0:side>0);
+   const request=desired.addScaledVector(right,side*(inside?-.036:.020)).sub(A),d=request.length();if(d<.03)continue;
    const end=F.clone().lerp(A.clone().addScaledVector(request,Math.min(d,bounds*.91)/d),a);
-   const next=twoBone(A,end,u.length(),l.length(),down.clone().addScaledVector(right,side*.35));if(!next)continue;
+   const next=twoBone(A,end,u.length(),l.length(),down.clone().addScaledVector(right,side*(inside?.015:.35)));if(!next)continue;
    const wristQ=quat(f),oldE=quat(k),newLower=end.clone().sub(next);
    align(h,u,next.clone().sub(A));
    if(flat){align(k,l,newLower,oldE);place(k,next);place(f,end);}

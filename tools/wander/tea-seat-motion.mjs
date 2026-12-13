@@ -21,7 +21,7 @@ export function readTeaSeats(layout,v=layout?.teaSeats,minimumGap=1.3){
 export function atSeatReady(actor,slot){
  return !!actor&&!!slot&&actor.node===slot.ready.id&&!actor.moving&&actor.target===null&&distance(actor,slot.ready)<.035;
 }
-export function teaSeatPose(from,to,phase,role,site='tea'){
+export function teaSeatPose(from,to,phase,role,site='tea',together=false){
  const t=Math.max(0,Math.min(1,phase));
  const turn=smooth(t/.20);
  const f=Math.max(0,Math.min(1,(t-.20)/.80));
@@ -30,5 +30,5 @@ export function teaSeatPose(from,to,phase,role,site='tea'){
  // Brief extra room for the observed garment at the measured table edge.
  const back=site==='tea'&&role==='companion'?.12*smooth((f-.34)/.21)*(1-smooth((f-.62)/.20)):0;
  return {x:from.x+(to.x-from.x)*slide-Math.sin(to.yaw)*back,y:from.y+(to.y-from.y)*slide,
-   z:from.z+(to.z-from.z)*slide-Math.cos(to.yaw)*back,yaw:from.yaw+d*turn,fold:f};
+   z:from.z+(to.z-from.z)*(site==='river'&&together?smooth((f-.36)/.64):slide)-Math.cos(to.yaw)*back,yaw:from.yaw+d*turn,fold:f};
 }

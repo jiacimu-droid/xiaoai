@@ -4,8 +4,14 @@ const z=24.7,x=-49.88,floor=.05,yaw=Math.PI/2;
 const pad=(id,dx,dz)=>Object.freeze({id:'river_bench_'+id,x:x+dx,y:floor,z:z+dz});
 const ready={player:pad('you',.89,-.74),companion:pad('mate',.89,.74)};
 const focus={player:Object.freeze({x:-49.66,y:floor,z:ready.player.z,yaw}),companion:Object.freeze({x:-49.72,y:floor,z:ready.companion.z,yaw})};
+// Measured on the stock seated pair. Keep each actor's original seat depth,
+// and leave the two existing walk-up marks and ordinary sitting pose intact.
+const together=Object.freeze({
+ player:Object.freeze({...focus.player,z:z-.2235}),
+ companion:Object.freeze({...focus.companion,z:z+.2235}),
+});
 export const RIVER_BENCH=Object.freeze({x,z,floor,yaw,length:2.64,depth:.57,seatHeight:.378,
- ready:Object.freeze(ready),focus:Object.freeze(focus),
+ ready:Object.freeze(ready),focus:Object.freeze(focus),together,
  box:Object.freeze([x-.285,x+.285,z-1.32,z+1.32]),
 });
 export function atBenchReady(actor,role){
@@ -35,6 +41,8 @@ export function riverBenchLayout(layout){
     links.some(([a,b])=>!s.clearLine(a,b)||!s.clearLine(b,a)))return layout;
  return {...layout,terrain,nodes:[...layout.nodes,...Object.values(ready)],
   edges:[...layout.edges,...links.map(([a,b])=>[a.id,b.id])],
-  riverBenchSeats:{version:1,player:{ready:ready.player.id,spot:focus.player},companion:{ready:ready.companion.id,spot:focus.companion}},
+  riverBenchSeats:{version:1,
+   together:{version:1,player:{ready:ready.player.id,spot:together.player},companion:{ready:ready.companion.id,spot:together.companion}},
+   player:{ready:ready.player.id,spot:focus.player},companion:{ready:ready.companion.id,spot:focus.companion}},
  };
 }

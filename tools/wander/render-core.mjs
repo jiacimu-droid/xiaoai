@@ -259,8 +259,8 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
   function beginHomeSofa(){
     return !!(canHomeSofa()&&ready&&handPhase==='idle'&&!mealPlay&&world.beginTeaSeats?.('sofa'));
   }
-  function beginRiverBench(){
-    return !!(canRiverBench()&&ready&&handPhase==="idle"&&world.beginTeaSeats?.("river"));
+  function beginRiverBench(together=false){
+    return !!(canRiverBench()&&ready&&handPhase==="idle"&&world.beginTeaSeats?.("river",together));
   }
   function beginTeaSeats(){
     return !!(canSeat()&&records.get(tea.chunk)?.status==="loaded"&&handPhase==="idle"&&world.beginTeaSeats?.());
@@ -582,7 +582,7 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
         a.seatIdle=true;a.state="idle";
       }
       if(seat.fold>0){
-        a.seatOverlay=bindTeaSeatPose(THREE,a,seat.site);
+        a.seatOverlay=bindTeaSeatPose(THREE,a,seat.site,seat.together);
         if(!a.seatOverlay){world.leaveTeaSeats?.(true);return;}
         a.seatOverlay.fold(seat.fold);
       }
@@ -1308,8 +1308,18 @@ export function createWanderRenderer({THREE,renderer,scene,camera,loader,world,m
       const pan=Math.max(-.55,Math.min(.55,Math.sin(cameraYaw-seatLens.yaw)*.9));
       const zoom=Math.max(-.42,Math.min(.65,(cameraDistance-seatLens.distance)*.18));
       const tilt=Math.max(-.18,Math.min(.30,cameraPitch-seatLens.pitch));
-      camera.position.set(x+3.1+zoom,u.y+1.42+tilt,z+1.24+pan);
-      camera.lookAt(x+.08,u.y+.75+(1-seat.fold)*.23-seatChatShift,z);
+      if(seat.together){
+        // Start on the bank, behind both shoulders. The normal drag can
+        // swing to either profile, without a second view or render pass.
+        const angle=.16+Math.max(-2.24,Math.min(2.24,cameraYaw-seatLens.yaw));
+        // Stay inside the near rail in the rear view, ease back on the sides.
+        const radius=1.42+.56*(1-Math.cos(angle))+zoom;
+        camera.position.set(x-Math.cos(angle)*radius,u.y+1.41+tilt,z+Math.sin(angle)*radius);
+        camera.lookAt(x+.11,u.y+1.04+(1-seat.fold)*.19-seatChatShift,z);
+      }else{
+        camera.position.set(x+3.1+zoom,u.y+1.42+tilt,z+1.24+pan);
+        camera.lookAt(x+.08,u.y+.75+(1-seat.fold)*.23-seatChatShift,z);
+      }
     }else if(inTea&&seat.kind!=="idle"&&room?.status==="loaded"){
       // Use a checked camera inside the little room, not the outside chase
       // camera, which can see the wall from its back face at cushion height.

@@ -1206,9 +1206,9 @@ export async function mountWander({THREE,canvas,loader,manifest,lightProfile='am
     },beginEastBench(){
       return !closed&&!paused&&!contextLost&&!recovering&&!document.hidden&&world.teaSeatStatus().kind==='idle'&&
         !rest.busy('player')&&!rest.busy('companion')&&view.beginEastBench();
-    },beginRiverBench(){
+    },beginRiverBench(together=false){
       const site=world.teaSeatStatus();
-      return !closed&&!paused&&!contextLost&&!recovering&&!!promenade&&site.kind==="idle"&&!rest.busy("player")&&!rest.busy("companion")&&view.beginRiverBench();
+      return !closed&&!paused&&!contextLost&&!recovering&&!!promenade&&site.kind==="idle"&&!rest.busy("player")&&!rest.busy("companion")&&view.beginRiverBench(together);
     },beginRiverJog(){
       if(closed||paused||contextLost||recovering||!manifest.layout.riverJog||jogPending||jogReceipt||
          !view.jogRigReady()||world.teaSeatStatus().kind!=='idle'||view.handState()!=='idle'||

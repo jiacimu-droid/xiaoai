@@ -403,12 +403,22 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   }
   const seatSites={tea:readTeaSeats(layout),river:readTeaSeats(layout,layout.riverBenchSeats??null),sofa:readTeaSeats(layout,layout.homeSofaSeats??null),eastBench:readTeaSeats(layout,layout.eastBenchSeats??null,.97)};
   let seated=null;
-  function beginTeaSeats(site="tea"){
-    const teaSeats=Object.hasOwn(seatSites,site)?seatSites[site]:null;
+  function beginTeaSeats(site="tea",together=false){
+    let teaSeats=Object.hasOwn(seatSites,site)?seatSites[site]:null;
+    if(together){
+      if(together!==true||site!=="river"||!teaSeats)return false;
+      const near=readTeaSeats(layout,layout.riverBenchSeats?.together??null,.445);
+      if(!near||!["player","companion"].every(role=>{
+        const seat=teaSeats[role],spot=near[role].spot,side=role==="player"?1:-1;
+        return near[role].ready.id===seat.ready.id&&spot.x===seat.spot.x&&spot.y===seat.spot.y&&spot.yaw===seat.spot.yaw&&
+          Math.abs((spot.z-seat.spot.z)*side-.5165)<.0001;
+      }))return false;
+      teaSeats=near;
+    }
     if(seated||jog.active()||pairState.kind==="walking"||!teaSeats)return false;
     const view=snapshot(),roles=Object.keys(actors);
     if(!roles.every(role=>parked(actors[role])&&atSeatReady(view[role],teaSeats[role])&&allowed(view[role].x,view[role].z)))return false;
-    seated={site,slots:teaSeats,phase:0,direction:1,from:view,after:null};
+    seated={site,together,slots:teaSeats,phase:0,direction:1,from:view,after:null};
     mode="wait";return true;
   }
   function leaveTeaSeats(hard=false){
@@ -430,7 +440,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
       return true;
     }
     for(const role of Object.keys(actors)){
-      const {fold,...pose}=teaSeatPose(seated.from[role],seated.slots[role].spot,seated.phase,role,seated.site);
+      const {fold,...pose}=teaSeatPose(seated.from[role],seated.slots[role].spot,seated.phase,role,seated.site,seated.together);
       Object.assign(actors[role],pose,{animation:"idle",moving:false});
     }
     return true;
@@ -438,7 +448,7 @@ export function createWanderWorld(layout,{arcadeUnlocked=false,savedCheckpoint=n
   function teaSeatStatus(){
     if(!seated)return {kind:"idle",fold:0};
     const f=Math.max(0,Math.min(1,(seated.phase-.20)/.80));
-    return {kind:seated.direction<0?"rising":seated.phase===1?"seated":"lowering",fold:f,site:seated.site};
+    return {kind:seated.direction<0?"rising":seated.phase===1?"seated":"lowering",fold:f,site:seated.site,...(seated.together?{together:true}:{})};
   }
   function queuedMove(role){
     const queued=seated?.after;

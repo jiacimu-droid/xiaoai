@@ -7,7 +7,7 @@ export function riverPortraitFrame(snapshot,status){
  if(status?.ready!==true||status.recovering||seat?.site!=='river'||seat.kind!=='seated'||seat.fold!==1)return null;
  const {player,companion}=snapshot??{};
  for(const [role,p] of Object.entries({player,companion})){
-  const q=RIVER_BENCH.focus[role];
+  const q=(seat.together?RIVER_BENCH.together:RIVER_BENCH.focus)[role];
   if(!p||p.moving||p.target!==null||![p.x,p.y,p.z].every(Number.isFinite)||
      Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)>.045)return null;
  }

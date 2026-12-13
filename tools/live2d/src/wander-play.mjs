@@ -2311,7 +2311,8 @@ if(config)try{
  });
  select.addEventListener('change',()=>eastBenchUI?.cancel());
  const riverBenchUI=config.layout.riverBenchSeats?mountRiverBench(document,{
-  runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
+  runtime,notice:message=>{voice.clear();roleNotice(message);},closeRoutes:()=>showRoutes(false),
+  dismissNotice(words){if(speech.textContent===words){speech.hidden=true;speech.textContent='';}},
   rolePort:activityRolePort,canStage:()=>canRoam(runtime.status())&&!conversations?.isOpen,
   riverNoteUnlocked:()=>shopUI?.hasOrderLetter('river-crew')===true,
   walk(role,id){
@@ -2323,6 +2324,7 @@ if(config)try{
    return runtime.command(role,{type:'move',node:id,requireClear:true});
   },
  }):null;
+ select.addEventListener('change',()=>riverBenchUI?.cancel());
  const riverJogUI=config.layout.riverJog?mountRiverJog(document,{
   runtime,notice:roleNotice,closeRoutes:()=>showRoutes(false),
   rolePort:activityRolePort,canStage:()=>canRoam(runtime.status())&&!conversations?.isOpen,
@@ -3026,7 +3028,7 @@ if(config)try{
   if(status.teaSeat.site==='eastBench')goalText=
    status.teaSeat.kind==='seated'?'在东口歇一会儿。按「起身」就能继续逛。':'等两个人坐稳或起身。';
   if(status.teaSeat.site==='river')goalText=
-   status.teaSeat.kind==='seated'?'在河畔歇一会儿。想继续走时，随时可以起身。':
+   status.teaSeat.kind==='seated'?(status.teaSeat.together?'肩靠着肩，一起看水面。想走时，点「起身」。':'在河畔歇一会儿。想继续走时，随时可以起身。'):
    status.teaSeat.kind==='lowering'?'两个人正在各自坐下。':'先起身，再继续走。';
   theatreUI.refresh({view:snap,status,chapter:part?.index,visible:ordinaryStreet&&!southUI?.isOpen(),
    blocked:!!document.querySelector('dialog[open]')});
