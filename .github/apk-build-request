@@ -1,3 +1,4 @@
 Explicit owner APK build request
-Source revision: b6f29d7aedb52c2beb5e3a1b7ff8caae54ac0b4a
-Request: retry after artifact storage quota failure using verified private release fallback
+Source revision: 00dbc4248a09bf0ccbd13792823fb5fd06cc6384
+Requested at: 2026-12-13 20:03:21 +08:00
+Request: build current XiaoAi main
