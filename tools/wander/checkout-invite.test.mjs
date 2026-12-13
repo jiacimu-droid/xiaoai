@@ -62,6 +62,7 @@ test('shift and daily order move a bound role only after a current explicit acce
    return new Promise(resolve=>asks.push({role,world,options,resolve}));
   }};
   const ui=mountCornerShop(doc,{runtime:{status:()=>status,snapshot:()=>snapshot,routeMeters:()=>5,
+   sampleShelfOpen:()=>false,
    setCornerOrder(){},setCornerShift(){},setCornerShop(){},command:(...a)=>{moves.push(a);return true;}},
    walk:(...a)=>{moves.push(a);return true;},pauseOthers(){},notice:m=>notices.push(m),rolePort,storage});
   const refresh=()=>ui.refresh({chapter:4,visible:true,status,view:snapshot});

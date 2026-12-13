@@ -84,6 +84,12 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
  const pause=()=>{runtime.showLostNotice(false);cancelInvite();focus=out=tagOnly=labels=false;goal=point=null;runtime.lostAction('cancel');for(const b of [move,exit,leavePair,cancel,reread,labelMode,...keys])b.hidden=true;};
  const roleCurrent=turn=>invite===turn&&focus&&gate?.visible&&gate?.ticket&&gate?.chapter===4&&!doc.hidden&&
   !doc.querySelector('dialog[open]')&&!runtime.status().recovering&&rolePort.role()===turn.role;
+ // A real role reply may be silent. Only offer its opaque voice receipt with
+ // that line; a move choice is not a receipt for arriving at the pedal.
+ function showChoice(turn,fact){
+  notice(turn.words?turn.words+' · '+fact:fact);
+  if(turn.words&&turn.receipt)rolePort.offerVoice?.(turn.role,turn.receipt);
+ }
  async function askHelp(role,view){
   if(!rolePort.available()||!canAskLostHelp(view))return;
   const node=LOST.points.companion.id;
@@ -91,17 +97,28 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   if(!Number.isFinite(meters)||meters>10){notice('踏板那边暂时走不通，先让出门口。');return;}
   const turn={phase:'asking',role,origin:view};invite=turn;refresh(gate);
   try{
+   rolePort.clearVoice?.();
    const reply=await rolePort.ask(role,view,LOST_HELP);
    if(!roleCurrent(turn)){if(invite===turn)cancelInvite();return;}
-   const current=runtime.snapshot();
-   if(!stillLostHelp(view,current)){cancelInvite('位置变了，这次没有继续。');return;}
-   if(reply?.actionId==='wait'){cancelInvite('同伴这次想先不帮忙。');return;}
+   const current=runtime.snapshot(),s=runtime.status();
+   if(!s.lostReady||!s.lostState.inspected||!stillLostHelp(view,current)){cancelInvite('位置变了，这次没有继续。');return;}
+   turn.words=typeof reply?.speech==='string'?reply.speech.trim().slice(0,130):'';
+   turn.receipt=reply?.voiceReceipt;
+   // Roam requires wait and follow. Neither choice authorizes a pedal move.
+   if(reply?.actionId==='wait'||reply?.actionId==='follow'){
+    const action=reply.actionId;
+    cancelInvite();
+    if(runtime.command('companion',{type:action}))
+     showChoice(turn,action==='wait'?'同伴先在原地等你。':'同伴选择跟你走，没有踩踏板。');
+    else notice('这次没能切换同伴的行动。');
+    refresh(gate);return;
+   }
    if(reply?.actionId!=='roam0'){cancelInvite('没收到同伴明确的答复，没有让同伴过去。');return;}
    if(!(lostAt(current)&2)&&!runtime.command('companion',{type:'move',node,requireClear:true})){
     cancelInvite('同伴愿意帮忙，但踏板暂时走不到。');return;
    }
    turn.phase='walking';refresh(gate);
-  }catch{if(roleCurrent(turn))cancelInvite('没等到同伴的答复，可以稍后再问。');}
+  }catch{if(invite===turn)cancelInvite(roleCurrent(turn)?'没等到同伴的答复，可以稍后再问。':null);}
  }
  cancelHelp.onclick=()=>{if(!cancelHelp.hidden&&!doc.hidden){cancelInvite('这次先不请同伴，随时可以再问。');refresh(gate);}};
  const allowed=b=>!doc.hidden&&gate?.visible&&gate?.ticket&&!b.hidden&&!b.disabled;
@@ -222,11 +239,12 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   if(!focus)return;
   if(!f.visible){tagOnly=false;cancelInvite();once('cancel');return;}
   if(invite){
-   if(!roleCurrent(invite)||!(lostAt(v)&1)||
+   if(!roleCurrent(invite)||!s.lostReady||!(lostAt(v)&1)||
+      invite.phase!=='ready'&&!h.inspected||
       invite.phase==='asking'&&!stillLostHelp(invite.origin,v))cancelInvite();
    else if(invite.phase==='walking'){
     const c=v.companion,node=LOST.points.companion.id;
-    if(lostAt(v)===3){invite.phase='ready';notice('同伴到了踏板，可以抬柜门了。');}
+    if(lostAt(v)===3){invite.phase='ready';showChoice(invite,'同伴到了踏板，可以抬柜门了。');}
     else if((c.target!==node&&!(c.node===node&&c.target===null&&c.moving))||runtime.routeBlockedSeconds('companion')>6.2)
      cancelInvite('同伴还没到踏板，这次没有继续。');
    }else if(invite.phase==='ready'&&lostAt(v)!==3)cancelInvite();
@@ -264,6 +282,7 @@ export function mountLostRoom(doc,{runtime,walk,pauseOthers,closeRoutes,notice,r
   const clue=labels?'伞柄挂牌：'+LOST_SIGNS[LOST_ORDER[count]]+'。':'';
   hudValue(labelMode,'hidden',false);hudValue(labelMode,'textContent',labels?'收起文字提示':'显示符号文字');
   if(invite?.phase==='asking'||invite?.phase==='walking'){
+   hudValue(cancelHelp,'textContent',invite.phase==='asking'?'等同伴决定 · 取消':'正走向踏板 · 取消');
    hudValue(cancelHelp,'hidden',false);goal=clue+(invite.phase==='asking'?'等同伴决定要不要帮忙。':'同伴正在走向右边的踏板。');
    point=LOST.points.companion;return;
   }

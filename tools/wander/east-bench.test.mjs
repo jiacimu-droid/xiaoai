@@ -104,15 +104,16 @@ function benchScenario(bound=true){
   querySelector:q=>q==='dialog[open]'?null:{append(){}},
   addEventListener:(k,cb)=>events.set(k,cb),defaultView:{addEventListener:(k,cb)=>events.set(k,cb)}};
  const status=()=>({eastBenchOK:true,teaSeat:w.teaSeatStatus()});
+ const voices=[];
  const command=(role,q)=>{actions.push([role,q.type]);return w.command(role,q);};
  let role=bound?'a':'';
  const ui=mountEastBench(doc,{layout:l,runtime:{snapshot:w.snapshot,status,command,routeMeters:w.routeMeters,
   beginEastBench:()=>w.beginTeaSeats('eastBench')},walk:(r,id)=>command(r,{type:'move',node:id,requireClear:true}),
   notice:text=>notice.push(text),prepare(){},canOpen:()=>true,
-  rolePort:{role:()=>role,available:()=>true,ask:(r,v,options)=>new Promise(resolve=>choices.push({r,v,options,resolve}))}});
+  rolePort:{role:()=>role,available:()=>true,offerVoice:(r,v)=>voices.push([r,v]),ask:(r,v,options)=>new Promise(resolve=>choices.push({r,v,options,resolve}))}});
  const refresh=()=>ui.refresh({view:w.snapshot(),status:status(),chapter:4,visible:true});
  refresh();
- return {w,events,notice,choices,actions,button,doc,status,refresh,setRole:r=>role=r};
+ return {w,events,notice,choices,voices,actions,button,doc,status,refresh,setRole:r=>role=r};
 }
 
 test('a bound companion can refuse, then accepts independently; only the settled body can sit',async()=>{
@@ -120,8 +121,8 @@ test('a bound companion can refuse, then accepts independently; only the settled
  assert.equal(button.textContent,'问同伴要不要坐一会儿');
  button.onclick();
  assert.equal(button.textContent,'取消邀请');assert.equal(choices[0].r,'a');
- assert.deepEqual(choices[0].options.map(o=>o.id),['wait','roam0']);
- assert.match(choices[0].options[1].label,/东口长街的红木长椅/);
+ assert.deepEqual(choices[0].options.map(o=>o.id),['wait','follow','roam0']);
+ assert.match(choices[0].options[2].label,/东口长街的红木长椅/);
  choices[0].resolve({actionId:'wait'});await Promise.resolve();
  assert.deepEqual(actions,[]);assert.equal(h.status().teaSeat.kind,'idle');
  button.onclick();
@@ -154,4 +155,52 @@ test('unbound local body keeps original manual seating without a role request',(
  for(let i=0;i<90;i++)w.tick(.035);
  assert.equal(status().teaSeat.kind,'seated');
  assert.deepEqual(choices,[]);
+});
+
+test('east bench: follow actually moves toward the player, wait cancels a follow and neither action sits',async()=>{
+ const h=benchScenario(),{button,choices,actions,w,refresh,status}=h;
+ const start=w.snapshot().companion;
+ button.onclick();choices[0].resolve({actionId:'follow',speech:'一起走吧。',voiceReceipt:'line-1'});await Promise.resolve();
+ assert.deepEqual(actions,[['companion','follow']]);assert.equal(w.snapshot().companionMode,'follow');
+ assert.equal(h.notice.at(-1),'一起走吧。');assert.deepEqual(h.voices,[['a','line-1']]);
+ for(let i=0;i<20;i++){w.tick(.035);refresh();}
+ assert(w.snapshot().companion.x<start.x-.1);assert.equal(status().teaSeat.kind,'idle');
+ const t=benchScenario();assert(t.w.command('companion',{type:'follow'}));t.refresh();
+ t.button.onclick();t.choices[0].resolve({actionId:'wait'});await Promise.resolve();
+ assert.deepEqual(t.actions,[['companion','wait']]);assert.equal(t.w.snapshot().companionMode,'wait');
+ for(let i=0;i<75;i++){t.w.tick(.035);t.refresh();}
+ assert.equal(t.w.snapshot().companion.x,start.x);assert.equal(t.status().teaSeat.kind,'idle');
+ assert.deepEqual(t.voices,[]);
+});
+
+test('east bench: accept speech stays tied to the current seat, stale choices never redirect the companion',async()=>{
+ const s=benchScenario();s.button.onclick();s.choices[0].resolve({actionId:'roam0',speech:'歇一小会。',voiceReceipt:'line-2'});
+ await Promise.resolve();assert.deepEqual(s.voices,[]);assert.equal(s.status().teaSeat.kind,'idle');
+ for(let i=0;i<350;i++){s.w.tick(.035);s.refresh();}
+ assert.equal(s.status().teaSeat.kind,'seated');assert.equal(s.notice.at(-1),'歇一小会。');
+ assert.deepEqual(s.voices,[['a','line-2']]);
+ for(const cause of ['cancel','hidden','switch','unknown','missing','left']){
+  const t=benchScenario();t.button.onclick();
+  if(cause==='cancel')t.button.onclick();
+  if(cause==='hidden'){t.doc.hidden=true;t.events.get('visibilitychange')();}
+  if(cause==='switch')t.setRole('b');
+  if(cause==='left'){assert(t.w.command('player',{type:'drive',x:-1,z:0}));t.w.tick(.06);}
+  const actionId=cause==='missing'?undefined:cause==='unknown'?'roam1':'follow';
+  t.choices[0].resolve({actionId,speech:'一起走吧。',voiceReceipt:'invalid'});await Promise.resolve();
+  assert.deepEqual(t.actions,[],cause);assert.deepEqual(t.voices,[],cause);
+  assert.equal(t.status().teaSeat.kind,'idle');assert(!t.notice.includes('一起走吧。'));
+ }
+});
+
+test('the short crossing needs both surveyed shoulders; an obstruction keeps the original avenue and seat spurs',()=>{
+ const old=layout(),full=eastBenchLayout(old);
+ const has=(l,side)=>l.edges.some(([a,b])=>a==='east_avenue_'+side&&b==='east_avenue_n1');
+ assert(has(full,'s0')&&has(full,'s2'));
+ // Obstruct just the passenger-side strip, not the straight center line.
+ const barrier=[173.58,173.65,36.16,36.21];
+ const t={...old.terrain,obstacles:[barrier]},blocked=eastBenchLayout({...old,terrain:t});
+ const a=old.nodes.find(n=>n.id==='east_avenue_s2'),b=old.nodes.find(n=>n.id==='east_avenue_n1');
+ assert(createWalkSurface(t).clearLine(a,b));assert(eastBenchSlots(blocked));
+ assert(!has(blocked,'s0')&&!has(blocked,'s2'));
+ assert.deepEqual(blocked.edges.slice(0,old.edges.length),old.edges);
 });

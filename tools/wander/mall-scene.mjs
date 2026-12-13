@@ -1,8 +1,9 @@
+import {counterSample} from './mall-sample.mjs';
 import {MALL,MALL_ATELIER,MALL_NAME,inMall,inMallAtelier,mallShelter} from './mall.mjs';
 
 import {ATELIER_SWATCHES,atAtelierTable} from './neighborhood-economy.mjs';
 
-export function buildMall(T){
+export function buildMall(T,room,origin){
  const m=MALL,a=MALL_ATELIER,group=new T.Group(),roof=new T.Group(),geometry=new T.BoxGeometry(),materials=[],textures=[];
  group.name='RiversideDepartmentStore';
  group.add(roof);
@@ -84,11 +85,12 @@ export function buildMall(T){
   box(lit,x,3.60,18.4,.46,.08,.46,roof);
   box(lit,x,3.60,29.6,.46,.08,.46,roof);
  }
+ const parcels=[];
  for(const c of m.counters){
   box(ink,c.x,.51,c.z,4,1.02,1.28);
   box(brass,c.x,.99,c.z,4.03,.065,1.3);
   box(lit,c.x,.62,c.z,3.74,.045,1.29);
-  sign(c.name,c.x,2.65,c.z,2.6,.63,0,T.DoubleSide);
+  sign(c.name,c.x,2.65,c.z,2.6,.63,c.id==='home'?Math.PI/2:0,T.DoubleSide);
   for(let i=0;i<5;i++){
    const x=c.x-1.50+i*.75;
    if(c.id==='fashion'){
@@ -99,8 +101,12 @@ export function buildMall(T){
     box(brass,x,1.23,c.z,.045,.27,.06).rotation.z=.48;
     box(lit,x+.058,1.26,c.z,.10,.10,.10).rotation.z=.48;
    }else{
-    box([blue,lilac,linen,rose,green][i],x,1.18,c.z,.27,.34,.26);
-    box(lit,x,1.38,c.z,.31,.09,.30);
+    // Face the aisle on the east instead of queuing all five samples
+    // behind the nearest one. Stay inside the unchanged counter footprint.
+    const pos=c.x+[.06,1.22,.53,1.22,.06][i],z=c.z+[-.39,-.27,0,.27,.39][i];
+    const height=[.39,.24,.51,.24,.39][i];
+    parcels.push(box([blue,lilac,linen,rose,green][i],pos,1.0225+height/2,z,.27,height,.26));
+    parcels.push(box(brass,pos,1.045+height,z,.31,.045,.30));
    }
   }
  }
@@ -221,7 +227,8 @@ export function buildMall(T){
  lamp.position.set(-62,3.4,23);group.add(lamp);
  const warm=new T.Color(0xffdbc4),cool=new T.Color(0xbbd9ff);
  const warmShade=new T.Color(0xfff1df),coolShade=new T.Color(0xe0edff);
- return {group,frameCloth,pickCloth(camera,x,y){
+ const sample=counterSample(T,group,parcels,lamp,room,origin);
+ return {group,frameCloth,sample,pickCloth(camera,x,y){
   if(!group.visible||!annex.visible||phase==='ready'||phase==='closed'||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1)return null;
   clothRay.setFromCamera(clothPointer.set(x,y),camera);
   const hit=clothRay.intersectObjects([worktop,...sampleTargets.keys()],false)[0];
@@ -246,11 +253,12 @@ export function buildMall(T){
   group.visible=player.x<-35&&player.z>2&&player.z<53;
   const inside=inMall(player),atelier=inMallAtelier(player);
   const door=mallShelter(player,inside);
-  roof.visible=!inside;lamp.visible=group.visible&&door>0&&!atelier;lamp.intensity=45*door;
+  roof.visible=!inside;lamp.visible=group.visible&&door>0&&!atelier;
+  if(sample)sample.frame(player,45*door);else lamp.intensity=45*door;
   fill.visible=group.visible&&atelier;
   annex.visible=group.visible&&player.x<-63&&player.z>20&&player.z<38;
  },dispose(){
-  group.removeFromParent();annex.traverse(o=>{if(o.isInstancedMesh)o.dispose();});geometry.dispose();loop.dispose();
+  sample?.dispose();group.removeFromParent();annex.traverse(o=>{if(o.isInstancedMesh)o.dispose();});geometry.dispose();loop.dispose();
   for(const mat of materials)mat.dispose();
   for(const map of textures)map.dispose();
  }};

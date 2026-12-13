@@ -67,6 +67,7 @@ export function boardActivities(state){
  if(state.mall)items.push({route:'mall',group:'散步',title:'雾汀百货',hint:'进河畔的玻璃门，看看衣饰、饰品和家居。',go:'mall',button:'前往百货'});
  if(state.chapter!==4&&state.home)items.push({route:'homeVisit',group:'散步',title:'河畔小屋',
   hint:'不必先做故事，沿河进屋，可以去卧室休息。',go:'homeVisit',button:'看回家的路线'});
+ if(state.chapter===4&&state.streetFold)items.unshift(state.streetFold);
  const picnic=state.picnicStory,step=picnic?.stage;
  if(state.chapter===4&&
     ((step==='open'||step==='shot')&&typeof picnic.node==='string'||step==='returned')){

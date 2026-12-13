@@ -35,6 +35,21 @@ export function eastBenchLayout(layout){
      Math.max(p.z,q.z)<b.z-.53||Math.min(p.z,q.z)>b.z+.53)continue;
   if(base.clearLine(p,q)&&!walk.clearLine(p,q)||base.clearLine(q,p)&&!walk.clearLine(q,p))return layout;
  }
+ // The player parked on the left pad blocks s1 at normal body clearance.
+ // Let a follower cross the surveyed pavement ahead of the bench instead
+ // of looping via the far end. Never route through a seat or bypass collision.
+ const north=by.get('east_avenue_n1');
+ if(north?.x===171.1&&north.z===34.72&&[a,c].every(p=>{
+  const dx=north.x-p.x,dz=north.z-p.z,len=Math.hypot(dx,dz);
+  return [-.33,0,.33].every(r=>{
+   const x=-dz*r/len,z=dx*r/len;
+   const from={x:p.x+x,z:p.z+z},to={x:north.x+x,z:north.z+z};
+   return walk.clearLine(from,to)&&walk.clearLine(to,from);
+  });
+ })){
+  for(const p of [a,c])if(!layout.edges.some(([i,j])=>i===p.id&&j===north.id||i===north.id&&j===p.id))
+   links.push([p,north]);
+ }
  const next={...layout,terrain,nodes:[...layout.nodes,...Object.values(nodes)],edges:[...layout.edges,...links.map(([p,q])=>[p.id,q.id])],
   destinations:[...(layout.destinations??[]),eastBenchDestination],eastBenchSeats:pair};
  return eastBenchSlots(next)?next:layout;
@@ -73,6 +88,7 @@ export function eastBenchOption(slots,view,seat,live){
 }
 const inviteOptions=Object.freeze([
  Object.freeze({id:'wait',label:'这次不在东口长街的红木长椅坐，先留在原地'}),
+ Object.freeze({id:'follow',label:'跟上玩家，一起走'}),
  Object.freeze({id:'roam0',label:'和玩家一起坐东口长街的红木长椅；玩家已在左侧，你到右侧站稳后再坐'}),
 ]);
 const nearMate=p=>parked(p)&&Math.hypot(p.x-b.x,p.z-36.91)<9&&Math.abs(p.y-b.ground)<.28;
@@ -96,10 +112,15 @@ export function mountEastBench(doc,{layout,runtime,walk,notice,canOpen,prepare,r
   if(o?.walking&&runtime.snapshot().companion.target===target)runtime.command('companion',{type:'halt'});
   if(o&&message)notice(message);
  }
- function sit(invited=false){
+ function feedback(o,fallback){
+  notice(o.words||fallback);
+  if(o.words&&o.receipt)rolePort.offerVoice?.(o.role,o.receipt);
+ }
+ function sit(){
+  const accepted=offer;
   offer=null;
   if(!runtime.beginEastBench())notice('两个人还没能坐下。');
-  else if(invited)notice('同伴已经走到红木长椅另一侧。');
+  else if(accepted)feedback(accepted,'同伴已经走到红木长椅另一侧。');
  }
  async function invite(role,v){
   if(!rolePort.available()||!nearMate(v.companion))return;
@@ -115,9 +136,20 @@ export function mountEastBench(doc,{layout,runtime,walk,notice,canOpen,prepare,r
    const reply=await rolePort.ask(role,view,inviteOptions);
    const now=runtime.snapshot();
    if(!current(o,now)||!sameOrigin(now.companion,o.from))return;
-   if(reply?.actionId==='wait'){cancel('同伴这次没选在东口坐下。');return;}
-   if(reply?.actionId!=='roam0'){cancel('这次没收到可以执行的入座选择。');return;}
-   if(atSeatReady(now.companion,slots.companion)){sit(true);return;}
+   o.words=typeof reply?.speech==='string'?reply.speech.trim().slice(0,130):'';
+   o.receipt=reply?.voiceReceipt;
+   const action=reply?.actionId;
+   if(action==='wait'||action==='follow'){
+    // A parked avatar may still be in follow mode. Respect an explicit wait,
+    // but do not reset the route when the companion is already waiting.
+    const ok=now.companionMode===action||runtime.command('companion',{type:action});
+    cancel();
+    if(ok)feedback(o,action==='wait'?'同伴这次没选在东口坐下。':'同伴选择跟着你走。');
+    else notice('这次没能切换同伴的行动。');
+    return;
+   }
+   if(action!=='roam0'){cancel('这次没收到可以执行的入座选择。');return;}
+   if(atSeatReady(now.companion,slots.companion)){sit();return;}
    const remaining=route(now);
    if(!Number.isFinite(remaining)||remaining<0||remaining>12||
       !runtime.command('companion',{type:'move',node:target,requireClear:true})){
@@ -158,7 +190,7 @@ export function mountEastBench(doc,{layout,runtime,walk,notice,canOpen,prepare,r
   if(o){
    if(!current(o,v))cancel();
    else if(o.walking){
-    if(atSeatReady(v.companion,slots.companion)){sit(true);action.hidden=true;return;}
+    if(atSeatReady(v.companion,slots.companion)){sit();action.hidden=true;return;}
     const c=v.companion,settling=c.target===null&&c.node===target&&c.moving&&Math.hypot(
      c.x-slots.companion.ready.x,c.z-slots.companion.ready.z)<.45;
     if(!settling&&c.target!==target||(runtime.routeBlockedSeconds?.('companion')??0)>2.5)

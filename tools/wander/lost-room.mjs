@@ -5,6 +5,7 @@ export const LOST_SIGNS=Object.freeze(['水纹','月牙','银杏']);
 export const LOST_ORDER=Object.freeze([2,0,1]);
 export const LOST_HELP=Object.freeze([
  Object.freeze({id:'wait',label:'这次先不帮忙归还雨伞'}),
+ Object.freeze({id:'follow',label:'跟上玩家，一起走'}),
  Object.freeze({id:'roam0',label:'走到招领柜右边的踏板，帮玩家扶住柜门，让玩家归还雨伞'}),
 ]);
 const pt=(key,x,z)=>Object.freeze({id:'lost_room_'+key,x,y:.31,z});

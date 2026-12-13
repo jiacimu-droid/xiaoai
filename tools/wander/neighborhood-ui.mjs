@@ -253,6 +253,15 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
       }catch{error.textContent='这笔购买没存下来。';}
      });
      buy.disabled=owned||record.coins<goods.price;
+     if(id==='lantern'&&status.hasCounterSample){
+      const trial=button(buy.parentElement,'试灯 · 不扣零钱',()=>{
+       if(!dialog.open||mode!=='mall'||doc.hidden||!frame?.visible||!runtime.status().mallReady||
+          mallCounter(runtime.snapshot().player)!=='home')return;
+       if(runtime.tryCounterLamp(true))dialog.close();
+       else error.textContent='请先结束手上的动作，再来试灯。';
+      });
+      trial.id='tryCounterLamp';
+     }
      if(!owned&&buy.disabled)buy.textContent='需要 '+goods.price+' 枚';
      if(!owned&&outfits.canFit(id)){
       const label=id==='brooch'?'试戴':'试穿';
@@ -460,7 +469,16 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
   if(!frame?.visible||doc.querySelector('dialog[open]'))return;
   stopDrive();mode=next;returning=null;render();dialog.showModal();
  }
- const shop=button(deck,'逛百货',()=>open('mall')),home=button(deck,'布置书桌',()=>{
+ const toggleSample=button(deck,'熄灯看看',()=>{
+  const power=runtime.status().counterPower;
+  if(typeof power!=='boolean'||!frame?.visible||doc.hidden||doc.querySelector('dialog[open]'))return;
+  runtime.tryCounterLamp(!power);
+ });
+ toggleSample.id='counterSampleSwitch';toggleSample.hidden=true;
+ const shop=button(deck,'逛百货',()=>{
+  if(typeof runtime.status().counterPower==='boolean'){runtime.tryCounterLamp(null);return;}
+  open('mall');
+ }),home=button(deck,'布置书桌',()=>{
   const p=runtime.snapshot().player,n=HOME.points.lamp;
   if(Math.hypot(p.x-n.x,p.z-n.z)>.85){walk({id:n.id,name:'小屋书桌'});return;}
   open('home');
@@ -674,6 +692,14 @@ export function mountNeighborhood(doc,{runtime,walk,openResident,sites,stopDrive
    }
    if(runtime.atelierClothFocused()&&!canChooseCloth())runtime.focusAtelierCloth(false);
    const clothInView=runtime.atelierClothFocused();
+   let trial=next.status.counterPower;
+   if(typeof trial==='boolean'&&(!next.visible||doc.hidden||!next.status.mallReady||mallCounter(player)!=='home'||doc.querySelector('dialog[open]'))){
+    runtime.tryCounterLamp(null);trial=null;
+   }
+   const trying=typeof trial==='boolean';
+   hudValue(toggleSample,'hidden',!trying);
+   if(trying)hudValue(toggleSample,'textContent',trial?'熄灯看看':'点亮看看');
+   hudValue(shop,'textContent',trying?'收好样灯':'逛百货');
    hudValue(shop,'hidden',clothInView||!next.visible||!next.status.mallReady||!inMall(player)||player.moving||!!player.target);
    hudValue(atelier,'hidden',clothInView||!next.visible||!next.status.mallReady||!atAtelier(player));
    hudValue(orderButton,'hidden',clothInView||!next.visible||!next.status.mallReady||!inMallAtelier(player)||player.moving||!!player.target);

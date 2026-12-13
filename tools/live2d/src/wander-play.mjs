@@ -30,6 +30,7 @@ import {RIVER_JOG,riverJogLayout,mountRiverJog} from '../../wander/river-jog.mjs
 import {mountRiverBench} from '../../wander/river-bench-ui.mjs';
 import {southLaneLoop,SOUTH_LANE_WALK} from '../../wander/south-lane-loop.mjs';
 import {eastBenchLayout,mountEastBench} from '../../wander/east-bench.mjs';
+import {mountStreetFold} from '../../wander/street-fold.mjs';
 import {mountBookshopNote} from '../../wander/bookshop-note-ui.mjs';
 import {mountEastPicnic} from '../../wander/east-picnic.mjs';
 import {eastAvenueLayout,EAST_AVENUE} from '../../wander/east-avenue.mjs';
@@ -1914,6 +1915,7 @@ if(config)try{
    routeText.textContent=atlasArrivalText(place,point.id,!!found,liveResident);
    cancelRoute.hidden=true;routePace.hidden=true;
    saveStandingCheckpoint(runtime.status(),true);
+   if(typeof place.fold==='string')streetFold?.arrive(place);
    arrivalToastTimer=setTimeout(()=>{arrivalToastTimer=null;if(!guidedRoute)routeToast.hidden=true;},3200);
   }else if(performance.now()-progress>1000||player.target){
    guidedRoute=null;routeToast.hidden=true;routePace.hidden=true;
@@ -1951,6 +1953,7 @@ if(config)try{
      player:at(world.player),companion:at(world.companion),voiceForeground:true,options});}
     finally{awaiting=false;}
    },
+   clearVoice:()=>voice.clear(),
    offerVoice:(role,receipt)=>voice.offer(role,receipt),
   }:null;
  duetUI=config.layout.riverJog?mountRiverDuet(document,{
@@ -2233,7 +2236,7 @@ if(config)try{
  }):null;
  select.addEventListener("change",()=>swatchUI?.pause());
  lostUI=mountLostRoom(document,{
-  runtime,rolePort:activityRolePort,notice:roleNotice,closeRoutes:()=>showRoutes(false),
+  runtime,rolePort:activityRolePort,notice:message=>{voice.clear();roleNotice(message);},closeRoutes:()=>showRoutes(false),
   pauseOthers(){
    invalidateCompanion();meetupUI?.cancel();theatreUI.pause();swatchUI?.pause();shopUI?.pause();
    streetUI?.pause();houseUI?.pause();parcelUI?.pause();orienteerUI?.pause();tofuUI?.pause();
@@ -2348,6 +2351,10 @@ if(config)try{
   eastRoute:east?.entrance,arcadeRoute:arcade?.exitPlayer,
   stopRoute:stop?.player,mailRoute:mail?.player,
  };
+ const streetFold=mountStreetFold(document,{layout:config.layout,residents:config.residentPlan,runtime,
+  notice:roleNotice,storage:localStorage,walk:guideTo,chapter:()=>read().side?.index,
+  canPlay:status=>canRoam(status)&&!awaiting&&!conversations?.isOpen&&!theatreUI.active(),
+ });
  const activityBoard=mountActivityBoard(document,{menu:explore,distanceFor(route,walkNode){
   const target=walkNode??activityDestinations[route]?.id;
   return target&&nodes.has(target)?runtime.routeMeters('player',target):null;
@@ -2357,13 +2364,14 @@ if(config)try{
    const button=document.getElementById(id);
    return [id,!!button&&(!button.hidden||id==='southRoute'&&!!southUI||id==='mailRoute'&&!!mail||id==='tofuRoute'&&!!storefront)&&!button.disabled];
   }));
-  return {ready:status.ready&&status.loaded.length>0,jobs:!!config.residentPlan?.length,commission:neighborhood.currentCommission(),picnicStory:picnic?.activity(),bookshopStory:bookshop?.activity(),programmeStory:residentUI?.programmeProgress(),pendingShopCheckout:shopUI?.pendingCheckout(),pendingShopWork:shopUI?.pendingWork(),carrySnack:shopUI?.pendingCarry(),pendingHomeMeal:status.mealReady?mealUI?.pending():null,mall:status.mallReady,home:status.homeReady,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
+  return {ready:status.ready&&status.loaded.length>0,jobs:!!config.residentPlan?.length,commission:neighborhood.currentCommission(),streetFold:streetFold?.activity(),picnicStory:picnic?.activity(),bookshopStory:bookshop?.activity(),programmeStory:residentUI?.programmeProgress(),pendingShopCheckout:shopUI?.pendingCheckout(),pendingShopWork:shopUI?.pendingWork(),carrySnack:shopUI?.pendingCarry(),pendingHomeMeal:status.mealReady?mealUI?.pending():null,mall:status.mallReady,home:status.homeReady,main:!!guideState||!!side,chapter:side?.index,hint:guideState?.hint??$('#goal').textContent,available,
    earned:{lost:!!lostUI?.done(),swatch:!!swatchUI?.done(),photo:!!album,tea:!!teaBook.last,metro:metroRecord.done,east:eastRecord.done,arcade:arcadeSaved.plays>0,
     south:!!southUI?.hasSaved(),stop:!!stopRecord,mail:!!mailRecord,parcel:!!parcelUI?.done(),orient:!!orienteerUI?.done(),tofu:!!tofuUI?.done(),home:!!houseUI?.shared(),plates:!!streetUI?.done(),nightMap:!!residentUI?.done(),theatre:theatreUI.done(),theatreWind:theatreUI.windDone(),cornerShop:!!shopUI?.done(),recordShop:!!recordUI?.done(),rehearsal:!!rehearsalUI?.done(),riverJog:!!riverJogUI?.done()}};
  },pickMain(){
   const target=[guideMove,guideLocal,action].find(b=>!b.hidden&&!b.disabled);
   if(hud.open())target?.focus();
  },goTo(id,jobId){
+  if(id==='streetFold'){streetFold?.open();return;}
   if(id==='posterProgrammeStory'){residentUI?.continueProgramme(jobId);return;}
   if(id==='bookshopStory'){bookshop?.goStage(jobId,()=>showBook('story'));return;}
   if(id==='eastPicnicStory'){picnic?.goStage(jobId,()=>showBook('story'));return;}
