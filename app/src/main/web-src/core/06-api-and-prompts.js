@@ -131,6 +131,7 @@ async function sendChatRaw(cfg,msgs,opts){let err;const OO=opts||{};
         if(!r.ok){const t=await r.text();throw new Error('API '+r.status+': '+t.slice(0,150))}
         const d=await r.json();
         try{if(!OO.auxiliary)__dateFinish=String((d&&d.choices&&d.choices[0]&&d.choices[0].finish_reason)||'');}catch(ej){__dateFinish='';}
+        if(typeof OO.onResponse==='function')try{OO.onResponse({finishReason:d?.choices?.[0]?.finish_reason||''});}catch(_){}
         try{xaLogApiOK()}catch(_x){}
         return d.choices?.[0]?.message?.content??'';
       }catch(e){

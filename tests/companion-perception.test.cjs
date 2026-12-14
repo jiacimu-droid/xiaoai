@@ -215,3 +215,22 @@ test('busy chat defers a native token; only a completed appraisal acknowledges i
  assert.equal(acks.length,1);assert.equal(c.msgs.length,1);
  await api.pulse(event);assert.equal(calls.length,1);assert.equal(acks.length,2);
 });
+
+test('perception accepts one complete JSON with surrounding prose and literal newlines',async()=>{
+ const {api,c,setResponse}=run();
+ setResponse('结果如下：\n{"thought":"想问候","message":"第一句\n第二句","schedule":{"mode":"keep"}}\n完成。');
+ await api.pulse({role:'a',source:'background',at:1});
+ assert.equal(c.lastPerceptionThought,'想问候');
+ assert.deepEqual(c.msgs.map(m=>m.content),['第一句','第二句']);
+});
+test('perception never executes truncated or ambiguous model output',async()=>{
+ const {api,c,adjustments,setResponse}=run();
+ c.lastPerceptionThought='原状态';
+ for(const bad of ['{"message":"未完成','{"message":"不应发送"}{"message":"第二个对象"}','[{"message":"不应发送"}]']){
+  setResponse(bad);
+  await api.pulse({role:'a',source:'background',at:1});
+ }
+ assert.equal(c.msgs.length,0);
+ assert.equal(c.lastPerceptionThought,'原状态');
+ assert.equal(adjustments.length,0);
+});

@@ -59,6 +59,42 @@ function finishDelivery(event,delivery){
  lastNativeDelivery=Math.max(lastNativeDelivery,delivery);
  rpc('perception_ack',{role:String(event.role),revision:event.revision,delivery}).catch(()=>{});
 }
+function parsePerceptionResponse(raw){
+ const input=typeof raw==='string'?raw.trim():'';
+ function check(value){
+  if(!value||typeof value!=='object'||Array.isArray(value)||!['thought','message','schedule','fulfilledTaskIds'].some(k=>Object.prototype.hasOwnProperty.call(value,k)))throw new SyntaxError('invalid perception object');
+  return value;
+ }
+ // Escape literal control characters only inside strings. Never invent missing
+ // quotes, braces, messages or completed tasks in a truncated response.
+ function decode(s){
+  let out='',quoted=false,escaped=false;
+  for(const ch of s){
+   if(quoted&&escaped){out+=ch;escaped=false;continue;}
+   if(quoted&&ch==='\\'){out+=ch;escaped=true;continue;}
+   if(ch==='"'){quoted=!quoted;out+=ch;continue;}
+   out+=quoted&&ch.charCodeAt(0)<32?JSON.stringify(ch).slice(1,-1):ch;
+  }
+  return JSON.parse(out);
+ }
+ const s=input.replace(/^```(?:json)?\s*|\s*```$/gi,'').trim();
+ let value;
+ try{value=decode(s);}catch(error){
+  const start=s.indexOf('{');
+  if(start<0||/[\[\]{}"]/.test(s.slice(0,start)))throw new SyntaxError('invalid or incomplete perception JSON');
+  let depth=0,quoted=false,escaped=false,end=-1;
+  for(let i=start;i<s.length;i++){
+   const ch=s[i];
+   if(quoted){if(escaped)escaped=false;else if(ch==='\\')escaped=true;else if(ch==='"')quoted=false;continue;}
+   if(ch==='"')quoted=true;
+   else if(ch==='{')depth++;
+   else if(ch==='}'&&--depth===0){end=i+1;break;}
+  }
+  if(end<0||/[\[\]{}"]/.test(s.slice(end)))throw new SyntaxError('incomplete or ambiguous perception JSON');
+  try{value=decode(s.slice(start,end));}catch(_){throw new SyntaxError('invalid perception JSON');}
+ }
+ return check(value);
+}
 async function pulse(event){
  const screen=event.source==='screen';
  if(!await sync()){
@@ -112,10 +148,14 @@ async function pulse(event){
   const observation='【现场】'+facts;
   const content=image?[{type:'text',text:observation},{type:'image_url',image_url:{url:image}}]:observation;
   if(image)console.debug('[XaScreenShare] forwarding JPEG to vision API, chars='+image.length);
-  const raw=await sendChatRaw(cfg,[{role:'system',content:buildSys(c,{perception:true})+instructions+(typeof replyRangePrompt==='function'?replyRangePrompt(c):'')},
-   ...hist,{role:'user',content}],{auxiliary:true,noDigest:true,maxTokens:700,signal:ctrl.signal});
+  const format='\n【最终输出格式】只返回一个完整合法的 JSON 对象，不要代码围栏、解释、额外对象或对象外的台词。thought、message 为字符串；在字符串内用 JSON 转义 '+String.raw`\n`+' 表示换行，用 '+String.raw`\"`+' 表示需要转义的引号，不要直接插入控制字符。先确保对象完整闭合；不需要改变你的想法、说话方式或安排。';
+  let finishReason='';
+  const raw=await sendChatRaw(cfg,[{role:'system',content:buildSys(c,{perception:true})+instructions+(typeof replyRangePrompt==='function'?replyRangePrompt(c):'')+format},
+   ...hist,{role:'user',content}],{auxiliary:true,noDigest:true,maxTokens:1536,signal:ctrl.signal,onResponse:meta=>{finishReason=String(meta?.finishReason||'').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40);}});
   if(!await sync()||!stillCurrent())return;
-  const parsed=JSON.parse(String(raw).trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi,''));
+  let parsed;
+  try{parsed=parsePerceptionResponse(raw);}
+  catch(e){throw new SyntaxError('后台感知 JSON 无效：'+e.message+'；finish_reason='+(finishReason||'unknown')+'；response_chars='+(typeof raw==='string'?raw.length:0));}
   if(typeof parsed.thought==='string')c.lastPerceptionThought=parsed.thought.slice(0,600);
   const message=typeof parsed.message==='string'?xaSanitize(parsed.message).slice(0,1500):'';
   if(message){
