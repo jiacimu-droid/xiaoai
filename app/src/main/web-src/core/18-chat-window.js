@@ -115,7 +115,7 @@ try{
    if(xaParsedLegacyText.get(m)===m.content){_o.push(m);return;}
    const pp=parseReply(m.content);
    if(pp.length>1||(pp[0]&&pp[0].type!=='text')){
-    pp.forEach((x,xi)=>_o.push({replyBatch:m.replyBatch,role:'a',type:x.type,content:x.content,time:m.time,quote:m.quote,tr:m.tr,think:xi===0?m.think:undefined,thinkOpen:xi===0?m.thinkOpen:undefined}));/* v1214：拆成多條時想法掛在第一條，不再憑空消失 */
+    pp.forEach((x,xi)=>_o.push({replyBatch:m.replyBatch,sentAt:m.sentAt,role:'a',type:x.type,content:x.content,time:m.time,quote:m.quote,tr:m.tr,think:xi===0?m.think:undefined,thinkOpen:xi===0?m.thinkOpen:undefined}));/* v1214：拆成多條時想法掛在第一條，不再憑空消失 */
     _ch=true;return;
    }
    xaParsedLegacyText.set(m,m.content);

@@ -1,16 +1,17 @@
 const installReplyRange=require('./fixtures/reply-range.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../app/src/main/assets/companion-perception.js'),'utf8');
-function run(){
+function run(overrides={}){
  const c={id:'a',name:'A',msgs:[]},other={id:'b',name:'B',msgs:[]};
  let state={ok:true,enabled:true,role:'a',sharing:false,session:'',revision:1,awake:true,fast:false,sleep:120};
  let response='{"thought":"在想事情","message":""}',calls=[],adjustments=[],acks=[];
  const window={xaPerceptionRpc:async(action,args)=>{if(action==='perception_ack')acks.push(args);if(action==='perception_adjust'){adjustments.push(args);if(['wake','sleep','normal','fast'].includes(args.mode))state={...state,awake:args.mode!=='sleep',fast:args.mode==='fast'};}return {...state}},addEventListener(){}};
  const context={window,chars:[c,other],document:{readyState:'loading',addEventListener(){},getElementById(){return null}},activeApi:()=>({}),buildChatHist:()=>[],buildSys:x=>'role '+x.name,sendChatRaw:async(cfg,msgs,opts)=>{calls.push(msgs);return typeof response==='function'?response(opts):response},AbortController,setTimeout,clearTimeout,xaSanitize:s=>s,save(){},chatVisible:()=>false,renderChars(){},renderContacts(){},console,Date};
+ Object.assign(context,overrides);
  vm.createContext(context);
  installReplyRange(context);
  vm.runInContext(source,context);
- return {c,other,calls,adjustments,acks,api:window.XaPerception,setState:x=>state={...state,...x},setResponse:x=>response=x};
+ return {context,c,other,calls,adjustments,acks,api:window.XaPerception,setState:x=>state={...state,...x},setResponse:x=>response=x};
 }
 test('native background stimulus may remain silent and never adds a fake user message',async()=>{
  const {api,c,calls}=run();
@@ -233,4 +234,71 @@ test('perception never executes truncated or ambiguous model output',async()=>{
  assert.equal(c.msgs.length,0);
  assert.equal(c.lastPerceptionThought,'原状态');
  assert.equal(adjustments.length,0);
+});
+
+function timedChat(on=true){
+ const old=fs.readFileSync('app/src/main/assets/js/old-computer.js','utf8');
+ let current=new Date(2026,11,15,19,49).getTime();
+ class Clock extends Date{
+  constructor(...args){super(...(args.length?args:[current]));}
+  static now(){return current;}
+ }
+ const log=[];
+ const chat=run({Date:Clock,DB:{get:()=>on},xaLog:(...args)=>log.push(args)});
+ vm.runInContext(old.slice(old.indexOf('function timeAwareOn('),old.indexOf('function renderSettings()')),chat.context);
+ return {...chat,log,now:current,advance:ms=>current+=ms};
+}
+
+test('a queued afternoon pulse uses the current local evening, including local reminders and message ages',async()=>{
+ const {c,api,calls,now,setResponse}=timedChat();
+ c.lastPerceptionThought='两点多了';
+ c.lastPerceptionAt=now-5*3600000;
+ c.msgs=[{role:'u',sentAt:now-10*3600000},{role:'a',sentAt:now-300000},{role:'u',type:'recalled',sentAt:now}];
+ c.perceptionReminders=[{id:'tea',at:now+15*60000,note:'喝水'}];
+ setResponse('{"message":"晚饭吃了吗","thought":"准备休息"}');
+ await api.pulse({role:'a',source:'background',at:now-5*3600000});
+ const request=calls[0];
+ assert.match(request[0].content,/14:49/);
+ assert.match(request[0].content,/20:04/);
+ assert.doesNotMatch(request[0].content,/T\d\d:\d\d:.*Z/);
+ assert.match(request.at(-1).content,/19:49（晚上7点49分）/);
+ assert.match(request.at(-1).content,/10小时/);
+ assert.match(request.at(-1).content,/5分钟前/);
+ assert.doesNotMatch(request.at(-1).content,/14:49/);
+ assert.equal(c.lastPerceptionAt,now);
+ assert.equal(c.msgs.at(-1).sentAt,now);
+});
+
+test('time awareness off hides clock, stored thought dates and reminder timestamps without disabling reminders',async()=>{
+ const {c,api,calls,now}=timedChat(false);
+ c.lastPerceptionThought='想起了之前的约定';c.lastPerceptionAt=now-60000;
+ c.perceptionReminders=[{id:'tea',at:now,note:'喝水'}];
+ await api.pulse({role:'a',source:'background',at:now});
+ assert.doesNotMatch(JSON.stringify(calls),/19:49|2026|thoughtAt|dueAt|手机当地时间/);
+ assert.match(calls[0].at(-1).content,/喝水/);
+});
+
+test('a frozen WebView cannot deliver a stale plan, mark a promise done, or replay its request',async()=>{
+ const {c,api,advance,now,setResponse,calls,acks,adjustments}=timedChat();
+ c.perceptionReminders=[{id:'x',at:now,note:'吃晚饭'}];
+ c.lastPerceptionThought='旧心声';
+ setResponse(()=>{advance(5*3600000);return '{"message":"快八点了","thought":"新心声","fulfilledTaskIds":["x"],"schedule":{"mode":"fast"}}';});
+ const event={role:'a',source:'background',revision:1,delivery:51,at:now};
+ await api.pulse(event);await api.pulse(event);
+ assert.equal(c.msgs.length,0);assert.equal(calls.length,1);assert.equal(acks.length,2);
+ assert.equal(c.perceptionReminders.length,1);assert.equal(c.lastPerceptionThought,'旧心声');
+ assert.ok(adjustments.every(a=>a.mode==='deadline'));
+});
+
+test('truncated model JSON is diagnosed without storing private output or duplicating the HTTP log',async()=>{
+ const {api,log,c,setResponse}=timedChat();
+ setResponse(opts=>{opts.onResponse({finishReason:'length'});return '{"message":"私人文字';});
+ await api.pulse({role:'a',source:'background'});
+ assert.equal(c.msgs.length,0);
+ assert.equal(log.length,1);assert.equal(log[0][0],'api');
+ assert.match(log[0][1],/截断/);assert.match(log[0][2],/finish_reason=length/);
+ assert.doesNotMatch(JSON.stringify(log),/私人文字/);
+ setResponse(()=>{throw new Error('API 503: private-token');});
+ await api.pulse({role:'a',source:'background'});
+ assert.equal(log.length,1);
 });

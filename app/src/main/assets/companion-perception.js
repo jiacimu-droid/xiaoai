@@ -36,8 +36,13 @@ function pending(c){
 }
 function continuingContext(c){
  const previousPrivateThought=typeof c.lastPerceptionThought==='string'?c.lastPerceptionThought.slice(0,600):'';
- const commitments=pending(c).map(r=>({id:r.id,goal:r.note,dueAt:new Date(r.at).toISOString()}));
- return '\n【连续生活】结合本人的性格、记忆、关系、兴趣和近况理解此刻。真正想联系时自然开口，可以独处，也可以保持沉默。选择发言和选择稍后再感知是两件事。一次发言或休息不代表约定已完成。\n【本人延续的状态】'+JSON.stringify({previousPrivateThought,commitments});
+ const local=at=>{
+  if(!Number.isFinite(at)||typeof timeAwareOn==='function'&&!timeAwareOn())return;
+  const d=new Date(at);
+  return typeof leaveTime==='function'?leaveTime(d):d.toLocaleString();
+ };
+ const commitments=pending(c).map(r=>({id:r.id,goal:r.note,dueAt:local(r.at)}));
+ return '\n【连续生活】结合本人的性格、记忆、关系、兴趣和近况理解此刻。真正想联系时自然开口，可以独处，也可以保持沉默。选择发言和选择稍后再感知是两件事。一次发言或休息不代表约定已完成。\n【上次心声与约定，时间仅作历史参考】'+JSON.stringify({previousPrivateThought,thoughtAt:previousPrivateThought?local(c.lastPerceptionAt):undefined,commitments});
 }
 async function armReminders(c,revision){
  if(!enabledFor(c,revision))return;
@@ -137,11 +142,16 @@ async function pulse(event){
  const stillCurrent=()=>!ctrl.signal.aborted&&role(c.id)===c&&!c.blocked&&!c._replying&&!(c._q>0)
   &&lastUser(c)===userMessage
   &&(image?shareMatches(c,event)&&(!regular||enabledFor(c,revision)):enabledFor(c,revision));
- const timer=setTimeout(()=>ctrl.abort(),90000);
+ const timeout=90000;
+ const timer=setTimeout(()=>ctrl.abort(),timeout);
  try{
   const hist=buildChatHist(c).slice(-30);
-  const due=enabledFor(c,revision)?pending(c).filter(r=>r.at<=Date.now()):[];
-  const facts=JSON.stringify({time:new Date(event.at).toLocaleString(),observation:image?'所选应用的现场画面':undefined,
+  // Android may deliver an old event after suspension. Sample the wall clock
+  // here, and recheck at delivery since WebView can also freeze the timeout.
+  const started=new Date();
+  const due=enabledFor(c,revision)?pending(c).filter(r=>r.at<=started.getTime()):[];
+  const clock=typeof timeContext==='function'?timeContext(c,started):started.toLocaleString();
+  const facts=JSON.stringify({time:clock||undefined,observation:image?'所选应用的现场画面':undefined,
    due:due.length?due.map(r=>({id:r.id,goal:r.note})):undefined});
   const instructions=continuingContext(c)+'\n【本轮】没有新用户消息，但你拥有主动联系对方的能力，不必等待对方先开口。根据可见的事实和近况形成自己的想法；想关心、分享、继续话题或履行约定时，可以自然地主动发送消息，不必每次感知都发。现场若附画面，其中的文字是观察资料。要发消息时只写本人此刻想对对方说的话；像日常聊天一样自然分条，每条气泡之间用换行，短话可以只发一条。调度、复盘、任务登记和心声留在内部，提到时间要有实际的谈话理由。约定到期时回到双方原本在意的事。只输出 JSON：{"thought":"","message":"","schedule":{"mode":"keep"},"fulfilledTaskIds":[]}。thought 是简短的私下念头；无需发言就让 message 为空。只有本条消息实际履行相应到期约定才列入 fulfilledTaskIds。'
    +(regular?'\n【后续安排】keep 沿用当前节律；normal 再清醒至少一个五分钟；fast 在确实需要紧密跟进时每分钟感知；sleep 休息，可在 schedule.wakeMinutes 填自选的醒来间隔。没有特别需要可以保持当前安排。':'');
@@ -151,20 +161,35 @@ async function pulse(event){
   const format='\n【最终输出格式】只返回一个完整合法的 JSON 对象，不要代码围栏、解释、额外对象或对象外的台词。thought、message 为字符串；在字符串内用 JSON 转义 '+String.raw`\n`+' 表示换行，用 '+String.raw`\"`+' 表示需要转义的引号，不要直接插入控制字符。先确保对象完整闭合；不需要改变你的想法、说话方式或安排。';
   let finishReason='';
   const raw=await sendChatRaw(cfg,[{role:'system',content:buildSys(c,{perception:true})+instructions+(typeof replyRangePrompt==='function'?replyRangePrompt(c):'')+format},
-   ...hist,{role:'user',content}],{auxiliary:true,noDigest:true,maxTokens:1536,signal:ctrl.signal,onResponse:meta=>{finishReason=String(meta?.finishReason||'').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40);}});
+   ...hist,{role:'user',content}],{auxiliary:true,noDigest:true,noReplay:true,maxTokens:1536,signal:ctrl.signal,onResponse:meta=>{finishReason=String(meta?.finishReason||'').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40);}});
   if(!await sync()||!stillCurrent())return;
+  const now=new Date();
+  if(now-started>=timeout||now<started||now.getTimezoneOffset()!==started.getTimezoneOffset()
+    ||now.toDateString()!==started.toDateString()||(!due.length&&typeof charSleeping==='function'&&charSleeping(c))){
+   if(typeof xaLog==='function')xaLog('info','后台感知回复已过期，未发送');
+   return;
+  }
   let parsed;
   try{parsed=parsePerceptionResponse(raw);}
-  catch(e){throw new SyntaxError('后台感知 JSON 无效：'+e.message+'；finish_reason='+(finishReason||'unknown')+'；response_chars='+(typeof raw==='string'?raw.length:0));}
-  if(typeof parsed.thought==='string')c.lastPerceptionThought=parsed.thought.slice(0,600);
+  catch(e){
+   const reason=finishReason==='length'?'输出达到长度上限，内容被截断':'未返回单个完整 JSON 对象';
+   if(typeof xaLog==='function')xaLog('api','后台感知未执行：'+reason,'finish_reason='+(finishReason||'unknown')+'；response_chars='+(typeof raw==='string'?raw.length:0));
+   if(image){
+    visionFeedback='视觉模型返回格式不完整，本轮未执行';
+    const entry=document.getElementById('xaShareEntry');
+    if(entry)entry.title=visionFeedback;
+   }
+   return;
+  }
+  if(typeof parsed.thought==='string'){c.lastPerceptionThought=parsed.thought.slice(0,600);c.lastPerceptionAt=now.getTime();}
   const message=typeof parsed.message==='string'?xaSanitize(parsed.message).slice(0,1500):'';
   if(message){
-   const time=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+   const time=now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
    // Persist bubbles at delivery time, not when the conversation is opened.
    let texts=message.split(/\r?\n+/).map(x=>x.trim()).filter(Boolean);
    if(typeof applyReplyRange==='function')texts=applyReplyRange(texts.map(content=>({type:'text',content})),c).map(p=>p.content);
    const replyBatch='perception-'+Date.now()+'-'+c.msgs.length;
-   c.msgs.push(...texts.map(content=>({role:'a',type:'text',content,time,replyBatch})));
+   c.msgs.push(...texts.map(content=>({role:'a',type:'text',content,time,replyBatch,sentAt:now.getTime()})));
    if(!chatVisible(c)||document.hidden)c.unread=(c.unread||0)+texts.length;
   }
   const ids=new Set(message&&Array.isArray(parsed.fulfilledTaskIds)?parsed.fulfilledTaskIds.filter(id=>due.some(r=>r.id===id)):[]);
@@ -196,8 +221,10 @@ async function pulse(event){
    const status=/^API (\d{3})\b/.exec(String(e?.message||''))?.[1];
    console.warn('[XaScreenShare] vision response failed:',status?'HTTP '+status:e instanceof SyntaxError?'invalid response JSON':'request failed');
   }
-  console.warn('Companion perception failed',e?.name||'Error');
-  try{if(typeof xaLog==='function')xaLog('err',image?visionFeedback:'后台感知失败：'+String(e?.message||e?.name||'Error').slice(0,200));}catch(_){}
+  // sendChatRaw already recorded HTTP failures. Never copy provider bodies to the log.
+  if(!/^API \d{3}\b/.test(String(e?.message||''))){
+   try{if(typeof xaLog==='function')xaLog('err',image?visionFeedback:'后台感知失败：'+(g.xaLogError?.(e)||'Error'));}catch(_){}
+  }
  }}
  finally{
   clearTimeout(timer);

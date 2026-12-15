@@ -102,3 +102,39 @@ test('the error page updates live, sorts by latest occurrence, and never exports
  c.xaLog('store','关闭页面后仍记录');
  assert.equal(frames.length,0);
 });
+
+test('an unavailable or rate-limited model is reported once and does not retry on a guessed /v1 URL',async()=>{
+ const source=fs.readFileSync('app/src/main/web-src/core/06-api-and-prompts.js','utf8');
+ const calls=[],failures=[];
+ let status=503;
+ const ctx=vm.createContext({xaLogApiErr:e=>failures.push(e),fetch:async url=>{
+  calls.push(url);return {ok:false,status,text:async()=>'service unavailable'};
+ }});
+ vm.runInContext(source.slice(source.indexOf('const normUrl=')),ctx);
+ for(status of [503,429]){
+  await assert.rejects(ctx.sendChatRaw({url:'https://example.test'},[],{maxTokens:100}),new RegExp('API '+status));
+ }
+ assert.deepEqual(calls,Array(2).fill('https://example.test/chat/completions'));
+ assert.equal(failures.length,2);assert.match(ctx.friendly(failures[0]),/503/);
+});
+
+test('auxiliary requests can negotiate unsupported options without replaying a completed or ambiguous request',async()=>{
+ const source=fs.readFileSync('app/src/main/web-src/core/06-api-and-prompts.js','utf8');
+ const bodies=[];
+ const ctx=vm.createContext({fetch:async(url,req)=>{
+  bodies.push(JSON.parse(req.body));
+  if(bodies.length===1)return {ok:false,status:400,text:async()=>'use max_completion_tokens'};
+  return {ok:true,json:async()=>{throw new Error('broken body');}};
+ }});
+ vm.runInContext(source.slice(source.indexOf('const normUrl=')),ctx);
+ await assert.rejects(ctx.sendChatRaw({url:'https://example.test'},[],{maxTokens:300,auxiliary:true,noReplay:true}),/broken body/);
+ assert.equal(bodies.length,2);assert.equal(bodies[0].max_tokens,300);assert.equal(bodies[1].max_completion_tokens,300);
+});
+
+test('empty widget image placeholders are not requested and real resources are preserved',()=>{
+ const src=fs.readFileSync('app/src/main/web-src/core/40-widgets.js','utf8');
+ const render=vm.runInNewContext(src.slice(src.indexOf('function cmpPerf(html)'),src.indexOf('function releaseCmpFrames'))+';cmpPerf');
+ const out=render('<img data-cmpimg="char" src="" alt="人物"><img src="data:image/png;base64,abcd"><img src="photo.png">');
+ assert.doesNotMatch(out,/src=""/);assert.match(out,/data-cmpimg="char"/);
+ assert.match(out,/data:image\/png;base64,abcd/);assert.match(out,/photo.png/);
+});

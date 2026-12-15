@@ -125,7 +125,7 @@ function callReject(){
  callPhase='idle';callCloseOverlay();
  if(c&&c.msgs){
   var t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-  c.msgs.push({role:'a',type:'call',content:'通話已拒絕',time:t});
+  c.msgs.push({role:'a',type:'call',content:'通話已拒絕',sentAt:Date.now(),time:t});
   try{save();}catch(e){}
   try{if(chatVisible(c))renderMsgs();}catch(e){}
  }
@@ -171,7 +171,7 @@ function endCall(){
  callPhase='idle';callCloseOverlay();
  if(c&&c.msgs){
   var t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-  c.msgs.push({role:'u',type:'call',content:got?('通話已結束 · 時長 '+fmtDur(duration)):'未接通話',durationSeconds:duration,time:t});
+  c.msgs.push({role:'u',type:'call',content:got?('通話已結束 · 時長 '+fmtDur(duration)):'未接通話',durationSeconds:duration,sentAt:Date.now(),time:t});
   try{save();}catch(e){}
   try{if(chatVisible(c))renderMsgs();}catch(e){}
  }

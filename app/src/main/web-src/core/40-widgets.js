@@ -53,6 +53,9 @@ function cmpFitCalc(f){try{var d=f.contentDocument||f.contentWindow.document;if(
 function cmpFit(f){try{cmpFitCalc(f);}catch(e){}try{if(f.__cmpHide){f.__cmpHide=0;f.style.visibility='';}}catch(e){}}
 
 function cmpPerf(html){
+ // The QQ Show placeholders are populated by its own script. An empty src
+ // triggers an IMG error in WebView before the character has been selected.
+ html=html.replace(/(<img\b[^>]*?)\s+src=(?:""|'')(?=\s|\/?>)/gi,'$1');
  var inj='<script>(function(){try{var raf=window.requestAnimationFrame.bind(window);var q=[];window.requestAnimationFrame=function(cb){q.push(cb);return 0;};var last=0;function tk(t){raf(tk);if(t-last>45){last=t;var qq=q;q=[];for(var i=0;i<qq.length;i++){try{qq[i](t);}catch(e){}}}else{q=[];}}raf(tk);var si=window.setInterval;window.setInterval=function(f,ms){return si(f,Math.max(320,ms||320));};}catch(e){}})();<\/script>';
  if(html.indexOf('</body>')>=0)return html.replace('</body>',inj+'</body>');
  return html+inj;

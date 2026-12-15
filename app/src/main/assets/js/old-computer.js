@@ -756,14 +756,21 @@ function toggleTimeAware(){
  const sub=document.getElementById('timeAwareSub'); if(sub)sub.textContent=on?'開啟後 AI 知道今天幾號、星期幾、現在幾點':'已關閉，AI 不會知道現在的時間';
  renderTimeTip();
 }
-function timeContext(){
+function timeContext(c,now=new Date()){
  if(!timeAwareOn())return '';
- const d=new Date();
- const wk=['日','一','二','三','四','五','六'][d.getDay()];
- const hh=d.getHours();
- const seg=hh<6?'凌晨':(hh<11?'上午':(hh<13?'中午':(hh<18?'下午':'晚上')));
- const mm=String(d.getMinutes()).padStart(2,'0');
- return '現在的真實時間是 '+d.getFullYear()+' 年 '+(d.getMonth()+1)+' 月 '+d.getDate()+' 日（星期'+wk+'）'+seg+' '+hh+':'+mm+'。請以此為「現在」，說話時自然帶時間感（例如知道是深夜、週末、快下班），不要說出「根據系統時間」這類話。';
+ let text='手机当地时间 '+leaveTime(now)+'。';
+ // Only use real timestamps. Older backups have a display time without a date.
+ const seen=new Set();
+ for(let i=(c?.msgs?.length||0)-1;i>=0&&seen.size<2;i--){
+  const m=c.msgs[i];
+  if(!m||m.type==='recalled'||!['u','a'].includes(m.role)||seen.has(m.role))continue;
+  seen.add(m.role);
+  if(!Number.isFinite(m.sentAt)||m.sentAt<=0||m.sentAt>now.getTime())continue;
+  const minutes=Math.floor((now.getTime()-m.sentAt)/60000);
+  const ago=minutes<1?'刚刚':minutes<60?minutes+'分钟前':Math.floor(minutes/60)+'小时'+minutes%60+'分钟前';
+  text+=(m.role==='u'?'对方':'你')+'上次发消息在'+ago+'。';
+ }
+ return text+'只以这个时刻为现在，旧消息和心声里的钟点已是过去，不要接着推算时间或假设对方仍在睡觉。自然交流，无需报时。';
 }
 function renderTimeTip(){
  const el=document.getElementById('timeNowTip'); if(!el)return;
@@ -771,12 +778,12 @@ function renderTimeTip(){
  el.textContent=t?('目前：'+leaveTime()):'時間感知已關閉，AI 只知道對話內容。';
  el.style.opacity=t?'1':'.7';
 }
-function leaveTime(){
- const d=new Date();
+function leaveTime(d=new Date()){
  const wk=['日','一','二','三','四','五','六'][d.getDay()];
  const hh=d.getHours();
  const seg=hh<6?'凌晨':(hh<11?'上午':(hh<13?'中午':(hh<18?'下午':'晚上')));
- return d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日 星期'+wk+' '+seg+' '+String(hh).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+ const mm=String(d.getMinutes()).padStart(2,'0');
+ return d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日 星期'+wk+' '+String(hh).padStart(2,'0')+':'+mm+'（'+seg+(hh%12||12)+'点'+mm+'分）';
 }
 function renderSettings(){
  if(typeof renderLang==='function')renderLang();

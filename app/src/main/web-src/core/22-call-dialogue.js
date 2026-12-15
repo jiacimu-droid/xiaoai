@@ -120,7 +120,7 @@ function sendRedPacket(){
 const amt=document.getElementById('rpAmt').value||'8.88';
 const note=document.getElementById('rpNote').value||'恭喜發財，大吉大利';
 const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-cur.msgs.push({role:'u',type:'redpacket',content:{amount:amt,note:note},time:t});
+cur.msgs.push({role:'u',type:'redpacket',content:{amount:amt,note:note},sentAt:Date.now(),time:t});
 save();closeModal();renderMsgs();
 }
 
@@ -143,7 +143,7 @@ modal(`<h3>挑選送給對方的禮物</h3><div style="max-height:260px;overflow
 function sendGift(i){
 const g=GIFTS[i];
 const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-cur.msgs.push({role:'u',type:'gift',content:g,time:t});
+cur.msgs.push({role:'u',type:'gift',content:g,sentAt:Date.now(),time:t});
 save();closeModal();renderMsgs();
 }
 
@@ -163,7 +163,7 @@ function sendTransfer(){
 const amt=document.getElementById('tfAmt').value||'520.00';
 const note=document.getElementById('tfNote').value||'轉賬給妳';
 const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-cur.msgs.push({role:'u',type:'transfer',content:{amount:amt,note:note},time:t});
+cur.msgs.push({role:'u',type:'transfer',content:{amount:amt,note:note},sentAt:Date.now(),time:t});
 save();closeModal();renderMsgs();
 }
 
@@ -182,7 +182,7 @@ function sendContactCard(targetId){
 const target=chars.find(c=>c.id===targetId);
 if(!target)return;
 const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-cur.msgs.push({role:'u',type:'contact',content:{id:target.id,name:target.remark||target.name,avatar:target.avatar},time:t});
+cur.msgs.push({role:'u',type:'contact',content:{id:target.id,name:target.remark||target.name,avatar:target.avatar},sentAt:Date.now(),time:t});
 save();closeModal();renderMsgs();
 }
 function openContactChar(charId){
@@ -204,12 +204,12 @@ function handleRealFile(inp){
   if(f.size<6*1024*1024){
     const r=new FileReader();
     r.onload=()=>{
-      cur.msgs.push({role:'u',type:'file',content:{name:f.name,size:sizeStr,ext,data:r.result},time:t});
+      cur.msgs.push({role:'u',type:'file',content:{name:f.name,size:sizeStr,ext,data:r.result},sentAt:Date.now(),time:t});
       save();renderMsgs();
     };
     r.readAsDataURL(f);
   }else{
-    cur.msgs.push({role:'u',type:'file',content:{name:f.name,size:sizeStr,ext}});
+    cur.msgs.push({role:'u',type:'file',content:{name:f.name,size:sizeStr,ext},sentAt:Date.now()});
     save();renderMsgs();
   }
   inp.value='';
@@ -240,7 +240,7 @@ function sendLocationMsg(){
 const title=document.getElementById('lcTitle').value||'我的位置';
 const desc=document.getElementById('lcDesc').value||'未知街區';
 const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-cur.msgs.push({role:'u',type:'location',content:{title,desc},time:t});
+cur.msgs.push({role:'u',type:'location',content:{title,desc},sentAt:Date.now(),time:t});
 save();closeModal();renderMsgs();
 }
 

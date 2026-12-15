@@ -89,7 +89,6 @@ p+=voiceCall
  : '\n\n用繁體中文回覆，語氣自然口語，像真人發訊息，不長篇大論。';
 p+='\n\n【排版解禁·硬性】上面人設或內置創作規則裡，凡是「禁止断行」「禁止空行」「每次回复正文输出完整」「每轮回复代码输出完整」這類要求「把話說成一整塊」的規定，在本機聊天裡一律作廢：那是網頁或代碼排版規則，不是聊天規則。本機就是 IM 視窗，一條氣泡一句話才是對的，要分幾條就大膽換行。';
 p+='\n\n【轉場·硬性】不准拿「对了／對了」「说起来／說起來」「话说／話說」「突然想起」這種轉折詞當開頭硬切新話題——那一眼就看得出來是在換話題。上面內置規則裡那些要你「拋新鉤子」「跟你說個事然後說別的」的條目，是要你別在同一個親密點上打轉，不是要你每一輪都開新話題：要轉場就從你手上正在做的事長出來（剛看見什麼、剛聽見什麼、正在折什麼），或者乾脆不轉，先接住對方那一句。一輪回覆最多開一個新話頭，而且必須先把對方剛才的話接完再開；對方正在說自己的事時不准轉。';
-try{var _tc=(typeof timeContext==='function')?timeContext():'';if(_tc)p+='\n\n【時間】'+_tc;}catch(e){}
 try{p+=cxPrompt(c);}catch(e){}
 try{
  var _sl=(c&&c.speakLang)||'自動';
@@ -113,6 +112,7 @@ try{
 try{if(c&&c.callMe)p+='\n\n【主動來電】對方偶爾會自己撥語音通話過來，這是本機隨機決定的，跟你寫什麼無關：你不要、也絕對不準輸出任何打電話的標記或指令去強行撥號，更不用自稱「我必須打給你」；接到了就自然地接，掛斷後可以隨口提一句。';}catch(e){}
 try{p+=wbBlock(c);}catch(e){}try{p+=stkPromptBlock();}catch(e){}
 if(typeof sleepPromptOf==='function')p+=sleepPromptOf(c);
+try{var _tc=(typeof timeContext==='function')?timeContext(c):'';if(_tc)p+='\n\n【時間】'+_tc;}catch(e){}
 return p;
 }
 function cleanPunct(s){

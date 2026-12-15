@@ -74,7 +74,8 @@ function xaLogApiOK(){try{xaLogStatLoad().api++;xaLogTick()}catch(e){}}
 function xaLogApiErr(error){
   try{
     var st=xaLogStatLoad();st.apiErr++;
-    xaLog('api','接口呼叫失敗：'+window.xaLogError(error),'');
+    var cause=window.xaLogError(error);
+    xaLog('api','接口呼叫失敗：'+cause,/HTTP 503$/.test(cause)?'模型服務暫時不可用，請稍後再試或切換接口。':'');
     xaLogTick();
   }catch(e){}
 }
@@ -99,7 +100,13 @@ function xaLogFrame(w){
     w.__xaLogHooked=1;
     w.addEventListener('error',function(e){
       var tag=e.target&&e.target.tagName;
-      if(tag)xaLog('res','組件內 '+tag+' 載入失敗','');
+      if(tag){
+        var key=w.frameElement?.getAttribute('data-cmpkey');
+        var widget=key&&typeof CMP_WIDGETS!=='undefined'&&CMP_WIDGETS.find(item=>item.key===key);
+        var src=e.target.currentSrc||e.target.getAttribute?.('src')||'';
+        var kind=!src?'空白來源':/^data:/i.test(src)?'內嵌資料':/^https?:/i.test(src)?'網路資源':'本機資源';
+        xaLog('res',(widget?widget.name:'組件')+'內 '+tag+' 載入失敗',kind);
+      }
       else xaLog('iframe',window.xaLogError(e.error),window.xaLogLocation(e.filename,e.lineno));
     },true);
     w.addEventListener('unhandledrejection',function(e){
@@ -353,6 +360,8 @@ function xaLogCss(){
     if(document.getElementById('xaLogCss'))return;
     var s=document.createElement('style');s.id='xaLogCss';
     s.textContent=[
+      '#xaErrorPage .hd button{border:0;background:transparent;min-width:44px;height:44px;font:inherit;font-size:14px;white-space:nowrap}',
+      '#xaErrorPage .body{padding:0 14px 16px}',
       '.xal-chips{display:flex;flex-wrap:wrap;gap:6px;position:sticky;top:-18px;padding:16px 0 6px;margin-top:-10px;background:var(--paper);z-index:2}',
       '.xal-chip{border:1px solid var(--line);background:none;border-radius:999px;padding:5px 12px;font-size:11.5px;color:var(--ink-soft);font-family:inherit}',
       '.xal-chip.on{background:#2a251f;color:#f6f1e8;border-color:#2a251f}',

@@ -134,9 +134,10 @@ async function runAutoReply(c){
    try{reply=await sendChat(cfg,[{role:'system',content:buildSys(c)+capability},...hist],{signal:replyController.signal});}
    finally{clearTimeout(replyTimer);}
    if(perceptionContext)reply=await window.XaPerception.chatResult(c,reply,perceptionContext);
-   const nowT=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+   const sentAt=Date.now();
+   const nowT=new Date(sentAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
    const replyBatch=lease+'-'+c.msgs.length;
-   const parts=parseReplyF(reply,c).map(p=>({role:'a',time:nowT,...p,replyBatch}));
+   const parts=parseReplyF(reply,c).map(p=>({role:'a',time:nowT,...p,replyBatch,sentAt}));
    if(!parts.length){
     /* 接口回了空的、或整則被閘門摘光：留一句看得見的話，不要讓視窗一聲不響 */
     var _raw=String(reply==null?'':reply).replace(/\[(紅包|轉賬|轉帳|位置|語音|語音訊息)\][ \t]*/g,' ').replace(/\[[^\]\n]{0,24}\]/g,' ').replace(/\s+/g,' ').trim();
@@ -165,7 +166,9 @@ async function runAutoReply(c){
  }catch(e){
   c._typing=false;
   try{if(typeof v1208Note==='function')v1208Note(friendly(e));}catch(_n){}
-  try{xaLog('err','聊天回信失敗：'+String((e&&e.message)||'未知錯誤').slice(0,200)+(c&&c.name?('｜'+c.name+(c.remark&&c.remark!==c.name?('（'+c.remark+'）'):'')):''),String((e&&e.stack)||''))}catch(_l){}
+  if(!/^API \d{3}\b/.test(e?.message||'')){
+   try{xaLog('err','聊天回信失敗：'+(window.xaLogError?.(e)||'Error'));}catch(_l){}
+  }
   if(chatVisible(c)){toast(friendly(e));renderMsgs();}
  }finally{
   const needsTypingRefresh=!!c._typing;
@@ -182,7 +185,7 @@ const inp=document.getElementById('inp');
 const fromOverlay=typeof overlayText==='string';
 const t=xaSanitize(fromOverlay?overlayText:inp.value);if(!t)return;
 const nowTime = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-const msg={role:'u',type:'text',content:t,time:nowTime};
+const msg={role:'u',type:'text',content:t,time:nowTime,sentAt:Date.now()};
 if(pendingQuote&&!fromOverlay){
   msg.quote=pendingQuote;
   cancelQuote();
@@ -199,7 +202,7 @@ function toggleExtra(){document.getElementById('extra').classList.toggle('open')
 function doVoice(){
 if(!cur)return toast('先選一個好友');
 if(cur.blocked)return toast('對方已被妳拉黑');
-modal(`<h3>發送語音訊息</h3><textarea id="vt" placeholder="輸入語音文字內容…"></textarea><div class="row" style="gap:8px"><button class="btn full" onclick="(function(){const v=document.getElementById('vt').value.trim();if(v){const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});cur.msgs.push({role:'u',type:'voice',content:v,time:t,showTrans:false});save();renderMsgs()}closeModal()})()">發送語音</button><button class="btn full ghost" onclick="closeModal()">取消</button></div>`);
+modal(`<h3>發送語音訊息</h3><textarea id="vt" placeholder="輸入語音文字內容…"></textarea><div class="row" style="gap:8px"><button class="btn full" onclick="(function(){const v=document.getElementById('vt').value.trim();if(v){const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});cur.msgs.push({role:'u',type:'voice',content:v,sentAt:Date.now(),time:t,showTrans:false});save();renderMsgs()}closeModal()})()">發送語音</button><button class="btn full ghost" onclick="closeModal()">取消</button></div>`);
 toggleExtra();
 }
 
@@ -209,7 +212,7 @@ if(cur.blocked)return toast('對方已被妳拉黑');
 const f=inp.files[0];if(!f)return;
 compress(f,d=>{
   const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-  cur.msgs.push({role:'u',type:'image',content:d,time:t});
+  cur.msgs.push({role:'u',type:'image',content:d,time:t,sentAt:Date.now()});
   save();renderMsgs();
 });
 toggleExtra();

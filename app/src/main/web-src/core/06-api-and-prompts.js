@@ -123,7 +123,7 @@ async function sendChatRaw(cfg,msgs,opts){let err;const OO=opts||{};
      → 依序試 max_tokens / max_completion_tokens / 不帶，誰通用誰 */
   const PLANS=WANT>0?[['max_tokens',WANT],['max_completion_tokens',WANT],['',0]]:[['',0]];
   const dropNote=(tk)=>{if(typeof OO.onNote!=='function')return;try{OO.onNote(tk==='max_completion_tokens'?'這個接口不認 max_tokens，已改投 max_completion_tokens 送長度上限。':'這個接口不認長度參數，本次改用服務端預設上限，字數可能不如預期；可換成支援 max_tokens 的接口或模型。')}catch(_){}};
-  for(const b of cands(cfg.url)){
+  endpoints: for(const b of cands(cfg.url)){
     for(let pi=0;pi<PLANS.length;pi++){
       const tk=PLANS[pi][0],mt=PLANS[pi][1];
       try{
@@ -138,7 +138,11 @@ async function sendChatRaw(cfg,msgs,opts){let err;const OO=opts||{};
         if(OO.signal?.aborted)throw e;
         err=e;
         const mgs=String((e&&e.message)||'');
-        if(WANT>0&&/API 4\d\d/.test(mgs)&&/max_tokens|completion_tokens|context|length|token/i.test(mgs)&&pi<PLANS.length-1){dropNote(PLANS[pi+1][0]);continue;}
+        // A rate limit or service outage is not a missing /v1 path. Avoid a
+        // second paid request, especially after a provider already answered.
+        if(/^API (?:429|503)\b/.test(mgs))break endpoints;
+        if(WANT>0&&/^API (?:400|422)\b/.test(mgs)&&/max_tokens|completion_tokens|context|length|token/i.test(mgs)&&pi<PLANS.length-1){dropNote(PLANS[pi+1][0]);continue;}
+        if(OO.noReplay&&!/^API (?:404|405)\b/.test(mgs))break endpoints;
         break;
       }
     }
@@ -146,5 +150,5 @@ async function sendChatRaw(cfg,msgs,opts){let err;const OO=opts||{};
   try{xaLogApiErr(err)}catch(_x){}
   throw err||new Error('請求失敗')
 }
-function friendly(e){const m=e?.message||'';if(m.includes('Failed to fetch'))return'連不上，檢查網絡或接口地址';if(m.includes('401')||m.includes('403'))return'密鑰不對或沒有權限';if(m.includes('429'))return'請求太快被限流了，等等再試';if(m.includes('返回結果為空'))return'接口通了但沒返回模型，地址可能填錯';return'出錯了：'+m}
+function friendly(e){const m=e?.message||'';if(m.includes('Failed to fetch'))return'連不上，檢查網絡或接口地址';if(m.includes('401')||m.includes('403'))return'密鑰不對或沒有權限';if(m.includes('429'))return'請求太快被限流了，等等再試';if(/^API 503\b/.test(m))return'模型服務暫時不可用（503），請稍後再試或切換接口';if(m.includes('返回結果為空'))return'接口通了但沒返回模型，地址可能填錯';return'出錯了：'+m}
 
