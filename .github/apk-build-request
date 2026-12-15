@@ -1,4 +1,4 @@
 Explicit owner APK build request
-Source revision: d054d9229235bd48d8db1627485a023a2ddc85b4
-Requested at: 2026-12-13 23:23:11 +08:00
-Request: build XiaoAi after verifying the latest Wander gameplay sync
+Source revision: 5936d6943649f5452383ff3ef1290a4fbea8132a
+Requested at: 2026-12-15 21:07:49 +08:00
+Request: package v1223 after merging the workbench, local-time and diagnostic fixes
