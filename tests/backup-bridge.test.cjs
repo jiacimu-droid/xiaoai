@@ -83,3 +83,14 @@ test('a diagnostic report uses the existing Android save flow with a distinct te
  assert.equal(apk.commands[0].name,'report.txt');
  assert.equal(apk.chunks.join(''),'运行报告\n無障礙已連接');
 });
+
+test('workbench programs and their individual state survive browser and Android backup roundtrips',async()=>{
+ const user=make(),target=make({native:true});
+ const apps=[{id:'1',name:'記錄',html:'<html>ok</html>',storage:'[["count","2"]]'}];
+ user.store.set('workbenchApps',JSON.stringify(apps));
+ target.window.__importBuf=target.decode(JSON.stringify(user.legacyBackup()));
+ await target.window.doImport();
+ assert.deepEqual(JSON.parse(target.store.get('workbenchApps')),apps);
+ assert.deepEqual(JSON.parse(JSON.stringify((await target.completeBackup()).data.workbenchApps)),apps);
+ assert.throws(()=>target.decode('{"workbenchApps":{}}'));
+});

@@ -9,7 +9,7 @@ const dataKeys=[
  'mailLastChar','presetAll','presetKeys','rpFreq','ruleRetry','togetherListen','ttsModelUpg',
  'voiceFreq','wbAll','wyPartner','xMineFirst','xaTask','xaTaskCap'
 ];
-const arrays=['chars','apis','wbs','stickers','favorites','moments'];
+const arrays=['chars','apis','wbs','stickers','favorites','moments','workbenchApps'];
 function backupKey(k){return BACKUP_KEYS.includes(k)||dataKeys.includes(k)||/^(?:cmpChar_|ghAi_)[a-z0-9_-]+$/i.test(k);}
 if(native)native.onmessage=e=>{try{const r=JSON.parse(e.data),p=pending.get(r.id);if(!p)return;pending.delete(r.id);clearTimeout(p.timer);r.ok?p.resolve(r):p.reject(new Error(r.why));}catch(_){}};
 function call(action,args){return new Promise((resolve,reject)=>{

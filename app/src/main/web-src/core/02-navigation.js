@@ -41,6 +41,7 @@ function deskRenderSoon(){
 }
 
 function go(id){
+if(id!=='workbench')window.XaWorkbench?.leave();
 if(id!=='cardtheatre'&&typeof stgDeactivate==='function')stgDeactivate();
 if(id!=='chat'&&typeof stopChatVoice==='function')stopChatVoice();
 document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
@@ -53,6 +54,7 @@ if(id==='settings'){renderApi();if(typeof renderTts==='function')renderTts();if(
 /* v1222：進微信只畫當前那一欄。以前一次把對話、通訊錄、朋友圈、我全部重畫，
    光是為了回到聊天列表就把朋友圈整面牆重建一遍，退出／返回都跟著頓。 */
 if(id==='wechat'){switchWxTab('chats');wxAvatarCalm();}
+if(id==='workbench')window.XaWorkbench?.open();
 if(id==='world')renderWb();
 if(id==='beauty')renderBeauty();
 if(id==='phonecheck'&&typeof pchRender==='function')pchRender();

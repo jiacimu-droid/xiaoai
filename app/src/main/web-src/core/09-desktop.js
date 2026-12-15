@@ -1,5 +1,6 @@
 // ================== 桌面渲染與全新觸控拖拽系統 (Touch Drag & Drop) ==================
 const APP_INFO_MAP={
+  workbench:{name:'工作台',iconSvg:'<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 8h20M6 6h.01M9 6h.01m0 5-3 3 3 3m6-6 3 3-3 3"/></svg>'},
   cardtheatre:{name:'爱爱猫',iconSvg:`<svg viewBox="0 0 24 24"><path d="M5 10 4 4l6 3h4l6-3-1 6c1 1 2 3 2 5 0 4-4 6-9 6s-9-2-9-6c0-2 1-4 2-5Z"/><path d="M8 13h.01M16 13h.01M10.5 16 12 17l1.5-1"/></svg>`},
   ayi:{name:'愛愛乙',iconSvg:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.3c-.5-.4-6.6-4.2-6.6-8.9A3.7 3.7 0 0 1 12 9.1a3.7 3.7 0 0 1 6.6 2.3c0 4.7-6.1 8.5-6.6 8.9z"/><path d="M9.5 6.3c-1.5.2-2.7-.5-2.7-1.6 0-.9.8-1.6 1.8-1.6 1.4 0 2.1 1 2.4 2.4M14.5 6.3c1.5.2 2.7-.5 2.7-1.6 0-.9-.8-1.6-1.8-1.6-1.4 0-2.1 1-2.4 2.4"/><path d="M12 6.4v2.7"/></svg>`},
   live:{name:'直播模擬器',iconSvg:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.6" width="18" height="16.8" rx="4.6"/><circle cx="8.9" cy="9.4" r="2.3"/><path d="M4.9 17.2c1.3-2.5 3.5-3.8 5.7-3.8 1.4 0 2.8.4 4 1.2"/><path d="M15.1 8.3h4.2M15.1 11.4h4.2"/></svg>`},

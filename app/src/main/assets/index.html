@@ -12,6 +12,7 @@ html[data-xa-starting] #phone{visibility:hidden}
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,interactive-widget=resizes-content">
 <title>小愛機</title>
 <link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/workbench.css">
 <link rel="stylesheet" href="css/live-and-lock.css">
 </head>
 <body>
@@ -84,7 +85,7 @@ html[data-xa-starting] #phone{visibility:hidden}
 
 <!-- HOME 桌面 (包含 桌面組件、App 圖標，支援長按進入編輯抖動與全新流暢觸控拖拽) -->
 <div id="home" class="page on">
-  <div id="verPill">v1221 · 對話列會自己補點</div>
+  <div id="verPill">v1223 · 工作台與時間感知</div>
   <div id="homeEditBar">
     <span>桌面編輯中… 拖拽換位 · 點一下可用方向盤</span>
     <button class="btn sm" onclick="exitHomeEditMode()">完成</button>
@@ -218,6 +219,55 @@ html[data-xa-starting] #phone{visibility:hidden}
     </div>
     <div class="bt-sh-body" id="bentiShBody"></div>
   </div>
+</div>
+<div id="workbench" class="page">
+  <header class="bench-bar">
+    <button id="benchBack" type="button" aria-label="返回"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+    <h1 id="benchTitle">工作台</h1>
+    <button id="benchAction" type="button" hidden></button>
+  </header>
+  <div id="benchNotice" role="status" hidden></div>
+  <div id="benchLibrary" class="bench-scroll">
+    <section class="bench-create">
+      <h2><svg viewBox="0 0 24 24"><path d="M10 3c1 6 2 8 8 9-6 1-7 3-8 9-1-6-2-8-8-9 6-1 7-3 8-9Z"/><path d="M19 2v6m-3-3h6"/></svg>讓 AI 做個小應用</h2>
+      <textarea id="benchPrompt" rows="3" maxlength="2000" aria-label="應用需求" placeholder="例如，做個記帳本，能按月份查看花費，還能給每筆開銷加備註。"></textarea>
+      <div class="bench-line">
+        <small id="benchModel"></small>
+        <button type="button" id="benchGenerate" class="bench-primary">生成草稿</button>
+      </div>
+    </section>
+    <div class="bench-pair">
+      <button type="button" id="benchNew"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>自己寫</button>
+      <button type="button" id="benchImport"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>導入 HTML</button>
+      <input type="file" id="benchFile" accept=".html,.htm,.txt,text/html,text/plain" hidden>
+    </div>
+    <div class="bench-line bench-heading"><h2>我的應用 <span id="benchCount"></span></h2><button id="benchExample" type="button">試用示例</button></div>
+    <div id="benchList"></div>
+    <p class="bench-info">支援單文件 HTML，請把樣式和腳本寫在文件裡。應用和各自的數據保存在本地，會一起備份。請只運行可信的代碼。</p>
+  </div>
+  <div id="benchEditor" class="bench-scroll" hidden>
+    <label for="benchName">應用名稱</label>
+    <input type="text" id="benchName" maxlength="40" placeholder="給它起個名字">
+    <details id="benchAI">
+      <summary>讓 AI 幫我改</summary>
+      <textarea id="benchChange" rows="2" maxlength="2000" placeholder="想加什麼功能？" aria-label="修改需求"></textarea>
+      <small>會將需求和下方代碼發給當前模型，請先移除私密資訊。運行數據不會傳送。</small>
+      <button type="button" class="bench-primary" id="benchImprove">修改草稿</button>
+    </details>
+    <div class="bench-line">
+      <label for="benchCode">HTML 代碼</label>
+      <button type="button" id="benchUndo" hidden>撤銷 AI 修改</button>
+      <button type="button" id="benchCopy">複製</button>
+    </div>
+    <textarea id="benchCode" aria-label="HTML 代碼" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="在這裡寫或貼上 HTML、CSS 和 JavaScript…"></textarea>
+    <small>使用 localStorage 存取這個應用的數據。預覽時的修改不會存檔。</small>
+    <button id="benchDelete" type="button" hidden>刪除應用和數據</button>
+  </div>
+  <div id="benchFooter" class="bench-pair" hidden>
+    <button type="button" id="benchPreview">預覽</button>
+    <button type="button" class="bench-primary" id="benchSave">保存應用</button>
+  </div>
+  <div id="benchStage" hidden></div>
 </div>
 <div id="mail" class="page mail">
   <link rel="stylesheet" href="css/mail.css">
@@ -1741,6 +1791,8 @@ html[data-xa-starting] #phone{visibility:hidden}
 <div id="mask"><div class="modal" id="modalBox"></div></div>
 </div>
 
+<!-- Install the sandbox message boundary before legacy iframe listeners. -->
+<script src="js/workbench.js"></script>
 <script src="js/core.js"></script>
 <script src="js/notifications-and-lock.js"></script>
 <script src="js/minimax-tts.js"></script>

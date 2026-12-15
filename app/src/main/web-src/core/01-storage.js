@@ -8,14 +8,24 @@ const IDBX=(function(){
  const REF='@@idb@@';
  let dbp=null; const done={};
  function db(){ if(dbp)return dbp; dbp=new Promise((res,rej)=>{ try{ const r=indexedDB.open('xa_overflow_v1',1); r.onupgradeneeded=ev=>{ try{ev.target.result.createObjectStore('b');}catch(e){} }; r.onsuccess=ev=>res(ev.target.result); r.onerror=()=>rej(r.error||new Error('idb')); }catch(e){ rej(e); } }); return dbp; }
- function h(s){ let x=2166136261>>>0; const starts=[0,Math.max(0,(s.length>>1)-500),Math.max(0,s.length-1000)]; for(const st of starts){ const en=Math.min(s.length,st+1000); for(let i=st;i<en;i++){ x^=s.charCodeAt(i); x=Math.imul(x,16777619); } } return (x>>>0).toString(36)+'_'+s.length; }
+ // App code and state may have a one-character edit anywhere. Sampling only
+ // three slices would restore the old version after a same-length edit.
+ function h(s,full){
+  let x=2166136261>>>0;
+  const starts=full?[0]:[0,Math.max(0,(s.length>>1)-500),Math.max(0,s.length-1000)];
+  for(const st of starts){
+   const en=full?s.length:Math.min(s.length,st+1000);
+   for(let i=st;i<en;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619);}
+  }
+  return (full?'wb':'')+(x>>>0).toString(36)+'_'+s.length;
+ }
  function put(key,val){ if(done[key])return done[key]; const p=db().then(d=>new Promise((res,rej)=>{ try{ const t=d.transaction('b','readwrite'); t.objectStore('b').put(val,key); t.oncomplete=()=>res(true); t.onerror=()=>rej(t.error||new Error('put')); t.onabort=()=>rej(t.error||new Error('put')); }catch(e){ rej(e); } })); done[key]=p; p.catch(()=>{ delete done[key]; }); return p; }
  function get(key){ return db().then(d=>new Promise((res,rej)=>{ try{ const rq=d.transaction('b').objectStore('b').get(key); rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error||new Error('get')); }catch(e){ rej(e); } })); }
  function walk(v,cb){ if(Array.isArray(v)){ for(let i=0;i<v.length;i++){ const x=v[i]; if(typeof x==='string')cb(v,i,x); else if(x&&typeof x==='object')walk(x,cb); } } else if(v&&typeof v==='object'){ for(const k of Object.keys(v)){ const x=v[k]; if(typeof x==='string')cb(v,k,x); else if(x&&typeof x==='object')walk(x,cb); } } }
  function big(s){ return s.length>20000&&s.indexOf(REF)!==0; }
  function isRef(s){ return typeof s==='string'&&s.length>REF.length&&s.indexOf(REF)===0; }
  function resolve(v){ const refs=[]; walk(v,(p,k,s)=>{ if(isRef(s))refs.push({p,k,key:s.slice(REF.length)}); }); if(!refs.length)return Promise.resolve(false); return Promise.all(refs.map(r=>get(r.key).catch(()=>null))).then(vals=>{ refs.forEach((r,i)=>{ const val=vals[i]; r.p[r.k]=(typeof val==='string')?val:''; }); return true; }); }
- function overflow(k,orig){ let clone; try{ clone=JSON.parse(xaPersistJSON(k,orig)); }catch(e){ return Promise.reject(e); } const items=[]; walk(clone,(p,key,s)=>{ if(big(s))items.push({p,key,s,h:h(s)}); }); if(!items.length)return Promise.reject(new Error('no-big')); return Promise.all(items.map(it=>put(it.h,it.s))).then(()=>{ items.forEach(it=>{ it.p[it.key]=REF+it.h; }); localStorage.setItem(k,JSON.stringify(clone)); window.__IDBM[k]=orig; }).catch(e=>{ throw e; }); }
+ function overflow(k,orig){ let clone; try{ clone=JSON.parse(xaPersistJSON(k,orig)); }catch(e){ return Promise.reject(e); } const items=[]; walk(clone,(p,key,s)=>{ if(big(s))items.push({p,key,s,h:h(s,k==='workbenchApps')}); }); if(!items.length)return Promise.reject(new Error('no-big')); return Promise.all(items.map(it=>put(it.h,it.s))).then(()=>{ items.forEach(it=>{ it.p[it.key]=REF+it.h; }); localStorage.setItem(k,JSON.stringify(clone)); window.__IDBM[k]=orig; }).catch(e=>{ throw e; }); }
  return {REF,resolve,overflow,big,isRef,walk};
 })();
 const DB={
@@ -127,6 +137,12 @@ if(!desktopItems.some(x=>x.type==='app'&&x.key==='ayi')){
 if(!desktopItems.some(x=>x.type==='app'&&x.key==='xiaojuchang')){desktopItems.push({type:'app',key:'xiaojuchang',span:1});DB.set('desktopItems',desktopItems);}
 if(!desktopItems.some(x=>x.type==='app'&&x.key==='cardtheatre')){desktopItems.push({type:'app',key:'cardtheatre',span:1});DB.set('desktopItems',desktopItems);}
 if(!desktopItems.some(x=>x.type==='app'&&x.key==='live')){desktopItems.push({type:'app',key:'live',span:1});DB.set('desktopItems',desktopItems);}
+function addWorkbenchIcon(){
+ if(desktopItems.some(x=>x.type==='app'&&x.key==='workbench'))return false;
+ desktopItems.push({type:'app',key:'workbench',span:1});
+ return true;
+}
+if(addWorkbenchIcon())DB.set('desktopItems',desktopItems);
 try{const _tlg=DB.get('togetherListen',{});if(_tlg.on&&!desktopItems.some(x=>x.type==='widget_together')){desktopItems.splice(Math.min(1,desktopItems.length),0,{type:'widget_together',span:4,sz:'4x2'});DB.set('desktopItems',desktopItems);}}catch(e){}
 let customAppIcons=DB.get('customAppIcons',{});
 let pchIcons=DB.get('pchIcons',{});

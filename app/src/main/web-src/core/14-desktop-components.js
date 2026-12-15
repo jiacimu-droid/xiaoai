@@ -64,6 +64,7 @@ function deskApplyPreset(id,silent){
  const p=deskPresets.filter(function(x){return x.id===id;})[0];if(!p)return;
  const d=p.data||{};
  if(Array.isArray(d.items)&&d.items.length)desktopItems=JSON.parse(JSON.stringify(d.items));
+ addWorkbenchIcon();
  if(d.customs){customWidgets=JSON.parse(JSON.stringify(d.customs));try{DB.set('customWidgets',customWidgets);}catch(e){}}
  const w=d.widgets||{};
  Object.keys(w).forEach(function(k){widgetConfig[k]=w[k];});

@@ -1,9 +1,17 @@
-# 小愛機 Android 版（v1222）
+# 小愛機 Android 版（v1223）
 
 保留原 HTML 桌面、聊天、設定與辦事卡片，僅增添 Android WebView 外殼及現有 `window.__xaAct` 的原生操作橋接。與 Lulu1 使用不同包名 `com.xiaoai.phone`。
 
 ## 構建
-推送至 `main` 後，`.github/workflows/apk.yml` 自動執行 JavaScript 測試、Gradle APK 構建及簽名驗證；成功後發布 Actions Artifact 和 GitHub Release 中可直接下載的 APK。亦可從 Actions 手動執行。此版本使用專案固定的測試簽名，不得用作正式商業發行簽名。請將倉庫設為 Private 並取得原作者同意。
+只有在 main 分支更新 `.github/apk-build-request` 或手動啟動 `.github/workflows/apk.yml` 時才會打包。流程會測試網頁腳本、編譯 Android 並驗證簽名，再提供私有 Actions 產物或 Release。此版本使用專案固定的測試簽名，不得用作正式商業發行簽名。請將倉庫設為 Private 並取得原作者同意。
+
+## 工作台
+
+從桌面打開「工作台」，可在「讓 AI 做個小應用」寫需求，也可以點「自己寫」、導入單文件 HTML，或試用喝水記錄示例。預覽只讀取一份臨時數據。點保存後，在「我的應用」裡打開即可正式使用。編輯頁可複製代碼、讓 AI 修改、撤銷最近一次 AI 修改，或刪除應用及其數據。
+
+- 只有點生成或修改時才會使用當前模型。生成傳送需求，修改另附編輯器裡的代碼。請先移除代碼中的密鑰。工作台不附加角色、聊天記錄或小應用的運行數據。
+- 使用 UTF-8 HTML，將 CSS 和 JavaScript 內嵌，文件上限 256 KB。需要保存數據時，用 `localStorage.getItem` 和 `localStorage.setItem`。每個應用單獨保存約 64K 字元，隨小愛機一起備份。AI 修改最多附帶 24,000 字元的源碼。
+- 小應用在隔離的 iframe 中運行，不能直接訪問宿主存檔或操作手機。請只運行可信代碼。依賴外部腳本、聯網接口、多個文件或原生權限的應用無法直接運行。
 
 ## 功能範圍
 - 設置 → AI 幫你操作手機（辦事）→ 授權無障礙。也可直接在 Android 無障礙設置啟用「小愛機 · 手機操作」。總開關和角色開關可單獨停用辦事。
