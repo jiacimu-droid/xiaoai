@@ -112,6 +112,9 @@ function stgCloseEdit(){
 }
 /* ---- 簡介頁 ---- */
 function stgOpenIntro(id){
+ if(typeof IDBX!=='undefined'&&IDBX.stageNeedsLoad?.()){
+  return IDBX.stageReady().then(ok=>{if(ok)stgOpenIntro(id);else stgTip('聊天记录暂时无法读取，请重试；原存档未改动');});
+ }
  var t=stgFind(id);if(!t)return stgShow('stgVList');
  if(stgCurT?.id!==id)stgOpFull=false;
  stgCurT=t;
@@ -491,11 +494,22 @@ function stgDelShow(t){
  modal('<h3>刪除這座劇場？</h3><div class="sub" style="color:var(--ink-soft);font-size:12px;line-height:1.8;margin-bottom:14px">《'+stgEsc(t.name)+'》連同它 '+stgRecsOf(t.id).length+' 場記錄會一起消失，不能復原。</div>'
   +'<div class="row" style="gap:8px"><button class="btn dg full" onclick="stgDel(\''+t.id+'\')">刪除</button><button class="btn ghost full" onclick="closeModal()">留著</button></div>');
 }
-function stgDel(id){
+async function stgDel(id){
  if(typeof closeModal==='function')closeModal();
- var a=stgAll().filter(function(t){return t&&t.id!==id});
- stgPutAll(a);
- var o=stgRecAll();delete o[id];DB.set(STG_REC,o);
+ const work=stgSessionWrites.then(async()=>{
+  if(typeof IDBX!=='undefined'&&IDBX.stageReady&&!await IDBX.stageReady())return false;
+  const before=stgRecAll(),o={...before};delete o[id];
+  if(!await DB.set(STG_REC,o,true))return false;
+  try{
+   const a=stgAll().filter(t=>t&&t.id!==id);
+   if(await DB.set(STG_KEY,a,true))return true;
+  }catch(e){console.error('[剧场删除]',e);}
+  // The card write failed: restore the history instead of silently losing it.
+  if(!await DB.set(STG_REC,before,true))console.error('[剧场删除] 聊天记录回滚失败');
+  return false;
+ }).catch(e=>{console.error('[剧场删除]',e);return false;});
+ stgSessionWrites=work;
+ if(!await work)return stgTip('删除未完成，请检查存储后重试');
  stgCurT=null;stgTip('已刪除');stgRenderList();stgShow('stgVList');
 }
 document.addEventListener('input',function(e){
@@ -1149,6 +1163,7 @@ function stgPersistSession(s,keepEmpty=false,original=null){
  const record=JSON.parse(JSON.stringify(s));
  const archive=original?JSON.parse(JSON.stringify({...original,endedAt:original.endedAt||Date.now()})):null;
  const work=stgSessionWrites.then(async()=>{
+  if(typeof IDBX!=='undefined'&&IDBX.stageReady&&!await IDBX.stageReady())return false;
   if(!stgFind(record.tid))return false;
   const o={...stgRecAll()},list=Array.isArray(o[record.tid])?o[record.tid]:[];
   o[record.tid]=[record,...(archive?[archive]:[]),...list.filter(x=>x?.id!==record.id&&(!archive||x?.id!==archive.id))];
