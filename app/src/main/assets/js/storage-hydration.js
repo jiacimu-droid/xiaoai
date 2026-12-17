@@ -10,6 +10,8 @@
   // Prioritize the appearance of the first screen, not unrelated chat/media history.
   const desktopKeys=new Set(['desktopItems','customAppIcons','customWidgets','widgetConfig','cmpStore','userProfile','deskPresets','togetherListen','wp','theme','font','iconShape','deskTextColor']);
   const jobs=dirty.map(([k,s])=>{
+   // Stage snapshots must be restored before editing and never expanded back into localStorage.
+   if(k==='stageSessionsV1'&&typeof IDBX.stageReady==='function')return IDBX.stageReady();
    let obj=null; try{ obj=JSON.parse(s); }catch(e){ return Promise.resolve(false); }
    let target=obj, isLive=false;
    try{ if(liveGetters[k]){ const lv=liveGetters[k](); if(lv&&typeof lv==='object'){ target=lv; isLive=true; } } }catch(e){}
