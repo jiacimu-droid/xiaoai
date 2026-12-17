@@ -7,6 +7,8 @@ function xaPersistJSON(k,v){return JSON.stringify(v,k==='chars'?((key,value)=>['
 const IDBX=(function(){
  const REF='@@idb@@';
  let dbp=null; const done={};
+ const STAGE='stageSessionsV1', STAGE_ROOT='__xaStageSessionsSnapshot';
+ let stageLoad=null;
  function db(){ if(dbp)return dbp; dbp=new Promise((res,rej)=>{ try{ const r=indexedDB.open('xa_overflow_v1',1); r.onupgradeneeded=ev=>{ try{ev.target.result.createObjectStore('b');}catch(e){} }; r.onsuccess=ev=>res(ev.target.result); r.onerror=()=>rej(r.error||new Error('idb')); }catch(e){ rej(e); } }); return dbp; }
  // App code and state may have a one-character edit anywhere. Sampling only
  // three slices would restore the old version after a same-length edit.
@@ -19,18 +21,75 @@ const IDBX=(function(){
   }
   return (full?'wb':'')+(x>>>0).toString(36)+'_'+s.length;
  }
- function put(key,val){ if(done[key])return done[key]; const p=db().then(d=>new Promise((res,rej)=>{ try{ const t=d.transaction('b','readwrite'); t.objectStore('b').put(val,key); t.oncomplete=()=>res(true); t.onerror=()=>rej(t.error||new Error('put')); t.onabort=()=>rej(t.error||new Error('put')); }catch(e){ rej(e); } })); done[key]=p; p.catch(()=>{ delete done[key]; }); return p; }
+ function put(key,val,replace=false){ if(!replace&&done[key])return done[key]; const p=db().then(d=>new Promise((res,rej)=>{ try{ const t=d.transaction('b','readwrite'); t.objectStore('b').put(val,key); t.oncomplete=()=>res(true); t.onerror=()=>rej(t.error||new Error('put')); t.onabort=()=>rej(t.error||new Error('put')); }catch(e){ rej(e); } })); if(!replace){done[key]=p; p.catch(()=>{ delete done[key]; });} return p; }
  function get(key){ return db().then(d=>new Promise((res,rej)=>{ try{ const rq=d.transaction('b').objectStore('b').get(key); rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error||new Error('get')); }catch(e){ rej(e); } })); }
  function walk(v,cb){ if(Array.isArray(v)){ for(let i=0;i<v.length;i++){ const x=v[i]; if(typeof x==='string')cb(v,i,x); else if(x&&typeof x==='object')walk(x,cb); } } else if(v&&typeof v==='object'){ for(const k of Object.keys(v)){ const x=v[k]; if(typeof x==='string')cb(v,k,x); else if(x&&typeof x==='object')walk(x,cb); } } }
  function big(s){ return s.length>20000&&s.indexOf(REF)!==0; }
  function isRef(s){ return typeof s==='string'&&s.length>REF.length&&s.indexOf(REF)===0; }
- function resolve(v){ const refs=[]; walk(v,(p,k,s)=>{ if(isRef(s))refs.push({p,k,key:s.slice(REF.length)}); }); if(!refs.length)return Promise.resolve(false); return Promise.all(refs.map(r=>get(r.key).catch(()=>null))).then(vals=>{ refs.forEach((r,i)=>{ const val=vals[i]; r.p[r.k]=(typeof val==='string')?val:''; }); return true; }); }
- function overflow(k,orig){ let clone; try{ clone=JSON.parse(xaPersistJSON(k,orig)); }catch(e){ return Promise.reject(e); } const items=[]; walk(clone,(p,key,s)=>{ if(big(s))items.push({p,key,s,h:h(s,k==='workbenchApps')}); }); if(!items.length)return Promise.reject(new Error('no-big')); return Promise.all(items.map(it=>put(it.h,it.s))).then(()=>{ items.forEach(it=>{ it.p[it.key]=REF+it.h; }); localStorage.setItem(k,JSON.stringify(clone)); window.__IDBM[k]=orig; }).catch(e=>{ throw e; }); }
- return {REF,resolve,overflow,big,isRef,walk};
+ function stageRef(v){
+  const ref=v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===1?v[STAGE_ROOT]:null;
+  return ref===REF+STAGE+'_0'||ref===REF+STAGE+'_1'?ref:null;
+ }
+ function stagePointer(){try{return stageRef(JSON.parse(localStorage.getItem(STAGE)));}catch(_){return null;}}
+ function stageNeedsLoad(){
+  if(Object.prototype.hasOwnProperty.call(window.__IDBM,STAGE))return false;
+  const raw=localStorage.getItem(STAGE);
+  return !!raw&&raw.includes(REF);
+ }
+ async function resolve(v,strict=false){
+  const root=stageRef(v);
+  if(root){
+   const value=await get(root.slice(REF.length));
+   if(typeof value!=='string')throw new Error('剧场历史存档不可读取');
+   const restored=JSON.parse(value);
+   if(!restored||typeof restored!=='object'||Array.isArray(restored)||stageRef(restored))throw new Error('剧场历史存档格式错误');
+   await resolve(restored,true);
+   delete v[STAGE_ROOT];
+   Object.assign(v,restored);
+   return true;
+  }
+  const refs=[]; walk(v,(p,k,s)=>{ if(isRef(s))refs.push({p,k,key:s.slice(REF.length)}); });
+  if(!refs.length)return false;
+  const vals=await Promise.all(refs.map(r=>strict?get(r.key):get(r.key).catch(()=>null)));
+  if(strict&&vals.some(val=>typeof val!=='string'))throw new Error('剧场历史引用不可读取');
+  refs.forEach((r,i)=>{const val=vals[i];r.p[r.k]=(typeof val==='string')?val:'';});
+  return true;
+ }
+ function stageReady(){
+  if(!stageNeedsLoad())return Promise.resolve(true);
+  if(stageLoad)return stageLoad;
+  const raw=localStorage.getItem(STAGE);
+  stageLoad=Promise.resolve().then(async()=>{
+   const value=JSON.parse(raw);
+   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('剧场历史格式错误');
+   await resolve(value,true);
+   // Never publish an outdated hydration result over a newer saved snapshot.
+   if(localStorage.getItem(STAGE)!==raw)return false;
+   window.__IDBM[STAGE]=value;
+   return true;
+  }).catch(e=>{console.error('[剧场历史读取]',e);return false;}).finally(()=>{stageLoad=null;});
+  return stageLoad;
+ }
+ async function overflowStage(orig){
+  // The WebView quota is shared with other features. A transcript made of
+  // thousands of ordinary short messages needs a whole-value spill, not
+  // only the existing per-string (>20k characters) image/text spill.
+  const json=xaPersistJSON(STAGE,orig);
+  const previous=stagePointer();
+  const key=STAGE+(previous===REF+STAGE+'_0'?'_1':'_0');
+  // Alternate two reusable slots: the committed pointer remains readable if
+  // IndexedDB or localStorage fails. No unbounded snapshot accumulation.
+  await put(key,json,true);
+  localStorage.setItem(STAGE,JSON.stringify({[STAGE_ROOT]:REF+key}));
+  window.__IDBM[STAGE]=orig;
+ }
+
+ function overflow(k,orig){ if(k===STAGE)return overflowStage(orig); let clone; try{ clone=JSON.parse(xaPersistJSON(k,orig)); }catch(e){ return Promise.reject(e); } const items=[]; walk(clone,(p,key,s)=>{ if(big(s))items.push({p,key,s,h:h(s,k==='workbenchApps')}); }); if(!items.length)return Promise.reject(new Error('no-big')); return Promise.all(items.map(it=>put(it.h,it.s))).then(()=>{ items.forEach(it=>{ it.p[it.key]=REF+it.h; }); localStorage.setItem(k,JSON.stringify(clone)); window.__IDBM[k]=orig; }).catch(e=>{ throw e; }); }
+ return {REF,resolve,overflow,big,isRef,walk,stagePointer,stageNeedsLoad,stageReady};
 })();
 const DB={
 get:(k,d)=>{try{if(Object.prototype.hasOwnProperty.call(window.__IDBM,k))return window.__IDBM[k];const s=localStorage.getItem(k);if(s===null)return d;const v=JSON.parse(s);return v==null?d:v}catch(e){return d}},
-set:(k,v,confirmOverflow=false)=>{try{localStorage.setItem(k,xaPersistJSON(k,v));window.__IDBM[k]=v;return true}catch(e){try{var q=e&&(e.name==='QuotaExceededError'||e.name==='NS_ERROR_DOM_QUOTA_REACHED'||e.code===22||e.code===1014);if(!q){try{stoWarn('本機存檔失敗：'+((e&&e.name)||'未知原因')+'——這台瀏覽器不讓網頁存資料，重新整理就會不見');}catch(_w){}return false;}if(!v||typeof v!=='object')throw e;const write=IDBX.overflow(k,v).then(()=>true,()=>{if(!window.__stoQWarn){window.__stoQWarn=1;toast('儲存空間已滿（約 5MB 上限），本次改動不會被保存。可清理舊聊天記錄、圖片、錄音後重試')}return false});return confirmOverflow?write:true}catch(_){if(!window.__stoQWarn){window.__stoQWarn=1;toast('儲存空間已滿（約 5MB 上限），本次改動不會被保存。可清理舊聊天記錄、圖片、錄音後重試')}return false}}}
+set:(k,v,confirmOverflow=false)=>{try{if(k==='stageSessionsV1'){if(IDBX.stageNeedsLoad())return false;if(IDBX.stagePointer())return IDBX.overflow(k,v).then(()=>true,e=>{console.error('[剧场历史保存]',e);return false;});}localStorage.setItem(k,xaPersistJSON(k,v));window.__IDBM[k]=v;return true}catch(e){try{var q=e&&(e.name==='QuotaExceededError'||e.name==='NS_ERROR_DOM_QUOTA_REACHED'||e.code===22||e.code===1014);if(!q){try{stoWarn('本機存檔失敗：'+((e&&e.name)||'未知原因')+'——這台瀏覽器不讓網頁存資料，重新整理就會不見');}catch(_w){}return false;}if(!v||typeof v!=='object')throw e;const write=IDBX.overflow(k,v).then(()=>true,()=>{if(!window.__stoQWarn){window.__stoQWarn=1;toast('儲存空間已滿（約 5MB 上限），本次改動不會被保存。可清理舊聊天記錄、圖片、錄音後重試')}return false});return confirmOverflow?write:true}catch(_){if(!window.__stoQWarn){window.__stoQWarn=1;toast('儲存空間已滿（約 5MB 上限），本次改動不會被保存。可清理舊聊天記錄、圖片、錄音後重試')}return false}}}
 };
 let apis=DB.get('apis',[]),chars=DB.get('chars',[]),wbs=DB.get('wbs',[]),stickers=DB.get('stickers',[]);
 // Recover installations that saved an in-flight reply during an app restart.
