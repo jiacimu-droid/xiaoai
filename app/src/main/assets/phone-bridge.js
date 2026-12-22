@@ -167,7 +167,7 @@ g.__xaAct=async function(action,args){
  // A fresh status RPC is only needed when no connected status is available.
  const s=status?.connected?status:await g.xaNativeWaitForConnection();
  if(!s.connected)return {ok:false,why:unavailable(s),screen:''};
- const result=await rpc(action,args);
+ const result=await rpc(action,action==='open_app'?{...args,lease:g.__xaTaskLease||args?.lease||''}:args);
  if(!result?.ok)refresh().catch(()=>{}); // refresh evidence, never repeat the action
  return result;
 };
@@ -342,7 +342,7 @@ const requestModel=async function(cfg,system,user){
  let last;
  for(const base of cands(cfg.url)){
    const controller=new AbortController();
-   const timeout=setTimeout(()=>controller.abort(),45000);
+   const timeout=setTimeout(()=>controller.abort(),120000);
    let res;
    try{
      res=await fetch(base+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},body:JSON.stringify({model:cfg.model||'gpt-3.5-turbo',messages:[{role:'system',content:system},{role:'user',content:user}]}),signal:controller.signal});
@@ -449,7 +449,9 @@ g.xaExec=async function(t,c,st){
 g.xaLoop=async function(t){
  const c=xaCharOf(t);if(!c){t.busy=false;return;}
  let invalid=0,vision=true,transient=0;
+ const lease='phone-'+String(t.id||Date.now());
  try{
+  if(t.id&&g.xaPerceptionRpc){const held=await g.xaPerceptionRpc('reply_hold',{lease});if(!held?.ok){xaEnd(t,'fail','后台执行服务未启动，请回到小爱机重试');return;}g.__xaTaskLease=lease;}
   const launchOnly=g.xaPhoneOpenOnly(t.q),openApp=launchOnly||g.xaPhoneLookOnly(t.q);
   if(openApp&&t.steps.length===0&&t.state==='run'&&xaTaskOn(c)){
    await g.xaExec(t,c,{action:'open_app',args:{app:openApp}});
@@ -493,7 +495,7 @@ g.xaLoop=async function(t){
    const result=await g.xaExec(t,c,st);if(result==='break')break;
    xaPaint(t);
   }
- }finally{frames.delete(t);t.busy=false;t.note='';try{if(chatVisible(c))renderMsgs();save();}catch(_){}}
+ }finally{if(g.__xaTaskLease===lease){g.__xaTaskLease='';g.xaPerceptionRpc?.('reply_release',{lease});}frames.delete(t);t.busy=false;t.note='';try{if(chatVisible(c))renderMsgs();save();}catch(_){}}
 };
 })(window);
 
@@ -587,3 +589,4 @@ xaPickPostImg=function xaPickPostImg(){
  inp.click();
 };
 })();
+

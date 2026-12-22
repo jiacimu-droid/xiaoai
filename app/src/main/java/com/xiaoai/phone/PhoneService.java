@@ -514,7 +514,25 @@ public final class PhoneService extends AccessibilityService {
     void request(JSONObject a,Consumer<JSONObject> cb){
         if(busy){cb.accept(result(false,"另一動作尚未結束", ""));return;}
         AccessibilityNodeInfo r=root();if(r==null){cb.accept(result(false,"請先開啟並授權目標 App；受保護或非目標畫面不可操作", ""));return;}
-        String action=a.optString("action");if(action.equals("screenshot")||action.equals("inspect")){cb.accept(result(true,"已读取当前控件树",observe(r)));return;}
+        String action=a.optString("action");
+        if(action.equals("check_chat")||action.equals("check_chat_scroll")){
+            String recipient=a.optString("recipient").trim();
+            AccessibilityNodeInfo title=recipient.isEmpty()?null:exact(r,recipient);
+            Rect screen=new Rect(),bounds=new Rect();r.getBoundsInScreen(screen);
+            if(title!=null)title.getBoundsInScreen(bounds);
+            AccessibilityNodeInfo editor=chooseInput(r,"");
+            Rect editorBounds=new Rect();if(editor!=null)editor.getBoundsInScreen(editorBounds);
+            if(!("com.tencent.mm".equals(allowed)||"com.tencent.mobileqq".equals(allowed))
+                ||title==null||bounds.isEmpty()||bounds.centerY()>screen.top+screen.height()/4||editor==null||editorBounds.centerY()<screen.top+screen.height()/2){
+                cb.accept(result(false,"没有核实授权会话标题和聊天输入框，未读取",""));return;
+            }
+            if(action.equals("check_chat")){cb.accept(result(true,"已核实授权会话",observe(r)));return;}
+            // Only scroll the verified conversation upward in history; no text entry or clicks.
+            JSONObject swipe=json("action","swipe","startX",0.5,"startY",0.35,"endX",0.5,"endY",0.72,"durationMs",450);
+            observe(r);
+            request(swipe,ignored->request(json("action","check_chat","recipient",recipient),cb));return;
+        }
+        if(action.equals("screenshot")||action.equals("inspect")){cb.accept(result(true,"已读取当前控件树",observe(r)));return;}
         if(action.equals("capture_window")){captureWindow(r,cb);return;}
         if(SystemClock.elapsedRealtime()-observedAt>60000||observedAt==0){cb.accept(result(false,"畫面已過期，請重新觀察", ""));return;}
         if(action.equals("send_message")||action.equals("publish_moments")){submitSocial(r,a,cb);return;}
@@ -575,3 +593,4 @@ public final class PhoneService extends AccessibilityService {
         final boolean accepted=ok;final String whyDone=why;h.postDelayed(()->finish(g,cb,accepted,accepted?whyDone:"Android 未接受動作"),350);
     }
 }
+

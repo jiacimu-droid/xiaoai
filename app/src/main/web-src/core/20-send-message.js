@@ -16,6 +16,7 @@ function buildChatHist(c){
   else if(m.type==='location')cc=`[分享了位置: ${m.content.title}]`;
   else if(m.type==='file')cc=`[發送了文件: ${m.content.name}]`;
   else if(m.type==='call')cc='['+String(m.content||'語音通話記錄')+']';
+  else if(m.type==='workbench')cc='[工作台小应用：'+String(m.content?.name||'应用')+']';
   else if(m.type==='task')cc=(typeof xaTaskLine==='function')?xaTaskLine(m.content):'[幫你辦過一件事]';/* v1215：一單收成一行，讓他知道自己剛幹了什麼 */
   else if(m.type==='card')cc='[我發了一張'+((typeof CX_LABEL!=='undefined'&&CX_LABEL[m.kind])||'組件')+'給你]';
   cc=xaSanitize(cc);
@@ -116,6 +117,7 @@ async function runAutoReply(c){
  const lease=String(c.id)+'-'+Date.now()+'-'+Math.random().toString(36).slice(2);
  const hold=Promise.resolve().then(()=>window.xaPerceptionRpc?.('reply_hold',{lease})).catch(()=>null);
  try{
+  await hold;
   if(chatVisible(c))renderMsgs();
   const cfg=activeApi();
   while((c._q||0)>0){
@@ -217,4 +219,5 @@ compress(f,d=>{
 });
 toggleExtra();
 }
+
 

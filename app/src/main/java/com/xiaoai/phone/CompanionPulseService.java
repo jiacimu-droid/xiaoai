@@ -20,6 +20,7 @@ public final class CompanionPulseService extends Service {
     private static boolean enabled=false;
     // Short-lived leases for user-triggered replies, independent of proactive perception.
     private static final java.util.Map<String,Long> replyHolds=new java.util.HashMap<>();
+    static boolean hasReplyHold(String id){return replyHolds.getOrDefault(id,0L)>now();}
     private static boolean hasReplyHolds(){replyHolds.values().removeIf(t->t<=now());return !replyHolds.isEmpty();}
     static boolean holdReply(Context c,String id){
         if(id.isEmpty()||id.length()>100)return false;
@@ -56,7 +57,18 @@ public final class CompanionPulseService extends Service {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable tick=this::tick;
     private long alarmAt=-1, wakeDelivery;
-    private PowerManager.WakeLock deliveryWake;
+    private PowerManager.WakeLock deliveryWake,replyWake;
+    private void refreshReplyWake(){
+        if(hasReplyHolds()){
+            if(replyWake==null){
+                PowerManager pm=getSystemService(PowerManager.class);
+                if(pm==null)return;
+                replyWake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"xiaoai:active-request");
+                replyWake.setReferenceCounted(false);
+            }
+            if(!replyWake.isHeld())replyWake.acquire(12*60_000L);
+        }else if(replyWake!=null&&replyWake.isHeld())replyWake.release();
+    }
 
     public static final class WakeReceiver extends BroadcastReceiver {
         @Override public void onReceive(Context c,Intent i){
@@ -124,7 +136,7 @@ public final class CompanionPulseService extends Service {
     private static boolean update(Context c){
         try{
             if(enabled||!pkg.isEmpty()||hasReplyHolds()){
-                if(running!=null){running.refreshNotification();running.scheduleWake();}
+                if(running!=null){running.refreshNotification();running.refreshReplyWake();running.scheduleWake();}
                 else c.startForegroundService(new Intent(c,CompanionPulseService.class));
             }else c.stopService(new Intent(c,CompanionPulseService.class));
             changed();return true;
@@ -204,7 +216,7 @@ public final class CompanionPulseService extends Service {
         if(i!=null&&"stop_share".equals(i.getAction())){stopShare(this);return START_NOT_STICKY;}
         if(listener==null||(!enabled&&pkg.isEmpty()&&!hasReplyHolds())){stopSelf();return START_NOT_STICKY;}
         running=this;
-        try{refreshNotification();}catch(RuntimeException e){pause(this);stopSelf();return START_NOT_STICKY;}
+        try{refreshNotification();refreshReplyWake();}catch(RuntimeException e){pause(this);stopSelf();return START_NOT_STICKY;}
         handler.removeCallbacks(tick);handler.post(tick);return START_NOT_STICKY;
     }
     private void refreshNotification(){
@@ -226,6 +238,7 @@ public final class CompanionPulseService extends Service {
     private void tick(){
         if(listener==null){pause(this);return;}
         long t=now();
+        refreshReplyWake();
         if(!pkg.isEmpty()&&(PhoneService.instance==null||!android.provider.Settings.canDrawOverlays(this)||!Notifier.granted(this))){stopShare(this);}
         boolean ready=listener.ready();
         PhoneService phone=PhoneService.instance;
@@ -254,6 +267,7 @@ public final class CompanionPulseService extends Service {
         handler.removeCallbacks(tick);
         if(running==this){
             cancelWake();releaseDeliveryWake();
+            if(replyWake!=null&&replyWake.isHeld())replyWake.release();
             running=null;
             replyHolds.clear();
             revision++;enabled=false;role="";pkg="";shareRole="";session="";
@@ -263,3 +277,4 @@ public final class CompanionPulseService extends Service {
         super.onDestroy();
     }
 }
+

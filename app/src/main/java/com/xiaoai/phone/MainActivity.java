@@ -387,7 +387,7 @@ public final class MainActivity extends Activity {
                         respond.accept(service.appLockCommand(command));return;
                     }
                     if("open_app".equals(action)){
-                        if(!resumed&&!service.hasTargetOnScreen()){respond.accept(PhoneService.result(false,"請回到小愛機，或切回此任務正在操作的 App", ""));return;}
+                        if(!resumed&&!service.hasTargetOnScreen()&&!CompanionPulseService.hasReplyHold(command.optString("lease"))){respond.accept(PhoneService.result(false,"請回到小愛機，或切回此任務正在操作的 App", ""));return;}
                         PhoneService.Target target=service.resolve(command.optString("app"));
                         if(target==null){respond.accept(PhoneService.result(false,"找不到可操作的 App", ""));return;}
                         service.launch(target,respond);return;
@@ -544,3 +544,4 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+

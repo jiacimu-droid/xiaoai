@@ -167,6 +167,9 @@ if(m.quote){
 if(m.type==='card'){
   inner=cxCardHtml(m.kind,m.content);
 }
+else if(m.type==='workbench'){
+  inner='<div class="bub"><button class="btn full ghost" onclick="XaWorkbench.launch(\''+jesc(m.content.id)+'\')">打开小应用 · '+esc(m.content.name)+'</button></div>';
+}
 else if(m.type==='task'){
   inner=(typeof xaTaskCardHtml==='function')?xaTaskCardHtml((m.content&&m.content.tid)||''):'<div class="bub">（這條是辦事的記錄）</div>';/* v1215 */
 }
@@ -512,4 +515,5 @@ function downloadOrOpenFile(name, data){
     toast(`文件名稱：${name}`);
   }
 }
+
 

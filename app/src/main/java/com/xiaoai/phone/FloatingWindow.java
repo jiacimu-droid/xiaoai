@@ -67,6 +67,7 @@ final class FloatingWindow {
     private int ballY = -1, panelX = -1, panelY = -1;
     private String captionText = "";
     private String sendingKey = "";
+    private long sendSequence;
 
     FloatingWindow(Activity host, WebView web) {
         this.host = host;
@@ -147,7 +148,7 @@ final class FloatingWindow {
 
     void onPageStarted() {
         resetCaption();
-        sendingKey = "";
+        sendingKey = "";sendSequence++;
         if (panel != null) panel.bind(new JSONObject());
         if (ballAvatar != null) bindBall(new JSONObject());
     }
@@ -672,8 +673,15 @@ final class FloatingWindow {
             sendingKey = target;
             saveDraft();
             refreshSend();
+            final long ticket=++sendSequence;
+            ui.postDelayed(()->{
+                if(ticket==sendSequence&&target.equals(sendingKey)){
+                    sendingKey="";if(panel!=null){panel.input.setError("后台暂未确认发送，请先核对聊天记录，草稿已保留");panel.refreshSend();}
+                }
+            },15000L);
             web.evaluateJavascript("Boolean(window.XaFloating?.send(" + JSONObject.quote(target)
                     + "," + JSONObject.quote(text) + "))", result -> {
+                if(ticket!=sendSequence)return;
                 if (target.equals(sendingKey)) sendingKey = "";
                 if ("true".equals(result)) {
                     if (original.equals(drafts.get(target))) drafts.remove(target);
@@ -766,3 +774,4 @@ final class FloatingWindow {
         }
     }
 }
+
