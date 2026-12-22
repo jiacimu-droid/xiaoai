@@ -1,4 +1,4 @@
 Explicit APK build request
-Source revision: 5cc7e11ecd1babaebbe121e7c4ea95203abfaffb
-Requested at: 2026-12-17 +08:00
-Request: package XiaoAi with the Aiaimao long-chat history storage fix and regression coverage
+Source revision: af03a1424bae679bf91f09f96c08e41b9c9e58ad
+Requested at: 2026-12-22 +08:00
+Request: package XiaoAi latest main with chat workbench, phone review and background reliability changes
