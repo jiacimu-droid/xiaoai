@@ -1,4 +1,4 @@
 Explicit APK build request
-Source revision: 1bcc7b4145ee3db66cc32032de4f9b704ebedc14
-Requested at: 2026-12-22 +08:00
-Request: fix floating panel regression and rebuild failed APK #217
+Source revision: d868448d346aaf9a5699bda34c3a6b136f9ae563
+Requested at: 2026-12-23 +08:00
+Request: retry full APK build after fixing hosted emulator disk exhaustion
