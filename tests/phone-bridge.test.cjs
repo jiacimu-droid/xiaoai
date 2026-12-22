@@ -70,7 +70,7 @@ function routingEnv({enabled=true,role=true,decision='phone',request='打开我�
  const g={PhoneNative:{postMessage(raw){const m=JSON.parse(raw);const connected=enabled&&++reads>=connectedAfterReads;queueMicrotask(()=>this.onmessage({data:JSON.stringify({id:m.id,result:{ok:true,enabled,connected}})}));}},xaTaskEntry(){events.push('legacy');},scheduleAutoReply(){events.push('chat');},respond(){events.push('manual-chat');},buildSys(_character,options){return options?.voiceCall?'call persona':'persona';},xaSkipTask(){}};
  const sandbox={window:g,document:{readyState:'loading',addEventListener(){},getElementById(){return null}},setTimeout(fn,ms){if(ms===350){queueMicrotask(fn);return 0;}return setTimeout(fn,ms);},clearTimeout,Map,JSON,cur:c,xaFeedAnswer:()=>false,xaTaskGuess:()=>guess,xaNow:()=>'',save(){},chatVisible:()=>false,renderMsgs(){},activeApi:()=>({}),sendChatRaw:async()=>{events.push('classify');if(classifierError)throw Error('503');return rawDecision??JSON.stringify({route:decision});},xaTaskOn:()=>role,XA_LIVE:{},xaAskStart(){events.push('real-task-confirm');},xaStart(){events.push('real-task-start');},replyModeOf:()=> 'auto',v1215Char:()=>c};
  vm.runInNewContext(js,sandbox);
- return {g,c,events};
+ return {g,c,events,sandbox};
 }
 const settle=()=>new Promise(r=>setImmediate(r));
 test('real QQ command suppresses ordinary replies and starts without a second confirmation',async()=>{
@@ -261,5 +261,27 @@ test('phone decision normalization accepts a single JSON object, never reasoning
  }
  for(const value of ['解释 '+raw,raw+raw,'{"action":"invalid","args":{}}','{"action":"ask","args":[]}','<think>'+raw+'</think>']){
   assert.equal(g.xaParsePhoneStep(value),null);
+ }
+});
+
+
+test('portrait follow-ups stay in role chat even with a pending phone question',async()=>{
+ const {g,c,events,sandbox}=routingEnv({request:'你发给我吧。'});
+ sandbox.xaFeedAnswer=()=>{events.push('phone-answer');return true;};
+ for(const request of ['你发给我吧。','你给我发一个你调用工具画的自相画啊','把刚才的画发给我看看','你调用工具做一个你的自画像发给我','给我发张图','發給我吧']){
+  c.msgs.push({role:'u',type:'text',content:request});
+  assert.equal(g.xaPhoneOutbound(request),'',request);
+  g.xaTaskEntry(c,request);g.scheduleAutoReply(c);await settle();
+  assert.deepEqual(events.splice(0),['chat'],request);
+ }
+ g.xaTaskEntry(c,'用微信，发给小王');await settle();
+ assert.deepEqual(events,['phone-answer']);
+});
+test('explicit apps and recipients still route to Android',async()=>{
+ for(const request of ['用微信给我发消息','发给我朋友','给我朋友发个消息','发给小王','用QQ给小王发自画像']){
+  const {g,c,events}=routingEnv({request,guess:false,decision:'chat'});
+  assert.equal(g.xaPhoneOutbound(request),'send_message',request);
+  g.xaTaskEntry(c,request);g.scheduleAutoReply(c);await settle();
+  assert.deepEqual(events,['real-task-start'],request);
  }
 });

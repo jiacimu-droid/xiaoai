@@ -221,9 +221,18 @@ g.xaPhoneLockChange=t=>lockIntent(t)&&!/(?:状态|狀態|是否|有没有|有沒
 if(typeof XA_ACTS!=='undefined'){
  for(const name of ['lock_app','unlock_app','app_locks'])if(!XA_ACTS.includes(name))XA_ACTS.push(name);
 }
+// A delivery to the speaker stays in this conversation, even while a phone
+// task is waiting for clarification. "我朋友" and "我的好友" are other recipients.
+function chatDelivery(s){
+ if(/微信|QQ|WeChat|小[红紅]书|抖音|朋友圈|群聊|群[里裡]|邮箱|郵箱|短信|手机|手機/i.test(s)||directApp.test(s)||lockIntent(s))return false;
+ if(/[给給]我[发發](?!送?[给給到去往进進表布])/.test(s))return true;
+ if(/[发發](?:送)?(?:一?[条條个個]?(?:消息|讯息|訊息|信息|私信))?[给給]我(?:$|[吧呗唄呀啊哦呢嘛啦哈喔，,。！？!?~～]|看看|看下|一下|一份|一个|一张|一幅|一首|一段|你的|刚才|剛才|可以|好吗|好嗎|就行)/.test(s))return true;
+ return /(?:自[画畫]像|自相[画畫])/.test(s)&&!directMessage.test(s);
+}
 function outbound(t){
  const s=compact(t);
  if(directMoments.test(s))return 'publish_moments';
+ if(chatDelivery(s))return '';
  if(directMessage.test(s))return 'send_message';
  // Explicit compound command: open real QQ/WeChat, then send a message.
  // Do not treat an arbitrary mention of an app or a quoted message as authorization.
@@ -254,11 +263,9 @@ if(typeof DB!=='undefined'){
 g.xaTaskEntry=function(c,txt){
  if(!c||!txt||c.blocked)return;
  if(g.XaChatTools?.isBuildRequest(txt))return;
- if(xaFeedAnswer(c,txt)){route.set(c,{message:latest(c)});return;}
  const request=compact(txt),directive=request.split(/[：:]/,1)[0];
- // An in-app promise to contact the person in this chat belongs to the role.
- const companionMessage=/(?:(?:给|給)我(?:发|發)(?:送)?(?:一?[条條]|[个個])?(?:消息|讯息|訊息|信息|私信)|(?:发|發)(?:送)?(?:一?[条條]|[个個])?(?:消息|讯息|訊息|信息|私信)(?:给|給)我)/;
- if(companionMessage.test(request)&&!/(?:微信|QQ|WeChat|小[红紅]书|抖音)/i.test(request))return;
+ if(chatDelivery(request))return;
+ if(xaFeedAnswer(c,txt)){route.set(c,{message:latest(c)});return;}
 
  const explicit=!virtual(directive)&&!/(?:会怎样|會怎樣|教程|怎么打开|怎麼打開|是什么意思|是什麼意思)/.test(directive)&&(directApp.test(request)||outbound(request)||lockIntent(request));
  // First-person status updates are ordinary conversation, not instructions to operate Android.

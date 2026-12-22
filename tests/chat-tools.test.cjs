@@ -78,3 +78,15 @@ test('phone review sends labeled chronological messages to model and only final 
  assert.equal(role.msgs[0].content,'你们聊得挺有意思。');
  assert.deepEqual(captions,['你们聊得挺有意思。']);
 });
+
+test('role can use the portrait description from chat to deliver a single drawing',async()=>{
+ const {role,tools,generated}=roleTools();
+ for(const text of ['你发给我吧。','你给我发一个你调用工具画的自相画啊']){
+  assert.equal(tools.handleUser(role,text),false);
+ }
+ assert.match(tools.prompt(role),/自画像.*SVG/);
+ assert.equal(tools.consume(role,'[XA_BENCH:用 SVG 画一幅黑发蓝眼的自画像]',{silent:true}),'');
+ await new Promise(setImmediate);
+ assert.deepEqual(generated,['用 SVG 画一幅黑发蓝眼的自画像']);
+ assert.deepEqual(role.msgs.map(m=>m.type),['workbench']);
+});

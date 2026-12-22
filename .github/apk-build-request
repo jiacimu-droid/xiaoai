@@ -1,4 +1,3 @@
 Explicit APK build request
-Source revision: d868448d346aaf9a5699bda34c3a6b136f9ae563
 Requested at: 2026-12-23 +08:00
-Request: retry full APK build after fixing hosted emulator disk exhaustion
+Request: build current revision with private chat artwork delivery routing fix
