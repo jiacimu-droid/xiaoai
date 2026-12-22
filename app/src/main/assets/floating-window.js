@@ -97,7 +97,7 @@ function updatePanel() {
     }
   }
   const body = call ? message?.text : messages.slice(Math.max(0, first), index + 1)
-    .map(m => fallback[m.type] || (typeof m.content === 'string' ? (window.XaChatTools?.stripReviewPrefix(m.content)??m.content) : ''))
+    .map(m => fallback[m.type] || (typeof m.content === 'string' ? m.content.replace(/^\s*[（(]\s*查看了指定会话的\s*\d+\s*页可读记录\s*[）)]\s*/, '') : ''))
     .filter(t => t.trim()).join('\n\n');
   const state = {
     key, call,

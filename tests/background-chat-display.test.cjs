@@ -42,3 +42,7 @@ test('both reply paths preserve bubble batch IDs and teach optional proactive co
  assert.match(auto,/不必等用户先发消息/);
  assert.match(perception,/不必每次感知都发/);
 });
+
+test('floating panel strips the old review status without the workbench runtime',()=>{
+ assert.equal(panel([{role:'a',type:'text',content:'（查看了指定会话的 3 页可读记录）\n真实评价'}]).text,'真实评价');
+});
