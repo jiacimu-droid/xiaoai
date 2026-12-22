@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Consumer;
@@ -511,6 +512,95 @@ public final class PhoneService extends AccessibilityService {
                 "why",verified?(moments?"已在朋友圈看到刚发布的内容":"已在会话中看到刚发出的消息"):"已点击提交，应用未显示可核实的结果，请先查看，避免重复发送",
                 "screen",r==null?"":observe(r)));
     }
+    private static final class ReviewRow {
+        final String speaker,text;final Rect bounds;
+        ReviewRow(String speaker,String text,Rect bounds){this.speaker=speaker;this.text=text;this.bounds=new Rect(bounds);}
+    }
+    private static boolean reviewTime(String text){
+        return text.matches("(?i)(?:今天|昨天|前天|星期[一二三四五六日天]|周[一二三四五六日天]|\\d{1,4}[-年/\\.]\\d{1,2}(?:[-月/\\.]\\d{1,2}日?)?)[ \\t]*(?:(?:上午|下午|晚上|凌晨)?\\s*\\d{1,2}:\\d{2})?")
+            ||text.matches("(?i)(?:上午|下午|晚上|凌晨)?\\s*\\d{1,2}:\\d{2}(?:\\s*(?:AM|PM))?");
+    }
+    private String reviewSide(Rect screen,Rect b){
+        return ChatReviewGeometry.speaker((b.left-screen.left)/(double)Math.max(1,screen.width()),(b.right-screen.left)/(double)Math.max(1,screen.width()));
+    }
+    private void collectReviewAvatars(AccessibilityNodeInfo n,Rect screen,int top,int bottom,List<Rect> avatars,int depth,int[] count){
+        if(n==null||depth>28||++count[0]>1000||avatars.size()>=80||!belongsToTarget(n))return;
+        if(n.isVisibleToUser()){
+            String id=String.valueOf(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+            String desc=String.valueOf(n.getContentDescription());
+            Rect b=new Rect();n.getBoundsInScreen(b);
+            boolean named=id.matches(".*(?:avatar|head_icon|headimage|head_img).*")||desc.matches("(?i).*(头像|頭像|avatar)$");
+            if(named&&b.centerY()>top&&b.centerY()<bottom&&b.width()>screen.width()*.035&&b.width()<screen.width()*.20
+                &&b.height()>=b.width()*.65&&b.height()<=b.width()*1.45
+                &&(b.right<screen.left+screen.width()*.23||b.left>screen.right-screen.width()*.23))avatars.add(b);
+        }
+        for(int i=0;i<n.getChildCount();i++)collectReviewAvatars(n.getChild(i),screen,top,bottom,avatars,depth+1,count);
+    }
+    private String avatarSide(Rect screen,Rect bubble,List<Rect> avatars){
+        String side="unknown";
+        for(Rect avatar:avatars){
+            // Avatars align with the beginning of a message, not with an adjacent row.
+            if(Math.abs(avatar.top-bubble.top)>Math.max(6,avatar.height()/2))continue;
+            String candidate=avatar.centerX()<screen.centerX()?"other":"owner";
+            if(!"unknown".equals(side)&&!side.equals(candidate))return "unknown";
+            side=candidate;
+        }
+        return side;
+    }
+    private void collectReviewRows(AccessibilityNodeInfo n,Rect screen,int top,int bottom,List<ReviewRow> rows,List<Rect> avatars,int depth,int[] count){
+        if(n==null||depth>28||++count[0]>1000||rows.size()>=100||!belongsToTarget(n))return;
+        if(n.isVisibleToUser()&&!n.isPassword()&&!n.isEditable()){
+            Rect b=new Rect();n.getBoundsInScreen(b);
+            String text=n.getText()==null?"":n.getText().toString().trim();
+            String id=String.valueOf(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+            String cls=String.valueOf(n.getClassName()).toLowerCase(Locale.ROOT);
+            if(text.isEmpty()&&n.getChildCount()==0&&!cls.contains("image")&&!cls.contains("button"))
+                text=n.getContentDescription()==null?"":n.getContentDescription().toString().trim();
+            boolean control=cls.contains("edittext")||cls.contains("button")||String.valueOf(n.getContentDescription()).matches("(?i).*(头像|頭像|avatar)$")||id.matches(".*(?:avatar|head_icon|headimage|toolbar|title_bar|input[_]?box).*");
+            if(!control&&!text.isEmpty()&&!b.isEmpty()&&b.centerY()>top&&b.centerY()<bottom
+                &&!text.matches("^(?:以下是新消息|以下为新消息|查看更多消息|查看更多|点击加载更多|按住说话|按住 说话)$")){
+                String speaker=reviewTime(text)&&"unknown".equals(reviewSide(screen,b))?"time":reviewSide(screen,b);
+                // For multiline content, a tight bubble container can provide a
+                // clearer edge than the inner text node. Never use a whole row,
+                // a contradictory ancestor, or invent a sender when uncertain.
+                if("unknown".equals(speaker)){
+                    AccessibilityNodeInfo parent=n.getParent();
+                    for(int i=0;parent!=null&&i<3;i++,parent=parent.getParent()){
+                        Rect pb=new Rect();parent.getBoundsInScreen(pb);
+                        if(pb.isEmpty()||pb.height()>b.height()+screen.height()/12||pb.width()>screen.width()*.84)break;
+                        String side=reviewSide(screen,pb);
+                        if(!"unknown".equals(side)){speaker=side;break;}
+                    }
+                }
+                if(!"time".equals(speaker)){
+                    String avatar=avatarSide(screen,b,avatars);
+                    if("unknown".equals(speaker))speaker=avatar;
+                    else if(!"unknown".equals(avatar)&&!avatar.equals(speaker))speaker="unknown";
+                }
+                String value=text.substring(0,Math.min(800,text.length()));
+                boolean duplicate=false;
+                for(ReviewRow prior:rows)if(prior.text.equals(value)&&Rect.intersects(prior.bounds,b)
+                    &&Math.abs(prior.bounds.centerY()-b.centerY())<Math.max(8,b.height()/2)){duplicate=true;break;}
+                if(!duplicate)rows.add(new ReviewRow(speaker,value,b));
+            }
+        }
+        for(int i=0;i<n.getChildCount();i++)collectReviewRows(n.getChild(i),screen,top,bottom,rows,avatars,depth+1,count);
+    }
+    private JSONObject reviewConversation(AccessibilityNodeInfo root,Rect screen,Rect title,Rect editor){
+        List<ReviewRow> rows=new ArrayList<>();
+        // Read only the conversation viewport between verified title and composer.
+        // Never include draft text, contact-list rows, title, or navigation controls.
+        int top=Math.max(title.bottom,screen.top+screen.height()/14);
+        List<Rect> avatars=new ArrayList<>();
+        collectReviewAvatars(root,screen,top,editor.top,avatars,0,new int[]{0});
+        collectReviewRows(root,screen,top,editor.top,rows,avatars,0,new int[]{0});
+        rows.sort(Comparator.comparingInt((ReviewRow row)->row.bounds.centerY()).thenComparingInt(row->row.bounds.left));
+        JSONArray messages=new JSONArray();
+        int chars=0;
+        for(ReviewRow row:rows){if(chars+row.text.length()>12000)break;messages.put(json("speaker",row.speaker,"text",row.text));chars+=row.text.length();}
+        observedAt=SystemClock.elapsedRealtime();until=observedAt+180000;
+        return json("ok",true,"why","已核实授权会话","messages",messages);
+    }
     void request(JSONObject a,Consumer<JSONObject> cb){
         if(busy){cb.accept(result(false,"另一動作尚未結束", ""));return;}
         AccessibilityNodeInfo r=root();if(r==null){cb.accept(result(false,"請先開啟並授權目標 App；受保護或非目標畫面不可操作", ""));return;}
@@ -526,7 +616,7 @@ public final class PhoneService extends AccessibilityService {
                 ||title==null||bounds.isEmpty()||bounds.centerY()>screen.top+screen.height()/4||editor==null||editorBounds.centerY()<screen.top+screen.height()/2){
                 cb.accept(result(false,"没有核实授权会话标题和聊天输入框，未读取",""));return;
             }
-            if(action.equals("check_chat")){cb.accept(result(true,"已核实授权会话",observe(r)));return;}
+            if(action.equals("check_chat")){cb.accept(reviewConversation(r,screen,bounds,editorBounds));return;}
             // Only scroll the verified conversation upward in history; no text entry or clicks.
             JSONObject swipe=json("action","swipe","startX",0.5,"startY",0.35,"endX",0.5,"endY",0.72,"durationMs",450);
             observe(r);
@@ -593,4 +683,5 @@ public final class PhoneService extends AccessibilityService {
         final boolean accepted=ok;final String whyDone=why;h.postDelayed(()->finish(g,cb,accepted,accepted?whyDone:"Android 未接受動作"),350);
     }
 }
+
 

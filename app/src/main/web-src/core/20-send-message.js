@@ -19,7 +19,7 @@ function buildChatHist(c){
   else if(m.type==='workbench')cc='[工作台小应用：'+String(m.content?.name||'应用')+']';
   else if(m.type==='task')cc=(typeof xaTaskLine==='function')?xaTaskLine(m.content):'[幫你辦過一件事]';/* v1215：一單收成一行，讓他知道自己剛幹了什麼 */
   else if(m.type==='card')cc='[我發了一張'+((typeof CX_LABEL!=='undefined'&&CX_LABEL[m.kind])||'組件')+'給你]';
-  cc=xaSanitize(cc);
+  cc=xaSanitize(m.role==='a'&&m.type==='text'?(window.XaChatTools?.stripReviewPrefix(cc)??cc):cc);
   if(m.quote)cc=`(引用「${m.quote.name}」的話: "${xasani(m.quote.content)}") `+cc;
   return{role:m.role==='u'?'user':'assistant',content:cc};
  });
@@ -136,6 +136,11 @@ async function runAutoReply(c){
    try{reply=await sendChat(cfg,[{role:'system',content:buildSys(c)+capability},...hist],{signal:replyController.signal});}
    finally{clearTimeout(replyTimer);}
    if(perceptionContext)reply=await window.XaPerception.chatResult(c,reply,perceptionContext);
+   const toolReply=window.XaChatTools?.consume(c,reply,{silent:true});
+   if(typeof toolReply==='string'&&toolReply!==reply){
+    reply=toolReply;
+    if(!reply.trim()){c._typing=false;if(chatVisible(c))renderMsgs();continue;}
+   }
    const sentAt=Date.now();
    const nowT=new Date(sentAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
    const replyBatch=lease+'-'+c.msgs.length;
@@ -194,6 +199,7 @@ if(pendingQuote&&!fromOverlay){
 }
 window.XaPerception?.interrupt?.(cur);
 cur.msgs.push(msg);cur.unread=0;save();if(!fromOverlay)inp.value='';renderMsgs();
+if(window.XaChatTools?.handleUser(cur,t))return;
 try{if(typeof xaTaskEntry==='function')xaTaskEntry(cur,t);}catch(e){}/* v1215：辦事是另一條車道，這裡只是遞一句話過去 */
 if(replyModeOf(cur)==='flash'){try{respNeed();}catch(e){}return;}
 scheduleAutoReply(cur);
@@ -219,5 +225,6 @@ compress(f,d=>{
 });
 toggleExtra();
 }
+
 
 

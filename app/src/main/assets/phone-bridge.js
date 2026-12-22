@@ -253,6 +253,7 @@ if(typeof DB!=='undefined'){
 }
 g.xaTaskEntry=function(c,txt){
  if(!c||!txt||c.blocked)return;
+ if(g.XaChatTools?.isBuildRequest(txt))return;
  if(xaFeedAnswer(c,txt)){route.set(c,{message:latest(c)});return;}
  const request=compact(txt),directive=request.split(/[：:]/,1)[0];
  // An in-app promise to contact the person in this chat belongs to the role.
@@ -273,7 +274,7 @@ g.xaTaskEntry=function(c,txt){
      const cfg=activeApi();
      if(!cfg)decision='chat';
      else{
-       const raw=await (g.xaPhoneClassify||sendChatRaw)(cfg,[{role:'system',content:'判断最新一句是否明确要求操作真实 Android 手机。只返回 JSON {"route":"phone"} 或 {"route":"chat"}。按用户指令打开应用、点击屏幕、查看真实应用属于 phone。小爱机小爱机内角色稍后联系本人、内置组件、闲聊问句、举例、角色扮演、用户描述自己要做什么（例如我去看看 token 用了多少）或仅讨论操作都属于 chat。不确定时返回 chat。'}, {role:'user',content:JSON.stringify({request:txt,recent:(c.msgs||[]).filter(m=>m.type==='text').slice(-5).map(m=>({role:m.role,text:String(m.content||'').slice(0,500)}))})}],{maxTokens:100,noDigest:true});
+       const raw=await (g.xaPhoneClassify||sendChatRaw)(cfg,[{role:'system',content:'判断最新一句是否明确要求操作真实 Android 手机。只返回 JSON {"route":"phone"} 或 {"route":"chat"}。按用户指令打开应用、点击屏幕、查看真实应用属于 phone。制作可运行的小应用、网页、工作台工具、小游戏、让角色发作品到当前私聊，都属于 chat，不是操作真实手机。小爱机小爱机内角色稍后联系本人、内置组件、闲聊问句、举例、角色扮演、用户描述自己要做什么（例如我去看看 token 用了多少）或仅讨论操作都属于 chat。不确定时返回 chat。'}, {role:'user',content:JSON.stringify({request:txt,recent:(c.msgs||[]).filter(m=>m.type==='text').slice(-5).map(m=>({role:m.role,text:String(m.content||'').slice(0,500)}))})}],{maxTokens:100,noDigest:true});
        const cleaned=String(raw||'').trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi,'');
        decision=JSON.parse(cleaned).route;
      }
@@ -589,4 +590,5 @@ xaPickPostImg=function xaPickPostImg(){
  inp.click();
 };
 })();
+
 

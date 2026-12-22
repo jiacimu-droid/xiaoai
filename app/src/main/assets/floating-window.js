@@ -84,7 +84,7 @@ function updatePanel() {
   const fallback = {
     image: '发来了一张图片', sticker: '发来了一个表情', card: '发来了一张卡片',
     redpacket: '发来了一个红包', transfer: '发来了一笔转账', gift: '发来了一份礼物',
-    location: '分享了位置', file: '发来了文件', contact: '分享了一张名片'
+    location: '分享了位置', file: '发来了文件', contact: '分享了一张名片', workbench: '发来了一个小应用'
   };
   // A reply can contain several bubbles. Use its batch ID, with a same-minute fallback for older messages.
   let first = index;
@@ -97,7 +97,7 @@ function updatePanel() {
     }
   }
   const body = call ? message?.text : messages.slice(Math.max(0, first), index + 1)
-    .map(m => fallback[m.type] || (typeof m.content === 'string' ? m.content : ''))
+    .map(m => fallback[m.type] || (typeof m.content === 'string' ? (window.XaChatTools?.stripReviewPrefix(m.content)??m.content) : ''))
     .filter(t => t.trim()).join('\n\n');
   const state = {
     key, call,
@@ -128,6 +128,14 @@ function refresh() {
     scheduled = false;
     updatePanel();
   });
+}
+
+function showChatReply(character,text){
+  const current=conversation();
+  if(!mode||!captionsEnabled||current.call||!character||current.character?.id!==character.id)return false;
+  const clean=String(text||'').trim().slice(0,1000);if(!clean)return false;
+  emit('floating_caption',{text:clean,simplify:true,remaining:9000,kind:'chat_reply'});
+  return true;
 }
 
 function send(key, text) {
@@ -321,7 +329,8 @@ function setMode(next, enabled, localConversion) {
   for (const part of captionQueue) translate(part);
 }
 
-window.XaFloating = {setMode, refresh, send, prepare, discard, watch, silent, reset,
+window.XaFloating = {setMode, refresh, send, showChatReply, prepare, discard, watch, silent, reset,
   finishTurn() { finish(playingCaption); },
   callChanged() { if (!callConnected()) reset(); refresh(); }};
 })();
+

@@ -275,3 +275,14 @@ test('collapsed ball receives the current portrait identity without message cont
   assert.equal(state.name, '另一个角色');
   assert.equal(state.key, 'chat:r2');
 });
+
+
+test('final review speech reaches the right-side floating caption, not tool state or another role',async()=>{
+ const {api,context,captions}=run();
+ api.setMode('ball',true,true);await flush();
+ assert.equal(api.showChatReply({id:'other'},'不能传给另一个角色'),false);
+ assert.equal(api.showChatReply(context.cur,'这是我的看法。'),true);
+ assert.deepEqual(captions().at(-1),{text:'这是我的看法。',simplify:true,remaining:9000,kind:'chat_reply'});
+ context.callPhase='connected';
+ assert.equal(api.showChatReply(context.cur,'不要抢占通话字幕'),false);
+});

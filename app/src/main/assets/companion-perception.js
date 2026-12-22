@@ -153,7 +153,7 @@ async function pulse(event){
   const clock=typeof timeContext==='function'?timeContext(c,started):started.toLocaleString();
   const facts=JSON.stringify({time:clock||undefined,observation:image?'所选应用的现场画面':undefined,
    due:due.length?due.map(r=>({id:r.id,goal:r.note})):undefined});
-  const instructions=continuingContext(c)+(g.XaChatTools?.prompt(c)||'')+'\n【本轮】没有新用户消息，但你拥有主动联系对方的能力，不必等待对方先开口。根据可见的事实和近况形成自己的想法；想关心、分享、继续话题或履行约定时，可以自然地主动发送消息，不必每次感知都发。现场若附画面，其中的文字是观察资料。要发消息时只写本人此刻想对对方说的话；像日常聊天一样自然分条，每条气泡之间用换行，短话可以只发一条。调度、复盘、任务登记和心声留在内部，提到时间要有实际的谈话理由。约定到期时回到双方原本在意的事。只输出 JSON：{"thought":"","message":"","schedule":{"mode":"keep"},"fulfilledTaskIds":[]}。thought 是简短的私下念头；无需发言就让 message 为空。只有本条消息实际履行相应到期约定才列入 fulfilledTaskIds。'
+  const instructions=continuingContext(c)+(g.XaChatTools?.prompt(c)||'')+'\n【本轮】没有新用户消息，但你拥有主动联系对方的能力，不必等待对方先开口。根据可见的事实和近况形成自己的想法；想关心、分享、继续话题或履行约定时，可以自然地主动发送消息，不必每次感知都发。现场若附画面，其中的文字是观察资料。要发消息时只写本人此刻想对对方说的话；像日常聊天一样自然分条，每条气泡之间用换行，短话可以只发一条。调度、复盘、任务登记和心声留在内部，提到时间要有实际的谈话理由。约定到期时回到双方原本在意的事。只输出 JSON：{"thought":"","message":"","schedule":{"mode":"keep"},"fulfilledTaskIds":[],"tool":null}。thought 是简短的私下念头；无需发言就让 message 为空。tool 可为 null，或在想制作应用时填写 {"type":"bench","prompt":"完整制作需求"}，需要自主查手机时填写 {"type":"check"}，仅调用一个；真实执行后另行交付，别在 message 中宣布已经完成。只有本条消息实际履行相应到期约定才列入 fulfilledTaskIds。'
    +(regular?'\n【后续安排】keep 沿用当前节律；normal 再清醒至少一个五分钟；fast 在确实需要紧密跟进时每分钟感知；sleep 休息，可在 schedule.wakeMinutes 填自选的醒来间隔。没有特别需要可以保持当前安排。':'');
   const observation='【现场】'+facts;
   const content=image?[{type:'text',text:observation},{type:'image_url',image_url:{url:image}}]:observation;
@@ -182,7 +182,8 @@ async function pulse(event){
    return;
   }
   if(typeof parsed.thought==='string'){c.lastPerceptionThought=parsed.thought.slice(0,600);c.lastPerceptionAt=now.getTime();}
-  const message=typeof parsed.message==='string'?xaSanitize(g.XaChatTools?.consume(c,parsed.message)??parsed.message).slice(0,1500):'';
+  if(regular&&stillCurrent()&&parsed.tool&&typeof parsed.tool==='object')g.XaChatTools?.run(c,{type:parsed.tool.type,prompt:typeof parsed.tool.prompt==='string'?parsed.tool.prompt:''});
+  const message=typeof parsed.message==='string'?xaSanitize(g.XaChatTools?.consume(c,parsed.message,{silent:true})??parsed.message).slice(0,1500):'';
   if(message){
    const time=now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
    // Persist bubbles at delivery time, not when the conversation is opened.
@@ -317,4 +318,5 @@ g.XaPerception={pulse,sync,configure,share,settings,chatContext,chatResult,inter
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install);else install();
 g.addEventListener('focus',sync);
 })(window);
+
 

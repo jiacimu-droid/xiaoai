@@ -200,7 +200,7 @@ final class FloatingWindow {
                 && CaptionChinese.converter != null ? CaptionChinese.converter.transliterate(text).replace('妳', '你') : text;
         updateCaption();
         if (!data.isNull("remaining")) {
-            ui.postDelayed(fadeCaption, clamp(data.optInt("remaining"), 0, 3500));
+            ui.postDelayed(fadeCaption, clamp(data.optInt("remaining"), 0, "chat_reply".equals(data.optString("kind")) ? 10000 : 3500));
         }
     }
 
@@ -774,4 +774,5 @@ final class FloatingWindow {
         }
     }
 }
+
 

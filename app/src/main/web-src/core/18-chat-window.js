@@ -242,7 +242,8 @@ else if(m.type==='call'){
   inner=hasDuration?`<div class="bub"><div class="card-call"><span>📞</span><span>通話時長 <strong style="font-variant-numeric:tabular-nums;white-space:nowrap">${esc(fmtDur(m.durationSeconds))}</strong></span></div></div>`:`<div class="bub"><div class="card-call"><span>📞</span><span>${esc(m.content)}</span></div></div>`;
 }
 else{
-  inner=`<div class="bub">${esc(cleanPunct(m.content))}</div>${quoteHtml}`;
+  const visibleText=m.role==='a'&&m.type==='text'?(window.XaChatTools?.stripReviewPrefix(m.content)??m.content):m.content;
+  inner=`<div class="bub">${esc(cleanPunct(visibleText))}</div>${quoteHtml}`;
 }
 
 if(m.tr&&m.role!=='u'){
@@ -515,5 +516,6 @@ function downloadOrOpenFile(name, data){
     toast(`文件名稱：${name}`);
   }
 }
+
 
 
