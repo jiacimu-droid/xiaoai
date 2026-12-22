@@ -1,4 +1,4 @@
 Explicit APK build request
-Source revision: af03a1424bae679bf91f09f96c08e41b9c9e58ad
+Source revision: 7aa6e6814da852621b9e07c1c6f5365ef8e502a9
 Requested at: 2026-12-22 +08:00
-Request: package XiaoAi latest main with chat workbench, phone review and background reliability changes
+Request: package latest chat workbench direct invocation, review captions and speaker attribution fixes
