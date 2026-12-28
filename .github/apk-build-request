@@ -1,3 +1,4 @@
 Explicit APK build request
-Requested at: 2026-12-23 +08:00
-Request: build current revision with private chat artwork delivery routing fix
+Source revision: 9b51ed7d835d70ee66279a66ac71ca3dfad8af1a
+Requested at: 2026-12-28 +08:00
+Request: build current revision with sticker token leakage fixes in voice, translations, and chat
