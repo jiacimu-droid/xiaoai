@@ -1,4 +1,4 @@
 Explicit APK build request
-Source revision: 0a8123cd706547af644ce4bc9ba5ccb344fd4bb8
-Requested at: 2026-12-28 +08:00
-Request: rebuild after fixing the pagination regression harness and verifying historical sticker token rendering
+Source revision: 733f251667f3c7d0dfa31dfcf658073c86db330e
+Requested at: 2026-12-29 +08:00
+Request: rebuild with chat keyboard and settings drawer focus fix
