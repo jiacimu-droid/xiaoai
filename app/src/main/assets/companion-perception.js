@@ -183,7 +183,7 @@ async function pulse(event){
   }
   if(typeof parsed.thought==='string'){c.lastPerceptionThought=parsed.thought.slice(0,600);c.lastPerceptionAt=now.getTime();}
   if(regular&&stillCurrent()&&parsed.tool&&typeof parsed.tool==='object')g.XaChatTools?.run(c,{type:parsed.tool.type,prompt:typeof parsed.tool.prompt==='string'?parsed.tool.prompt:''});
-  const message=typeof parsed.message==='string'?xaSanitize(g.XaChatTools?.consume(c,parsed.message,{silent:true})??parsed.message).slice(0,1500):'';
+  const message=typeof parsed.message==='string'?xaStripStickerTokens(xaSanitize(g.XaChatTools?.consume(c,parsed.message,{silent:true})??parsed.message)).slice(0,1500):'';
   if(message){
    const time=now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
    // Persist bubbles at delivery time, not when the conversation is opened.

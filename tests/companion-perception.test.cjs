@@ -302,3 +302,10 @@ test('truncated model JSON is diagnosed without storing private output or duplic
  await api.pulse({role:'a',source:'background'});
  assert.equal(log.length,1);
 });
+
+test('perception never persists an echoed sticker filename as chat text',async()=>{
+ const {api,c,setResponse}=run();
+ setResponse(JSON.stringify({thought:'想打招呼',message:'你好[表情:missing_screenshot.jpg]'}));
+ await api.pulse({role:'a',source:'background',at:1});
+ assert.equal(c.msgs[0].content,'你好');
+});

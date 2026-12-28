@@ -175,7 +175,7 @@ else if(m.type==='task'){
 }
 else if(m.type==='sticker'){
   const s=stickers.find(x=>x.name===m.content);
-  inner=s?`<div class="bub stk"><img loading="lazy" decoding="async" src="${s.url}"></div>`:`<div class="bub">[表情:${m.content}]</div>`;
+  inner=s?`<div class="bub stk"><img loading="lazy" decoding="async" src="${s.url}"></div>`:'<div class="bub">表情不可用</div>';
 }
 else if(m.type==='image'){
   inner=`<div class="card-img"><img loading="lazy" decoding="async" src="${m.content}"></div>`;
@@ -191,7 +191,7 @@ else if(m.type==='voice'){
       <span class="voice-sec">${dur}"</span>
     </div>
     <div class="voice-sub-trans ${m.showTrans ? 'show' : ''}" id="vt_${i}">
-      ${esc(cleanPunct(m.content))}
+      ${esc(cleanPunct(m.role==='a'?xaStripStickerTokens(m.content):m.content))}
     </div>
   </div>`;
 }
@@ -242,12 +242,12 @@ else if(m.type==='call'){
   inner=hasDuration?`<div class="bub"><div class="card-call"><span>📞</span><span>通話時長 <strong style="font-variant-numeric:tabular-nums;white-space:nowrap">${esc(fmtDur(m.durationSeconds))}</strong></span></div></div>`:`<div class="bub"><div class="card-call"><span>📞</span><span>${esc(m.content)}</span></div></div>`;
 }
 else{
-  const visibleText=m.role==='a'&&m.type==='text'?(window.XaChatTools?.stripReviewPrefix(m.content)??m.content):m.content;
+  const visibleText=m.role==='a'&&m.type==='text'?xaStripStickerTokens(window.XaChatTools?.stripReviewPrefix(m.content)??m.content):m.content;
   inner=`<div class="bub">${esc(cleanPunct(visibleText))}</div>${quoteHtml}`;
 }
 
 if(m.tr&&m.role!=='u'){
-  inner+=`<div class="m-tr-line" style="margin-top:4px;font-size:11px;line-height:1.55;color:var(--ink-soft);opacity:.72;padding:0 3px;word-break:break-word">${esc(String(m.tr))}</div>`;
+  inner+=`<div class="m-tr-line" style="margin-top:4px;font-size:11px;line-height:1.55;color:var(--ink-soft);opacity:.72;padding:0 3px;word-break:break-word">${esc(xaStripStickerTokens(m.tr))}</div>`;
 }
 if(m.role!=='u'&&m.think&&(typeof cotOn==='function'?cotOn(cur):false)){
   try{inner=(typeof cotBarHtml==='function'?cotBarHtml(m,i):'')+inner;}catch(e){}
@@ -463,7 +463,8 @@ function jesc(t){return esc((t||'').toString().replace(/\\/g,'\\\\').replace(/'/
 let __vAudio=null,__vKey='';
 function playVoiceBubble(idx){
  const m=cur&&cur.msgs?cur.msgs[idx]:null; if(!m)return;
- const text=m.content||'';
+ const text=m.role==='a'?xaStripStickerTokens(m.content):m.content||'';
+ if(!text)return;
  const key=(cur.id||'')+':'+idx+':'+text.slice(0,20);
  if(__vAudio&&__vKey===key){
   try{ if(__vAudio.paused){__vAudio.play();}else{__vAudio.pause();__vAudio.currentTime=0;} }catch(e){}

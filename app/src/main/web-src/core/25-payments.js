@@ -27,13 +27,17 @@ function parseActionSeg(seg){
  return out;
 }
 function cxGateSafe(c,parts,txt){try{var _q=(typeof cxGate==='function')?cxGate(c,parts,txt):parts;return actGateSafe(c,_q,txt);}catch(eG){return parts;}}
+// Sticker syntax is a delivery token, never literal spoken/translated text.
+function xaStripStickerTokens(text){
+ return String(text??'').replace(/\[表情[:：]\s*[^\]\r\n]+\]/g,'').trim();
+}
 function parseStickerSeg(seg){
  const parts=[];const re=/\[表情[:：]\s*([^\]]+)\]/g;let last=0,m;
  while((m=re.exec(seg))!==null){
   const b=seg.slice(last,m.index).trim();
   if(b)parts.push({type:'text',content:cleanPunct(b)});
   const st=stickers.find(x=>x.name===m[1].trim());
-  parts.push(st?{type:'sticker',content:st.name}:{type:'text',content:m[0]});
+  if(st)parts.push({type:'sticker',content:st.name}); // Unknown name is not a delivered sticker or speech.
   last=re.lastIndex;
  }
  const r=seg.slice(last).trim();
@@ -249,9 +253,9 @@ function xaSplitTrans(txt,c){
  if(!(c&&c.translate))return {body:s2,tr:''};
  var m=XA_TR_RE.exec(s2);
  if(!m)return {body:s2,tr:''};
- var tr=String(m[1]||'').trim();
+ var tr=xaStripStickerTokens(m[1]||'');
  var body=s2.slice(0,m.index).trim();
- if(!tr||!body)return {body:s2,tr:''};
+ if(!body)return {body:s2,tr:''};
  return {body:body,tr:tr};
 }
 function parseReplyF(txt,c){
@@ -275,7 +279,7 @@ function parseReply(txt){
   const nl=chunk.indexOf('\n');
   if(nl>=0){rest=chunk.slice(nl+1);chunk=chunk.slice(0,nl);}
   let spoken=chunk.trim().replace(/^[「『“"]/,'').replace(/[」』”"]$/,'').trim();
-  if(spoken)out.push({type:'voice',content:cleanPunct(spoken)});
+  if(spoken)out.push(...parseStickerSeg(spoken).map(p=>p.type==='text'?{...p,type:'voice'}:p));
   if(rest.trim())out.push(...parseTextSeg(rest));
   pos=end;
   if(!m2)break;

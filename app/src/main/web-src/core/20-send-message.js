@@ -19,7 +19,7 @@ function buildChatHist(c){
   else if(m.type==='workbench')cc='[工作台小应用：'+String(m.content?.name||'应用')+']';
   else if(m.type==='task')cc=(typeof xaTaskLine==='function')?xaTaskLine(m.content):'[幫你辦過一件事]';/* v1215：一單收成一行，讓他知道自己剛幹了什麼 */
   else if(m.type==='card')cc='[我發了一張'+((typeof CX_LABEL!=='undefined'&&CX_LABEL[m.kind])||'組件')+'給你]';
-  cc=xaSanitize(m.role==='a'&&m.type==='text'?(window.XaChatTools?.stripReviewPrefix(cc)??cc):cc);
+  cc=xaSanitize(m.role==='a'&&m.type==='text'?xaStripStickerTokens(window.XaChatTools?.stripReviewPrefix(cc)??cc):m.role==='a'&&m.type==='voice'?'[語音] '+xaStripStickerTokens(m.content):cc);
   if(m.quote)cc=`(引用「${m.quote.name}」的話: "${xasani(m.quote.content)}") `+cc;
   return{role:m.role==='u'?'user':'assistant',content:cc};
  });
@@ -147,7 +147,7 @@ async function runAutoReply(c){
    const parts=parseReplyF(reply,c).map(p=>({role:'a',time:nowT,...p,replyBatch,sentAt}));
    if(!parts.length){
     /* 接口回了空的、或整則被閘門摘光：留一句看得見的話，不要讓視窗一聲不響 */
-    var _raw=String(reply==null?'':reply).replace(/\[(紅包|轉賬|轉帳|位置|語音|語音訊息)\][ \t]*/g,' ').replace(/\[[^\]\n]{0,24}\]/g,' ').replace(/\s+/g,' ').trim();
+    var _raw=xaStripStickerTokens(reply).replace(/\[(紅包|轉賬|轉帳|位置|語音|語音訊息)\][ \t]*/g,' ').replace(/\[[^\]\n]{0,24}\]/g,' ').replace(/\s+/g,' ').trim();
     if(typeof v1208Note==='function')v1208Note(_raw?'回覆被本機摘光了':'接口回來了空的');
     parts.push({role:'a',time:nowT,replyBatch,type:'text',content:_raw?_raw.slice(0,120):'（他這次沒接話——接口回了空的，再發一句試試）'});
    }
