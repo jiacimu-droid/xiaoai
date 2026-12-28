@@ -1,4 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const installReplyRange=require('./fixtures/reply-range.cjs');
 const chat=fs.readFileSync(require.resolve('../app/src/main/web-src/core/18-chat-window.js'),'utf8');
 function setup(count){
  const payload='data:application/octet-stream;base64,'+'A'.repeat(100000);
@@ -9,7 +10,9 @@ function setup(count){
  const ctx={window:{},cur:{msgs},document:{getElementById:()=>M},userProfile:{name:'Me'},DB:{get:()=> 'normal'},
   parseReply:s=>{parses++;return [{type:'text',content:s}];},afClassOf:()=>'',esc:s=>String(s||''),cleanPunct:s=>s,
   getFileIcon:()=>'',cxScan:()=>{},downloadOrOpenFile:(...args)=>opened.push(args)};
- vm.runInNewContext(chat.slice(chat.indexOf('let xaRenderedChat='),chat.indexOf('let __kbTimer=')),ctx);
+ vm.createContext(ctx);
+ installReplyRange(ctx); // Load the real message helpers used by the bundled chat renderer.
+ vm.runInContext(chat.slice(chat.indexOf('let xaRenderedChat='),chat.indexOf('let __kbTimer=')),ctx);
  const render=()=>ctx.renderMsgs();
  const ids=()=>[...M.innerHTML.matchAll(/data-idx="(\d+)"/g)].map(m=>Number(m[1]));
  return {ctx,M,msgs,payload,opened,render,ids,parses:()=>parses};
@@ -40,4 +43,16 @@ test('new incoming messages do not pull a reader away from an older page; sendin
  const parsed=x.parses();x.render();assert.equal(x.parses(),parsed);
  x.msgs.push({role:'u',type:'text',content:'new message'});x.render();
  assert.equal(x.ids().at(-1),251);assert.ok(x.M.innerHTML.includes('typing-bub'));
+});
+
+test('historical assistant messages and translations hide sticker tokens without altering the stored transcript',()=>{
+ const x=setup(0);
+ const original='好啊[表情:Screenshot_20261125_170014.jpg]晚安';
+ x.msgs.push({role:'a',type:'text',content:original,tr:'晚安[表情:missing.jpg]'});
+ x.render();
+ assert.ok(x.M.innerHTML.includes('好啊晚安'));
+ assert.ok(!x.M.innerHTML.includes('Screenshot_20261125_170014.jpg'));
+ assert.ok(!x.M.innerHTML.includes('missing.jpg'));
+ assert.equal(x.msgs[0].content,original);
+ assert.equal(x.msgs[0].tr,'晚安[表情:missing.jpg]');
 });
