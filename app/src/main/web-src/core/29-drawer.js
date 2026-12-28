@@ -5,13 +5,19 @@ function openDrawer(tab){
  const _dt=document.getElementById('date');/* v1215：約會頁開著時，聊天側欄不許冒出來 */
  if(_dt&&_dt.classList&&_dt.classList.contains('on'))return;
 if(!cur)return;
-document.getElementById('sideDrawer').classList.add('open');
+const drawer=document.getElementById('sideDrawer');
+drawer.removeAttribute('inert');
+drawer.classList.add('open');
 document.getElementById('drawerMask').classList.add('show');
 switchDrawerTab(tab||'info');
 renderDrawerContent();
 }
 function closeDrawer(){
-document.getElementById('sideDrawer').classList.remove('open');
+const drawer=document.getElementById('sideDrawer');
+// A translated panel still participates in Android IME focus navigation.
+if(drawer.contains(document.activeElement))document.activeElement.blur();
+drawer.setAttribute('inert','');
+drawer.classList.remove('open');
 document.getElementById('drawerMask').classList.remove('show');
 }
 try{

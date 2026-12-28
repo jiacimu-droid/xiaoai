@@ -903,7 +903,7 @@ html[data-xa-starting] #phone{visibility:hidden}
     <!-- 輸入欄 -->
     <div id="inbar">
       <div class="ibtn" onclick="toggleExtra()"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
-      <input id="inp" placeholder="發送消息…" onkeydown="v1215Enter(event,sendUser)">
+      <input id="inp" enterkeyhint="send" placeholder="發送消息…" onkeydown="v1215Enter(event,sendUser)">
       <div class="ibtn" onclick="sendUser()"><svg viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg></div>
       <div class="ibtn resp" onclick="respond()" title="讓角色回覆"><svg viewBox="0 0 24 24"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg></div>
     </div>
@@ -950,7 +950,7 @@ html[data-xa-starting] #phone{visibility:hidden}
 
 <!-- 側邊欄抽屜 (三個 Tab：角色設定 / 對話美化 / 對話設置) -->
 <div id="drawerMask" onclick="closeDrawer()"></div>
-<div id="sideDrawer">
+<div id="sideDrawer" inert>
   <div class="drw-hd">
     <span class="t">詳細信息 & 設置</span>
     <div class="drw-close" onclick="closeDrawer()">✕</div>
