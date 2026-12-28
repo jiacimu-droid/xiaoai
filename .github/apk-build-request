@@ -1,4 +1,4 @@
 Explicit APK build request
-Source revision: 9b51ed7d835d70ee66279a66ac71ca3dfad8af1a
+Source revision: 0a8123cd706547af644ce4bc9ba5ccb344fd4bb8
 Requested at: 2026-12-28 +08:00
-Request: build current revision with sticker token leakage fixes in voice, translations, and chat
+Request: rebuild after fixing the pagination regression harness and verifying historical sticker token rendering
