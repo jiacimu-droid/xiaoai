@@ -8,7 +8,7 @@ Place a matching `distribution.json` beside it with the keys:
 - `license_notice`: actual attribution/license evidence, not a placeholder.
 - `sha256`: lowercase SHA-256 of pack.zip.
 
-Both files must be committed together only if redistribution is permitted. The existing private/self-use package from the user's library must not be uploaded to public GitHub solely because it can be embedded in an APK.
+Both files must be committed together only if redistribution is permitted.
 
 The CI validates the archive and embeds it into the existing Wander runtime path, then verifies the signed APK contains exactly that pack. Without a declaration, existing public builds remain ordinary builds and the script explicitly reports that no built-in pack was included. A configured but invalid/missing pack fails instead of silently producing an incomplete APK.
 
