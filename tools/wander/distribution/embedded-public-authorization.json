@@ -1,0 +1,8 @@
+{
+  "public_redistribution_authorized": true,
+  "license_notice": "Repository owner confirmed on 2027-01-01 that both the existing Wander city/model pack (including its fitted outfit) and the existing nine-avatar pack have public redistribution permission. Authorization is limited to these verified resource versions; a new source pack requires its own confirmation.",
+  "city_sha256": "104d36583dc6963997df33a8bae250bf5423adc293f2c5e0ec9c2001b87fb5e1",
+  "city_parts": 21,
+  "casual_sha256": "8a295039216b70e0cd2c961300f299647da591fbe8e756e2f3e40ffd5805a5e5",
+  "hashira_sha256": "f032e32a7dadae41f0136acd723973252444926bb3276473e6a39a3f1ea8dd4e"
+}

@@ -34,6 +34,7 @@ jobs:
         run: |
           python3 tools/wander/test_private_ci_policy.py
           python3 tools/wander/test_release_mode.py
+          python3 tools/wander/test_public_embedded_ci.py
       - name: Select and verify release mode
         id: release_mode
         env:
@@ -48,9 +49,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WANDER_PACK_PIN: ${{ inputs.wander_pack_sha256 }}
         run: bash tools/wander/private-ci.sh stage
-      - name: Stage only declared public Wander assets
+      - name: Stage publicly authorized city and nine-avatar packs
         if: steps.release_mode.outputs.mode == 'public'
-        run: python3 tools/wander/prepare_distribution.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/wander/public-embedded-ci.py stage
       - name: Stage optional verified Hashira avatar pack
         if: steps.release_mode.outputs.mode == 'private'
         run: python3 tools/wander/hashira-avatar-ci.py
@@ -123,6 +126,7 @@ jobs:
       - name: Verify and stage APK
         env:
           RELEASE_MODE: ${{ steps.release_mode.outputs.mode }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p apk-artifacts
           cp app/build/outputs/apk/debug/app-debug.apk apk-artifacts/XiaoAi.apk
@@ -130,15 +134,17 @@ jobs:
           tools="$ANDROID_HOME/build-tools/35.0.0"
           apk=apk-artifacts/XiaoAi.apk
           set -o pipefail
-          python3 tools/wander/prepare_distribution.py --verify-apk "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$RELEASE_MODE" = private ]; then
+            python3 tools/wander/prepare_distribution.py --verify-apk "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
             python3 tools/wander/hashira-avatar-ci.py --verify-apk "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 tools/wander/public-embedded-ci.py verify --apk "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           python3 - "$apk" <<'PY'
           import os, sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as z:
               if os.environ["RELEASE_MODE"] == "public":
-                  assert "assets/wander/hashira-avatars.zip" not in z.namelist(), "private avatar archive in public APK"
+                  assert {"assets/wander/bundled-private.zip", "assets/wander/self-use.marker", "assets/wander/hashira-avatars.zip"} <= set(z.namelist()), "required public-authorized full pack missing"
               for asset in ['js/core.js', 'js/ayi2.js', 'css/base.css', 'phone-bridge.js', 'speech-input.js', 'runtime-log.js', 'runtime-log-early.js', 'live2d-entry.js', 'live2d/stage.html', 'live2d/bootstrap.js', 'live2d/host.js', 'live2d/renderer.js']:
                   assert 'assets/' + asset in z.namelist(), asset
               assert not any(p.startswith('assets/live2d/wolf-motions/') or p.endswith('.moc3') for p in z.namelist()), 'private skin asset in APK'
@@ -200,6 +206,8 @@ jobs:
           bash tools/wander/release-mode.sh "${{ steps.release_mode.outputs.mode }}"
           if [ "${{ steps.release_mode.outputs.mode }}" = private ]; then
             bash tools/wander/private-ci.sh guard
+          else
+            python3 tools/wander/public-embedded-ci.py guard
           fi
       - name: Save verified APK for download
         id: apk_artifact
@@ -233,7 +241,8 @@ jobs:
               bash tools/wander/private-ci.sh guard || exit 1
               assets_status="内置私有授权与你漫游资源（SHA-256 已校验）。"
             else
-              assets_status="公开代码版，仅允许有明确公开再分发许可的内置资源；不包含受限城市或九柱素材。"
+              python3 tools/wander/public-embedded-ci.py guard || exit 1
+              assets_status="已获公开再分发许可的完整内置城市、衣装及九柱资源，SHA-256 已校验。"
             fi
             published=false
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

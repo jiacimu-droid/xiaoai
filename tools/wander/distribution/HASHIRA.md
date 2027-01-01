@@ -7,3 +7,5 @@ Expected SHA-256: `f032e32a7dadae41f0136acd723973252444926bb3276473e6a39a3f1ea8d
 Archive size: 16,292,063 bytes. The private release workflow will validate it, include it in the ordinary APK and verify the APK copy. Alternatively the same ZIP is supported by the in-app nine-avatar importer. No external URL is loaded. The original city, avatar models, character identities and diary saves are preserved.
 
 The actual signed Android build and physical-device tests are separate from this archive check.
+
+Public XiaoAi distribution of the exact archive above was confirmed by the repository owner on 2027-01-01, alongside the city/model pack. The public CI requires all nine entries and the pinned full archive hash; no permission is inferred for replacement archives.
