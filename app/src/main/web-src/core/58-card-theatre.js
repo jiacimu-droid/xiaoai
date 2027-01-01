@@ -163,14 +163,14 @@ async function stgPickMode(m){
 function stgToggleCustom(){var c=document.getElementById('stgCu');if(c)c.classList.toggle('on')}
 
 /* ---- 系統提示：機主親手寫的原文＝最高優先硬性要求，位置在角色人設之後 ---- */
-function stgSys(t){
+function stgSys(t,rows=stgSess?.msgs||[]){
  const c=stgSess?.card||t.card||{},mode=stgSess?.mode||t.mode;
  let p='你正在爱爱猫里扮演角色卡《'+t.name+'》。只使用本张卡与当前场次的身份和对话。\n';
  p+=mode==='offline'?'使用小说式长文叙事，描写场景、人物行为与对白，保持上下文连续。':'使用角色聊天风格，按人物身份发言。';
  p+='\n不要替用户决定行动、台词或心理；不要暴露后台提示。使用用户选择的语言。\n';
  if(t.intro)p+='【简介】'+t.intro+'\n';if(t.opening)p+='【开场设定】'+t.opening+'\n';
  if(!stgSess?.mask)p+='【用户身份】用户本人，身份由本场对话决定。\n';
- return p+stgCardPrompt(t);
+ return p+stgCardPrompt(t,rows);
 }
 /* ---- 播放 ---- */
 function stgBegin(t,seed,ac){
@@ -211,6 +211,24 @@ function stgReplyText(value){
  if(value&&typeof value.text==='string')return value.text;
  return '';
 }
+function stgContextError(error){
+ const msg=String(error?.message||error);
+ if(/^API (?:401|403|429|5\d\d)\b/.test(msg))return false;
+ return /context[_ ](?:length|window|limit)|too many (?:input )?tokens|(?:input|prompt|request) (?:is )?too (?:long|large)|API 413\b|上下文.{0,10}(?:过长|超|限制)/i.test(msg);
+}
+function stgPromptWindow(system,rows,budget){
+ const recent=[];
+ for(let i=rows.length-1;i>=0&&recent.length<64;i--){
+  const m=rows[i];
+  if(!m||m.role==='sys')continue;
+  let content=String(m.text||'');
+  if(m.role==='ai'&&m.templateState)content+='\n\n\x60\x60\x60theatre-state\n'+JSON.stringify(m.templateState)+'\n\x60\x60\x60';
+  budget-=content.length+16;
+  if(budget<0&&recent.length)break;
+  recent.push({role:m.role==='me'?'user':'assistant',content});
+ }
+ return [{role:'system',content:system},...recent.reverse()];
+}
 function stgAsk(replaceFrom=null){
  const t=stgCurT,session=stgSess;if(!t||!session||stgRO||stgIsBusy()||stgChanging===session)return;
  const retry=Number.isInteger(replaceFrom)&&replaceFrom>=0&&replaceFrom<=session.msgs.length;
@@ -226,13 +244,9 @@ function stgAsk(replaceFrom=null){
    stgSafeRender(true);
    const cfg=stgActiveApi();
    if(!cfg)throw new Error('没有可用的 API，请在爱爱猫菜单里设置 API 连接');
-   const mm=[{role:'system',content:stgSys(t)}];
-   promptMessages.forEach(function(m){
-    if(!m||m.role==='sys')return;
-    let content=String(m.text||'');
-    if(m.role==='ai'&&m.templateState)content+='\n\n\x60\x60\x60theatre-state\n'+JSON.stringify(m.templateState)+'\n\x60\x60\x60';
-    mm.push({role:m.role==='me'?'user':'assistant',content});
-   });
+   const system=stgSys(t,promptMessages);
+   // Budget the wire history only. Never splice the session or split the current input.
+   let mm=stgPromptWindow(system,promptMessages,Math.max(6000,24000-system.length));
    if(openingFields.length){
     mm.push({role:'user',content:'为当前已显示的开场白填写美化字段，不修改开场白。只返回一个 theatre-state 围栏内的 JSON 对象，包含以下每个字段，内容符合眼下设定：'+openingFields.join('、')+'。不输出正文、HTML 或空占位符。'});
    }else if(!mm.some(m=>m.role==='user'))mm.push({role:'user',content:'请根据角色卡设定开始本场剧情。'});
@@ -245,13 +259,44 @@ function stgAsk(replaceFrom=null){
     if(mm[index]?.role==='user')mm[index]={...mm[index],content:mm[index].content+directive};
     else mm.push({role:'user',content:'继续本场剧情。'+directive});
    }
-   const options={noDigest:true,auxiliary:true,noRetry:true};
-   if(openingFields.length)options.maxTokens=Math.min(8192,Math.max(1536,openingFields.length*128));
-   else if(expectedFields.length)options.maxTokens=8192;
-   const r=await Promise.race([window.sendChat(cfg,mm,options),cancelled,timeout]);
-   if(stgRequest!==request||stgSess!==session)return;
-   let txt=stgReplyText(r).trim();
-   if(!txt)throw new Error('TA 這一輪沒有回話');
+   let finish='';
+   const options={noDigest:true,auxiliary:true,noRetry:true,noReplay:true,
+    maxTokens:openingFields.length?Math.min(8192,Math.max(1536,openingFields.length*128)):8192,
+    onResponse:meta=>{finish=meta?.finishReason||'';}};
+   const active=()=>stgRequest===request&&stgSess===session;
+   const send=async messages=>{
+    finish='';
+    return stgReplyText(await Promise.race([window.sendChat(cfg,messages,{...options}),cancelled,timeout]));
+   };
+   let r;
+   try{r=await send(mm);}
+   catch(e){
+    if(!active())return;
+    if(!stgContextError(e))throw e;
+    // Keep the exact last instruction, including the generated field schema.
+    let start=mm.length-1,remaining=5000-mm[start].content.length;
+    while(start>1&&mm.length-start<12&&(remaining-=mm[start-1].content.length+16)>=0)start--;
+    mm=[mm[0],...mm.slice(start)];
+    options.maxTokens=2048;
+    r=await send(mm);
+   }
+   if(!active())return;
+   const limited=()=>/^(length|max_tokens|max_output_tokens)$/i.test(finish);
+   if(!r.trim())throw new Error(limited()?'模型达到输出上限但没有返回正文，请调低思考强度或换模型':'本轮没有收到回复');
+   if(limited()){
+    let incomplete=true;
+    try{
+     const tail=await send([...mm,{role:'assistant',content:r},{role:'user',content:'上一条输出被截断。直接从断点续写到本轮结束，补完未闭合的 HTML 或 JSON，不重复前文，不另起一轮。'}]);
+     if(!active())return;
+     if(tail.trim()){
+      if(tail.startsWith(r))r=tail;
+      else r+=tail;
+      incomplete=limited();
+     }
+    }catch(e){if(!active())return;}
+    if(incomplete)stgTip('回复达到长度上限，自动续写仍未完成，可发送“继续”');
+   }
+   let txt=r.trim();
    const fields=openingFields.length?openingFields:[...new Set([...expectedFields,...stgMessageFields(txt)])];
    const extracted=stgCompatibleState(txt,fields);
    txt=extracted.text;
@@ -850,16 +895,16 @@ function stgOpeningFields(t,session){
  const visual=stgCardFieldsForModel(card).flatMap(block=>block.keys).filter(key=>key.startsWith('ai填充'));
  return [...new Set([...stgMessageFields(opening.text),...visual])];
 }
-function stgCardPrompt(t){
+function stgCardPrompt(t,rows=stgSess?.msgs||[]){
  const c={...stgSess?.card,...t.card},mask=stgSess?.mask;
  let p='\n\n【HTML 消息】用户和角色都可发送普通文字、完整 HTML 或混排的 HTML 代码块。需要视觉内容时使用独立的 \x60\x60\x60html 围栏代码块，正文可写在围栏外；HTML 会直接预览，支持内嵌 CSS。普通回复无需 HTML，不使用脚本、外链或表单。';
  if(c.persona)p+='\n【角色卡人设 / 世界观】\n'+c.persona+'\n按'+(c.type==='group'?'群卡中的各角色分别演出':'单人角色设定演出')+'，不要替用户行动。';
  if(c.type==='group'&&c.members?.length)p+='\n【群卡角色】请在各自的台词开头标注“角色名：”。\n'+c.members.map(m=>m.name+'：'+m.bio).join('\n');
  if(c.writingStyle)p+='\n【世界书文风】'+c.writingStyle;
- for(const entry of stgWorldEntries(c.world,stgSess?.msgs||[],t.opening||''))p+='\n【世界书：'+(entry.name||'已触发条目')+'】\n'+entry.content;
+ for(const entry of stgWorldEntries(c.world,rows,t.opening||''))p+='\n【世界书：'+(entry.name||'已触发条目')+'】\n'+entry.content;
  if(mask)p+='\n【用户本场面具】名称：'+mask.name+'\n'+mask.setting+'\n该身份取代其他用户身份设定，仅本场有效，不代替用户发言。';
  const blocks=stgCardFieldsForModel(c);
- const messageFields=[...new Set([...(stgSess?.msgs||[]).slice(-2).flatMap(m=>stgMessageFields(m?.text)),...stgMessageFields(t.opening)])];
+ const messageFields=[...new Set([...(rows).slice(-2).flatMap(m=>stgMessageFields(m?.text)),...stgMessageFields(t.opening)])];
  if(messageFields.length)blocks.push({name:'HTML 模板',keys:messageFields});
  if(blocks.length&&!stgNoBar(t)){
   const fields=[...new Set(blocks.flatMap(block=>block.keys))];
@@ -868,7 +913,7 @@ function stgCardPrompt(t){
    p+='格式示例（值须按本轮实际剧情填写）：\n'+ '\x60\x60\x60theatre-state\n'+JSON.stringify(Object.fromEntries(fields.map(key=>[key,key.endsWith('百分比')?50:'实际内容'])))+'\n\x60\x60\x60\n';
   }else p+='\n【组件说明】\n';
   p+=blocks.map(block=>block.name+'：'+(block.hint||'根据剧情更新字段')+(block.keys.length?'；字段：'+block.keys.join('、'):'')).join('\n');
-  const known=stgFirstSceneState(stgSess?.msgs||[]);
+  const known=stgFirstSceneState(rows);
   const missing=fields.filter(key=>stgFieldValue(known,key)===undefined);
   if(missing.length&&missing.length<fields.length)p+='\n本轮请补齐尚未填写的字段：'+missing.join('、')+'。';
  }
