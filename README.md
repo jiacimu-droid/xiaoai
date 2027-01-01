@@ -3,7 +3,7 @@
 保留原 HTML 桌面、聊天、設定與辦事卡片，僅增添 Android WebView 外殼及現有 `window.__xaAct` 的原生操作橋接。與 Lulu1 使用不同包名 `com.xiaoai.phone`。
 
 ## 構建
-只有在 main 分支更新 `.github/apk-build-request` 或手動啟動 `.github/workflows/apk.yml` 時才會打包。流程會測試網頁腳本、編譯 Android 並驗證簽名，再提供私有 Actions 產物或 Release。此版本使用專案固定的測試簽名，不得用作正式商業發行簽名。
+只有在 main 分支更新 `.github/apk-build-request` 或手動啟動 `.github/workflows/apk.yml` 時才會打包。流程會測試網頁腳本、編譯 Android 並驗證簽名，再依倉庫可見性提供 APK。公開倉庫發布正常 Release，只可內置有明確公開再分發許可的素材；私有倉庫仍保留原有授權資源與發布規則。此版本使用專案固定的測試簽名，不得用作正式商業發行簽名。
 
 ## 工作台
 

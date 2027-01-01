@@ -30,14 +30,29 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify private release event policy
-        run: python3 tools/wander/test_private_ci_policy.py
+      - name: Verify release event policy
+        run: |
+          python3 tools/wander/test_private_ci_policy.py
+          python3 tools/wander/test_release_mode.py
+      - name: Select and verify release mode
+        id: release_mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mode="$(bash tools/wander/release-mode.sh)"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "XiaoAi release mode: $mode" >> "$GITHUB_STEP_SUMMARY"
       - name: Stage the verified private Wander pack
+        if: steps.release_mode.outputs.mode == 'private'
         env:
           GH_TOKEN: ${{ github.token }}
           WANDER_PACK_PIN: ${{ inputs.wander_pack_sha256 }}
         run: bash tools/wander/private-ci.sh stage
+      - name: Stage only declared public Wander assets
+        if: steps.release_mode.outputs.mode == 'public'
+        run: python3 tools/wander/prepare_distribution.py
       - name: Stage optional verified Hashira avatar pack
+        if: steps.release_mode.outputs.mode == 'private'
         run: python3 tools/wander/hashira-avatar-ci.py
       - name: Choose lightweight or accessibility regression mode
         id: mode
@@ -106,6 +121,8 @@ jobs:
           test -s app/src/main/assets/live2d/renderer.js
       - run: gradle --no-daemon --stacktrace :app:assembleDebug
       - name: Verify and stage APK
+        env:
+          RELEASE_MODE: ${{ steps.release_mode.outputs.mode }}
         run: |
           mkdir -p apk-artifacts
           cp app/build/outputs/apk/debug/app-debug.apk apk-artifacts/XiaoAi.apk
@@ -114,10 +131,14 @@ jobs:
           apk=apk-artifacts/XiaoAi.apk
           set -o pipefail
           python3 tools/wander/prepare_distribution.py --verify-apk "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
-          python3 tools/wander/hashira-avatar-ci.py --verify-apk "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$RELEASE_MODE" = private ]; then
+            python3 tools/wander/hashira-avatar-ci.py --verify-apk "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           python3 - "$apk" <<'PY'
-          import sys, zipfile
+          import os, sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as z:
+              if os.environ["RELEASE_MODE"] == "public":
+                  assert "assets/wander/hashira-avatars.zip" not in z.namelist(), "private avatar archive in public APK"
               for asset in ['js/core.js', 'js/ayi2.js', 'css/base.css', 'phone-bridge.js', 'speech-input.js', 'runtime-log.js', 'runtime-log-early.js', 'live2d-entry.js', 'live2d/stage.html', 'live2d/bootstrap.js', 'live2d/host.js', 'live2d/renderer.js']:
                   assert 'assets/' + asset in z.namelist(), asset
               assert not any(p.startswith('assets/live2d/wolf-motions/') or p.endswith('.moc3') for p in z.namelist()), 'private skin asset in APK'
@@ -171,12 +192,16 @@ jobs:
           emulator-boot-timeout: 240
           disable-animations: true
           script: bash tests/android-accessibility-smoke.sh apk-artifacts/XiaoAi.apk
-      # Prefer a private Actions artifact; fall back to a private release if storage quota blocks it.
-      - name: Recheck private repository authorization before saving APK
+      # Keep private artifacts restricted. Public code builds accept only declared public resources.
+      - name: Recheck repository authorization before saving APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/wander/private-ci.sh guard
-      - name: Save verified private APK for download
+        run: |
+          bash tools/wander/release-mode.sh "${{ steps.release_mode.outputs.mode }}"
+          if [ "${{ steps.release_mode.outputs.mode }}" = private ]; then
+            bash tools/wander/private-ci.sh guard
+          fi
+      - name: Save verified APK for download
         id: apk_artifact
         continue-on-error: true
         uses: actions/upload-artifact@v4
@@ -186,31 +211,38 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
-      - name: Record private APK download
+      - name: Record APK download
         if: steps.apk_artifact.outcome == 'success'
         env:
           APK_URL: ${{ steps.apk_artifact.outputs.artifact-url }}
         run: |
           printf '### 已校验 APK\n\n[下载 APK 构建产物（ZIP）](%s)\n\n解压后安装 XiaoAi.apk。\n' "$APK_URL" >> "$GITHUB_STEP_SUMMARY"
-      - name: Publish verified APK to private release (manual or artifact fallback)
-        if: github.event_name == 'workflow_dispatch' || steps.apk_artifact.outcome == 'failure'
+      - name: Publish verified APK (public releases, private manual or fallback)
+        if: steps.release_mode.outputs.mode == 'public' || github.event_name == 'workflow_dispatch' || steps.apk_artifact.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ github.sha }}
           FULL_TESTS: ${{ steps.mode.outputs.full_tests }}
+          RELEASE_MODE: ${{ steps.release_mode.outputs.mode }}
         run: |
           tag="apk-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           if [ "$FULL_TESTS" = true ]; then test_status="Android 12/API 31 无障碍模拟器回归通过；鸿蒙真机待确认"; else test_status="轻量构建，未运行模拟器回归"; fi
           for attempt in 1 2 3; do
-            bash tools/wander/private-ci.sh guard || exit 1
+            bash tools/wander/release-mode.sh "$RELEASE_MODE" || exit 1
+            if [ "$RELEASE_MODE" = private ]; then
+              bash tools/wander/private-ci.sh guard || exit 1
+              assets_status="内置私有授权与你漫游资源（SHA-256 已校验）。"
+            else
+              assets_status="公开代码版，仅允许有明确公开再分发许可的内置资源；不包含受限城市或九柱素材。"
+            fi
             published=false
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               if gh release upload "$tag" apk-artifacts/XiaoAi.apk --clobber --repo "$GITHUB_REPOSITORY"; then published=true; fi
             else
-              if gh release create "$tag" apk-artifacts/XiaoAi.apk --repo "$GITHUB_REPOSITORY" --target "$REVISION" --title "小爱机 APK #${GITHUB_RUN_NUMBER}" --notes "Android 测试版；来源提交 ${REVISION}。内置与你漫游资源（SHA-256 已校验）。${test_status}。"; then published=true; fi
+              if gh release create "$tag" apk-artifacts/XiaoAi.apk --repo "$GITHUB_REPOSITORY" --target "$REVISION" --title "小爱机 APK #${GITHUB_RUN_NUMBER}" --notes "Android 测试版；来源提交 ${REVISION}。${assets_status}${test_status}。"; then published=true; fi
             fi
             if [ "$published" = true ]; then
-              printf '### 已校验 APK（私有 Release）\n\n[直接下载 XiaoAi.apk](https://github.com/%s/releases/download/%s/XiaoAi.apk)\n' "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
+              printf '### 已校验 APK（Release）\n\n[直接下载 XiaoAi.apk](https://github.com/%s/releases/download/%s/XiaoAi.apk)\n' "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep "$((attempt * 2))"
