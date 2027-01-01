@@ -214,21 +214,42 @@ function stgReplyText(value){
 function stgContextError(error){
  const msg=String(error?.message||error);
  if(/^API (?:401|403|429|5\d\d)\b/.test(msg))return false;
- return /context[_ ](?:length|window|limit)|too many (?:input )?tokens|(?:input|prompt|request) (?:is )?too (?:long|large)|API 413\b|上下文.{0,10}(?:过长|超|限制)/i.test(msg);
+ return /context[_ -](?:length|window|limit)|(?:maximum|max) context|too many (?:input )?tokens|(?:input|prompt|request) (?:is )?too (?:long|large)|(?:exceed|exceeds|exceeded).{0,40}(?:context|token limit|maximum tokens)|API 413\b|上下文.{0,10}(?:过长|超|限制)/i.test(msg);
 }
+// A conservative text-size proxy, not a model tokenizer. CJK and other
+// non-ASCII text use extra budget; the exact current user text is protected.
+function stgPromptCost(text){return String(text).length+(String(text).match(/[^\x00-\x7f]/g)||[]).length+16;}
 function stgPromptWindow(system,rows,budget){
  const recent=[];
- for(let i=rows.length-1;i>=0&&recent.length<64;i--){
-  const m=rows[i];
-  if(!m||m.role==='sys')continue;
+ let lastUser=-1;
+ for(let i=rows.length-1;i>=0;i--)if(rows[i]?.role==='me'){lastUser=i;break;}
+ const contentOf=m=>{
   let content=String(m.text||'');
   if(m.role==='ai'&&m.templateState)content+='\n\n\x60\x60\x60theatre-state\n'+JSON.stringify(m.templateState)+'\n\x60\x60\x60';
-  budget-=content.length+16;
-  if(budget<0&&recent.length)break;
-  recent.push({role:m.role==='me'?'user':'assistant',content});
+  return content;
+ };
+ // Reserve the latest real user turn before considering any older material.
+ // In a continuation/regeneration, a huge last assistant reply must not
+ // evict that user's instruction. No row is ever deleted from storage.
+ if(lastUser>=0)budget-=stgPromptCost(contentOf(rows[lastUser]));
+ for(let i=rows.length-1;i>=0&&recent.length<64;i--){
+  const m=rows[i];if(!m||m.role==='sys')continue;
+  const content=contentOf(m);
+  if(i!==lastUser){
+   const cost=stgPromptCost(content);
+   if(cost>budget){
+    if(i>lastUser&&lastUser>=0)continue;
+    break;
+   }
+   budget-=cost;
+  }
+  recent.push({index:i,role:m.role==='me'?'user':'assistant',content});
  }
- return [{role:'system',content:system},...recent.reverse()];
+ if(lastUser>=0&&!recent.some(m=>m.index===lastUser))recent.push({index:lastUser,role:'user',content:contentOf(rows[lastUser])});
+ return [{role:'system',content:system},...recent.sort((a,b)=>a.index-b.index).map(({role,content})=>({role,content}))];
 }
+// Keep the working budget for this live scene and endpoint/model only.
+const stgContextProfiles=new WeakMap();
 function stgAsk(replaceFrom=null){
  const t=stgCurT,session=stgSess;if(!t||!session||stgRO||stgIsBusy()||stgChanging===session)return;
  const retry=Number.isInteger(replaceFrom)&&replaceFrom>=0&&replaceFrom<=session.msgs.length;
@@ -245,40 +266,55 @@ function stgAsk(replaceFrom=null){
    const cfg=stgActiveApi();
    if(!cfg)throw new Error('没有可用的 API，请在爱爱猫菜单里设置 API 连接');
    const system=stgSys(t,promptMessages);
-   // Budget the wire history only. Never splice the session or split the current input.
-   let mm=stgPromptWindow(system,promptMessages,Math.max(6000,24000-system.length));
-   if(openingFields.length){
-    mm.push({role:'user',content:'为当前已显示的开场白填写美化字段，不修改开场白。只返回一个 theatre-state 围栏内的 JSON 对象，包含以下每个字段，内容符合眼下设定：'+openingFields.join('、')+'。不输出正文、HTML 或空占位符。'});
-   }else if(!mm.some(m=>m.role==='user'))mm.push({role:'user',content:'请根据角色卡设定开始本场剧情。'});
    const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('本场回复等待超时，请重新生成')),300000);});
    const card={...session.card,...t.card};
    const expectedFields=openingFields.length?openingFields:[...new Set([...stgCardFieldsForModel(card).flatMap(b=>b.keys),...promptMessages.slice(-2).flatMap(m=>stgMessageFields(m?.text)),...stgMessageFields(t.opening)])];
-   if(expectedFields.length&&!openingFields.length){
-    const directive='\n\n【本轮输出格式】保留正文；正文结束后另起一行，输出 '+JSON.stringify(Object.fromEntries(expectedFields.map(key=>[key,key.endsWith('百分比')?50:'按剧情填写'])))+' 这样的 JSON 对象，或使用 theatre-state 围栏。字段名不要改；值用本轮实际内容，不要照抄示例。';
-    const index=mm.length-1;
-    if(mm[index]?.role==='user')mm[index]={...mm[index],content:mm[index].content+directive};
-    else mm.push({role:'user',content:'继续本场剧情。'+directive});
-   }
+   const openingInstruction=openingFields.length?'为当前已显示的开场白填写美化字段，不修改开场白。只返回一个 theatre-state 围栏内的 JSON 对象，包含以下每个字段，内容符合眼下设定：'+openingFields.join('、')+'。不输出正文、HTML 或空占位符。':'';
+   const directive=expectedFields.length&&!openingFields.length?'\n\n【本轮输出格式】保留正文；正文结束后另起一行，输出 '+JSON.stringify(Object.fromEntries(expectedFields.map(key=>[key,key.endsWith('百分比')?50:'按剧情填写'])))+' 这样的 JSON 对象，或使用 theatre-state 围栏。字段名不要改；值用本轮实际内容，不要照抄示例。':'';
+   const makeMessages=limit=>{
+    const overhead=stgPromptCost(system)+stgPromptCost(openingInstruction||directive)+64;
+    const messages=stgPromptWindow(system,promptMessages,Math.max(0,limit-overhead));
+    if(openingInstruction)messages.push({role:'user',content:openingInstruction});
+    else if(!messages.some(m=>m.role==='user'))messages.push({role:'user',content:'请根据角色卡设定开始本场剧情。'});
+    if(directive){
+     const index=messages.length-1;
+     if(messages[index]?.role==='user')messages[index]={...messages[index],content:messages[index].content+directive};
+     else messages.push({role:'user',content:'继续本场剧情。'+directive});
+    }
+    return messages;
+   };
+   // Keep the role card and the newest user turn verbatim. On a confirmed
+   // context rejection progressively forget only older wire history and
+   // lower the output reservation; the local full conversation stays intact.
+   const budgets=[24000,10000,3500,0],outputLimits=[8192,4096,2048,1024];
+   const profile=stgContextProfiles.get(session);
+   const sameProfile=profile&&profile.url===String(cfg.url||'')&&profile.model===String(cfg.model||'');
+   const initialLevel=sameProfile?profile.level:0;
+   let mm=makeMessages(budgets[initialLevel]);
    let finish='';
-   const options={noDigest:true,auxiliary:true,noRetry:true,noReplay:true,
+   const options={noDigest:true,auxiliary:true,noRetry:true,noReplay:true,contextError:stgContextError,
     maxTokens:openingFields.length?Math.min(8192,Math.max(1536,openingFields.length*128)):8192,
     onResponse:meta=>{finish=meta?.finishReason||'';}};
+   options.maxTokens=Math.min(options.maxTokens,outputLimits[initialLevel]);
    const active=()=>stgRequest===request&&stgSess===session;
    const send=async messages=>{
     finish='';
     return stgReplyText(await Promise.race([window.sendChat(cfg,messages,{...options}),cancelled,timeout]));
    };
    let r;
-   try{r=await send(mm);}
-   catch(e){
-    if(!active())return;
-    if(!stgContextError(e))throw e;
-    // Keep the exact last instruction, including the generated field schema.
-    let start=mm.length-1,remaining=5000-mm[start].content.length;
-    while(start>1&&mm.length-start<12&&(remaining-=mm[start-1].content.length+16)>=0)start--;
-    mm=[mm[0],...mm.slice(start)];
-    options.maxTokens=2048;
-    r=await send(mm);
+   for(let attempt=initialLevel;;attempt++){
+    try{
+     r=await send(mm);
+     if(active()&&r.trim())stgContextProfiles.set(session,{url:String(cfg.url||''),model:String(cfg.model||''),level:attempt});
+     break;
+    }
+    catch(e){
+     if(!active())return;
+     if(!stgContextError(e))throw e;
+     if(attempt>=budgets.length-1)throw new Error('当前角色卡设定或本轮消息仍超过接口上下文限制。历史记录未删除；请缩短本轮内容或使用更长上下文模型。');
+     mm=makeMessages(budgets[attempt+1]);
+     options.maxTokens=Math.min(options.maxTokens,outputLimits[attempt+1]);
+    }
    }
    if(!active())return;
    const limited=()=>/^(length|max_tokens|max_output_tokens)$/i.test(finish);
@@ -308,7 +344,7 @@ function stgAsk(replaceFrom=null){
    if(needed.length){
     try{
      const repairMessages=[{role:'system',content:'你是本场剧场的结构化美化字段助手。根据角色设定和实际剧情填字段，不写新剧情。\n'+String(card.persona||'')},...mm.slice(1).slice(-4),{role:'assistant',content:stgReplyText(r)},{role:'user',content:'仅补充本轮美化状态，不重写剧情。只输出一个 JSON 对象，必须包含这些字段：'+needed.join('、')+'。每个值为符合本轮剧情的非空字符串、数字或布尔值；不要输出 HTML、占位符或解释。'}];
-     const repaired=await Promise.race([window.sendChat(cfg,repairMessages,{noDigest:true,auxiliary:true,noRetry:true,maxTokens:Math.min(4096,Math.max(1024,needed.length*128))}),cancelled,timeout]);
+     const repaired=await Promise.race([window.sendChat(cfg,repairMessages,{noDigest:true,auxiliary:true,noRetry:true,noReplay:true,contextError:stgContextError,maxTokens:Math.min(4096,Math.max(1024,needed.length*128))}),cancelled,timeout]);
      if(stgRequest!==request||stgSess!==session)return;
      const extra=stgCompatibleState(stgReplyText(repaired),needed).state;
      for(const key of needed){const value=stgFieldValue(extra,key);if(value!==undefined)response[key]=value;}

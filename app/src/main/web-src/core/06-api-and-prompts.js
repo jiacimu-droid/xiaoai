@@ -129,6 +129,8 @@ async function sendChatRaw(cfg,msgs,opts){let err;const OO=opts||{};
         // A rate limit or service outage is not a missing /v1 path. Avoid a
         // second paid request, especially after a provider already answered.
         if(/^API (?:429|503)\b/.test(mgs))break endpoints;
+        // Theatre owns its context recovery; do not replay the same oversized input with different output option names.
+        if(typeof OO.contextError==='function'&&OO.contextError(e))break endpoints;
         if(WANT>0&&/^API (?:400|422)\b/.test(mgs)&&/max_tokens|completion_tokens|context|length|token/i.test(mgs)&&pi<PLANS.length-1){dropNote(PLANS[pi+1][0]);continue;}
         if(OO.noReplay&&!/^API (?:404|405)\b/.test(mgs))break endpoints;
         break;

@@ -397,3 +397,62 @@ test('theatre does not retry rate limits or discard a partial reply when continu
  });
  assert.equal(rows.at(-1).text,'保留正文');
 });
+
+test('four progressively smaller context attempts recover from real repeated HTTP rejections without erasing history',async()=>{
+ const bodies=[];
+ const local=vm.createContext({document:{addEventListener(){},getElementById(){return null;}},console,setTimeout,clearTimeout,
+  activeApi:()=>({model:'mock',url:'https://example.test',key:'synthetic'}),
+  window:{addEventListener(){}},fetch:async(url,request)=>{
+   const body=JSON.parse(request.body);bodies.push(body);
+   if(bodies.length<4)return {ok:false,status:400,text:async()=>'maximum context length exceeded'};
+   return {ok:true,json:async()=>({choices:[{message:{content:'仍然可以继续'},finish_reason:'stop'}]})};
+  }});
+ const api=fs.readFileSync('app/src/main/web-src/core/06-api-and-prompts.js','utf8');
+ vm.runInContext(api.slice(api.indexOf('const normUrl=')),local);
+ vm.runInContext(src,local);
+ vm.runInContext(`window.sendChat=sendChatRaw;stgSafeRender=()=>{};stgPersistSession=()=>{};
+  stgCurT={id:"card",name:"角色",card:{persona:"不得丢掉的人设"}};
+  stgSess={id:"one",msgs:Array.from({length:2000},(_,i)=>i%2?
+   {role:"me",text:"用户"+i}:{role:"ai",text:"历史剧情"+i+"旧".repeat(700),templateState:{details:"长".repeat(900)}})};
+  stgAsk()`,local);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(bodies.length,4);
+ assert.deepEqual(bodies.map(b=>b.max_tokens),[8192,4096,2048,1024]);
+ assert.ok(bodies.every(b=>b.max_completion_tokens===undefined));
+ const lengths=bodies.map(b=>JSON.stringify(b.messages).length);
+ assert.ok(lengths[0]>lengths[1]&&lengths[1]>lengths[2]&&lengths[2]>=lengths[3],String(lengths));
+ for(const b of bodies){
+  assert.match(b.messages[0].content,/不得丢掉的人设/);
+  assert.equal(b.messages.at(-1).content,'用户1999');
+ }
+ assert.equal(bodies.at(-1).messages.length,2);
+ const rows=vm.runInContext('stgSess.msgs',local);
+ assert.equal(rows.length,2001);
+ assert.match(rows[0].text,/历史剧情0/);
+ assert.equal(rows.at(-1).text,'仍然可以继续');
+ // Subsequent messages in the same scene start at the last successful budget.
+ vm.runInContext('stgSess.msgs.push({role:"me",text:"下一轮"});stgAsk()',local);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(bodies.length,5);
+ assert.equal(bodies[4].max_tokens,1024);
+ assert.equal(bodies[4].messages.at(-1).content,'下一轮');
+ assert.equal(bodies[4].messages.length,2);
+ assert.equal(rows.length,2003);
+});
+
+test('oversized historical assistant text cannot evict the current user turn in a continuation',()=>{
+ const rows=[{role:'me',text:'必须保留的用户指示'},{role:'ai',text:'旧'.repeat(50000)}];
+ ctx.windowRows=rows;
+ const mm=run('stgPromptWindow("角色人设",windowRows,4000)');
+ assert.deepEqual(JSON.parse(JSON.stringify(mm)),[{role:'system',content:'角色人设'},{role:'user',content:'必须保留的用户指示'}]);
+ assert.equal(rows[1].text.length,50000);
+});
+
+test('after exhausting the bounded context ladder the full local history remains recoverable',async()=>{
+ const {calls,rows}=await longScene(()=>{throw Error('API 413: payload too large');});
+ assert.equal(calls.length,4);
+ assert.equal(rows.length,2001);
+ assert.equal(rows[0].text,'剧情0');
+ assert.equal(rows.at(-2).text,'用户1999');
+ assert.match(rows.at(-1).text,/历史记录未删除/);
+});
