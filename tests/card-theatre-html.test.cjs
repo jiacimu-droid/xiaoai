@@ -344,3 +344,56 @@ test('a direct edit action is visible even when viewing a historical scene',()=>
  assert.equal(exec('stgRO'),false);
  assert.equal(fields.stgEditMessageText.value,'旧文字');
 });
+
+async function longScene(handler){
+ const calls=[];
+ const local=vm.createContext({document:{addEventListener(){},getElementById(){return null;}},console,setTimeout,clearTimeout,
+  activeApi:()=>({model:'mock'}),window:{addEventListener(){},sendChat:async(cfg,mm,opts)=>{
+   calls.push({mm,opts});
+   return handler(calls.length,opts);
+  }}});
+ vm.runInContext(src,local);
+ vm.runInContext(`stgSafeRender=()=>{};stgPersistSession=()=>{};
+  stgCurT={id:"card",name:"角色",card:{persona:"角色设定"}};
+  stgSess={id:"one",msgs:Array.from({length:2000},(_,i)=>i%2?
+   {role:"me",text:"用户"+i}:{role:"ai",text:"剧情"+i,templateState:{details:"长".repeat(900)}})};
+  stgAsk()`,local);
+ await new Promise(resolve=>setImmediate(resolve));
+ return {calls,rows:vm.runInContext('stgSess.msgs',local)};
+}
+test('long scenes keep saved rows, cap serialized state and shrink on context overflow',async()=>{
+ const {calls,rows}=await longScene(n=>{
+  if(n===1)throw Error('API 400: context_length_exceeded');
+  return '新剧情';
+ });
+ assert.equal(calls.length,2);
+ assert.ok(calls[0].mm.reduce((a,m)=>a+m.content.length,0)<=24000);
+ assert.ok(calls[1].mm.length<calls[0].mm.length);
+ for(const {mm} of calls){
+  assert.match(mm[0].content,/角色设定/);
+  assert.equal(mm.at(-1).content,'用户1999');
+ }
+ assert.equal(rows.length,2001);
+ assert.equal(rows[0].text,'剧情0');
+ assert.equal(rows.at(-1).text,'新剧情');
+});
+test('length continuation joins a single reply and stops after one extra call',async()=>{
+ const {calls,rows}=await longScene((n,opts)=>{
+  opts.onResponse({finishReason:'length'});
+  return n===1?'前半':'后半';
+ });
+ assert.equal(calls.length,2);
+ assert.equal(calls[1].mm.at(-2).content,'前半');
+ assert.equal(rows.length,2001);
+ assert.equal(rows.at(-1).text,'前半后半');
+});
+test('theatre does not retry rate limits or discard a partial reply when continuation fails',async()=>{
+ const limited=await longScene(()=>{throw Error('API 429: too many tokens');});
+ assert.equal(limited.calls.length,1);
+ const {rows}=await longScene((n,opts)=>{
+  if(n===2)throw Error('offline');
+  opts.onResponse({finishReason:'length'});
+  return '保留正文';
+ });
+ assert.equal(rows.at(-1).text,'保留正文');
+});
