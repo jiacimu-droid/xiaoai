@@ -37,6 +37,28 @@ test('rolling summary survives reopening and coexists with verbatim recent messa
  assert.equal(mm.at(-1).content,'新增27');
  assert.doesNotMatch(JSON.stringify(mm),/原文0/);
 });
+test('sending after a settings change restores 20, 30 or 40 complete rounds across the summary cursor',async()=>{
+ for(const n of [20,30,40]){
+  const h=setup(),fields={stgRounds:{value:String(n)},stgInput:{value:'这次行动',style:{}}};
+  h.ctx.document.getElementById=id=>fields[id]||null;
+  const rows=Array.from({length:50},(_,i)=>[
+   {role:'me',text:'用户原话'+i},{role:'ai',text:'角色原话'+i,templateState:{detail:'长'.repeat(900)}}
+  ]).flat();
+  h.scene.msgs=[{role:'ai',text:'开场白'},...rows,{role:'sys',text:'系统通知'}];
+  h.scene.storyMemory={end:91,offset:0,lines:['早期约定']};
+  h.ctx.answer=()=>'本轮回复';
+  await h.run('stgSaveRounds({})');
+  await h.run('stgSend()');
+  await new Promise(r=>setImmediate(r));
+  const mm=h.requests[0].mm;
+  assert.match(mm[0].content,/早期约定/);
+  assert.deepEqual(Array.from(mm.slice(1,-1),m=>[m.role,m.content.split('\n\n')[0]]),
+   rows.slice(-2*n).map(m=>[m.role==='me'?'user':'assistant',m.text]));
+  assert.equal(mm.at(-1).content,'这次行动');
+  assert.equal(h.scene.msgs.length,104);
+  assert.equal(h.scene.msgs.at(-1).text,'本轮回复');
+ }
+});
 test('failed saves and invalid AI output leave cursor unchanged',async()=>{
  const h=setup();
  h.ctx.answer=()=>'[]';await h.summary();assert.ok(!h.scene.storyMemory);
