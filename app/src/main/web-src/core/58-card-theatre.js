@@ -269,6 +269,7 @@ function stgRoundStart(rows,rounds){
  }
  return 0;
 }
+const STG_AUTO_ROWS=64;
 function stgPromptWindow(system,rows,budget,compact=false,rounds=0){
  const available=budget;
  const recent=[];
@@ -276,7 +277,7 @@ function stgPromptWindow(system,rows,budget,compact=false,rounds=0){
  for(let i=rows.length-1;i>=0;i--)if(rows[i]?.role==='me'){lastUser=i;break;}
  // Spend only spare room on hidden template values, newest first.
  let stateBudget=Infinity;
- if(rounds&&rows.some(m=>m?.templateState)){
+ if((rounds||rows.length<=STG_AUTO_ROWS)&&rows.some(m=>m?.templateState)){
   stateBudget=budget;
   for(const m of rows)if(m&&m.role!=='sys')stateBudget-=stgPromptCost(m.text);
  }
@@ -293,7 +294,7 @@ function stgPromptWindow(system,rows,budget,compact=false,rounds=0){
  // In a continuation/regeneration, a huge last assistant reply must not
  // evict that user's instruction. No row is ever deleted from storage.
  if(lastUser>=0)budget-=stgPromptCost(contentOf(rows[lastUser]));
- for(let i=rows.length-1;i>=0&&(rounds||recent.length<64);i--){
+ for(let i=rows.length-1;i>=0&&(rounds||recent.length<STG_AUTO_ROWS);i--){
   const m=rows[i];if(!m||m.role==='sys')continue;
   let content=contentOf(m);
   // Keep the actual dialogue if a hidden display state alone blocks it.
@@ -419,9 +420,10 @@ function stgAsk(replaceFrom=null){
    const openingInstruction=openingFields.length?'为当前已显示的开场白填写美化字段，不修改开场白。只返回一个 theatre-state 围栏内的 JSON 对象，包含以下每个字段，内容符合眼下设定：'+openingFields.join('、')+'。不输出正文、HTML 或空占位符。':'';
    const directive=expectedFields.length&&!openingFields.length?'\n\n【本轮输出格式】保留正文；正文结束后另起一行，输出 '+JSON.stringify(Object.fromEntries(expectedFields.map(key=>[key,key.endsWith('百分比')?50:'按剧情填写'])))+' 这样的 JSON 对象，或使用 theatre-state 围栏。字段名不要改；值用本轮实际内容，不要照抄示例。':'';
    const memory=stgStoryMemory(session,promptMessages),rounds=stgContextRounds();
-   // A saved summary can cover part of a newly enlarged window. Always
-   // recover the requested exchanges from the original scene in that case.
-   const history=promptMessages.slice(rounds?stgRoundStart(promptMessages,rounds):memory?.end||0);
+   // The summary cursor tracks background work, not the limit of raw dialogue.
+   // Even in automatic mode, keep the recent window and any unsummarized gap.
+   const autoStart=Math.min(memory?.end||0,Math.max(0,promptMessages.length-STG_AUTO_ROWS));
+   const history=promptMessages.slice(rounds?stgRoundStart(promptMessages,rounds):autoStart);
    const makeMessages=limit=>{
     let context=system;
     if(memory){

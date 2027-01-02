@@ -37,6 +37,25 @@ test('rolling summary survives reopening and coexists with verbatim recent messa
  assert.equal(mm.at(-1).content,'新增27');
  assert.doesNotMatch(JSON.stringify(mm),/原文0/);
 });
+test('automatic context still sends all five long exchanges after a summary and reopening',async()=>{
+ const h=setup(),input={value:'接下来呢？',style:{}};
+ h.ctx.document.getElementById=id=>id==='stgInput'?input:null;
+ const rows=Array.from({length:5},(_,i)=>[
+  {role:'me',text:'第'+i+'轮的暗号是青石'},
+  {role:'ai',text:'第'+i+'轮'+'雨'.repeat(1550),templateState:{detail:'长'.repeat(1300)}}
+ ]).flat();
+ h.scene.msgs=rows;
+ await h.summary();
+ assert.ok(h.scene.storyMemory.end>0);
+ h.ctx.answer=()=>'收到';
+ await h.run('stgReadHist(0,"one");stgResume();stgSend()');
+ await new Promise(r=>setImmediate(r));
+ const mm=h.requests[1].mm;
+ assert.match(mm[0].content,/早期约定/);
+ assert.equal(mm.at(-1).content,'接下来呢？');
+ assert.equal(mm.length,12);
+ rows.forEach((m,i)=>assert.equal(mm[i+1].content.split('\n\n')[0],m.text));
+});
 test('sending after a settings change restores 20, 30 or 40 complete rounds across the summary cursor',async()=>{
  for(const n of [20,30,40]){
   const h=setup(),fields={stgRounds:{value:String(n)},stgInput:{value:'这次行动',style:{}}};
