@@ -437,6 +437,7 @@ test('four progressively smaller context attempts recover from real repeated HTT
  assert.equal(bodies[4].max_tokens,1024);
  assert.equal(bodies[4].messages.at(-1).content,'下一轮');
  assert.equal(bodies[4].messages.length,2);
+ assert.match(bodies[4].messages[0].content,/本场前情摘录/);
  assert.equal(rows.length,2003);
 });
 
@@ -455,4 +456,45 @@ test('after exhausting the bounded context ladder the full local history remains
  assert.equal(rows[0].text,'剧情0');
  assert.equal(rows.at(-2).text,'用户1999');
  assert.match(rows.at(-1).text,/历史记录未删除/);
+});
+
+test('old saves resume by scene ID after reordering and send only their own compressed history',async()=>{
+ const calls=[];
+ const old={id:'old',tid:'card',msgs:[{role:'me',text:'我叫小舟，约好周六看海'},
+  ...Array.from({length:90},(_,i)=>({role:i%2?'me':'ai',text:'聊天'+i})),
+  {role:'me',text:'我们周六要做什么？'}]};
+ const other={id:'other',tid:'card',msgs:[{role:'me',text:'另一个窗口的秘密'}]};
+ const snapshot=JSON.stringify(old);
+ const local=vm.createContext({document:{addEventListener(){},getElementById(){return null;}},console,setTimeout,clearTimeout,
+  DB:{get:(k,d)=>k==='stageSessionsV1'?{card:[other,old]}:d},
+  activeApi:()=>({model:'mock'}),window:{addEventListener(){},sendChat:async(cfg,mm)=>{calls.push(mm);return '收到';}}});
+ vm.runInContext(src,local);
+ const start=id=>vm.runInContext(`stgSafeRender=()=>{};stgShow=()=>{};stgPersistSession=()=>{};
+  stgCurT={id:"card",name:"角色",card:{persona:"角色设定"}};
+  stgReadHist(0,"${id}");stgResume();stgAsk()`,local);
+ start('old');await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls.length,1);
+ assert.match(calls[0][0].content,/本场前情摘录.*小舟，约好周六看海/s);
+ assert.doesNotMatch(JSON.stringify(calls[0]),/另一个窗口/);
+ assert.equal(calls[0].at(-1).content,'我们周六要做什么？');
+ assert.equal(JSON.stringify(old),snapshot);
+ start('other');await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls[1].at(-1).content,'另一个窗口的秘密');
+ assert.doesNotMatch(JSON.stringify(calls[1]),/小舟|前情摘录/);
+});
+test('minimum budget uses current rows after edits, deletion and rewind, ignoring hidden state',()=>{
+ const rows=[{role:'me',text:'我叫旧名'},{role:'ai',text:'欢迎',templateState:{secret:'隐藏状态'}},
+  {role:'sys',text:'错误信息'},{role:'me',text:'约好明天出发'},{role:'me',text:'继续'}];
+ const prompt=()=>{ctx.digestRows=rows;return run('stgPromptWindow("卡",digestRows,0,true)')[0].content;};
+ assert.match(prompt(),/旧名.*明天出发/);
+ assert.doesNotMatch(prompt(),/隐藏状态|错误信息/);
+ rows[0].text='我叫新名';assert.doesNotMatch(prompt(),/旧名/);
+ rows.splice(1,1);assert.doesNotMatch(prompt(),/欢迎/);
+ rows.splice(2,1);assert.match(prompt(),/新名/);assert.doesNotMatch(prompt(),/明天出发/);
+});
+test('a short scene retains dialogue even when a display field alone exceeds the budget',()=>{
+ ctx.shortRows=[{role:'me',text:'第一句'},{role:'ai',text:'第二句',templateState:{details:'长'.repeat(20000)}},{role:'me',text:'第三句'}];
+ const mm=run('stgPromptWindow("卡",shortRows,1000,true)');
+ assert.deepEqual(Array.from(mm,m=>m.content),['卡','第一句','第二句','第三句']);
+ assert.equal(ctx.shortRows[1].templateState.details.length,20000);
 });
